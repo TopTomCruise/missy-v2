@@ -1,0 +1,1997 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Missy V2 對話傳 PDF 與圖片 — 示意稿（票 #527）</title>
+<style>
+/* ==========================================================================
+   DESIGN.md v4.4 tokens（與 design/onboarding-498/index.html 同一組）
+   ========================================================================== */
+:root {
+  --canvas: #E9EBEC; --raised: #FFFFFF; --raised-glass: rgba(255,255,255,0.80);
+  --sunken: #E0E3E4;
+  --border-subtle: #E2E5E6; --border-strong: #D3D7D9; --border-ui: #7D7C82;
+  --ink: #26222F; --mut: #595D61; --inv: #FFFFFF; --icon-muted: #7D7C82;
+  --pen: #2F5FD0; --pen-tint: #E8EEFC;
+  --hl: #EBB800; --hl-tint: #FFF4C2; --hl-text: #735600;
+  --done: #237A49; --done-tint: #E6F3EC;
+  --now: #EC5216; --now-text: #B23C0B; --now-tint: #FFEDE5;
+  --rec: #D42F25; --scrim: rgba(38,34,47,0.36);
+  --missy: #A39DBC; --missy-tint: #E9E6F0; --missy-glow: #CFC8E6; --blush: #F4B9C1;
+  --b1-ink: #8A5426; --b1-tint: #F6E9DC;
+  --b2-ink: #3B7354; --b2-tint: #E3F0E8;
+  --b3-ink: #9A3F2E; --b3-tint: #F5E3DF;
+  --rec-bg: #121215; --rec-ink: #F4F4F5; --rec-mut: #A1A1A8; --rec-red: #FF453A;
+  --rec-card: #1E1E23; --rec-line: #34343B;
+  --shadow-sheet: 0 -8px 32px rgba(38,34,47,0.12);
+  --ease-enter: cubic-bezier(0.23,1,0.32,1);
+  --ease-sheet: cubic-bezier(0.32,0.72,0,1);
+  --k: 1;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { background: #F4F4F5; color: var(--ink); font-family: "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,-apple-system,sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+button, input, textarea { font: inherit; color: inherit; }
+button { text-align: left; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex="0"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.tnum { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.w { white-space: nowrap; }
+.cl { display: inline-block; max-width: 100%; }
+.nw { white-space: nowrap; }
+.phone-screen { text-wrap: pretty; }
+svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+svg.i.sm { width: 16px; height: 16px; }
+svg.i.xs { width: 14px; height: 14px; }
+
+/* ---------- 示意稿外殼（不是 App 畫面） ---------- */
+.page { max-width: 1240px; margin: 0 auto; padding: 20px 20px 64px; }
+.page-head h1 { font-size: 22px; line-height: 30px; font-weight: 600; margin: 0 0 4px; }
+.honest { font-size: 14px; line-height: 1.65; color: var(--mut); margin: 0 0 12px; }
+.honest b { color: var(--ink); }
+.ctrl { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 10px 14px; margin-bottom: 16px; position: sticky; top: 8px; z-index: 100; }
+.ctrl label { font-size: 13px; font-weight: 700; color: var(--mut); display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.seg { display: inline-flex; background: var(--sunken); border-radius: 12px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.seg button { border: 0; background: transparent; border-radius: 9px; min-height: 36px; padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--ink); }
+.seg button.on { background: var(--raised); box-shadow: 0 1px 2px rgba(38,34,47,0.12); }
+.mbtn { min-height: 36px; border-radius: 18px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--ink); }
+.layout { display: grid; grid-template-columns: 412px minmax(0,1fr); gap: 24px; align-items: start; }
+.side { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 14px; min-width: 0; }
+.panel > summary { cursor: pointer; font-weight: 700; font-size: 15px; min-height: 36px; display: flex; align-items: center; }
+.cur-state { font-size: 14px; line-height: 1.65; }
+.cur-state b { font-size: 16px; }
+.cur-state dl { display: grid; grid-template-columns: 76px minmax(0,1fr); gap: 4px 8px; margin: 8px 0 0; }
+.cur-state dt { color: var(--mut); font-weight: 700; font-size: 13px; }
+.cur-state dd { margin: 0; overflow-wrap: anywhere; }
+.state-nav { display: grid; gap: 10px; }
+.state-nav .grp { font-size: 12px; font-weight: 700; color: var(--mut); margin-top: 4px; }
+.state-nav .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.state-nav button { border: 1.5px solid var(--border-strong); background: var(--raised); border-radius: 10px; min-height: 36px; padding: 4px 10px; font-size: 13px; cursor: pointer; text-align: left; color: var(--ink); }
+.state-nav button.on { border-color: var(--ink); background: var(--ink); color: var(--inv); }
+.tscroll { overflow-x: auto; max-height: 60vh; overflow-y: auto; }
+.slist { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.55; }
+.slist th, .slist td { border-top: 1px solid var(--border-subtle); padding: 8px 6px; vertical-align: top; text-align: left; }
+.slist th { font-size: 12px; color: var(--mut); position: sticky; top: 0; background: var(--raised); }
+.slist td:first-child { white-space: nowrap; font-weight: 700; }
+.dec-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.65; color: var(--ink); }
+.dec-list li { margin-bottom: 6px; }
+
+/* ---------- 手機框 ---------- */
+.phone { width: 412px; max-width: 100%; height: 915px; border-radius: 28px; overflow: hidden; overflow: clip; position: relative; background: var(--canvas); isolation: isolate; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); box-shadow: 0 18px 48px -16px rgba(38,34,47,0.22); }
+.phone-screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--canvas); overflow: hidden; overflow: clip; }
+.sbar { flex: none; height: 28px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; color: var(--ink); background: var(--raised); position: relative; z-index: 10; }
+.sbar .sr { display: flex; align-items: center; gap: 6px; }
+
+/* 對話底層（模擬從 App 底部升起的 MissyChatPanel，照 T1Chat.kt） */
+.chat-backdrop { position: absolute; inset: 0; top: 28px; background: rgba(38,34,47,0.16); display: flex; flex-direction: column; justify-content: flex-end; z-index: 2; }
+.chat-sheet { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--canvas); border-radius: 24px 24px 0 0; overflow: hidden; margin-top: 8px; }
+.chat-sheet-handle { display: flex; justify-content: center; padding: 8px 0 2px; background: var(--raised); flex: none; }
+.chat-sheet-handle span { width: 36px; height: 4px; border-radius: 99px; background: var(--border-strong); }
+.chat-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 2px 4px 8px 16px; background: var(--raised); border-bottom: 1px solid var(--border-subtle); }
+.chat-brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.chat-brand h2 { margin: 0; font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; color: var(--ink); }
+.ib { width: 48px; height: 48px; border-radius: 50%; border: 0; background: transparent; color: var(--ink); display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; transition: transform 140ms var(--ease-enter), background 140ms ease; }
+.ib:active { transform: scale(0.94); background: rgba(38,34,47,0.06); }
+.ib:disabled { color: var(--border-strong); cursor: default; }
+
+/* 訊息清單 */
+.chat-list { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 14px; -webkit-overflow-scrolling: touch; }
+.msg-me-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.msg-me { background: var(--ink); color: var(--inv); border-radius: 20px 20px 8px 20px; padding: 10px 14px; max-width: 84%; font-size: calc(16px * var(--k)); line-height: 1.5; overflow-wrap: anywhere; }
+.msg-me.with-file { display: grid; gap: 8px; }
+.msg-me-status { font-size: calc(13px * var(--k)); line-height: 1.4; color: var(--mut); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.msg-me-status.err { color: var(--hl-text); }
+.msg-ai-wrap { display: flex; gap: 8px; align-items: flex-start; }
+.ai-avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--canvas); border: 1px solid var(--border-strong); display: grid; place-items: center; flex: none; margin-top: 2px; }
+.ai-col { flex: 1; min-width: 0; display: grid; gap: 8px; align-content: start; }
+.ai-text { margin: 2px 0 0; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+.ai-meta { margin: 0; font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); overflow-wrap: anywhere; }
+.ai-note-once { margin: 0; font-size: calc(13px * var(--k)); line-height: 1.45; color: var(--mut); overflow-wrap: anywhere; display: flex; gap: 6px; align-items: flex-start; }
+.ai-note-once svg.i { margin-top: 2px; color: var(--icon-muted); }
+
+/* 訊息裡的檔案卡（我方泡泡內） */
+.bubble-file { display: flex; gap: 10px; align-items: center; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22); border-radius: 14px; padding: 8px 10px; min-width: 0; }
+.bubble-file .meta { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.bubble-file .fname { font-size: calc(14px * var(--k)); line-height: 1.35; font-weight: 600; color: var(--inv); overflow-wrap: anywhere; }
+.bubble-file .fsub { font-size: calc(12px * var(--k)); line-height: 1.35; color: rgba(255,255,255,0.82); }
+.file-thumb { width: 38px; height: 46px; border-radius: 8px; background: var(--raised); color: var(--ink); display: grid; place-items: center; flex: none; position: relative; border: 1px solid var(--border-subtle); overflow: hidden; }
+.file-thumb.photo { width: 46px; height: 38px; }
+.file-thumb.blurry { background: var(--hl-tint); border-color: rgba(115,86,0,0.5); }
+.file-thumb.card376 { background: var(--b2-tint); border-color: rgba(59,115,84,0.35); }
+.file-thumb.pdf-tag svg { width: 16px; height: 16px; margin-bottom: 10px; }
+.file-thumb.pdf-tag::after { content: "PDF"; position: absolute; bottom: 3px; left: 0; right: 0; text-align: center; font-size: 9px; font-weight: 800; letter-spacing: 0.02em; color: var(--ink); line-height: 1; }
+
+/* 卡片 */
+.card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; overflow: hidden; }
+.card.pad { padding: 14px 16px; display: grid; gap: 10px; }
+.card.warn { border-color: rgba(115,86,0,0.55); }
+.card-head { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px 10px; }
+.card-head .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.card-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.card-title { font-size: calc(16px * var(--k)); line-height: 1.4; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.card-sub { font-size: calc(14px * var(--k)); line-height: 1.45; color: var(--mut); overflow-wrap: anywhere; }
+.card-head-ico { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--sunken); color: var(--ink); }
+.card-head-ico.done { background: var(--done-tint); color: var(--done); }
+.card-head-ico.hl { background: var(--hl-tint); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.card-head-ico.missy { background: var(--missy-tint); color: var(--ink); }
+.card-body { padding: 0 16px 14px; display: grid; gap: 10px; }
+.card-div { height: 1px; background: var(--border-subtle); margin: 0; border: 0; }
+.card-foot { padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; background: var(--raised); }
+.card-foot.between { justify-content: space-between; }
+.card-foot .foot-note { flex: 1 1 160px; font-size: calc(13px * var(--k)); line-height: 1.45; color: var(--mut); padding: 4px 4px; overflow-wrap: anywhere; }
+
+/* 標籤 Chip */
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; font-size: calc(12px * var(--k)); line-height: 1.35; font-weight: 700; white-space: normal; }
+.chip-sunk { background: var(--sunken); color: var(--ink); }
+.chip-done { background: var(--done-tint); color: var(--done); }
+.chip-hl { background: var(--hl-tint); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.chip-wait { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+/* 藍字頁碼引用膠囊（DESIGN.md：引用編號只用 pen 藍，熱區 ≥ 48px） */
+.cite-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 36px; padding: 4px 10px; border-radius: 8px; border: 0; background: var(--pen-tint); color: var(--pen); font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; cursor: pointer; position: relative; }
+.cite-btn::before { content: ""; position: absolute; inset: -6px -4px; }
+.cite-btn:active { background: #dce5fa; }
+
+/* 進度條（靜態質感，無 shimmer） */
+.prog-track { height: 6px; border-radius: 99px; background: var(--sunken); overflow: hidden; }
+.prog-fill { height: 100%; border-radius: 99px; background: var(--ink); transition: width 260ms var(--ease-enter); }
+.prog-fill.hl { background: var(--hl-text); }
+
+/* 資料列（點了改） */
+.item-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: 56px; padding: 12px 16px; border: 0; background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
+.item-row + .item-row { border-top: 1px solid var(--border-subtle); }
+.item-row:active { background: rgba(38,34,47,0.04); }
+.item-row .rk { flex: none; min-width: 56px; font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); padding-top: 1px; }
+.item-row .rv { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.item-row .rt { font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+.item-row .rh { font-size: calc(14px * var(--k)); line-height: 1.45; color: var(--mut); overflow-wrap: anywhere; }
+.item-row .rh.warn { color: var(--hl-text); }
+.item-row .chev { color: var(--icon-muted); align-self: center; flex: none; }
+.item-row.flagged { background: rgba(255,244,194,0.34); }
+.item-row.flagged:active { background: rgba(255,244,194,0.58); }
+
+/* 回答重點清單 */
+.point-item { padding: 12px 16px; display: grid; gap: 8px; }
+.point-item + .point-item { border-top: 1px solid var(--border-subtle); }
+.point-text { font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+
+/* 膠囊按鈕（DESIGN.md：每頁最多 1 顆實心主要鈕） */
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 10px 18px; border-radius: 999px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); font-size: calc(15px * var(--k)); line-height: 1.3; font-weight: 600; cursor: pointer; text-align: center; transition: transform 140ms var(--ease-enter), background 140ms ease; }
+.pill:active { transform: scale(0.97); }
+.pill:disabled { opacity: 0.45; cursor: default; transform: none; }
+.pill.sm { min-height: 40px; padding: 6px 14px; font-size: calc(14px * var(--k)); position: relative; }
+.pill.sm::before { content: ""; position: absolute; inset: -4px 0; }
+.pill.main { background: var(--ink); border-color: var(--ink); color: var(--inv); }
+.pill.main:active { background: #383343; }
+.pill.full { width: 100%; }
+
+/* 品牌字標（名片 #376 共用範例） */
+.mono { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 13px; flex: none; background: var(--b2-tint); color: var(--b2-ink); }
+.brand-suggest { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+.brand-suggest .grow { flex: 1; min-width: 0; display: grid; gap: 1px; }
+
+/* 輕提示 / 還原條 */
+.snack-inline { margin: 0 12px 8px; background: var(--ink); color: var(--inv); border-radius: 14px; padding: 10px 12px 10px 16px; display: flex; align-items: center; gap: 10px; font-size: calc(14px * var(--k)); line-height: 1.45; }
+.snack-inline span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.snack-inline button { min-height: 36px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.32); background: transparent; color: var(--inv); font-weight: 700; font-size: calc(14px * var(--k)); cursor: pointer; flex: none; }
+
+/* 底部輸入列（照 T1Chat.kt MissyComposer） */
+.composer { flex: none; background: var(--raised); border-top: 1px solid var(--border-subtle); padding: 8px 12px 14px; display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; position: relative; z-index: 4; }
+.composer-note { font-size: calc(13px * var(--k)); line-height: 1.45; color: var(--mut); padding: 0 4px; overflow-wrap: anywhere; }
+.composer-note.warn { color: var(--hl-text); }
+.attach-tray { display: flex; align-items: center; gap: 10px; background: var(--canvas); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 8px 4px 8px 10px; min-width: 0; }
+.attach-tray .grow { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.attach-tray .fname { font-size: calc(14px * var(--k)); line-height: 1.35; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.attach-tray .fsub { font-size: calc(12px * var(--k)); line-height: 1.35; color: var(--mut); }
+.quick-prompts { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 2px; }
+.qchip { min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 600; cursor: pointer; }
+.qchip:active { background: var(--sunken); }
+.composer-row { display: flex; align-items: flex-end; gap: 6px; width: 100%; min-width: 0; }
+.composer-input-wrap { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; background: var(--raised); border: 1.5px solid var(--border-ui); border-radius: 24px; padding: 4px 4px 4px 12px; min-height: 48px; overflow: hidden; }
+.composer-input-wrap textarea { flex: 1 1 0; width: 0; min-width: 0; border: 0; background: transparent; resize: none; padding: 8px 0; font-size: calc(16px * var(--k)); line-height: 1.4; max-height: 108px; color: var(--ink); outline: none; }
+.composer-input-wrap textarea::placeholder { color: var(--mut); }
+.composer-input-wrap:focus-within { border-color: var(--ink); }
+.send-circle { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--border-strong); color: var(--inv); display: grid; place-items: center; flex: none; cursor: default; transition: transform 140ms var(--ease-enter), background 140ms ease; }
+.send-circle.ready { background: var(--ink); cursor: pointer; }
+.send-circle.ready:active { transform: scale(0.95); }
+.attach-btn { width: 48px; height: 48px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); display: grid; place-items: center; flex: none; cursor: pointer; transition: transform 140ms var(--ease-enter); }
+.attach-btn:active { transform: scale(0.95); background: var(--sunken); }
+
+/* 底部面板（DESIGN.md §5：白底、24dp 上圓角、36×4 把手、右上 48dp 關閉） */
+.scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 20; display: flex; flex-direction: column; justify-content: flex-end; }
+.sheet { background: var(--raised); border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); max-height: 86%; display: flex; flex-direction: column; overflow: hidden; }
+.sheet-handle { display: flex; justify-content: center; padding: 10px 0 2px; flex: none; }
+.sheet-handle span { width: 36px; height: 4px; border-radius: 99px; background: var(--border-strong); }
+.sheet-head { display: flex; align-items: center; gap: 4px; padding: 4px 4px 8px 16px; border-bottom: 1px solid var(--border-subtle); flex: none; }
+.sheet-head.with-back { padding-left: 4px; }
+.sheet-head h3 { flex: 1; min-width: 0; margin: 0; font-size: calc(18px * var(--k)); line-height: 1.4; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 20px; display: grid; gap: 10px; align-content: start; }
+.sheet-foot { flex: none; border-top: 1px solid var(--border-subtle); padding: 12px 16px 20px; display: flex; flex-wrap: wrap; gap: 8px; }
+.sheet-foot .pill { flex: 1 1 120px; }
+.sheet-note { margin: 0; font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); overflow-wrap: anywhere; }
+.action-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 12px 12px; border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--raised); color: var(--ink); cursor: pointer; text-align: left; }
+.action-row:active { background: var(--canvas); }
+.action-row .a-ico { width: 40px; height: 40px; border-radius: 50%; background: var(--sunken); color: var(--ink); display: grid; place-items: center; flex: none; }
+.action-row .a-ico.warn { background: var(--hl-tint); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.55); }
+.action-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.action-row .a-title { font-size: calc(16px * var(--k)); line-height: 1.4; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.action-row .a-sub { font-size: calc(13px * var(--k)); line-height: 1.45; color: var(--mut); overflow-wrap: anywhere; }
+.action-row .a-sub.warn { color: var(--hl-text); }
+.action-row .chev { color: var(--icon-muted); flex: none; }
+.edit-label { font-size: calc(14px * var(--k)); font-weight: 700; color: var(--ink); margin: 0; }
+.edit-field { width: 100%; border: 1.5px solid var(--border-ui); border-radius: 14px; padding: 12px; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); background: var(--raised); resize: vertical; min-height: 52px; }
+.edit-field:focus { border-color: var(--ink); outline: none; }
+.edit-hint { background: var(--hl-tint); border: 1.5px solid rgba(115,86,0,0.55); border-radius: 14px; padding: 10px 12px; font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--ink); }
+
+/* 來源預覽紙頁 */
+.page-preview { background: var(--canvas); border: 1px solid var(--border-strong); border-radius: 16px; padding: 16px; display: grid; gap: 10px; }
+.page-preview-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: calc(13px * var(--k)); color: var(--mut); font-weight: 700; }
+.page-preview-body { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 14px; display: grid; gap: 8px; font-size: calc(15px * var(--k)); line-height: 1.55; color: var(--ink); }
+.page-quote { background: var(--pen-tint); color: var(--ink); border-radius: 8px; padding: 8px 10px; border: 1px solid rgba(47,95,208,0.28); }
+.page-quote strong { color: var(--pen); }
+
+/* 錄音局部微暗模式（DESIGN.md RecordingColors） */
+.rec-screen { position: absolute; inset: 0; background: var(--rec-bg); color: var(--rec-ink); z-index: 30; display: flex; flex-direction: column; }
+.rec-top { display: flex; align-items: center; gap: 8px; padding: 28px 8px 0; min-height: 84px; flex: none; }
+.rec-status { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: calc(14px * var(--k)); font-weight: 700; color: var(--rec-ink); }
+.rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rec-red); flex: none; }
+.rec-ib { color: var(--rec-ink); }
+.rec-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 20px 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; }
+.rec-file-pill { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; background: var(--rec-card); border: 1px solid var(--rec-line); border-radius: 999px; padding: 8px 14px; font-size: calc(14px * var(--k)); color: var(--rec-ink); overflow-wrap: anywhere; }
+.rec-wave { display: flex; align-items: center; gap: 4px; height: 56px; }
+.rec-wave span { width: 4px; border-radius: 999px; background: rgba(244,244,245,0.58); }
+.rec-timer { font-size: calc(72px * var(--k)); line-height: 1.05; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--rec-ink); }
+.rec-hint { font-size: calc(16px * var(--k)); line-height: 1.55; color: var(--rec-ink); max-width: 300px; }
+.rec-note { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--rec-mut); max-width: 300px; }
+.rec-actions { flex: none; padding: 12px 20px 32px; display: grid; justify-items: center; gap: 10px; }
+.rec-stop { min-width: 148px; min-height: 56px; border-radius: 999px; border: 0; background: var(--rec-ink); color: var(--rec-bg); font-size: calc(16px * var(--k)); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer; padding: 0 22px; }
+.rec-stop-sq { width: 14px; height: 14px; border-radius: 3px; background: var(--rec-bg); }
+.rec-cancel { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--rec-line); background: var(--rec-card); color: var(--rec-ink); font-size: calc(15px * var(--k)); font-weight: 600; cursor: pointer; }
+
+/* 減少動態 */
+@media (prefers-reduced-motion: reduce) { body { --rm: 1; } }
+body.rm * { transition: none !important; animation: none !important; }
+
+/* 手機外殼工具（窄螢幕才出現，不佔 App 畫面） */
+.mobile-tools-btn, .mobile-tools-scrim, .mobile-tools-panel { display: none; }
+.mobile-tools-btn { position: fixed; right: 0; top: 0; z-index: 401; flex-direction: row; align-items: center; justify-content: center; gap: 4px; width: 68px; height: 48px; padding: 0 8px; border: 0; border-left: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); border-radius: 0 0 0 16px; background: var(--raised); color: var(--ink); font: 700 12px/1 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; cursor: pointer; }
+.mobile-tools-scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 499; }
+.mobile-tools-panel { --k: 1; position: fixed; left: 0; right: 0; bottom: 0; z-index: 500; background: var(--raised); border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); padding: 16px 16px calc(20px + env(safe-area-inset-bottom, 0px)); flex-direction: column; gap: 14px; max-height: 86dvh; overflow-y: auto; color: var(--ink); font-size: 14px; line-height: 1.5; }
+.mobile-tools-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mobile-tools-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.mobile-tools-group { display: grid; gap: 8px; }
+.mobile-tools-label { font-size: 13px; font-weight: 700; color: var(--mut); }
+.mobile-tools-panel .seg button { min-height: 44px; padding: 0 14px; font-size: 14px; }
+.mobile-tools-panel .mbtn { min-height: 44px; padding: 0 12px; font-size: 13px; }
+.mobile-state-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.mobile-state-grid button.on { background: var(--ink); color: var(--inv); border-color: var(--ink); }
+
+@media (max-width: 980px) {
+  html, body { height: 100%; overflow: hidden; }
+  body { background: var(--canvas); }
+  .page { max-width: none; margin: 0; padding: 0; height: 100vh; height: 100dvh; overflow: hidden; }
+  .page-head, .ctrl, .side { display: none !important; }
+  .layout { display: block; height: 100%; }
+  .phone { width: 100%; max-width: none; height: 100vh; height: 100dvh; border-radius: 0; box-shadow: none; }
+  .sbar { height: 48px; padding-right: 76px; }
+  .chat-backdrop { top: 48px; }
+  .rec-top { padding-top: 48px; min-height: 104px; }
+  .mobile-tools-btn { display: flex; }
+  .mobile-tools-panel:not([hidden]) { display: flex; }
+  .mobile-tools-scrim:not([hidden]) { display: block; }
+  .composer { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+  .sheet-body { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* 截圖模式（?shot=1） */
+body.shot { background: var(--canvas); overflow: hidden; }
+body.shot .page { padding: 0; max-width: none; margin: 0; width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; }
+body.shot .page-head, body.shot .ctrl, body.shot .side, body.shot .mobile-tools-btn, body.shot .mobile-tools-scrim, body.shot .mobile-tools-panel { display: none !important; }
+body.shot .layout { display: block; height: 100%; }
+body.shot .phone { width: 100%; max-width: none; height: 100vh; height: 100dvh; border-radius: 0; box-shadow: none; }
+body.shot .sbar { height: 28px; padding: 0 20px; }
+body.shot .chat-backdrop { top: 28px; }
+body.shot .rec-top { padding-top: 28px; min-height: 84px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Missy V2：對話框傳 PDF 與圖片（票 #527 示意稿）</h1>
+    <p class="honest">這裡全部是<b>虛構資料與互動模擬</b>，給 Tom 看畫面與流程決定後再寫程式。對話入口與名片照片（#376）共用同一個「＋」鈕；不連網、不上傳真實檔案。</p>
+  </header>
+
+  <div class="ctrl" aria-label="示意稿控制列">
+    <label>字級
+      <span class="seg" role="group" aria-label="字級切換">
+        <button type="button" data-k="1" class="on">100%</button>
+        <button type="button" data-k="1.3">130%</button>
+      </span>
+    </label>
+    <label><input type="checkbox" id="chkRm"> 減少動態效果</label>
+    <button type="button" class="mbtn" id="btnReset">從頭開始</button>
+    <button type="button" class="mbtn" id="btnJumpAsk">走一遍：直接問</button>
+    <button type="button" class="mbtn" id="btnJumpSave">走一遍：記成公司資料</button>
+  </div>
+
+  <main class="layout">
+    <section class="phone" aria-label="手機畫面模擬">
+      <div class="phone-screen" id="screen"></div>
+    </section>
+
+    <aside class="side" aria-label="狀態說明與跳轉">
+      <div class="panel cur-state" id="curState"></div>
+      <details class="panel" open>
+        <summary>跳到任一狀態（共 <span id="stateCount"></span> 個）</summary>
+        <div class="state-nav" id="stateNav"></div>
+      </details>
+      <details class="panel">
+        <summary>全部狀態清單</summary>
+        <div class="tscroll"><table class="slist" id="stateTable"></table></div>
+      </details>
+      <details class="panel">
+        <summary>替 Tom 先定的選擇（待確認）</summary>
+        <ul class="dec-list">
+          <li>輸入列左邊放單一「＋」鈕，打開後才是「拍照／選照片／選檔案」——讓對話列維持乾淨，且跟名片照片（#376）共用同一個入口。</li>
+          <li>檔案放上輸入列後，不打字也能直接送；有附件時出現 2 顆快捷句（「幫我查內容」「記成公司資料」），減少在外面跑業務打字。</li>
+          <li>「一天後清掉」只在第一次「只看這次」回答與第一次「記成公司資料」卡片各說一次，之後同一對話不重複講。</li>
+          <li>讀檔進度卡放在對話清單裡、底部輸入列維持可按，讓使用者在讀的同時還能問別的事。</li>
+          <li>糊掉翻拍的人名、公司名、數字直接列成可點的黃框「待確認」列，點開就能修改或確認無誤，確認後才變綠。</li>
+          <li>檔案壞了或有密碼時，除了重選檔案也直接給「改用拍照」，符合業務在外面先拍一張問的真實狀況。</li>
+        </ul>
+      </details>
+    </aside>
+  </main>
+</div>
+
+<!-- 手機版外殼工具（窄螢幕才出現，不佔 App 畫面） -->
+<button class="mobile-tools-btn" id="mobileToolsBtn" type="button" aria-label="示意稿工具" aria-expanded="false">工具</button>
+<div class="mobile-tools-scrim" id="mobileToolsScrim" hidden></div>
+<section class="mobile-tools-panel" id="mobileToolsPanel" role="dialog" aria-modal="true" aria-label="示意稿工具" hidden>
+  <div class="mobile-tools-head">
+    <h2>示意稿工具</h2>
+    <button type="button" class="mbtn" id="mobileToolsClose">關閉</button>
+  </div>
+  <div class="mobile-tools-group">
+    <div class="mobile-tools-label">字級</div>
+    <div class="seg" role="group" aria-label="手機字級">
+      <button type="button" data-k="1" class="on">100%</button>
+      <button type="button" data-k="1.3">130%</button>
+    </div>
+  </div>
+  <div class="mobile-tools-group">
+    <div class="mobile-tools-label">跳到狀態</div>
+    <div class="mobile-state-grid" id="mobileStateNav"></div>
+  </div>
+  <div class="mobile-tools-group">
+    <button type="button" class="mbtn" id="mobileBtnReset">從頭開始</button>
+  </div>
+</section>
+
+<script>
+/* ==========================================================================
+   虛構資料（全部虛構，不用真實公司或個資）
+   ========================================================================== */
+const FILES = {
+  catalog: {
+    id: 'catalog',
+    kind: 'pdf',
+    name: '2027_森川照明_型錄報價.pdf',
+    size: '3.4 MB',
+    pages: 12,
+    tag: 'PDF'
+  },
+  contract: {
+    id: 'contract',
+    kind: 'pdf',
+    name: '年度經銷合約草案.pdf',
+    size: '8.2 MB',
+    pages: 40,
+    tag: 'PDF'
+  },
+  encrypted: {
+    id: 'encrypted',
+    kind: 'pdf',
+    name: '保密報價單_加密.pdf',
+    size: '1.2 MB',
+    pages: null,
+    tag: 'PDF'
+  },
+  corrupted: {
+    id: 'corrupted',
+    kind: 'pdf',
+    name: '掃描附件_損壞.pdf',
+    size: '0.6 MB',
+    pages: null,
+    tag: 'PDF'
+  },
+  tooLarge: {
+    id: 'tooLarge',
+    kind: 'pdf',
+    name: '大型產品畫冊.pdf',
+    size: '58 MB',
+    pages: 96,
+    tag: 'PDF'
+  },
+  blurry: {
+    id: 'blurry',
+    kind: 'photo',
+    name: '翻拍報價單.jpg',
+    size: '2.1 MB',
+    pages: 1,
+    tag: '圖片',
+    blurry: true
+  },
+  clearPhoto: {
+    id: 'clearPhoto',
+    kind: 'photo',
+    name: '清晰價目表.png',
+    size: '1.8 MB',
+    pages: 1,
+    tag: '圖片'
+  },
+  card376: {
+    id: 'card376',
+    kind: 'card',
+    name: '周店長名片.jpg',
+    size: '1.4 MB',
+    pages: 1,
+    tag: '名片'
+  }
+};
+
+const SOURCE_PAGES = {
+  p3: {
+    file: '2027_森川照明_型錄報價.pdf',
+    page: 3,
+    total: 12,
+    heading: 'SL-240 崁燈與 SL-510 軌道燈價格',
+    before: '標準商用系列出貨皆附電源驅動器，安裝費用另計。',
+    quote: 'SL-240 崁燈單價 1,450 元；SL-510 軌道燈單價 2,800 元。年約滿 50 盞享 85 折。',
+    after: '特殊色溫需提前 21 天下單，其餘常備款交期 14 天。'
+  },
+  p7: {
+    file: '2027_森川照明_型錄報價.pdf',
+    page: 7,
+    total: 12,
+    heading: '保固與售後換修規則',
+    before: '本系列燈具自驗收完成日起算保固。',
+    quote: '全系列保固 3 年，非人為損壞 7 個工作天內換新。',
+    after: '戶外潮濕環境請改選 IP65 防水系列，否則不列入保固。'
+  },
+  c6: {
+    file: '年度經銷合約草案.pdf',
+    page: 6,
+    total: 40,
+    heading: '第三條 經銷折扣與年度門檻',
+    before: '經銷商每年應完成約定之最低採購金額。',
+    quote: '年度採購滿 200 萬元，隔年續約享基本 82 折。',
+    after: '若未達標，將於次年第一季重新議定折扣級距。'
+  },
+  c14: {
+    file: '年度經銷合約草案.pdf',
+    page: 14,
+    total: 40,
+    heading: '第七條 提前終止與違約',
+    before: '任一方欲提前終止合約，應於 30 日前以書面通知。',
+    quote: '未滿一年提前解約，須補回已享專案折扣差額，不另收懲罰性違約金。',
+    after: '雙方爭議之管轄法院等條款請續見第 19 頁之後。'
+  }
+};
+
+const INITIAL_SAVED_ITEMS = [
+  { id: 'k1', label: '產品價格', value: 'SL-240 崁燈 1,450 元；SL-510 軌道燈 2,800 元', page: 'p3' },
+  { id: 'k2', label: '年約優惠', value: '年約滿 50 盞享 85 折', page: 'p3' },
+  { id: 'k3', label: '交期保固', value: '常備款交期 14 天，保固 3 年', page: 'p7' }
+];
+
+const INITIAL_BLURRY_ITEMS = [
+  { id: 'b1', label: '公司名', value: '晴禾餐飲', hint: '原圖有點糊，可能是「晴禾餐飲」或「晴和餐飲」', confirmed: false },
+  { id: 'b2', label: '聯絡人', value: '林志明', hint: '手寫簽名不太清楚，確認是不是「林志明」', confirmed: false },
+  { id: 'b3', label: '金額', value: 'NT$ 128,000', hint: '末位像 0 也像 8，請對一下是不是 128,000', confirmed: false }
+];
+
+/* ==========================================================================
+   狀態清單（STATES）—— 每個狀態都能從工具跳轉，也給 same-result-buttons.cjs 逐頁掃描
+   ========================================================================== */
+const STATES = [
+  { id: 'Idle', g: 'a', name: '空白對話', enter: '打開 Missy 對話框', shows: '輸入列左邊有與名片照片（#376）共用的「＋」入口鈕、輸入框、錄音鈕與送出鈕。', acts: '按「＋」選檔或拍照／按麥克風錄音' },
+  { id: 'Picker', g: 'a', name: '共用選取面板', enter: '按輸入列「＋」', shows: '底部面板提供拍照、選照片、選檔案，標明跟名片照片共用入口。', acts: '拍照／選照片／選檔案／關閉' },
+  { id: 'Picker_files', g: 'a', name: '選檔案', enter: '面板按「選檔案」', shows: '列出五份虛構 PDF：一般型錄、40 頁合約、加密、損壞、58 MB。', acts: '選任一份進入對應狀態／返回／關閉' },
+  { id: 'Picker_photos', g: 'a', name: '選照片', enter: '面板按「選照片」', shows: '列出模糊翻拍、清晰價目表與名片照片（#376）。', acts: '選任一張進入對應狀態／返回／關閉' },
+  { id: 'Attached', g: 'a', name: '已放檔案', enter: '選好檔案或拍完照', shows: '檔案卡放在輸入列上方，可打字、錄音，或不打字直接送；下方有 2 顆快捷句。', acts: '直接送／點快捷句／錄音／移除檔案' },
+  { id: 'Recording', g: 'a', name: '帶檔錄音中', enter: '按輸入列麥克風', shows: '局部微暗錄音畫面，顯示夾帶的檔案、計時、提示語與停止鈕。', acts: '說完了→送出／取消回輸入列' },
+  { id: 'Ask_intent', g: 'b', name: '看不出用途', enter: '沒打字直接送出', shows: 'Missy 問這份要怎麼用，直接給「記成公司資料」「只看這次」兩顆選項。', acts: '記成公司資料／只看這次' },
+  { id: 'Reading', g: 'b', name: '正在讀（不擋對話）', enter: '送出檔案後讀取中', shows: '進度卡顯示第 4 / 12 頁，底下已經接著問了別的事且輸入列照常可用。', acts: '先看讀完結果／繼續打字／選檔' },
+  { id: 'Ask_answer', g: 'b', name: '直接問回答（含頁碼）', enter: '點「只看這次」或讀完回答', shows: '每個重點附可點的「第 3 頁」「第 7 頁」；首次出現一次「一天後會清掉」。', acts: '點頁碼看原頁／繼續問／改記成公司資料' },
+  { id: 'Source_page', g: 'b', name: '原頁預覽', enter: '點回答裡的「第 N 頁」', shows: '底部面板顯示該頁摘要與藍底標出的原文句子。', acts: '關閉回對話' },
+  { id: 'Saved_card', g: 'c', name: '記成公司資料卡', enter: '說記成公司資料，或點該選項', shows: '直接存好不先問，列出 3 則記下的內容，可點改、可復原；首次說一次只清原始檔。', acts: '點任一列修改／復原' },
+  { id: 'Edit_item', g: 'c', name: '修改記下的資料', enter: '點公司資料卡任一列', shows: '底部面板編輯那一則內容，改完直接反映回卡片。', acts: '存好／關閉' },
+  { id: 'Saved_undone', g: 'c', name: '已復原', enter: '按卡片「復原」', shows: '顯示已復原、沒有記進公司資料，留「再存一次」可救回。', acts: '再存一次' },
+  { id: 'Blurry', g: 'c', name: '看不清楚標記', enter: '傳模糊翻拍照片', shows: '看不清楚的公司名、人名、數字用黃框「待確認」標出，不當成確定。', acts: '點任一標記列修改確認' },
+  { id: 'Blurry_edit', g: 'c', name: '確認模糊欄位', enter: '點黃框欄位', shows: '底部面板說明哪裡模糊，可改字或直接確認無誤。', acts: '確認無誤／關閉' },
+  { id: 'Card_376', g: 'c', name: '名片照片（#376）', enter: '共用入口選名片照片', shows: '讀出聯絡人並建議品牌，標明名片原圖只留這支手機。', acts: '對／換品牌／復原' },
+  { id: 'Partial', g: 'd', name: '只讀到第幾頁', enter: '40 頁合約讀到第 18 頁', shows: '說清楚只讀到第 18 / 40 頁，先整理讀到的部分並附頁碼。', acts: '繼續讀剩下的／先不讀了／點頁碼' },
+  { id: 'Queued', g: 'd', name: '排隊中', enter: '同時太多人傳檔案', shows: '說明正在排隊，輪到就開始讀，不讓對話失敗，可繼續聊或取消。', acts: '取消排隊／看讀完結果' },
+  { id: 'Offline', g: 'd', name: '沒網路', enter: '離線時送出', shows: '檔案與剛打的字都留著，照實說沒網路，連上後再送。', acts: '再試一次／移掉檔案' },
+  { id: 'Send_failed', g: 'd', name: '沒送到', enter: '檔案沒送到雲端讀取', shows: '明講檔案沒送到、不會當成文件沒寫，保留檔案與問題。', acts: '再送一次／移掉檔案' },
+  { id: 'Encrypted', g: 'd', name: '有密碼', enter: '選到加密 PDF', shows: '說清楚 PDF 有密碼打不開，建議換檔或改用拍照。', acts: '換一份檔案／改用拍照／移掉這份' },
+  { id: 'Corrupted', g: 'd', name: '檔案壞了', enter: '選到損壞 PDF', shows: '說清楚檔案壞掉打不開，提供重選或改用拍照。', acts: '換一份檔案／改用拍照／移掉這份' },
+  { id: 'Too_large', g: 'd', name: '超過 50MB', enter: '選到 58 MB 檔案', shows: '明講檔案 58 MB 超過 50 MB 上限，建議壓小或分開傳。', acts: '換一份檔案／移掉這份' }
+];
+
+const STATE_GROUPS = [
+  ['a', '入口與送出'],
+  ['b', '直接問與讀檔'],
+  ['c', '記成公司資料、模糊與名片'],
+  ['d', '限制與異常']
+];
+
+/* ==========================================================================
+   SVG 圖示（單色線條）
+   ========================================================================== */
+const ICONS = {
+  plus: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  down: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+  back: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>',
+  close: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  closeSm: '<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  send: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>',
+  mic: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v3M8 21h8"/></svg>',
+  camera: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  image: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>',
+  file: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>',
+  card: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M6 15.5c.8-1.4 4.2-1.4 5 0M14 10h4M14 14h3"/></svg>',
+  check: '<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>',
+  warn: '<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>',
+  warnXs: '<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>',
+  info: '<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
+  clock: '<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  wifiOff: '<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 2 20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.6M15.8 10.6A10 10 0 0 1 19 13M2 8.8A15 15 0 0 1 6.7 6.2M11 5a15 15 0 0 1 11 3.8M12 20h.01"/></svg>',
+  lock: '<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  chev: '<svg class="i sm chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
+  undo: '<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>'
+};
+
+function missySvg(width = 28) {
+  const h = Math.round(width * 0.642);
+  return `<svg width="${width}" height="${h}" viewBox="0 0 104 68" aria-hidden="true" style="display:block;flex:none;overflow:visible">
+    <path d="M11.5 56.5 C20.5 58 23 40.5 30.9 40.5 C39 40.5 39 58.8 46.3 58.8 C53.8 58.8 54.2 40.5 61.7 40.5 C69.5 40.5 70.5 58.8 79.5 58.8 C89.5 58.8 91.5 47 92 23" fill="none" stroke="#E9E6F0" stroke-width="7.2" stroke-linecap="round"/>
+    <path d="M7.2 49.5 C14 55.5 20.5 32.5 30.9 32.5 C39 32.5 40.5 50.8 46.3 51 C52.5 51 53.5 32.2 61.7 32.2 C70 32.2 71.5 51.2 78.8 51.2 C85.5 51.2 85.2 40 85.6 22" fill="none" stroke="#A39DBC" stroke-width="16.4" stroke-linecap="round"/>
+    <ellipse cx="86.6" cy="13.5" rx="13.4" ry="12.5" fill="#A39DBC"/>
+    <circle cx="81.6" cy="16.0" r="2.5" fill="#F4B9C1"/><circle cx="97.2" cy="11.2" r="2.3" fill="#F4B9C1"/>
+    <circle cx="83.6" cy="11.0" r="2.0" fill="#26222F"/><circle cx="93.6" cy="8.0" r="2.0" fill="#26222F"/>
+  </svg>`;
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function fileThumbHtml(file) {
+  if (!file) return `<div class="file-thumb pdf-tag">${ICONS.file}</div>`;
+  if (file.kind === 'photo') {
+    const cls = file.blurry ? 'file-thumb photo blurry' : 'file-thumb photo';
+    return `<div class="${cls}" aria-hidden="true">${ICONS.image}</div>`;
+  }
+  if (file.kind === 'card') {
+    return `<div class="file-thumb card376" aria-hidden="true">${ICONS.card}</div>`;
+  }
+  return `<div class="file-thumb pdf-tag" aria-hidden="true">${ICONS.file}</div>`;
+}
+
+function fileSubText(file) {
+  if (!file) return '';
+  if (file.pages && file.kind === 'pdf') return `${file.pages} 頁・${file.size}`;
+  return `${file.tag}・${file.size}`;
+}
+
+/* ==========================================================================
+   應用程式狀態（可從頭點完，也可從 STATES 直接跳）
+   ========================================================================== */
+const APP = {
+  state: 'Idle',
+  attached: null,
+  draft: '',
+  sheet: null, // null | 'picker' | 'files' | 'photos' | 'source' | 'editItem' | 'editBlurry' | 'brandPick'
+  sourceId: 'p3',
+  editingItemId: 'k1',
+  editingBlurryId: 'b1',
+  savedItems: INITIAL_SAVED_ITEMS.map(x => ({ ...x })),
+  savedUndone: false,
+  blurryItems: INITIAL_BLURRY_ITEMS.map(x => ({ ...x })),
+  cardBrand: '禾日選物',
+  cardBrandOk: false,
+  cardUndone: false,
+  partialStopped: false,
+  readingFile: null,
+  readingPage: 4,
+  snack: null,
+  k: 1,
+  rm: false
+};
+
+let snackTimer = null;
+function showSnack(text, undoFn = null) {
+  APP.snack = { text, hasUndo: !!undoFn, undoFn };
+  if (snackTimer) clearTimeout(snackTimer);
+  snackTimer = setTimeout(() => { APP.snack = null; render(); }, 4000);
+}
+
+function resetApp(target = 'Idle') {
+  APP.state = target;
+  APP.attached = null;
+  APP.draft = '';
+  APP.sheet = null;
+  APP.sourceId = 'p3';
+  APP.editingItemId = 'k1';
+  APP.editingBlurryId = 'b1';
+  APP.savedItems = INITIAL_SAVED_ITEMS.map(x => ({ ...x }));
+  APP.savedUndone = false;
+  APP.blurryItems = INITIAL_BLURRY_ITEMS.map(x => ({ ...x }));
+  APP.cardBrand = '禾日選物';
+  APP.cardBrandOk = false;
+  APP.cardUndone = false;
+  APP.partialStopped = false;
+  APP.readingFile = null;
+  APP.readingPage = 4;
+  APP.snack = null;
+}
+
+function applyState(id) {
+  resetApp(id);
+  switch (id) {
+    case 'Idle':
+      break;
+    case 'Picker':
+      APP.sheet = 'picker';
+      break;
+    case 'Picker_files':
+      APP.sheet = 'files';
+      break;
+    case 'Picker_photos':
+      APP.sheet = 'photos';
+      break;
+    case 'Attached':
+      APP.attached = FILES.catalog;
+      APP.draft = '';
+      break;
+    case 'Recording':
+      APP.attached = FILES.catalog;
+      break;
+    case 'Ask_intent':
+      APP.attached = null;
+      break;
+    case 'Reading':
+      APP.readingFile = null;
+  APP.readingPage = 4;
+      break;
+    case 'Ask_answer':
+      break;
+    case 'Source_page':
+      APP.sourceId = 'p3';
+      APP.sheet = 'source';
+      break;
+    case 'Saved_card':
+      APP.savedUndone = false;
+      break;
+    case 'Edit_item':
+      APP.editingItemId = 'k1';
+      APP.sheet = 'editItem';
+      break;
+    case 'Saved_undone':
+      APP.savedUndone = true;
+      break;
+    case 'Blurry':
+      break;
+    case 'Blurry_edit':
+      APP.editingBlurryId = 'b1';
+      APP.sheet = 'editBlurry';
+      break;
+    case 'Card_376':
+      break;
+    case 'Partial':
+      APP.partialStopped = false;
+      break;
+    case 'Queued':
+      break;
+    case 'Offline':
+      APP.attached = FILES.catalog;
+      APP.draft = 'SL-510 軌道燈年約最低幾折？';
+      break;
+    case 'Send_failed':
+      APP.attached = null;
+      APP.draft = '';
+      break;
+    case 'Encrypted':
+    case 'Corrupted':
+    case 'Too_large':
+      break;
+    default:
+      APP.state = 'Idle';
+  }
+  render();
+}
+
+/* ==========================================================================
+   中文語意斷句（沿用 onboarding-498 做法，絕不改動任何一個字）
+   ========================================================================== */
+const BREAK_TERMS = [
+  '記成公司資料', '只看這次', '看不太清楚', '繼續讀剩下的', '先不讀了',
+  '換一份檔案', '改用拍照', '移掉這份', '再送一次', '再試一次', '再存一次',
+  '只留這支手機', '這支手機', '一天後', '不會留在', '確認無誤', '取消排隊',
+  '晴禾餐飲', '晴和餐飲', '林志明', '禾日選物', '周明哲', '周店長', '森川照明',
+  'SL-240 崁燈', 'SL-510 軌道燈', 'NT$ 128,000', 'SL-240', 'SL-510',
+  '1,450 元', '2,800 元', '50 盞', '85 折', '82 折', '14 天', '3 年', '7 個工作天',
+  '50 MB', '58 MB', '12 頁', '40 頁', '18 頁', '第 3 頁', '第 6 頁', '第 7 頁', '第 14 頁', '第 18 頁', '第 19 頁',
+  '4 / 12 頁', '18 / 40 頁', '200 萬元', '30 日前', '100%', '130%', 'PDF', 'JPG', 'PNG', 'HEIC', 'WebP', 'GIF',
+  '待確認', '已確認', '已復原', '已修改', '排隊中', '沒網路', '沒送到', '有密碼', '公司名', '聯絡人',
+  '沒有密碼', '打不開', '讀不到', '壞掉了', '超過上限', '交期保固', '產品價格', '年約優惠', '跟 Missy 說'
+];
+const BREAK_TERM_RE = new RegExp(
+  [...BREAK_TERMS].sort((a, b) => b.length - a.length)
+    .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*'))
+    .concat(['\\d+(?:[.,]\\d+)?\\s*(?:MB|KB|GB|頁|天|日|年|元|盞|折|則|份|張|秒|%)'])
+    .join('|'),
+  'g'
+);
+function splitClauses(text) {
+  const parts = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (/[，。！？；：、]/.test(ch)) {
+      let j = i + 1;
+      while (j < text.length && /[」』）】》〉”’]/.test(text[j])) j++;
+      parts.push(text.slice(start, j));
+      start = j;
+      i = j - 1;
+    } else if (/[」』）】》〉]/.test(ch) && i + 1 < text.length && !/[，。、；：！？）」』】》〉”’]/.test(text[i + 1])) {
+      parts.push(text.slice(start, i + 1));
+      start = i + 1;
+    }
+  }
+  if (start < text.length) parts.push(text.slice(start));
+  return parts.filter(Boolean);
+}
+function breakLineGroups(text) {
+  const parts = [];
+  let last = 0;
+  BREAK_TERM_RE.lastIndex = 0;
+  let m;
+  while ((m = BREAK_TERM_RE.exec(text))) {
+    if (m.index > last) parts.push({ t: text.slice(last, m.index), prot: false });
+    parts.push({ t: m[0], prot: true });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) parts.push({ t: text.slice(last), prot: false });
+  const seg = new Intl.Segmenter('zh-Hant', { granularity: 'word' });
+  const groups = [];
+  let pendingOpen = '';
+  const pushGroup = g => {
+    if (!g) return;
+    if (pendingOpen) { g = pendingOpen + g; pendingOpen = ''; }
+    groups.push(g);
+  };
+  const lastNonSpaceIdx = () => {
+    let i = groups.length - 1;
+    while (i >= 0 && /^\s+$/.test(groups[i])) i--;
+    return i;
+  };
+  for (const part of parts) {
+    if (part.prot) { pushGroup(part.t); continue; }
+    for (const piece of part.t.split(/(\s+)/)) {
+      if (!piece) continue;
+      if (/^\s+$/.test(piece)) { groups.push(piece); continue; }
+      for (const s of seg.segment(piece)) {
+        const g = s.segment;
+        if (!g) continue;
+        if (/^\s+$/.test(g)) { groups.push(g); continue; }
+        if (/^[，。、；：！？）」』】》〉%％]$/.test(g)) {
+          const idx = lastNonSpaceIdx();
+          if (idx >= 0 && !/^[「『（【《〈]$/.test(groups[idx])) { groups[idx] += g; continue; }
+        }
+        if (/^[「『（【《〈]$/.test(g)) { pendingOpen += g; continue; }
+        if (/^[\u4e00-\u9fff]$/.test(g)) {
+          if (!pendingOpen) {
+            const idx = lastNonSpaceIdx();
+            if (idx >= 0 && /[\u4e00-\u9fff]$/.test(groups[idx]) && groups[idx].length < 4 && !/[，。、；：！？「『（【《〈]$/.test(groups[idx])) {
+              groups[idx] += g; continue;
+            }
+          }
+          pushGroup(g); continue;
+        }
+        pushGroup(g);
+      }
+    }
+  }
+  if (pendingOpen) pushGroup(pendingOpen);
+  return groups;
+}
+function enhanceText(root) {
+  if (!root || typeof Intl === 'undefined' || !Intl.Segmenter) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const val = node.nodeValue;
+    if (!val || !/[\u4e00-\u9fff]/.test(val)) continue;
+    const parent = node.parentElement;
+    if (!parent) continue;
+    if (parent.closest('svg, input, textarea, select, .nw, .sr-only, .sbar, .rec-timer, .w, .cl, .fname, .pill, .cite-btn, .qchip, .chip')) continue;
+    const frag = document.createDocumentFragment();
+    for (const clause of splitClauses(val)) {
+      if (/^\s+$/.test(clause)) { frag.appendChild(document.createTextNode(clause)); continue; }
+      const cl = document.createElement('span');
+      cl.className = 'cl';
+      for (const g of breakLineGroups(clause)) {
+        if (/^\s+$/.test(g)) { cl.appendChild(document.createTextNode(g)); continue; }
+        const sp = document.createElement('span');
+        sp.className = 'w';
+        sp.textContent = g;
+        cl.appendChild(sp);
+      }
+      if (cl.childNodes.length) frag.appendChild(cl);
+    }
+    if (frag.childNodes.length) node.parentNode.replaceChild(frag, node);
+  }
+}
+
+/* ==========================================================================
+   畫面元件渲染
+   ========================================================================== */
+function statusBarHtml() {
+  return `<div class="sbar" aria-hidden="true"><span>09:42</span><span class="sr">5G · 82%</span></div>`;
+}
+
+function userBubble(text, file = null, status = '', statusIsErr = false) {
+  if (!file) {
+    return `<div class="msg-me-wrap">
+      <div class="msg-me">${esc(text)}</div>
+      ${status ? `<div class="msg-me-status${statusIsErr ? ' err' : ''}">${status}</div>` : ''}
+    </div>`;
+  }
+  return `<div class="msg-me-wrap">
+    <div class="msg-me with-file">
+      <div class="bubble-file">
+        ${fileThumbHtml(file)}
+        <div class="meta">
+          <div class="fname">${esc(file.name)}</div>
+          <div class="fsub">${esc(fileSubText(file))}</div>
+        </div>
+      </div>
+      ${text ? `<div>${esc(text)}</div>` : ''}
+    </div>
+    ${status ? `<div class="msg-me-status${statusIsErr ? ' err' : ''}">${status}</div>` : ''}
+  </div>`;
+}
+
+function aiWrap(innerHtml) {
+  return `<div class="msg-ai-wrap">
+    <div class="ai-avatar">${missySvg(24)}</div>
+    <div class="ai-col">${innerHtml}</div>
+  </div>`;
+}
+
+function onceNote(text) {
+  return `<p class="ai-note-once">${ICONS.info}<span>${esc(text)}</span></p>`;
+}
+
+function renderSavedCardBody() {
+  if (APP.savedUndone) {
+    return aiWrap(`
+      <p class="ai-text">已復原，沒有記進公司資料。</p>
+      <div class="card">
+        <div class="card-head">
+          <div class="card-head-ico">${ICONS.undo}</div>
+          <div class="grow">
+            <div class="card-title">已取消儲存</div>
+            <div class="card-sub">來自 2027_森川照明_型錄報價.pdf</div>
+          </div>
+        </div>
+        <hr class="card-div">
+        <div class="card-foot">
+          <button type="button" class="pill sm" data-act="redoSave">再存一次</button>
+        </div>
+      </div>
+    `);
+  }
+  const rows = APP.savedItems.map(item => `
+    <button type="button" class="item-row" data-act="openEditItem" data-id="${item.id}">
+      <span class="rk">${esc(item.label)}</span>
+      <span class="rv">
+        <span class="rt">${esc(item.value)}</span>
+        <span class="rh">${item.edited ? '已修改・' : ''}點這列可以改</span>
+      </span>
+      ${ICONS.chev}
+    </button>
+  `).join('');
+  return aiWrap(`
+    <p class="ai-text">記好了，之後問產品或寫信都會用到。</p>
+    <div class="card">
+      <div class="card-head">
+        <div class="card-head-ico done">${ICONS.check}</div>
+        <div class="grow">
+          <div class="card-title-row">
+            <div class="card-title">已記成公司資料</div>
+            <span class="chip chip-done">${APP.savedItems.length} 則</span>
+          </div>
+          <div class="card-sub"><span class="fname">2027_森川照明_型錄報價.pdf</span></div>
+        </div>
+      </div>
+      <hr class="card-div">
+      <div>${rows}</div>
+      <hr class="card-div">
+      <div class="card-foot between">
+        <span class="foot-note">點任一列可修改</span>
+        <button type="button" class="pill sm" data-act="undoSave">復原</button>
+      </div>
+    </div>
+    ${onceNote('原始檔一天後會清掉，上面記下的內容會留著。')}
+  `);
+}
+
+function renderChatMessages() {
+  const s = APP.state;
+  const parts = [];
+
+  if (s === 'Idle' || s === 'Picker' || s === 'Picker_files' || s === 'Picker_photos' || s === 'Attached' || s === 'Recording') {
+    parts.push(aiWrap(`<p class="ai-text">想讓 Missy 做什麼，直接說，或傳檔案給我。</p>`));
+    return parts.join('');
+  }
+
+  if (s === 'Ask_intent') {
+    parts.push(userBubble('', FILES.catalog));
+    parts.push(aiWrap(`
+      <p class="ai-text">收到這份了。要記成公司資料，還是只看這次？</p>
+      <div class="btn-row">
+        <button type="button" class="pill main" data-act="chooseSave">記成公司資料</button>
+        <button type="button" class="pill" data-act="chooseOnce">只看這次</button>
+      </div>
+    `));
+    return parts.join('');
+  }
+
+  if (s === 'Reading') {
+    const rf = APP.readingFile || FILES.catalog;
+    const total = rf.pages || 12;
+    const isContract = rf.id === 'contract';
+    parts.push(userBubble(isContract ? '繼續幫我讀剩下的合約' : '這份 SL-510 軌道燈年約最低幾折？', rf));
+    parts.push(aiWrap(`
+      <div class="card">
+        <div class="card-head">
+          <div class="card-head-ico missy">${missySvg(22)}</div>
+          <div class="grow">
+            <div class="card-title-row">
+              <div class="card-title">正在讀檔案</div>
+              <span class="chip chip-sunk tnum">第 ${APP.readingPage} / ${total} 頁</span>
+            </div>
+            <div class="card-sub"><span class="fname">${esc(rf.name)}</span></div>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="prog-track" role="progressbar" aria-valuenow="${APP.readingPage}" aria-valuemin="0" aria-valuemax="${total}">
+            <div class="prog-fill" style="width:${Math.round((APP.readingPage / total) * 100)}%"></div>
+          </div>
+          <p class="ai-meta">讀完馬上回你，現在可以先聊別的事。</p>
+        </div>
+        <hr class="card-div">
+        <div class="card-foot">
+          <button type="button" class="pill sm" data-act="finishReading">看讀完結果</button>
+        </div>
+      </div>
+    `));
+    parts.push(userBubble('順便幫我查今天下午有幾場會？'));
+    parts.push(aiWrap(`<p class="ai-text">下午有 2 場：14:00 晴禾餐飲、16:30 禾日選物。</p>`));
+    return parts.join('');
+  }
+
+  if (s === 'Ask_answer' || s === 'Source_page') {
+    parts.push(userBubble('這份 SL-510 軌道燈年約最低幾折？保固多久？', FILES.catalog));
+    parts.push(aiWrap(`
+      <p class="ai-text">幫你整理在下面，點頁碼可以看原文。</p>
+      <div class="card">
+        <div class="point-item">
+          <div class="point-text">SL-510 軌道燈單價 2,800 元；年約滿 50 盞享 85 折。</div>
+          <div class="chip-row">
+            <button type="button" class="cite-btn tnum" data-act="openSource" data-id="p3">第 3 頁</button>
+          </div>
+        </div>
+        <div class="point-item">
+          <div class="point-text">全系列保固 3 年，非人為損壞 7 個工作天內換新。</div>
+          <div class="chip-row">
+            <button type="button" class="cite-btn tnum" data-act="openSource" data-id="p7">第 7 頁</button>
+          </div>
+        </div>
+        <hr class="card-div">
+        <div class="card-foot between">
+          <span class="foot-note">目前是只看這次</span>
+          <button type="button" class="pill sm" data-act="chooseSave">記成公司資料</button>
+        </div>
+      </div>
+      ${onceNote('隨手傳的檔案一天後會清掉，不會留在公司資料裡。')}
+    `));
+    return parts.join('');
+  }
+
+  if (s === 'Saved_card' || s === 'Edit_item' || s === 'Saved_undone') {
+    parts.push(userBubble('這是新的產品報價，幫我記成公司資料', FILES.catalog));
+    parts.push(renderSavedCardBody());
+    return parts.join('');
+  }
+
+  if (s === 'Blurry' || s === 'Blurry_edit') {
+    parts.push(userBubble('幫我記下這張報價單的客戶和金額', FILES.blurry));
+    const pendingCount = APP.blurryItems.filter(x => !x.confirmed).length;
+    const rows = APP.blurryItems.map(item => `
+      <button type="button" class="item-row${item.confirmed ? '' : ' flagged'}" data-act="openEditBlurry" data-id="${item.id}">
+        <span class="rk">${esc(item.label)}</span>
+        <span class="rv">
+          <span class="chip-row">
+            <span class="rt tnum">${esc(item.value)}</span>
+            ${item.confirmed
+              ? `<span class="chip chip-done">已確認</span>`
+              : `<span class="chip chip-hl">${ICONS.warnXs}看不太清楚</span>`}
+          </span>
+          <span class="rh${item.confirmed ? '' : ' warn'}">${item.confirmed ? '你已確認・點這列可再改' : esc(item.hint)}</span>
+        </span>
+        ${ICONS.chev}
+      </button>
+    `).join('');
+    parts.push(aiWrap(`
+      <p class="ai-text">${pendingCount > 0
+        ? '這張翻拍有點糊，標起來的人名、公司名和數字請確認一下，我先不當成確定。'
+        : '都確認好了，我照你核對的數字記下。'}</p>
+      <div class="card${pendingCount > 0 ? ' warn' : ''}">
+        <div class="card-head">
+          <div class="card-head-ico${pendingCount > 0 ? ' hl' : ' done'}">${pendingCount > 0 ? ICONS.warn : ICONS.check}</div>
+          <div class="grow">
+            <div class="card-title">${pendingCount > 0 ? `${pendingCount} 欄需要確認` : '已全部確認'}</div>
+            <div class="card-sub"><span class="fname">翻拍報價單.jpg</span></div>
+          </div>
+        </div>
+        <hr class="card-div">
+        <div>${rows}</div>
+      </div>
+      ${onceNote('隨手傳的圖片一天後會清掉，不會留在公司資料裡。')}
+    `));
+    return parts.join('');
+  }
+
+  if (s === 'Card_376') {
+    parts.push(userBubble('', FILES.card376));
+    if (APP.cardUndone) {
+      parts.push(aiWrap(`
+        <p class="ai-text">已復原，沒有加進聯絡人。</p>
+        <div class="card pad">
+          <div class="btn-row">
+            <button type="button" class="pill sm" data-act="redoCard376">再加一次</button>
+          </div>
+        </div>
+      `));
+      return parts.join('');
+    }
+    parts.push(aiWrap(`
+      <p class="ai-text">${APP.cardBrandOk
+        ? `加好了，已放進「${esc(APP.cardBrand)}」。`
+        : `加好周明哲了。放在「${esc(APP.cardBrand)}」對嗎？`}</p>
+      <div class="card">
+      <div class="card-head">
+        <div class="mono" aria-hidden="true">禾</div>
+        <div class="grow">
+          <div class="card-title-row">
+            <div class="card-title">周明哲</div>
+            <span class="chip chip-done">聯絡人</span>
+          </div>
+          <div class="card-sub">店長・0900-123-456</div>
+        </div>
+      </div>
+        <hr class="card-div">
+        <div class="brand-suggest">
+          <span class="card-sub" style="flex:none">品牌</span>
+          <div class="grow"><span class="card-title" style="font-size:calc(15px * var(--k))">${esc(APP.cardBrand)}</span></div>
+          ${APP.cardBrandOk ? `<span class="chip chip-done">已確認</span>` : ''}
+        </div>
+        <hr class="card-div">
+        <div class="card-foot between">
+          <span class="foot-note">名片原圖只留這支手機</span>
+          <button type="button" class="pill sm" data-act="undoCard376">復原</button>
+        </div>
+      </div>
+      ${APP.cardBrandOk ? '' : `<div class="btn-row">
+        <button type="button" class="pill main" data-act="confirmBrand">對</button>
+        <button type="button" class="pill" data-act="openBrandPick">換品牌</button>
+      </div>`}
+    `));
+    return parts.join('');
+  }
+
+  if (s === 'Partial') {
+    parts.push(userBubble('幫我整理這份合約的重點', FILES.contract));
+    parts.push(aiWrap(`
+      <p class="ai-text">${APP.partialStopped
+        ? '已停在第 18 頁，以下先整理讀到的部分。'
+        : '這份有 40 頁，目前只讀到第 18 頁。先整理讀到的部分，剩下的要不要接著讀？'}</p>
+      <div class="card warn">
+        <div class="card-head">
+          <div class="card-head-ico hl">${ICONS.warn}</div>
+          <div class="grow">
+            <div class="card-title">只讀到第 18 / 40 頁</div>
+            <div class="card-sub"><span class="fname">年度經銷合約草案.pdf</span></div>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="prog-track" role="progressbar" aria-valuenow="18" aria-valuemin="0" aria-valuemax="40">
+            <div class="prog-fill hl" style="width:45%"></div>
+          </div>
+        </div>
+        <hr class="card-div">
+        <div class="point-item">
+          <div class="point-text">年度採購滿 200 萬元，隔年續約享基本 82 折。</div>
+          <div class="chip-row"><button type="button" class="cite-btn tnum" data-act="openSource" data-id="c6">第 6 頁</button></div>
+        </div>
+        <div class="point-item">
+          <div class="point-text">未滿一年提前解約，須補回已享專案折扣差額。</div>
+          <div class="chip-row"><button type="button" class="cite-btn tnum" data-act="openSource" data-id="c14">第 14 頁</button></div>
+        </div>
+        <hr class="card-div">
+        <div class="card-body" style="padding-top:12px">
+          <div class="btn-row">
+            <button type="button" class="pill main" data-act="resumeContract">繼續讀剩下的</button>
+            ${APP.partialStopped ? '' : `<button type="button" class="pill" data-act="stopPartial">先不讀了</button>`}
+          </div>
+        </div>
+      </div>
+    `));
+    return parts.join('');
+  }
+
+  if (s === 'Queued') {
+    parts.push(userBubble('這份 SL-240 交期幾天？', FILES.catalog));
+    parts.push(aiWrap(`
+      <p class="ai-text">現在排在前面的人比較多，這份正在排隊，輪到就開始讀。你一樣可以先聊別的事。</p>
+      <div class="card">
+        <div class="card-head">
+          <div class="card-head-ico">${ICONS.clock}</div>
+          <div class="grow">
+            <div class="card-title-row">
+              <div class="card-title">排隊中</div>
+              <span class="chip chip-wait">等待中</span>
+            </div>
+            <div class="card-sub"><span class="fname">2027_森川照明_型錄報價.pdf</span></div>
+          </div>
+        </div>
+        <hr class="card-div">
+        <div class="card-body" style="padding-top:12px">
+          <div class="btn-row">
+            <button type="button" class="pill sm" data-act="cancelQueue">取消排隊</button>
+            <button type="button" class="pill sm" data-act="finishReading">看讀完結果</button>
+          </div>
+        </div>
+      </div>
+    `));
+    return parts.join('');
+  }
+
+  if (s === 'Offline') {
+    parts.push(userBubble('SL-510 軌道燈年約最低幾折？', FILES.catalog, `${ICONS.wifiOff}<span>沒網路，還沒送出</span>`, true));
+    parts.push(aiWrap(`
+      <p class="ai-text">現在沒網路，檔案和剛打的字都幫你留著。連上後再按一次送出。</p>
+      <div class="btn-row">
+        <button type="button" class="pill main" data-act="retryOffline">再試一次</button>
+        <button type="button" class="pill" data-act="clearToIdle">移掉這份</button>
+      </div>
+    `));
+    return parts.join('');
+  }
+
+  if (s === 'Send_failed') {
+    parts.push(userBubble('SL-510 年約幾折？', FILES.catalog, `${ICONS.warnXs}<span>沒送到</span>`, true));
+    parts.push(aiWrap(`
+      <p class="ai-text">這份檔案沒送到，我沒有看到內容，所以不能判斷裡面有沒有寫。要再送一次嗎？</p>
+      <div class="btn-row">
+        <button type="button" class="pill main" data-act="retrySend">再送一次</button>
+        <button type="button" class="pill" data-act="clearToIdle">移掉這份</button>
+      </div>
+    `));
+    return parts.join('');
+  }
+
+  if (s === 'Encrypted') {
+    parts.push(userBubble('', FILES.encrypted, `${ICONS.lock}<span>有密碼，讀不到</span>`, true));
+    parts.push(aiWrap(`
+      <p class="ai-text">這份 PDF 有設密碼，我打不開。換一份沒有密碼的檔案，或直接拍給我看。</p>
+      <div class="btn-row">
+        <button type="button" class="pill main" data-act="openFiles">換一份檔案</button>
+        <button type="button" class="pill" data-act="takePhoto">改用拍照</button>
+        <button type="button" class="pill" data-act="clearToIdle">移掉這份</button>
+      </div>
+    `));
+    return parts.join('');
+  }
+
+  if (s === 'Corrupted') {
+    parts.push(userBubble('', FILES.corrupted, `${ICONS.warnXs}<span>檔案壞掉了</span>`, true));
+    parts.push(aiWrap(`
+      <p class="ai-text">這份檔案壞掉了，打不開。換一份正常的，或直接拍給我看。</p>
+      <div class="btn-row">
+        <button type="button" class="pill main" data-act="openFiles">換一份檔案</button>
+        <button type="button" class="pill" data-act="takePhoto">改用拍照</button>
+        <button type="button" class="pill" data-act="clearToIdle">移掉這份</button>
+      </div>
+    `));
+    return parts.join('');
+  }
+
+  if (s === 'Too_large') {
+    parts.push(userBubble('', FILES.tooLarge, `${ICONS.warnXs}<span>超過 50 MB</span>`, true));
+    parts.push(aiWrap(`
+      <p class="ai-text">這份檔案有 58 MB，超過 50 MB 上限。請壓小一點或分開傳。</p>
+      <div class="btn-row">
+        <button type="button" class="pill main" data-act="openFiles">換一份檔案</button>
+        <button type="button" class="pill" data-act="clearToIdle">移掉這份</button>
+      </div>
+    `));
+    return parts.join('');
+  }
+
+  return '';
+}
+
+function renderComposer() {
+  const isOffline = APP.state === 'Offline';
+  const hasAttachment = !!APP.attached;
+  const canSend = !isOffline && (hasAttachment || APP.draft.trim().length > 0);
+  const placeholder = hasAttachment ? '想問什麼？也可直接送出' : '跟 Missy 說';
+
+  const tray = hasAttachment ? `
+    <div class="attach-tray">
+      ${fileThumbHtml(APP.attached)}
+      <div class="grow">
+        <div class="fname">${esc(APP.attached.name)}</div>
+        <div class="fsub">${esc(fileSubText(APP.attached))}</div>
+      </div>
+      <button type="button" class="ib" data-act="removeAttach" aria-label="拿掉檔案">${ICONS.closeSm}</button>
+    </div>
+    ${APP.state === 'Attached' ? `<div class="quick-prompts">
+      <button type="button" class="qchip" data-act="quickAsk">幫我查內容</button>
+      <button type="button" class="qchip" data-act="quickSave">記成公司資料</button>
+    </div>` : ''}
+  ` : '';
+
+  const note = isOffline
+    ? `<div class="composer-note warn">沒有網路，檔案和字都留著，連上後再送</div>`
+    : (APP.state === 'Reading' ? `<div class="composer-note">正在讀檔案，你一樣可以繼續問別的事</div>` : '');
+
+  return `<div class="composer">
+    ${note}
+    ${tray}
+    <div class="composer-row">
+      <button type="button" class="attach-btn" data-act="openPicker" aria-label="加入照片或檔案">${ICONS.plus}</button>
+      <div class="composer-input-wrap">
+        <textarea id="chatInput" rows="1" placeholder="${placeholder}" aria-label="跟 Missy 說">${esc(APP.draft)}</textarea>
+        <button type="button" class="ib" data-act="openRec" aria-label="用說的" style="width:40px;height:40px">${ICONS.mic}</button>
+      </div>
+      <button type="button" class="send-circle${canSend ? ' ready' : ''}" data-act="send" aria-label="送出" ${canSend ? '' : 'disabled'}>${ICONS.send}</button>
+    </div>
+  </div>`;
+}
+
+function renderSheet() {
+  if (!APP.sheet) return '';
+
+  if (APP.sheet === 'picker') {
+    return `<div class="scrim" data-scrim="1">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="加入照片或檔案">
+        <div class="sheet-handle"><span></span></div>
+        <div class="sheet-head">
+          <h3>加入照片或檔案</h3>
+          <button type="button" class="ib" data-act="closeSheet" aria-label="關閉">${ICONS.close}</button>
+        </div>
+        <div class="sheet-body">
+          <p class="sheet-note">跟拍名片（#376）共用同一個入口。PDF 或圖片都可以，單檔 50 MB 以下。</p>
+          <button type="button" class="action-row" data-act="takePhoto">
+            <span class="a-ico">${ICONS.camera}</span>
+            <span class="grow">
+              <span class="a-title">拍照</span>
+              <span class="a-sub">報價單、型錄翻拍或名片都可以</span>
+            </span>
+            ${ICONS.chev}
+          </button>
+          <button type="button" class="action-row" data-act="openPhotos">
+            <span class="a-ico">${ICONS.image}</span>
+            <span class="grow">
+              <span class="a-title">選照片</span>
+              <span class="a-sub">JPG、PNG、WebP、HEIC、GIF</span>
+            </span>
+            ${ICONS.chev}
+          </button>
+          <button type="button" class="action-row" data-act="openFiles">
+            <span class="a-ico">${ICONS.file}</span>
+            <span class="grow">
+              <span class="a-title">選檔案</span>
+              <span class="a-sub">PDF，單檔 50 MB 以下</span>
+            </span>
+            ${ICONS.chev}
+          </button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (APP.sheet === 'files') {
+    return `<div class="scrim" data-scrim="1">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="選檔案">
+        <div class="sheet-handle"><span></span></div>
+        <div class="sheet-head with-back">
+          <button type="button" class="ib" data-act="backToPicker" aria-label="返回">${ICONS.back}</button>
+          <h3>選檔案（虛構範例）</h3>
+          <button type="button" class="ib" data-act="closeSheet" aria-label="關閉">${ICONS.close}</button>
+        </div>
+        <div class="sheet-body">
+          <button type="button" class="action-row" data-act="pickFile" data-id="catalog">
+            <span class="a-ico">${ICONS.file}</span>
+            <span class="grow">
+              <span class="a-title fname">2027_森川照明_型錄報價.pdf</span>
+              <span class="a-sub">12 頁・3.4 MB</span>
+            </span>
+            ${ICONS.chev}
+          </button>
+          <button type="button" class="action-row" data-act="pickFile" data-id="contract">
+            <span class="a-ico">${ICONS.file}</span>
+            <span class="grow">
+              <span class="a-title fname">年度經銷合約草案.pdf</span>
+              <span class="a-sub">40 頁・8.2 MB（測只讀到一半）</span>
+            </span>
+            ${ICONS.chev}
+          </button>
+          <button type="button" class="action-row" data-act="pickFile" data-id="encrypted">
+            <span class="a-ico warn">${ICONS.lock}</span>
+            <span class="grow">
+              <span class="a-title fname">保密報價單_加密.pdf</span>
+              <span class="a-sub warn">1.2 MB・有密碼</span>
+            </span>
+            ${ICONS.chev}
+          </button>
+          <button type="button" class="action-row" data-act="pickFile" data-id="corrupted">
+            <span class="a-ico warn">${ICONS.warn}</span>
+            <span class="grow">
+              <span class="a-title fname">掃描附件_損壞.pdf</span>
+              <span class="a-sub warn">0.6 MB・壞掉的檔案</span>
+            </span>
+            ${ICONS.chev}
+          </button>
+          <button type="button" class="action-row" data-act="pickFile" data-id="tooLarge">
+            <span class="a-ico warn">${ICONS.warn}</span>
+            <span class="grow">
+              <span class="a-title fname">大型產品畫冊.pdf</span>
+              <span class="a-sub warn">58 MB・超過 50 MB</span>
+            </span>
+            ${ICONS.chev}
+          </button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (APP.sheet === 'photos') {
+    return `<div class="scrim" data-scrim="1">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="選照片">
+        <div class="sheet-handle"><span></span></div>
+        <div class="sheet-head with-back">
+          <button type="button" class="ib" data-act="backToPicker" aria-label="返回">${ICONS.back}</button>
+          <h3>選照片（虛構範例）</h3>
+          <button type="button" class="ib" data-act="closeSheet" aria-label="關閉">${ICONS.close}</button>
+        </div>
+        <div class="sheet-body">
+          <button type="button" class="action-row" data-act="pickFile" data-id="clearPhoto">
+            <span class="a-ico">${ICONS.image}</span>
+            <span class="grow">
+              <span class="a-title fname">清晰價目表.png</span>
+              <span class="a-sub">1.8 MB・清楚的圖片</span>
+            </span>
+            ${ICONS.chev}
+          </button>
+          <button type="button" class="action-row" data-act="pickFile" data-id="blurry">
+            <span class="a-ico warn">${ICONS.warn}</span>
+            <span class="grow">
+              <span class="a-title fname">翻拍報價單.jpg</span>
+              <span class="a-sub warn">2.1 MB・有點糊（會標出來）</span>
+            </span>
+            ${ICONS.chev}
+          </button>
+          <button type="button" class="action-row" data-act="pickFile" data-id="card376">
+            <span class="a-ico">${ICONS.card}</span>
+            <span class="grow">
+              <span class="a-title fname">周店長名片.jpg</span>
+              <span class="a-sub">1.4 MB・走名片規則（#376）</span>
+            </span>
+            ${ICONS.chev}
+          </button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (APP.sheet === 'source') {
+    const src = SOURCE_PAGES[APP.sourceId] || SOURCE_PAGES.p3;
+    return `<div class="scrim" data-scrim="1">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="來源頁面">
+        <div class="sheet-handle"><span></span></div>
+        <div class="sheet-head">
+          <h3>來源：第 ${src.page} 頁</h3>
+          <button type="button" class="ib" data-act="closeSheet" aria-label="關閉">${ICONS.close}</button>
+        </div>
+        <div class="sheet-body">
+          <p class="sheet-note"><span class="fname">${esc(src.file)}</span></p>
+          <div class="page-preview">
+            <div class="page-preview-head">
+              <span>${esc(src.heading)}</span>
+              <span class="tnum">${src.page} / ${src.total}</span>
+            </div>
+            <div class="page-preview-body">
+              <p style="margin:0;color:var(--mut)">${esc(src.before)}</p>
+              <div class="page-quote"><strong>第 ${src.page} 頁原文：</strong>${esc(src.quote)}</div>
+              <p style="margin:0;color:var(--mut)">${esc(src.after)}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (APP.sheet === 'editItem') {
+    const item = APP.savedItems.find(x => x.id === APP.editingItemId) || APP.savedItems[0];
+    return `<div class="scrim" data-scrim="1">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="修改記下的資料">
+        <div class="sheet-handle"><span></span></div>
+        <div class="sheet-head">
+          <h3>修改：${esc(item.label)}</h3>
+          <button type="button" class="ib" data-act="closeSheet" aria-label="關閉">${ICONS.close}</button>
+        </div>
+        <div class="sheet-body">
+          <p class="edit-label">內容</p>
+          <textarea id="editItemInput" class="edit-field" rows="3">${esc(item.value)}</textarea>
+          <p class="sheet-note">改完後會直接更新這張卡，之後問產品也會用你改過的。</p>
+        </div>
+        <div class="sheet-foot">
+          <button type="button" class="pill main" data-act="saveEditItem">存好</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (APP.sheet === 'editBlurry') {
+    const item = APP.blurryItems.find(x => x.id === APP.editingBlurryId) || APP.blurryItems[0];
+    return `<div class="scrim" data-scrim="1">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="確認模糊欄位">
+        <div class="sheet-handle"><span></span></div>
+        <div class="sheet-head">
+          <h3>確認：${esc(item.label)}</h3>
+          <button type="button" class="ib" data-act="closeSheet" aria-label="關閉">${ICONS.close}</button>
+        </div>
+        <div class="sheet-body">
+          <div class="edit-hint">${esc(item.hint)}</div>
+          <p class="edit-label">正確的${esc(item.label)}</p>
+          <input id="editBlurryInput" class="edit-field" type="text" value="${esc(item.value)}">
+        </div>
+        <div class="sheet-foot">
+          <button type="button" class="pill main" data-act="saveEditBlurry">確認無誤</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (APP.sheet === 'brandPick') {
+    const options = ['禾日選物', '晴禾餐飲', '晨光商行'];
+    return `<div class="scrim" data-scrim="1">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="換品牌">
+        <div class="sheet-handle"><span></span></div>
+        <div class="sheet-head">
+          <h3>換品牌</h3>
+          <button type="button" class="ib" data-act="closeSheet" aria-label="關閉">${ICONS.close}</button>
+        </div>
+        <div class="sheet-body">
+          ${options.map(b => `<button type="button" class="action-row" data-act="pickBrand" data-name="${esc(b)}">
+            <span class="mono">${esc(b[0])}</span>
+            <span class="grow"><span class="a-title">${esc(b)}</span></span>
+            ${APP.cardBrand === b ? `<span class="chip chip-done">目前</span>` : ICONS.chev}
+          </button>`).join('')}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  return '';
+}
+
+function renderRecordingOverlay() {
+  if (APP.state !== 'Recording') return '';
+  const bars = [18, 34, 26, 48, 30, 52, 22, 42, 36, 20, 44, 28, 38, 16];
+  return `<div class="rec-screen" role="dialog" aria-modal="true" aria-label="錄音中">
+    <div class="rec-top">
+      <div class="rec-status"><span class="rec-dot" aria-hidden="true"></span>正在聽你說</div>
+    </div>
+    <div class="rec-body">
+      ${APP.attached ? `<div class="rec-file-pill">${ICONS.file}<span>${esc(APP.attached.name)}</span></div>` : ''}
+      <div class="rec-wave" aria-hidden="true">${bars.map(h => `<span style="height:${h}px"></span>`).join('')}</div>
+      <div class="rec-timer tnum">00:06</div>
+      <p class="rec-hint">直接說想問什麼，或說「記成公司資料」。</p>
+      <p class="rec-note">這段錄音只會轉成文字，跟檔案一起送出。</p>
+    </div>
+    <div class="rec-actions">
+      <button type="button" class="rec-stop" data-act="stopRec"><span class="rec-stop-sq" aria-hidden="true"></span>說完了</button>
+      <button type="button" class="rec-cancel" data-act="cancelRec">取消</button>
+    </div>
+  </div>`;
+}
+
+function buildScreenHtml() {
+  const snackHtml = APP.snack ? `<div class="snack-inline" role="status">
+    <span>${esc(APP.snack.text)}</span>
+    ${APP.snack.hasUndo ? `<button type="button" data-act="snackUndo">復原</button>` : ''}
+  </div>` : '';
+
+  return `
+    ${statusBarHtml()}
+    <div class="chat-backdrop">
+      <div class="chat-sheet">
+        <div class="chat-sheet-handle" aria-hidden="true"><span></span></div>
+        <div class="chat-top">
+          <div class="chat-brand">
+            ${missySvg(30)}
+            <h2>Missy</h2>
+          </div>
+          <button type="button" class="ib" data-act="closeChat" aria-label="收起 Missy">${ICONS.down}</button>
+        </div>
+        <div class="chat-list" id="chatList">
+          ${renderChatMessages()}
+        </div>
+        ${snackHtml}
+        ${renderComposer()}
+      </div>
+    </div>
+    ${renderSheet()}
+    ${renderRecordingOverlay()}
+  `;
+}
+
+function render() {
+  document.documentElement.style.setProperty('--k', String(APP.k));
+  document.body.classList.toggle('rm', APP.rm);
+
+  const screen = document.getElementById('screen');
+  screen.innerHTML = buildScreenHtml();
+
+  enhanceText(screen);
+
+  const list = document.getElementById('chatList');
+  if (list) list.scrollTop = list.scrollHeight;
+
+  const input = document.getElementById('chatInput');
+  if (input) {
+    input.addEventListener('input', () => {
+      APP.draft = input.value;
+      const sendBtn = screen.querySelector('[data-act="send"]');
+      const isOffline = APP.state === 'Offline';
+      const ready = !isOffline && (!!APP.attached || APP.draft.trim().length > 0);
+      if (sendBtn) {
+        sendBtn.classList.toggle('ready', ready);
+        sendBtn.disabled = !ready;
+      }
+    });
+  }
+
+  renderSide();
+}
+
+function renderSide() {
+  const st = STATES.find(x => x.id === APP.state) || STATES[0];
+  document.getElementById('stateCount').textContent = String(STATES.length);
+  document.getElementById('curState').innerHTML = `
+    <b>${esc(st.name)}</b> <span style="color:var(--mut);font-size:13px">(${esc(st.id)})</span>
+    <dl>
+      <dt>怎麼來</dt><dd>${esc(st.enter)}</dd>
+      <dt>看得到</dt><dd>${esc(st.shows)}</dd>
+      <dt>可操作</dt><dd>${esc(st.acts)}</dd>
+    </dl>
+  `;
+
+  const navHtml = STATE_GROUPS.map(([g, label]) => `
+    <div>
+      <div class="grp">${esc(label)}</div>
+      <div class="btns">${STATES.filter(x => x.g === g).map(x =>
+        `<button type="button" data-jump="${x.id}" class="${x.id === APP.state ? 'on' : ''}">${esc(x.name)}</button>`
+      ).join('')}</div>
+    </div>
+  `).join('');
+  document.getElementById('stateNav').innerHTML = navHtml;
+
+  document.getElementById('mobileStateNav').innerHTML = STATES.map(x =>
+    `<button type="button" class="mbtn${x.id === APP.state ? ' on' : ''}" data-jump="${x.id}">${esc(x.name)}</button>`
+  ).join('');
+
+  document.getElementById('stateTable').innerHTML = `
+    <thead><tr><th>狀態</th><th>怎麼來</th><th>看得到</th></tr></thead>
+    <tbody>${STATES.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.enter)}</td><td>${esc(x.shows)}</td></tr>`).join('')}</tbody>
+  `;
+
+  document.querySelectorAll('[data-k]').forEach(btn => {
+    btn.classList.toggle('on', Number(btn.dataset.k) === APP.k);
+  });
+}
+
+/* ==========================================================================
+   點擊互動
+   ========================================================================== */
+document.addEventListener('click', e => {
+  const jumpBtn = e.target.closest('[data-jump]');
+  if (jumpBtn) {
+    applyState(jumpBtn.dataset.jump);
+    closeMobileTools();
+    return;
+  }
+
+  const kBtn = e.target.closest('[data-k]');
+  if (kBtn) {
+    APP.k = Number(kBtn.dataset.k);
+    render();
+    return;
+  }
+
+  if (e.target.matches('.scrim[data-scrim="1"]')) {
+    if (APP.state === 'Picker' || APP.state === 'Picker_files' || APP.state === 'Picker_photos') APP.state = 'Idle';
+    if (APP.state === 'Source_page') APP.state = 'Ask_answer';
+    if (APP.state === 'Edit_item') APP.state = 'Saved_card';
+    if (APP.state === 'Blurry_edit') APP.state = 'Blurry';
+    APP.sheet = null;
+    render();
+    return;
+  }
+
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act;
+
+  if (act === 'closeChat') {
+    resetApp('Idle');
+    showSnack('已收起對話（示意稿重置回空白對話）');
+    render();
+    return;
+  }
+  if (act === 'openPicker') {
+    APP.sheet = 'picker';
+    if (APP.state === 'Idle') APP.state = 'Picker';
+    render();
+    return;
+  }
+  if (act === 'backToPicker') {
+    APP.sheet = 'picker';
+    if (APP.state === 'Picker_files' || APP.state === 'Picker_photos') APP.state = 'Picker';
+    render();
+    return;
+  }
+  if (act === 'closeSheet') {
+    if (APP.state === 'Picker' || APP.state === 'Picker_files' || APP.state === 'Picker_photos') APP.state = 'Idle';
+    if (APP.state === 'Source_page') APP.state = 'Ask_answer';
+    if (APP.state === 'Edit_item') APP.state = 'Saved_card';
+    if (APP.state === 'Blurry_edit') APP.state = 'Blurry';
+    APP.sheet = null;
+    render();
+    return;
+  }
+  if (act === 'openFiles') {
+    APP.sheet = 'files';
+    render();
+    return;
+  }
+  if (act === 'openPhotos') {
+    APP.sheet = 'photos';
+    render();
+    return;
+  }
+  if (act === 'takePhoto') {
+    APP.sheet = null;
+    APP.attached = FILES.blurry;
+    APP.draft = '';
+    APP.state = 'Attached';
+    render();
+    return;
+  }
+  if (act === 'pickFile') {
+    const id = el.dataset.id;
+    APP.sheet = null;
+    if (id === 'encrypted') { APP.attached = null; APP.state = 'Encrypted'; render(); return; }
+    if (id === 'corrupted') { APP.attached = null; APP.state = 'Corrupted'; render(); return; }
+    if (id === 'tooLarge') { APP.attached = null; APP.state = 'Too_large'; render(); return; }
+    if (id === 'blurry') { APP.attached = null; APP.state = 'Blurry'; render(); return; }
+    if (id === 'card376') { APP.attached = null; APP.state = 'Card_376'; render(); return; }
+    APP.attached = FILES[id] || FILES.catalog;
+    APP.draft = '';
+    APP.state = 'Attached';
+    render();
+    return;
+  }
+  if (act === 'removeAttach') {
+    APP.attached = null;
+    APP.state = 'Idle';
+    render();
+    return;
+  }
+  if (act === 'quickAsk') {
+    APP.draft = '這份 SL-510 軌道燈年約最低幾折？保固多久？';
+    APP.attached = null;
+    APP.state = 'Reading';
+    APP.readingFile = null;
+  APP.readingPage = 4;
+    render();
+    return;
+  }
+  if (act === 'quickSave') {
+    APP.draft = '';
+    APP.attached = null;
+    APP.savedUndone = false;
+    APP.state = 'Saved_card';
+    render();
+    return;
+  }
+  if (act === 'send') {
+    const txt = APP.draft.trim();
+    const f = APP.attached;
+    if (!f && !txt) return;
+    if (f && f.id === 'contract') {
+      APP.attached = null; APP.draft = ''; APP.state = 'Partial'; render(); return;
+    }
+    if (f && f.id === 'blurry') {
+      APP.attached = null; APP.draft = ''; APP.state = 'Blurry'; render(); return;
+    }
+    if (f && /記|存|公司資料/.test(txt)) {
+      APP.attached = null; APP.draft = ''; APP.savedUndone = false; APP.state = 'Saved_card'; render(); return;
+    }
+    if (f && !txt) {
+      APP.attached = null; APP.state = 'Ask_intent'; render(); return;
+    }
+    APP.attached = null;
+    APP.draft = '';
+    APP.state = 'Ask_answer';
+    render();
+    return;
+  }
+  if (act === 'openRec') {
+    if (!APP.attached) APP.attached = FILES.catalog;
+    APP.state = 'Recording';
+    render();
+    return;
+  }
+  if (act === 'cancelRec') {
+    APP.state = APP.attached ? 'Attached' : 'Idle';
+    render();
+    return;
+  }
+  if (act === 'stopRec') {
+    APP.attached = null;
+    APP.draft = '';
+    APP.savedUndone = false;
+    APP.state = 'Saved_card';
+    showSnack('已聽懂：「幫我記成公司資料」');
+    render();
+    return;
+  }
+  if (act === 'chooseSave') {
+    APP.savedUndone = false;
+    APP.state = 'Saved_card';
+    render();
+    return;
+  }
+  if (act === 'chooseOnce') {
+    APP.state = 'Ask_answer';
+    render();
+    return;
+  }
+  if (act === 'finishReading') {
+    APP.state = 'Ask_answer';
+    render();
+    return;
+  }
+  if (act === 'openSource') {
+    APP.sourceId = el.dataset.id || 'p3';
+    APP.sheet = 'source';
+    render();
+    return;
+  }
+  if (act === 'openEditItem') {
+    APP.editingItemId = el.dataset.id || 'k1';
+    APP.sheet = 'editItem';
+    render();
+    return;
+  }
+  if (act === 'saveEditItem') {
+    const inp = document.getElementById('editItemInput');
+    const item = APP.savedItems.find(x => x.id === APP.editingItemId);
+    if (item && inp && inp.value.trim()) {
+      item.value = inp.value.trim();
+      item.edited = true;
+    }
+    APP.sheet = null;
+    APP.state = 'Saved_card';
+    showSnack('已修改');
+    render();
+    return;
+  }
+  if (act === 'undoSave') {
+    APP.savedUndone = true;
+    APP.state = 'Saved_undone';
+    showSnack('已復原，沒有存成公司資料', () => { APP.savedUndone = false; APP.state = 'Saved_card'; render(); });
+    render();
+    return;
+  }
+  if (act === 'redoSave') {
+    APP.savedUndone = false;
+    APP.state = 'Saved_card';
+    render();
+    return;
+  }
+  if (act === 'snackUndo') {
+    const fn = APP.snack && APP.snack.undoFn;
+    APP.snack = null;
+    if (fn) fn();
+    else render();
+    return;
+  }
+  if (act === 'openEditBlurry') {
+    APP.editingBlurryId = el.dataset.id || 'b1';
+    APP.sheet = 'editBlurry';
+    render();
+    return;
+  }
+  if (act === 'saveEditBlurry') {
+    const inp = document.getElementById('editBlurryInput');
+    const item = APP.blurryItems.find(x => x.id === APP.editingBlurryId);
+    if (item && inp && inp.value.trim()) {
+      item.value = inp.value.trim();
+      item.confirmed = true;
+    }
+    APP.sheet = null;
+    APP.state = 'Blurry';
+    showSnack('已確認這欄');
+    render();
+    return;
+  }
+  if (act === 'confirmBrand') {
+    APP.cardBrandOk = true;
+    showSnack(`已放進「${APP.cardBrand}」`);
+    render();
+    return;
+  }
+  if (act === 'openBrandPick') {
+    APP.sheet = 'brandPick';
+    render();
+    return;
+  }
+  if (act === 'pickBrand') {
+    APP.cardBrand = el.dataset.name || '禾日選物';
+    APP.cardBrandOk = true;
+    APP.sheet = null;
+    showSnack(`已改放「${APP.cardBrand}」`);
+    render();
+    return;
+  }
+  if (act === 'undoCard376') {
+    APP.cardUndone = true;
+    render();
+    return;
+  }
+  if (act === 'redoCard376') {
+    APP.cardUndone = false;
+    render();
+    return;
+  }
+  if (act === 'resumeContract') {
+    APP.state = 'Reading';
+    APP.readingFile = FILES.contract;
+    APP.readingPage = 19;
+    render();
+    return;
+  }
+  if (act === 'stopPartial') {
+    APP.partialStopped = true;
+    render();
+    return;
+  }
+  if (act === 'cancelQueue' || act === 'clearToIdle') {
+    resetApp('Idle');
+    showSnack('已移掉這份檔案');
+    render();
+    return;
+  }
+  if (act === 'retryOffline' || act === 'retrySend') {
+    APP.attached = null;
+    APP.draft = '';
+    APP.state = 'Reading';
+    APP.readingPage = 2;
+    render();
+    return;
+  }
+});
+
+/* 控制列與手機工具 */
+document.getElementById('chkRm').addEventListener('change', e => {
+  APP.rm = e.target.checked;
+  render();
+});
+document.getElementById('btnReset').addEventListener('click', () => applyState('Idle'));
+document.getElementById('btnJumpAsk').addEventListener('click', () => applyState('Reading'));
+document.getElementById('btnJumpSave').addEventListener('click', () => applyState('Saved_card'));
+
+const mBtn = document.getElementById('mobileToolsBtn');
+const mScrim = document.getElementById('mobileToolsScrim');
+const mPanel = document.getElementById('mobileToolsPanel');
+function openMobileTools() {
+  mScrim.hidden = false;
+  mPanel.hidden = false;
+  mBtn.setAttribute('aria-expanded', 'true');
+}
+function closeMobileTools() {
+  mScrim.hidden = true;
+  mPanel.hidden = true;
+  mBtn.setAttribute('aria-expanded', 'false');
+}
+mBtn.addEventListener('click', openMobileTools);
+mScrim.addEventListener('click', closeMobileTools);
+document.getElementById('mobileToolsClose').addEventListener('click', closeMobileTools);
+document.getElementById('mobileBtnReset').addEventListener('click', () => { applyState('Idle'); closeMobileTools(); });
+
+/* URL 參數啟動（?shot=1&rm=1&s=<stateId>&k=<1|1.3>） */
+const params = new URLSearchParams(location.search);
+if (params.get('shot') === '1') document.body.classList.add('shot');
+if (params.get('rm') === '1') { APP.rm = true; document.getElementById('chkRm').checked = true; }
+const pk = Number(params.get('k'));
+if (pk === 1 || pk === 1.3) APP.k = pk;
+const ps = params.get('s');
+applyState(ps && STATES.some(x => x.id === ps) ? ps : 'Idle');
+
+/* 檢查入口 */
+globalThis.__MOCK__ = {
+  STATES,
+  setView(stateId, k = 1) {
+    APP.k = k;
+    APP.rm = true;
+    applyState(stateId);
+  },
+  rawState(stateId, k = 1) {
+    APP.k = k;
+    APP.rm = true;
+    applyState(stateId);
+    const d = document.createElement('div');
+    d.innerHTML = buildScreenHtml();
+    return d.textContent;
+  }
+};
+</script>
+</body>
+</html>
