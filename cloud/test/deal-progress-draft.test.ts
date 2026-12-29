@@ -188,6 +188,30 @@ async function setup() {
 }
 
 describe("會後草稿建議勾推進清單", () => {
+  it("review 留目前後不再提示更舊那場", async () => {
+    const { meeting, write, decide, candidates } = await setup();
+    await write("signing_date", { term: { date: "2027-02-01" } });
+    await meeting("rec_review_older", [signingDate]);
+    const latest = await meeting("rec_review_latest", [
+      { ...signingDate, valueJson: JSON.stringify({ date: "2027-01-18" }), quote: "改到十八日簽" },
+    ], undefined, "2026-12-12T06:00:00.000Z");
+    expect((await decide(latest.draftId, "signing_date", "KEEP", 1)).receipt.status).toBe(APPLIED);
+    expect((await candidates()).filter(x => x.state === PENDING)).toEqual([]);
+  });
+  it("review 純推進原話到期後重送成交日不再回傳", async () => {
+    const { meeting, plain, deal, token, mutation, sqlOf, runAlarm } = await setup();
+    await meeting("rec_review_quote", [signingDate]);
+    const json = { mutation: mutation(0), date: "2030-01-15" };
+    const replay = () => call<ResultJson>(plain, "POST", "/v1/deals/" + deal.dealId + "/expected-close", { token, json });
+    const first = await replay();
+    expect(first.status).toBe(200);
+    expect(JSON.stringify(first.body)).toContain(signingDate.quote);
+    await sqlOf(sql => { sql.exec("UPDATE draft_progress_candidate SET expires_at = '2000-01-01T00:00:00.000Z'"); });
+    expect(await runAlarm()).toBe(true);
+    const second = await replay();
+    expect(second.status).toBe(200);
+    expect(JSON.stringify(second.body)).not.toContain(signingDate.quote);
+  });
   beforeEach(resetGlobalUsage);
 
   it("會議明確講到的直接記到商機：帶值、原句和時間，記成 Missy 直接做的", async () => {

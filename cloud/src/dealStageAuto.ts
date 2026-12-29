@@ -4,6 +4,7 @@ import { DraftAutoState } from "../../contract/gen/ts/missy/v2/auto_state_pb.js"
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { planStageAutoApply } from "./dealAutoRules";
 import type { SqlExecutor } from "./migrations";
+import { scrubReceiptQuotesForDrafts } from "./receiptQuotes";
 import { maybeText, num } from "./rows";
 
 const MAX_QUOTE_CHARS = 60;
@@ -87,6 +88,95 @@ function setDealStage(sql: SqlExecutor, dealId: string, stage: DealStage, stageH
   );
 }
 
+function loadStageBase(sql: SqlExecutor, dealId: string): DealStage | null {
+  const row = sql.exec("SELECT stage FROM deal_stage_auto_base WHERE deal_id = ?", dealId).toArray()[0];
+  return row === undefined ? null : (num(row, "stage") as DealStage);
+}
+
+function ensureStageBase(sql: SqlExecutor, dealId: string, stage: DealStage): void {
+  sql.exec("INSERT OR IGNORE INTO deal_stage_auto_base (deal_id, stage) VALUES (?, ?)", dealId, stage);
+}
+
+function deleteStageBase(sql: SqlExecutor, dealId: string): void {
+  sql.exec("DELETE FROM deal_stage_auto_base WHERE deal_id = ?", dealId);
+}
+
+/** 依還留在這案的會議重算階段擁有者、階段值與自動階段紀錄；復原、改歸、刪掉一場都走這裡。 */
+function reconcileStage(sql: SqlExecutor, dealId: string): boolean {
+  const deal = loadDealStage(sql, dealId);
+  if (deal === null || deal.stageHuman) return false;
+  const base = loadStageBase(sql, dealId);
+  const eligible = stageCandidatesOfDeal(sql, dealId).filter(
+    (candidate) => candidate.autoState === DraftAutoState.APPLIED || candidate.autoState === DraftAutoState.SUPERSEDED,
+  );
+  const now = new Date().toISOString();
+  if (eligible.length === 0) {
+    if (base === null) return false;
+    if (deal.stage !== base) setDealStage(sql, dealId, base, false, deal.stageRevision + 1, now);
+    sql.exec("DELETE FROM deal_stage_change WHERE deal_id = ? AND actor = 0", dealId);
+    deleteStageBase(sql, dealId);
+    return true;
+  }
+  const owner = eligible[eligible.length - 1]!;
+  const desired = owner.stage;
+  let revision = deal.stageRevision;
+  if (deal.stage !== desired) {
+    revision = deal.stageRevision + 1;
+    setDealStage(sql, dealId, desired, false, revision, now);
+  }
+  const previousStage =
+    eligible.length >= 2 ? eligible[eligible.length - 2]!.stage : base ?? owner.previousStage;
+  let stateChanged = false;
+  for (const candidate of eligible) {
+    if (candidate.draftId === owner.draftId) {
+      if (
+        candidate.autoState !== DraftAutoState.APPLIED ||
+        candidate.autoRevision !== revision ||
+        candidate.previousStage !== previousStage
+      ) {
+        sql.exec(
+          "UPDATE draft_stage_candidate SET auto_state = ?, previous_stage = ?, auto_revision = ? WHERE draft_id = ?",
+          DraftAutoState.APPLIED,
+          previousStage,
+          revision,
+          candidate.draftId,
+        );
+        stateChanged = true;
+      }
+    } else if (candidate.autoState !== DraftAutoState.SUPERSEDED || candidate.autoRevision !== 0) {
+      sql.exec(
+        "UPDATE draft_stage_candidate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?",
+        DraftAutoState.SUPERSEDED,
+        candidate.draftId,
+      );
+      stateChanged = true;
+    }
+  }
+  sql.exec("DELETE FROM deal_stage_change WHERE deal_id = ? AND actor = 0", dealId);
+  let from = base ?? eligible[0]!.previousStage;
+  if (base === null && from === DealStage.UNSPECIFIED) {
+    from = desired;
+    ensureStageBase(sql, dealId, from);
+  }
+  for (const candidate of eligible) {
+    if (candidate.stage === from) continue;
+    sql.exec(
+      `INSERT INTO deal_stage_change (deal_id, from_stage, to_stage, changed_at, actor, draft_id, quote, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      dealId,
+      from,
+      candidate.stage,
+      now,
+      0,
+      candidate.draftId,
+      candidate.quote,
+      candidate.expiresAt,
+    );
+    from = candidate.stage;
+  }
+  return revision !== deal.stageRevision || stateChanged;
+}
+
 /** 整理出草稿時記下這一場講到的階段；新草稿直接記到商機，成交／未成交或衝突留著問。 */
 export function recordDraftStage(
   sql: SqlExecutor,
@@ -121,68 +211,54 @@ export function autoApplyDraftStage(sql: SqlExecutor, draftId: string, dealId: s
   const deal = loadDealStage(sql, dealId);
   if (deal === null) return false;
   const setState = (state: DraftAutoState): void => {
-    sql.exec("UPDATE draft_stage_candidate SET auto_state = ? WHERE draft_id = ?", state, draftId);
+    sql.exec("UPDATE draft_stage_candidate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?", state, draftId);
   };
-  // 兩場會議先後到、順序相反時，以會議時間較新的那一場為準；較晚送到的舊會議不蓋掉新結果。
-  const newer = sql
-    .exec(
-      `SELECT 1 FROM draft_stage_candidate c JOIN draft d ON d.draft_id = c.draft_id
-        WHERE d.deal_id = ? AND c.draft_id <> ? AND c.auto_state = ? AND c.occurred_at > ?
-        LIMIT 1`,
-      dealId,
-      draftId,
-      DraftAutoState.APPLIED,
-      candidate.occurredAt,
-    )
-    .toArray();
-  const decision = planStageAutoApply({
-    autoEnabled,
-    currentStage: deal.stage,
-    targetStage: candidate.stage,
-    stageHuman: deal.stageHuman,
-    closedCurrent: isClosedStage(deal.stage),
-    closedTarget: isClosedStage(candidate.stage),
-    newerApplied: newer.length > 0,
-  });
-  if (decision === "skip") return false;
-  if (decision === "superseded") {
+  if (!autoEnabled) return false;
+  const candidates = stageCandidatesOfDeal(sql, dealId);
+  const newer = candidates.some(
+    (row) =>
+      row.draftId !== draftId &&
+      row.autoState === DraftAutoState.APPLIED &&
+      row.occurredAt > candidate.occurredAt,
+  );
+  if (newer) {
     setState(DraftAutoState.SUPERSEDED);
     return false;
   }
-  if (decision === "pending") {
+  if (isClosedStage(candidate.stage) || isClosedStage(deal.stage) || deal.stageHuman) {
     setState(DraftAutoState.PENDING);
     return false;
   }
-  const now = new Date().toISOString();
-  const nextRevision = deal.stageRevision + 1;
-  setDealStage(sql, dealId, candidate.stage, false, nextRevision, now);
-  sql.exec(
-    `INSERT INTO deal_stage_change (deal_id, from_stage, to_stage, changed_at, actor, draft_id, quote, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    dealId,
-    deal.stage,
-    candidate.stage,
-    now,
-    0,
-    draftId,
-    candidate.quote,
-    candidate.expiresAt,
-  );
+  const owner = candidates.filter((row) => row.autoState === DraftAutoState.APPLIED).at(-1);
+  if (candidate.stage === deal.stage) {
+    if (owner !== undefined && owner.stage === candidate.stage && candidate.occurredAt > owner.occurredAt) {
+      ensureStageBase(sql, dealId, owner.previousStage !== DealStage.UNSPECIFIED ? owner.previousStage : deal.stage);
+      sql.exec(
+        "UPDATE draft_stage_candidate SET auto_state = ?, previous_stage = ?, auto_revision = ? WHERE draft_id = ?",
+        DraftAutoState.APPLIED,
+        owner.stage,
+        deal.stageRevision,
+        draftId,
+      );
+      reconcileStage(sql, dealId);
+      return true;
+    }
+    setState(DraftAutoState.SUPERSEDED);
+    return false;
+  }
+  if (candidate.stage <= deal.stage) {
+    setState(DraftAutoState.SUPERSEDED);
+    return false;
+  }
+  ensureStageBase(sql, dealId, deal.stage);
   sql.exec(
     "UPDATE draft_stage_candidate SET auto_state = ?, previous_stage = ?, auto_revision = ? WHERE draft_id = ?",
     DraftAutoState.APPLIED,
     deal.stage,
-    nextRevision,
+    deal.stageRevision + 1,
     draftId,
   );
-  sql.exec(
-    `UPDATE draft_stage_candidate SET auto_state = ?, auto_revision = 0
-      WHERE auto_state = ? AND draft_id <> ? AND draft_id IN (SELECT draft_id FROM draft WHERE deal_id = ?)`,
-    DraftAutoState.SUPERSEDED,
-    DraftAutoState.APPLIED,
-    draftId,
-    dealId,
-  );
+  reconcileStage(sql, dealId);
   return true;
 }
 
@@ -191,33 +267,49 @@ export function moveDraftStage(sql: SqlExecutor, draftId: string, from: string |
   if (from === to) return;
   const candidate = stageCandidateOfDraft(sql, draftId);
   if (candidate === null) return;
-  let needsApply = candidate.autoState === DraftAutoState.UNSPECIFIED;
+  let needsApply = false;
+  if (candidate.autoState === DraftAutoState.UNDONE || candidate.autoState === DraftAutoState.KEPT) return;
   if (candidate.autoState === DraftAutoState.PENDING) {
-    sql.exec("UPDATE draft_stage_candidate SET auto_state = ? WHERE draft_id = ?", DraftAutoState.UNSPECIFIED, draftId);
+    sql.exec(
+      "UPDATE draft_stage_candidate SET auto_state = ?, previous_stage = 0, auto_revision = 0 WHERE draft_id = ?",
+      DraftAutoState.UNSPECIFIED,
+      draftId,
+    );
     needsApply = true;
   } else if (candidate.autoState === DraftAutoState.APPLIED) {
     const deal = from === null ? null : loadDealStage(sql, from);
     const untouched =
-      from !== null && deal !== null && deal.stage === candidate.stage && deal.stageRevision === candidate.autoRevision;
+      from !== null &&
+      deal !== null &&
+      !deal.stageHuman &&
+      deal.stage === candidate.stage &&
+      deal.stageRevision === candidate.autoRevision;
     if (untouched) {
-      const now = new Date().toISOString();
-      setDealStage(sql, from, candidate.previousStage, false, deal.stageRevision + 1, now);
-      sql.exec(
-        "DELETE FROM deal_stage_change WHERE deal_id = ? AND draft_id = ? AND from_stage = ? AND to_stage = ?",
-        from,
-        draftId,
-        candidate.previousStage,
-        candidate.stage,
-      );
       sql.exec(
         "UPDATE draft_stage_candidate SET auto_state = ?, previous_stage = 0, auto_revision = 0 WHERE draft_id = ?",
         DraftAutoState.UNSPECIFIED,
         draftId,
       );
+      if (from !== null) reconcileStage(sql, from);
       needsApply = true;
     } else {
-      sql.exec("UPDATE draft_stage_candidate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?", DraftAutoState.KEPT, draftId);
+      sql.exec(
+        "UPDATE draft_stage_candidate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?",
+        DraftAutoState.KEPT,
+        draftId,
+      );
+      return;
     }
+  } else if (candidate.autoState === DraftAutoState.SUPERSEDED) {
+    sql.exec(
+      "UPDATE draft_stage_candidate SET auto_state = ?, previous_stage = 0, auto_revision = 0 WHERE draft_id = ?",
+      DraftAutoState.UNSPECIFIED,
+      draftId,
+    );
+    if (from !== null) reconcileStage(sql, from);
+    needsApply = true;
+  } else if (candidate.autoState === DraftAutoState.UNSPECIFIED) {
+    needsApply = true;
   }
   if (to !== null && needsApply) autoApplyDraftStage(sql, draftId, to);
 }
@@ -237,37 +329,41 @@ export function undoDraftStageAuto(sql: SqlExecutor, draftId: string, includePen
   if (candidate.autoState === DraftAutoState.KEPT) return { changed: false, kept: 1, conflict: true };
   if (candidate.autoState === DraftAutoState.PENDING) {
     if (!includePending) return { changed: false, kept: 0, conflict: false };
-    sql.exec("UPDATE draft_stage_candidate SET auto_state = ? WHERE draft_id = ?", DraftAutoState.UNDONE, draftId);
+    sql.exec(
+      "UPDATE draft_stage_candidate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?",
+      DraftAutoState.UNDONE,
+      draftId,
+    );
     return { changed: true, kept: 0, conflict: false };
   }
   if (candidate.autoState !== DraftAutoState.APPLIED) return { changed: false, kept: 0, conflict: true };
   const draft = sql.exec("SELECT deal_id FROM draft WHERE draft_id = ?", draftId).toArray()[0];
   const dealId = draft === undefined ? null : maybeText(draft, "deal_id");
   if (dealId === null) {
-    sql.exec("UPDATE draft_stage_candidate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?", DraftAutoState.UNDONE, draftId);
+    sql.exec(
+      "UPDATE draft_stage_candidate SET auto_state = ?, previous_stage = 0, auto_revision = 0 WHERE draft_id = ?",
+      DraftAutoState.UNDONE,
+      draftId,
+    );
     return { changed: true, kept: 0, conflict: false };
   }
   const deal = loadDealStage(sql, dealId);
   const untouched =
-    deal !== null && deal.stage === candidate.stage && deal.stageRevision === candidate.autoRevision;
+    deal !== null && !deal.stageHuman && deal.stage === candidate.stage && deal.stageRevision === candidate.autoRevision;
   if (!untouched) {
-    sql.exec("UPDATE draft_stage_candidate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?", DraftAutoState.KEPT, draftId);
+    sql.exec(
+      "UPDATE draft_stage_candidate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?",
+      DraftAutoState.KEPT,
+      draftId,
+    );
     return { changed: false, kept: 1, conflict: true };
   }
-  const now = new Date().toISOString();
-  setDealStage(sql, dealId, candidate.previousStage, false, deal.stageRevision + 1, now);
-  sql.exec(
-    "DELETE FROM deal_stage_change WHERE deal_id = ? AND draft_id = ? AND from_stage = ? AND to_stage = ?",
-    dealId,
-    draftId,
-    candidate.previousStage,
-    candidate.stage,
-  );
   sql.exec(
     "UPDATE draft_stage_candidate SET auto_state = ?, previous_stage = 0, auto_revision = 0 WHERE draft_id = ?",
     DraftAutoState.UNDONE,
     draftId,
   );
+  reconcileStage(sql, dealId);
   return { changed: true, kept: 0, conflict: false };
 }
 
@@ -293,6 +389,7 @@ export function markStageCandidatesAfterHumanChange(sql: SqlExecutor, dealId: st
         : DraftAutoState.SUPERSEDED;
     sql.exec("UPDATE draft_stage_candidate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?", next, maybeText(row, "draft_id"));
   }
+  deleteStageBase(sql, dealId);
 }
 
 /** 這一場標成私人：撤掉未動過的自動階段，階段紀錄上的原句清掉（列由 DRAFT_ID_TABLES 刪）。 */
@@ -304,36 +401,18 @@ export function forgetDraftStage(sql: SqlExecutor, draftId: string, dealId: stri
 /** 逐字稿到期：階段候選與階段紀錄上的原句清掉，狀態照留。 */
 export function purgeExpiredStageQuotes(sql: SqlExecutor, nowIso: string): void {
   const expired = new Set(
-    sql
-      .exec("SELECT draft_id FROM draft_stage_candidate WHERE quote <> '' AND expires_at <= ?", nowIso)
-      .toArray()
-      .map((row) => maybeText(row, "draft_id") ?? ""),
+    [
+      ...sql
+        .exec("SELECT draft_id FROM draft_stage_candidate WHERE quote <> '' AND expires_at <= ?", nowIso)
+        .toArray(),
+      ...sql
+        .exec("SELECT draft_id FROM deal_stage_change WHERE draft_id IS NOT NULL AND quote IS NOT NULL AND quote <> '' AND expires_at <= ?", nowIso)
+        .toArray(),
+    ].map((row) => maybeText(row, "draft_id") ?? ""),
   );
   sql.exec("UPDATE draft_stage_candidate SET quote = '' WHERE quote <> '' AND expires_at <= ?", nowIso);
   sql.exec("UPDATE deal_stage_change SET quote = '' WHERE quote IS NOT NULL AND quote <> '' AND expires_at <= ?", nowIso);
-  if (expired.size === 0) return;
-  const rows = sql
-    .exec(
-      `SELECT client_mutation_id, receipt_json FROM receipt
-        WHERE operation = 'draft_auto_undo' AND instr(receipt_json, '"autoActions"') > 0`,
-    )
-    .toArray();
-  for (const row of rows) {
-    const result = JSON.parse(maybeText(row, "receipt_json") ?? "{}") as {
-      draft?: { autoActions?: { draftId?: string; quote?: string }[] };
-      autoActions?: { draftId?: string; quote?: string }[];
-    };
-    let changed = false;
-    for (const list of [result.draft?.autoActions, result.autoActions]) {
-      for (const item of list ?? []) {
-        if (item.quote === undefined || !expired.has(item.draftId ?? "")) continue;
-        delete item.quote;
-        changed = true;
-      }
-    }
-    if (!changed) continue;
-    sql.exec("UPDATE receipt SET receipt_json = ? WHERE client_mutation_id = ?", JSON.stringify(result), maybeText(row, "client_mutation_id"));
-  }
+  scrubReceiptQuotesForDrafts(sql, expired);
 }
 
 export function nextStageQuoteExpiryMs(sql: SqlExecutor): number | null {

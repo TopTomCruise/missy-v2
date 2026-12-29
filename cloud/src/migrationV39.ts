@@ -24,4 +24,16 @@ export const V39: readonly MigrationStep[] = [
      previous_stage INTEGER NOT NULL DEFAULT 0,
      auto_revision INTEGER NOT NULL DEFAULT 0
    )`,
+  `CREATE TABLE IF NOT EXISTS deal_progress_auto_base (
+     deal_id TEXT NOT NULL,
+     item_id TEXT NOT NULL,
+     done INTEGER NOT NULL,
+     note TEXT NOT NULL,
+     value_json TEXT,
+     PRIMARY KEY (deal_id, item_id)
+   )`,
+  `CREATE TABLE IF NOT EXISTS deal_stage_auto_base (
+     deal_id TEXT PRIMARY KEY,
+     stage INTEGER NOT NULL
+   )`,
 ];

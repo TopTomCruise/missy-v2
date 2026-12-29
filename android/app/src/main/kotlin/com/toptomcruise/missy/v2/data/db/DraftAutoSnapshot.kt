@@ -29,7 +29,14 @@ internal fun Vault.applyDraftAutoUndoResult(
         }
         if (result.hasProgress()) builder.progress = result.progress
         if (result.hasExpectedClose()) builder.expectedClose = result.expectedClose
-        if (result.autoActionsCount > 0) {
+        val actionDraftId = if (result.hasDraft()) result.draft.draftId else ""
+        if (actionDraftId.isNotBlank()) {
+            // 復原回應只帶這份草稿的自動項目；其他場次的項目留著，不能整份清掉。
+            val others = builder.autoActionsList.filter { it.draftId != actionDraftId }
+            builder.clearAutoActions()
+            builder.addAllAutoActions(others)
+            builder.addAllAutoActions(result.autoActionsList)
+        } else if (result.autoActionsCount > 0) {
             builder.clearAutoActions()
             builder.addAllAutoActions(result.autoActionsList)
         }

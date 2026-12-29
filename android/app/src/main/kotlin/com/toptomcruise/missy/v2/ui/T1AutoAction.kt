@@ -40,7 +40,10 @@ import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.time.LocalDate
 
 
-/** 同一項只留較新那場會議的自動項目（票 #509 商機頁原地更新）。 */
+/**
+ * 同一項只留目前有效的自動項目：已復原或已被取代的舊場次不可遮住還有效的上一場；
+ * 待確認的較新建議優先顯示（票 #509 商機頁原地更新）。
+ */
 internal fun latestAutoAction(
     actions: List<DraftAutoAction>,
     kind: DraftAutoActionKind,
@@ -50,7 +53,10 @@ internal fun latestAutoAction(
         .filter {
             it.kind == kind &&
                 (itemId == null || it.itemId == itemId) &&
-                it.state != DraftAutoState.DRAFT_AUTO_STATE_UNSPECIFIED
+                it.state in setOf(
+                    DraftAutoState.DRAFT_AUTO_STATE_APPLIED,
+                    DraftAutoState.DRAFT_AUTO_STATE_PENDING,
+                )
         }
         .maxWithOrNull(
             compareBy<DraftAutoAction>({ it.occurredAt?.seconds ?: 0L }, { it.occurredAt?.nanos ?: 0 })

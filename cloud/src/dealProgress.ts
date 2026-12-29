@@ -79,6 +79,30 @@ const EMPTY: Stored = { done: false, note: "", valueJson: null, revision: 0, rec
 
 const parseNext = (raw: string): Next => JSON.parse(raw) as Next;
 const completed = (entry: Next): boolean => entry.done || entry.valueJson !== null;
+const nextOfCandidate = (valueJson: string | null): Next => ({ done: valueJson === null, note: "", valueJson });
+
+function loadProgressBase(sql: SqlExecutor, dealId: string, itemId: string): Next | null {
+  const row = sql
+    .exec("SELECT done, note, value_json FROM deal_progress_auto_base WHERE deal_id = ? AND item_id = ?", dealId, itemId)
+    .toArray()[0];
+  if (row === undefined) return null;
+  return { done: num(row, "done") === 1, note: maybeText(row, "note") ?? "", valueJson: maybeText(row, "value_json") };
+}
+
+function ensureProgressBase(sql: SqlExecutor, dealId: string, itemId: string, current: Stored): void {
+  sql.exec(
+    "INSERT OR IGNORE INTO deal_progress_auto_base (deal_id, item_id, done, note, value_json) VALUES (?, ?, ?, ?, ?)",
+    dealId,
+    itemId,
+    current.done ? 1 : 0,
+    current.note,
+    current.valueJson,
+  );
+}
+
+function deleteProgressBase(sql: SqlExecutor, dealId: string, itemId: string): void {
+  sql.exec("DELETE FROM deal_progress_auto_base WHERE deal_id = ? AND item_id = ?", dealId, itemId);
+}
 
 function reject(message: string): never {
   throw ApiError.badRequest(message);
@@ -204,14 +228,20 @@ function already(entry: Stored, valueJson: string | null): boolean {
   return entry.valueJson !== null && canonical(entry.valueJson) === canonical(valueJson);
 }
 
-/** 按過的一直看得到（能復原）；待按的在未成交、或清單已經是那樣時不提。 */
+/** 按過的一直看得到（能復原）；待按的在未成交、或清單已經是那樣時不提；同一項待按只留最新那場。 */
 function visibleCandidates(sql: SqlExecutor, dealId: string): CandidateRow[] {
   const rows = candidatesOfDeal(sql, dealId);
   if (rows.length === 0) return rows;
   const deal = sql.exec("SELECT stage FROM deal WHERE deal_id = ?", dealId).toArray()[0];
   const lost = deal !== undefined && (num(deal, "stage") as DealStage) === DealStage.LOST;
+  const newestPending = new Map<string, CandidateRow>();
+  for (const row of rows) {
+    if (row.state === DealProgressCandidateState.PENDING) newestPending.set(row.itemId, row);
+  }
   return rows.filter(
-    (row) => row.state !== DealProgressCandidateState.PENDING || (!lost && !already(loadEntry(sql, dealId, row.itemId), row.valueJson)),
+    (row) =>
+      row.state !== DealProgressCandidateState.PENDING ||
+      (newestPending.get(row.itemId)?.draftId === row.draftId && !lost && !already(loadEntry(sql, dealId, row.itemId), row.valueJson)),
   );
 }
 
@@ -254,25 +284,51 @@ export function autoApplyDraftProgress(sql: SqlExecutor, draftId: string, dealId
     if (candidate.state !== DealProgressCandidateState.PENDING || candidate.autoState !== DraftAutoState.UNSPECIFIED) continue;
     const current = loadEntry(sql, dealId, candidate.itemId);
     const owner = completed(current)
-      ? sql
-          .exec(
-            `SELECT c.draft_id, c.occurred_at FROM draft_progress_candidate c JOIN draft d ON d.draft_id = c.draft_id
-              WHERE d.deal_id = ? AND c.item_id = ? AND c.state = ? AND c.auto_state = ? AND c.confirmed_revision = ?
-              ORDER BY c.occurred_at DESC LIMIT 1`,
-            dealId,
-            candidate.itemId,
-            DealProgressCandidateState.CONFIRMED,
-            DraftAutoState.APPLIED,
-            current.revision,
+      ? candidatesOfDeal(sql, dealId)
+          .filter(
+            (row) =>
+              row.itemId === candidate.itemId &&
+              row.state === DealProgressCandidateState.CONFIRMED &&
+              row.autoState === DraftAutoState.APPLIED &&
+              row.confirmedRevision === current.revision,
           )
-          .toArray()[0]
+          .at(-1)
       : undefined;
+    if (already(current, candidate.valueJson)) {
+      if (owner !== undefined && candidate.occurredAt > owner.occurredAt) {
+        ensureProgressBase(sql, dealId, candidate.itemId, current);
+        setCandidateState(
+          sql,
+          candidate,
+          DealProgressCandidateState.CONFIRMED,
+          JSON.stringify({ done: current.done, note: current.note, valueJson: current.valueJson }),
+          current.revision,
+          DraftAutoState.APPLIED,
+          current.revision,
+        );
+        for (const row of candidatesOfDeal(sql, dealId)) {
+          if (
+            row.itemId === candidate.itemId &&
+            row.draftId !== candidate.draftId &&
+            row.state === DealProgressCandidateState.CONFIRMED &&
+            row.autoState === DraftAutoState.APPLIED
+          ) {
+            setCandidateState(sql, row, DealProgressCandidateState.CONFIRMED, row.previousJson, row.confirmedRevision, DraftAutoState.SUPERSEDED, 0);
+          }
+        }
+        bumpProgress(sql, dealId);
+        applied += 1;
+      } else if (owner !== undefined) {
+        setCandidateState(sql, candidate, DealProgressCandidateState.CONFIRMED, null, 0, DraftAutoState.SUPERSEDED, 0);
+      }
+      continue;
+    }
     const decision = planProgressAutoApply({
       autoEnabled,
-      alreadySame: already(current, candidate.valueJson),
+      alreadySame: false,
       existingCompleted: completed(current),
       ownerAuto: owner !== undefined,
-      ownerOccurredAt: owner === undefined ? null : (maybeText(owner, "occurred_at") ?? ""),
+      ownerOccurredAt: owner === undefined ? null : owner.occurredAt,
       candidateOccurredAt: candidate.occurredAt,
     });
     if (decision === "skip_same") continue;
@@ -281,13 +337,16 @@ export function autoApplyDraftProgress(sql: SqlExecutor, draftId: string, dealId
       setCandidateState(sql, candidate, DealProgressCandidateState.CONFIRMED, null, 0, DraftAutoState.SUPERSEDED, 0);
       continue;
     }
-    if (owner !== undefined) {
-      sql.exec(
-        "UPDATE draft_progress_candidate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ? AND item_id = ?",
-        DraftAutoState.SUPERSEDED,
-        maybeText(owner, "draft_id") ?? "",
-        candidate.itemId,
-      );
+    ensureProgressBase(sql, dealId, candidate.itemId, current);
+    for (const row of candidatesOfDeal(sql, dealId)) {
+      if (
+        row.itemId === candidate.itemId &&
+        row.draftId !== candidate.draftId &&
+        row.state === DealProgressCandidateState.CONFIRMED &&
+        row.autoState === DraftAutoState.APPLIED
+      ) {
+        setCandidateState(sql, row, DealProgressCandidateState.CONFIRMED, row.previousJson, row.confirmedRevision, DraftAutoState.SUPERSEDED, 0);
+      }
     }
     const previous: Next = { done: current.done, note: current.note, valueJson: current.valueJson };
     applySuggestedProgress(sql, dealId, candidate.itemId, candidate.valueJson);
@@ -311,30 +370,36 @@ export function moveDraftProgress(sql: SqlExecutor, draftId: string, from: strin
   if (from === to) return;
   const rows = candidatesOfDraft(sql, draftId);
   if (rows.length === 0) return;
-  const beforeFrom = from === null ? 0 : loadState(sql, from).revision;
   const beforeTo = to === null ? 0 : loadState(sql, to).revision;
+  const touchedFrom = new Set<string>();
   for (const row of rows) {
     if (row.state === DealProgressCandidateState.CONFIRMED && row.autoState === DraftAutoState.APPLIED) {
       const current = from === null ? null : loadEntry(sql, from, row.itemId);
       const untouched = from !== null && current !== null && current.revision === row.confirmedRevision;
       if (untouched) {
-        const previous = row.previousJson === null ? null : parseNext(row.previousJson);
-        if (previous !== null) restorePrevious(sql, from, row.itemId, current, previous);
         setCandidateState(sql, row, DealProgressCandidateState.PENDING, null, 0, DraftAutoState.UNSPECIFIED, 0);
+        touchedFrom.add(row.itemId);
       } else {
         // 使用者後來改過這一項：留在原商機，不跟著搬走，也不再自動記到新商機。
         setCandidateState(sql, row, DealProgressCandidateState.PENDING, null, 0, DraftAutoState.KEPT, 0);
       }
       continue;
     }
+    if (row.state === DealProgressCandidateState.CONFIRMED && row.autoState === DraftAutoState.SUPERSEDED) {
+      setCandidateState(sql, row, DealProgressCandidateState.PENDING, null, 0, DraftAutoState.UNSPECIFIED, 0);
+      touchedFrom.add(row.itemId);
+      continue;
+    }
     if (
-      (row.state === DealProgressCandidateState.CONFIRMED || row.state === DealProgressCandidateState.KEPT) &&
+      (row.state === DealProgressCandidateState.CONFIRMED || row.state === DealProgressCandidateState.KEPT || row.state === DealProgressCandidateState.PENDING) &&
       row.autoState !== DraftAutoState.UNDONE
     ) {
       setCandidateState(sql, row, DealProgressCandidateState.PENDING, null, 0, DraftAutoState.UNSPECIFIED, 0);
     }
   }
-  if (from !== null && loadState(sql, from).revision === beforeFrom) bumpProgress(sql, from);
+  if (from !== null) {
+    for (const itemId of touchedFrom) reconcileProgressItem(sql, from, itemId);
+  }
   if (to !== null) {
     const applied = autoApplyDraftProgress(sql, draftId, to);
     if (applied === 0 && loadState(sql, to).revision === beforeTo) bumpProgress(sql, to);
@@ -377,9 +442,8 @@ export function undoDraftProgressAuto(
       kept += 1;
       continue;
     }
-    const previous = row.previousJson === null ? EMPTY : parseNext(row.previousJson);
-    restorePrevious(sql, dealId, row.itemId, current, previous);
     setCandidateState(sql, row, DealProgressCandidateState.PENDING, null, 0, DraftAutoState.UNDONE, 0);
+    if (dealId !== null) reconcileProgressItem(sql, dealId, row.itemId);
     changed = true;
   }
   return { changed, kept, conflict: false };
@@ -555,6 +619,78 @@ function restorePrevious(sql: SqlExecutor, dealId: string, itemId: string, curre
   storeEntry(sql, dealId, itemId, current, previous, true);
 }
 
+const sameNext = (left: Next, right: Next): boolean => {
+  if (left.done !== right.done || left.note !== right.note) return false;
+  if (left.valueJson === right.valueJson) return true;
+  if (left.valueJson === null || right.valueJson === null) return false;
+  return canonical(left.valueJson) === canonical(right.valueJson);
+};
+
+/** 依還留在這案的會議重算這一項的自動擁有者與值；復原、改歸、刪掉一場都走這裡。 */
+function reconcileProgressItem(sql: SqlExecutor, dealId: string, itemId: string): boolean {
+  const current = loadEntry(sql, dealId, itemId);
+  const eligible = candidatesOfDeal(sql, dealId).filter(
+    (row) =>
+      row.itemId === itemId &&
+      row.state === DealProgressCandidateState.CONFIRMED &&
+      (row.autoState === DraftAutoState.APPLIED || row.autoState === DraftAutoState.SUPERSEDED),
+  );
+  const base = loadProgressBase(sql, dealId, itemId);
+  if (eligible.length === 0) {
+    if (base === null) return false;
+    restorePrevious(sql, dealId, itemId, current, base);
+    deleteProgressBase(sql, dealId, itemId);
+    return true;
+  }
+  const owner = eligible[eligible.length - 1]!;
+  const previousValue =
+    eligible.length >= 2 ? nextOfCandidate(eligible[eligible.length - 2]!.valueJson) : base;
+  const desired = nextOfCandidate(owner.valueJson);
+  let revision = current.revision;
+  let wrote = false;
+  if (!sameNext(current, desired)) {
+    restorePrevious(sql, dealId, itemId, current, desired);
+    revision = loadEntry(sql, dealId, itemId).revision;
+    wrote = true;
+  }
+  let stateChanged = false;
+  for (const row of eligible) {
+    if (row.draftId === owner.draftId) {
+      const previousJson = previousValue === null ? row.previousJson : JSON.stringify(previousValue);
+      if (
+        row.autoState !== DraftAutoState.APPLIED ||
+        row.confirmedRevision !== revision ||
+        row.autoRevision !== revision ||
+        row.previousJson !== previousJson
+      ) {
+        setCandidateState(
+          sql,
+          row,
+          DealProgressCandidateState.CONFIRMED,
+          previousJson,
+          revision,
+          DraftAutoState.APPLIED,
+          revision,
+        );
+        stateChanged = true;
+      }
+    } else if (row.autoState !== DraftAutoState.SUPERSEDED || row.autoRevision !== 0) {
+      setCandidateState(
+        sql,
+        row,
+        DealProgressCandidateState.CONFIRMED,
+        row.previousJson,
+        row.confirmedRevision,
+        DraftAutoState.SUPERSEDED,
+        0,
+      );
+      stateChanged = true;
+    }
+  }
+  if (!wrote && stateChanged) bumpProgress(sql, dealId);
+  return wrote || stateChanged;
+}
+
 /** 復原確認用：確認前那一項的樣子。 */
 function restoreEntry(sql: SqlExecutor, dealId: string, candidate: CandidateRow): boolean {
   const current = loadEntry(sql, dealId, candidate.itemId);
@@ -562,6 +698,21 @@ function restoreEntry(sql: SqlExecutor, dealId: string, candidate: CandidateRow)
   if (candidate.previousJson === null || current.revision !== candidate.confirmedRevision) return false;
   restorePrevious(sql, dealId, candidate.itemId, current, parseNext(candidate.previousJson));
   return true;
+}
+
+/** 同一項以最新那場的決定為準：按過之後，更舊那場還待按的就收掉，不再重新冒出來。 */
+function settleOlderPending(
+  sql: SqlExecutor,
+  dealId: string,
+  candidate: CandidateRow,
+  state: DealProgressCandidateState,
+): void {
+  for (const row of candidatesOfDeal(sql, dealId)) {
+    if (row.itemId !== candidate.itemId || row.draftId === candidate.draftId) continue;
+    if (row.state !== DealProgressCandidateState.PENDING || row.occurredAt > candidate.occurredAt) continue;
+    const autoState = row.autoState === DraftAutoState.UNSPECIFIED ? DraftAutoState.UNSPECIFIED : DraftAutoState.SUPERSEDED;
+    setCandidateState(sql, row, state, null, 0, autoState, 0);
+  }
 }
 
 /** 現在的狀態容不容得下這個決定；容得下就做，回 true。 */
@@ -572,12 +723,15 @@ function decide(sql: SqlExecutor, dealId: string, candidate: CandidateRow, decis
     if (candidate.state === CONFIRMED && !restoreEntry(sql, dealId, candidate)) return false;
     const autoState = candidate.autoState === DraftAutoState.APPLIED ? DraftAutoState.UNDONE : candidate.autoState;
     setCandidateState(sql, candidate, PENDING, null, 0, autoState, 0);
+    settleOlderPending(sql, dealId, candidate, REJECTED);
     return true;
   }
   if (candidate.state !== PENDING) return false;
   if (decision !== DealProgressDecision.CONFIRM) {
     const autoState = candidate.autoState === DraftAutoState.UNSPECIFIED ? DraftAutoState.UNSPECIFIED : DraftAutoState.SUPERSEDED;
-    setCandidateState(sql, candidate, decision === DealProgressDecision.REJECT ? REJECTED : KEPT, null, 0, autoState, 0);
+    const nextState = decision === DealProgressDecision.REJECT ? REJECTED : KEPT;
+    setCandidateState(sql, candidate, nextState, null, 0, autoState, 0);
+    settleOlderPending(sql, dealId, candidate, nextState);
     return true;
   }
   if (!visibleCandidates(sql, dealId).some((row) => row.draftId === candidate.draftId && row.itemId === candidate.itemId)) return false;
@@ -587,6 +741,7 @@ function decide(sql: SqlExecutor, dealId: string, candidate: CandidateRow, decis
   applySuggestedProgress(sql, dealId, candidate.itemId, candidate.valueJson);
   const autoState = candidate.autoState === DraftAutoState.UNSPECIFIED ? DraftAutoState.UNSPECIFIED : DraftAutoState.SUPERSEDED;
   setCandidateState(sql, candidate, CONFIRMED, JSON.stringify(previous), current.revision + 1, autoState, 0);
+  settleOlderPending(sql, dealId, candidate, REJECTED);
   return true;
 }
 

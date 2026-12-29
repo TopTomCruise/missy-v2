@@ -929,6 +929,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.expireDealUpdateSuggestions(nowMs);
     dealClose.purgeAllExpiredCloseQuotes(this.sql(), nowIso); // 票 #412：逐字稿到期的那句話
     purgeExpiredProgressQuotes(this.sql(), nowIso); // 票 #413：同上
+    purgeExpiredStageQuotes(this.sql(), nowIso); // 票 #509：階段原句到期
     purgeExpiredOpportunities(this.sql(), nowMs); // 票 #444：7 天後自動收掉
     const rows = this.sql().exec("SELECT * FROM pending_cleanup ORDER BY created_at, resource").toArray();
     let failed = 0;

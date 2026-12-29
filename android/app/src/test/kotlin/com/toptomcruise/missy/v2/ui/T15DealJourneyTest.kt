@@ -41,6 +41,7 @@ import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.db.applyDraftAutoUndoResult
 import com.toptomcruise.missy.v2.data.deal.DealProjection
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.draft.ClientIds
@@ -3815,6 +3816,93 @@ class T15DealJourneyTest {
             api.undoAutoCalls.lastOrNull()?.draftId == "draft_m3" &&
                 api.undoAutoCalls.lastOrNull()?.scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_PROGRESS
         }
+    }
+
+    @Test
+    fun 商機頁_較新那場已復原_較舊那場的Missy記的仍看得到() {
+        seedTwoDeals()
+        seedStage(dealA, DealStage.DEAL_STAGE_PROPOSAL)
+        val base = Instant.parse("2026-12-11T06:00:00Z").toEpochMilli()
+        fun action(draftId: String, quote: String, at: Long, state: DraftAutoState): DraftAutoAction =
+            autoCheckAction(draftId, quote = quote, state = state).toBuilder()
+                .setOccurredAt(timestampFromEpochMillis(at))
+                .build()
+        seedDraft(
+            draftLabel("draft_m1", dealA, "五店擴點", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+                .toBuilder().setAutoActionsEnabled(true)
+                .addAutoActions(action("draft_m1", "第一場送方案", base, DraftAutoState.DRAFT_AUTO_STATE_APPLIED)).build(),
+        )
+        seedDraft(
+            draftLabel("draft_m2", dealA, "五店擴點", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+                .toBuilder().setAutoActionsEnabled(true)
+                .addAutoActions(action("draft_m2", "第二場已復原", base + 60_000, DraftAutoState.DRAFT_AUTO_STATE_UNDONE)).build(),
+        )
+        api.changeProgress(dealA, "proposal_and_quote_sent") { it.setDone(true) }
+        openDealPage(dealA)
+        waitForTag("progress-missy:proposal_and_quote_sent")
+        assertEquals(1, tagCount("progress-missy:proposal_and_quote_sent"))
+        clickScrolled("progress-missy:proposal_and_quote_sent")
+        val basis = normalizedTexts("auto-basis:progress:proposal_and_quote_sent")
+        assertTrue(basis, basis.contains("「第一場送方案」"))
+        assertFalse(basis, basis.contains("第二場已復原"))
+        clickScrolled("auto-undo:progress:proposal_and_quote_sent")
+        awaitPresenter {
+            api.undoAutoCalls.lastOrNull()?.draftId == "draft_m1" &&
+                api.undoAutoCalls.lastOrNull()?.scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_PROGRESS
+        }
+    }
+
+    @Test
+    fun 商機頁_留目前後較舊那場的待決不再出現() {
+        seedTwoDeals()
+        seedStage(dealA, DealStage.DEAL_STAGE_PROPOSAL)
+        val base = Instant.parse("2026-12-11T06:00:00Z").toEpochMilli()
+        fun pending(draftId: String, quote: String, at: Long, state: com.toptomcruise.missy.v2.DealProgressCandidateState): com.toptomcruise.missy.v2.DealProgressCandidate =
+            com.toptomcruise.missy.v2.DealProgressCandidate.newBuilder()
+                .setDraftId(draftId)
+                .setItemId("proposal_and_quote_sent")
+                .setQuote(quote)
+                .setOccurredAt(timestampFromEpochMillis(at))
+                .setState(state)
+                .build()
+        val current = api.serverProgress[dealA] ?: com.toptomcruise.missy.v2.DealProgress.getDefaultInstance()
+        api.serverProgress[dealA] = current.toBuilder()
+            .addCandidates(pending("draft_m1", "第一場送方案", base, com.toptomcruise.missy.v2.DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_PENDING))
+            .addCandidates(pending("draft_m2", "第二場留目前", base + 60_000, com.toptomcruise.missy.v2.DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_KEPT))
+            .build()
+        seedDirectDraft(emptyList())
+        openDealPage(dealA)
+        waitForTag("progress-proposal_and_quote_sent")
+        assertEquals(0, tagCount("progress-decision:proposal_and_quote_sent"))
+    }
+
+    @Test
+    fun 復原一場草稿的自動項目_不會清掉別場的自動項目() {
+        seedTwoDeals()
+        val m1 = autoCheckAction("draft_m1", quote = "第一場送方案")
+        val m2 = autoCheckAction("draft_m2", quote = "第二場送方案")
+        val deal = Deal.newBuilder()
+            .setWorkspaceId("ws_test").setDealId(dealA).setBrandId(brandId)
+            .setShortName("五店擴點").setRevision(1).build()
+        vault.saveDealSnapshot(
+            com.toptomcruise.missy.v2.DealSnapshot.newBuilder()
+                .setWorkspaceId("ws_test").setDeal(deal)
+                .addAutoActions(m1).addAutoActions(m2).build(),
+        )
+        val undone = m1.toBuilder().setState(DraftAutoState.DRAFT_AUTO_STATE_UNDONE).build()
+        val draft = draftLabel("draft_m1", dealA, "五店擴點", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+            .toBuilder().setAutoActionsEnabled(true).addAutoActions(undone).build()
+        vault.applyDraftAutoUndoResult(
+            com.toptomcruise.missy.v2.UndoDraftAutoActionsResult.newBuilder()
+                .setDraft(draft).addAutoActions(undone).build(),
+            "ws_test",
+            0,
+        )
+        val actions = vault.dealSnapshot(dealA)!!.autoActionsList
+        assertEquals(2, actions.size)
+        assertEquals(DraftAutoState.DRAFT_AUTO_STATE_UNDONE, actions.first { it.draftId == "draft_m1" }.state)
+        assertEquals(DraftAutoState.DRAFT_AUTO_STATE_APPLIED, actions.first { it.draftId == "draft_m2" }.state)
+        assertEquals("第二場送方案", actions.first { it.draftId == "draft_m2" }.quote)
     }
 
     // ---------------------------------------------------------------- 種資料

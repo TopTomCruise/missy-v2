@@ -12,6 +12,7 @@ import {
   type DealTermValue,
 } from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
 import type { SqlExecutor } from "./migrations";
+import { scrubReceiptQuotesForDrafts } from "./receiptQuotes";
 import { maybeText, num } from "./rows";
 
 const MAX_QUOTE_CHARS = 60;
@@ -222,12 +223,7 @@ export function purgeCandidateQuotes(sql: SqlExecutor, nowIso: string): string[]
   if (rows.length === 0) return [];
   const expired = rows.map((row) => maybeText(row, "draft_id") ?? "");
   sql.exec("UPDATE draft_progress_candidate SET quote = '' WHERE quote <> '' AND expires_at <= ?", nowIso);
-  rewriteReceipts(sql, (one) => {
-    if (!expired.includes(one.draftId ?? "")) return one;
-    const rest = { ...one };
-    delete rest.quote;
-    return rest;
-  });
+  scrubReceiptQuotesForDrafts(sql, new Set(expired));
   return expired;
 }
 

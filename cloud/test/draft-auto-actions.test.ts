@@ -897,6 +897,103 @@ describe("會後草稿自動歸案與加入待辦", () => {
 
 
 describe("票 #509：會後直接記階段、推進與成交日，同一份復原", () => {
+  it("review 原話到期後重送待辦歸屬不再回傳", async () => {
+    const { runDurableObjectAlarm } = await import("cloudflare:test");
+    const c = await setup();
+    const app = appWithPlan({ ...directPlan(c.dealA.dealId), todos: [{ ...todo("待確認歸屬"), dealId: "" }] });
+    const d = await draft(c, app, "rec_review_todo");
+    const replay = () => assignTodoDeal(app, c, d.draftId, d.revision, d.todos[0]!.todoId, c.dealB.dealId, "cm_review_todo");
+    const first = await replay();
+    expect(first.body.receipt.status).toBe(APPLIED);
+    expect(actionsOf(first.body.draft).filter(x => x.quote)).toHaveLength(3);
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(c.workspace));
+    await runInDurableObject(stub, (_, state) => {
+      for (const table of ["draft_stage_candidate", "deal_stage_change", "draft_progress_candidate", "draft_close_estimate"]) {
+        state.storage.sql.exec("UPDATE " + table + " SET expires_at = '2000-01-01T00:00:00.000Z'");
+      }
+    });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(actionsOf(await readDraft(app, c.token, d.draftId)).filter(x => x.quote)).toEqual([]);
+    expect(actionsOf((await replay()).body.draft).filter(x => x.quote)).toEqual([]);
+  });
+  it("review 中間一場晚到後復原第三場", async () => {
+    const c = await setup();
+    const id = c.dealA.dealId;
+    const record = (day: number, stage: DealStage, date: string) => {
+      const sourceRef = { startMs: 0, endMs: 1000, excerpt: "第" + day + "場確認" + date };
+      return draft(c, appWithPlan(directPlan(id, {
+        stage: { stage, sourceRef },
+        progress: [{ itemId: "signing_date", valueJson: JSON.stringify({ date }), sourceRef }],
+        expectedClose: { date, sourceRef },
+      })), "rec_late_" + day, { startedAt: "2026-12-" + day + "T06:00:00.000Z" });
+    };
+    const app = makeApp();
+    await record(11, DealStage.PROSPECT, "2030-01-01");
+    const last = await record(13, DealStage.NEGOTIATION, "2030-01-31");
+    await record(12, DealStage.PROPOSAL, "2030-01-15");
+    expect((await undoAuto(app, c, last.draftId, last.revision, "ALL")).body.receipt.status).toBe(APPLIED);
+    const s = await snapshot(app, c.token, id);
+    expect([s.deal?.stage, s.progress?.entries?.[0]?.value, s.expectedClose?.date])
+      .toEqual(["DEAL_STAGE_PROPOSAL", { date: "2030-01-15" }, "2030-01-15"]);
+  });
+
+  it("review 上一場改歸別案後兩案不留錯值", async () => {
+    const { c, id, a, b, app } = await series();
+    expect((await assignDraft(app, c, a.draftId, a.revision, c.dealB.dealId, "cm_review_move")).receipt.status).toBe(APPLIED);
+    expect((await undoAuto(app, c, b.draftId, b.revision, "ALL")).body.receipt.status).toBe(APPLIED);
+    const s = await snapshot(app, c.token, id);
+    const other = await snapshot(app, c.token, c.dealB.dealId);
+    expect([s.deal?.stage, s.progress?.entries ?? [], other.deal?.stage])
+      .toEqual(["DEAL_STAGE_PROSPECT", [], "DEAL_STAGE_PROPOSAL"]);
+  });
+  const series = async (repeat = false) => {
+    const c = await setup();
+    const id = c.dealA.dealId;
+    const record = async (day: number, stage: DealStage, date: string) => {
+      const sourceRef = { startMs: 0, endMs: 1000, excerpt: "第" + day + "場確認" + date };
+      const app = appWithPlan(directPlan(id, {
+        stage: { stage, sourceRef },
+        progress: [{ itemId: "signing_date", valueJson: JSON.stringify({ date }), sourceRef }],
+        expectedClose: { date, sourceRef },
+      }));
+      return draft(c, app, "rec_review_" + day, { startedAt: "2026-12-" + day + "T06:00:00.000Z" });
+    };
+    const a = await record(11, DealStage.PROPOSAL, "2030-01-15");
+    const b = await record(12, repeat ? DealStage.PROPOSAL : DealStage.NEGOTIATION, repeat ? "2030-01-15" : "2030-01-31");
+    return { c, id, a, b, app: makeApp(), record };
+  };
+
+  it("review 同值重述仍以最新會議為出處", async () => {
+    const { b } = await series(true);
+    expect(actionsOf(b).filter(x => x.state === "DRAFT_AUTO_STATE_APPLIED").map(x => x.kind))
+      .toEqual(["DRAFT_AUTO_ACTION_KIND_PROGRESS", "DRAFT_AUTO_ACTION_KIND_STAGE", "DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE"]);
+  });
+
+  it("review 復原後上一場的三項仍可復原", async () => {
+    const { c, a, b, app } = await series();
+    expect((await undoAuto(app, c, b.draftId, b.revision, "ALL")).body.receipt.status).toBe(APPLIED);
+    expect(actionsOf(await readDraft(app, c.token, a.draftId)).map(x => x.state))
+      .toEqual(Array(3).fill("DRAFT_AUTO_STATE_APPLIED"));
+  });
+
+  it("review 復原後下次會議仍可更新推進", async () => {
+    const { c, id, b, app, record } = await series();
+    expect((await undoAuto(app, c, b.draftId, b.revision, "PROGRESS", { itemId: "signing_date" })).body.receipt.status).toBe(APPLIED);
+    await record(13, DealStage.NEGOTIATION, "2030-02-15");
+    expect((await snapshot(app, c.token, id)).progress?.entries).toMatchObject([{ value: { date: "2030-02-15" } }]);
+  });
+
+  it("review 刪掉上一場後復原不帶回已刪資料", async () => {
+    const { c, id, app, b } = await series();
+    const result = await call(app, "POST", "/v1/recordings/rec_review_11/private-deletion", {
+      token: c.token,
+      json: { mutation: { workspaceId: c.workspace, clientMutationId: "cm_review_del", entityId: "rec_review_11", baseRevision: "0" } },
+    });
+    expect(result.status).toBe(200);
+    expect((await undoAuto(app, c, b.draftId, b.revision, "ALL")).body.receipt.status).toBe(APPLIED);
+    const s = await snapshot(app, c.token, id);
+    expect([s.deal?.stage, s.progress?.entries ?? []]).toEqual(["DEAL_STAGE_PROSPECT", []]);
+  });
   const defaultStage = { stage: DealStage.PROPOSAL, sourceRef: { startMs: 0, endMs: 1000, excerpt: "今天已經正式送提案了" } };
   const defaultProgress = [
     {
@@ -1303,7 +1400,10 @@ describe("票 #509：會後直接記階段、推進與成交日，同一份復�
     const afterClose = await readDraft(newerApp, context.token, newer.draftId);
     const progressUndo = await undoAuto(newerApp, context, newer.draftId, afterClose.revision, "PROGRESS", { itemId: "signing_date" });
     expect(progressUndo.body.receipt.status).toBe(APPLIED);
-    expect((await snapshot(newerApp, context.token, context.dealA.dealId)).progress?.entries ?? []).toEqual([]);
+    // 較舊的會議雖然晚到，仍是上一場；復原較新那場要回到它的值，不是清空。
+    expect((await snapshot(newerApp, context.token, context.dealA.dealId)).progress?.entries).toMatchObject([
+      { itemId: "signing_date", value: { date: "2030-01-15" } },
+    ]);
   });
 
   it("三場會議先後講到同一項：只留最新那場，復原回到上一場的值", async () => {

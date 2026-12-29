@@ -95,10 +95,14 @@ private data class ProgressAutoEvent(
     val nanos: Int = 0,
 )
 
-/** 同一項只留較新的那場會議：直接記的自動項目或還在等他決定的建議。 */
+/** 同一項只留目前有效的自動項目或還在等他決定的最新那場建議。 */
 private fun progressEventFor(deal: DealSummaryView, progress: DealProgressUi, itemId: String): ProgressAutoEvent? {
-    val actions = deal.autoActions
-        .filter { it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS && it.itemId == itemId && it.state != DraftAutoState.DRAFT_AUTO_STATE_UNSPECIFIED }
+    val applied = deal.autoActions
+        .filter {
+            it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS &&
+                it.itemId == itemId &&
+                it.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED
+        }
         .map {
             ProgressAutoEvent(
                 action = it,
@@ -106,20 +110,28 @@ private fun progressEventFor(deal: DealSummaryView, progress: DealProgressUi, it
                 nanos = it.occurredAt?.nanos ?: 0,
             )
         }
-    val candidates = progress.candidates
-        .filter {
-            it.itemId == itemId &&
-                it.state == DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_PENDING &&
-                it.autoState == DraftAutoState.DRAFT_AUTO_STATE_UNSPECIFIED
+        .maxWithOrNull(compareBy<ProgressAutoEvent>({ it.seconds }, { it.nanos }))
+    val newestCandidate = progress.candidates
+        .filter { it.itemId == itemId }
+        .maxWithOrNull(compareBy<DealProgressCandidate>({ it.occurredAt?.seconds ?: 0L }, { it.occurredAt?.nanos ?: 0 }))
+    val pending = newestCandidate
+        ?.takeIf {
+            it.state == DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_PENDING &&
+                (it.autoState == DraftAutoState.DRAFT_AUTO_STATE_UNSPECIFIED ||
+                    it.autoState == DraftAutoState.DRAFT_AUTO_STATE_PENDING)
         }
-        .map {
+        ?.let {
             ProgressAutoEvent(
                 candidate = it,
                 seconds = it.occurredAt?.seconds ?: 0L,
                 nanos = it.occurredAt?.nanos ?: 0,
             )
         }
-    return (actions + candidates).maxWithOrNull(compareBy<ProgressAutoEvent>({ it.seconds }, { it.nanos }))
+    if (pending == null) return applied
+    if (applied == null) return pending
+    val pendingNewer = pending.seconds > applied.seconds ||
+        (pending.seconds == applied.seconds && pending.nanos >= applied.nanos)
+    return if (pendingNewer) pending else applied
 }
 
 @Composable

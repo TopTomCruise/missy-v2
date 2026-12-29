@@ -21,6 +21,7 @@ import { planCloseAutoApply } from "./dealAutoRules";
 import { dealAutoActions } from "./dealAutoActions";
 import type { DealUpdateCloseSnapshot, DealUpdatePlanItem } from "./dealUpdateProtocol";
 import type { SqlExecutor } from "./migrations";
+import { scrubReceiptQuotesForDrafts } from "./receiptQuotes";
 import { maybeText, num } from "./rows";
 
 export interface CloseBasis {
@@ -136,60 +137,34 @@ function closedSince(sql: SqlExecutor, dealId: string): string | null {
   return change === undefined ? "" : (maybeText(change, "changed_at") ?? "");
 }
 
-interface ReceiptBasisJson {
-  draftId?: string;
-  quote?: string;
-}
-
 /**
- * 寫入端點與「更新狀況」套用的回執整包存著預期成交日。回執留著（重送要回同樣的結果），
- * 只拿掉 `gone` 那幾場的原句。
+ * 寫入端點與「更新狀況」套用的回執整包存著預期成交日與自動項目。回執留著（重送要回同樣的結果），
+ * 原句到期或這一場被刪掉時，一起把回執裡的原句拿掉。
  */
-function scrubReceiptQuotes(sql: SqlExecutor, gone: (draftId: string) => boolean): void {
-  const rows = sql
-    .exec(
-      `SELECT client_mutation_id, receipt_json FROM receipt
-        WHERE operation IN ('deal_close_set', 'deal_close_undo', 'deal_close_decide', 'deal_update_apply', 'draft_auto_undo')
-          AND (instr(receipt_json, '"basis"') > 0 OR instr(receipt_json, '"autoActions"') > 0)`,
-    )
-    .toArray();
-  for (const row of rows) {
-    const result = JSON.parse(maybeText(row, "receipt_json") ?? "{}") as {
-      expectedClose?: { basis?: ReceiptBasisJson; suggestion?: { basis?: ReceiptBasisJson } };
-      draft?: { autoActions?: ReceiptBasisJson[] };
-      autoActions?: ReceiptBasisJson[];
-    };
-    let changed = false;
-    for (const basis of [result.expectedClose?.basis, result.expectedClose?.suggestion?.basis]) {
-      if (basis?.quote === undefined || basis.draftId === undefined || !gone(basis.draftId)) continue;
-      delete basis.quote;
-      changed = true;
-    }
-    for (const list of [result.draft?.autoActions, result.autoActions]) {
-      for (const item of list ?? []) {
-        if (item.quote === undefined || item.draftId === undefined || !gone(item.draftId)) continue;
-        delete item.quote;
-        changed = true;
-      }
-    }
-    if (!changed) continue;
-    sql.exec("UPDATE receipt SET receipt_json = ? WHERE client_mutation_id = ?", JSON.stringify(result), maybeText(row, "client_mutation_id"));
-  }
-}
-
-function scrubExpiredReceiptQuotes(sql: SqlExecutor, nowIso: string): void {
-  const rows = sql.exec("SELECT draft_id FROM draft_close_estimate WHERE expires_at <= ?", nowIso).toArray();
-  if (rows.length === 0) return;
-  const expired = new Set(rows.map((row) => maybeText(row, "draft_id")));
-  scrubReceiptQuotes(sql, (draftId) => expired.has(draftId));
+function scrubReceiptQuotes(sql: SqlExecutor, draftIds: ReadonlySet<string>): void {
+  scrubReceiptQuotesForDrafts(sql, draftIds);
 }
 
 /** 逐字稿到期：原句清掉，日期和依據是哪一場照留。 */
 function purgeExpiredQuotes(sql: SqlExecutor, dealId: string, nowIso: string): void {
-  const purged = sql.exec("UPDATE draft_close_estimate SET quote = '' WHERE quote <> '' AND expires_at <= ?", nowIso);
-  if (purged.rowsWritten > 0) scrubExpiredReceiptQuotes(sql, nowIso);
+  const expired = new Set<string>();
+  for (const row of sql
+    .exec("SELECT draft_id FROM draft_close_estimate WHERE quote <> '' AND expires_at <= ?", nowIso)
+    .toArray()) {
+    expired.add(maybeText(row, "draft_id") ?? "");
+  }
+  for (const row of sql
+    .exec(
+      "SELECT basis_draft_id FROM deal_expected_close WHERE basis_draft_id IS NOT NULL AND basis_quote <> '' AND basis_expires_at <= ?",
+      nowIso,
+    )
+    .toArray()) {
+    expired.add(maybeText(row, "basis_draft_id") ?? "");
+  }
+  sql.exec("UPDATE draft_close_estimate SET quote = '' WHERE quote <> '' AND expires_at <= ?", nowIso);
   sql.exec("UPDATE deal_expected_close SET basis_quote = '' WHERE basis_quote <> '' AND basis_expires_at <= ?", nowIso);
   scrubPrevious(sql, dealId, (basis) => basis.expiresAt !== undefined && basis.expiresAt <= nowIso);
+  scrubReceiptQuotes(sql, expired);
 }
 
 /** 復原用的上一版也存著原句，要一起清。 */
@@ -203,10 +178,27 @@ function scrubPrevious(sql: SqlExecutor, dealId: string, matches: (basis: CloseB
 
 /** alarm 用：沒人打開商機，到期的原句也要清掉。 */
 export function purgeAllExpiredCloseQuotes(sql: SqlExecutor, nowIso: string): void {
+  const expired = new Set<string>();
+  for (const row of sql
+    .exec("SELECT draft_id FROM draft_close_estimate WHERE quote <> '' AND expires_at <= ?", nowIso)
+    .toArray()) {
+    expired.add(maybeText(row, "draft_id") ?? "");
+  }
+  for (const row of sql
+    .exec(
+      "SELECT basis_draft_id FROM deal_expected_close WHERE basis_draft_id IS NOT NULL AND basis_quote <> '' AND basis_expires_at <= ?",
+      nowIso,
+    )
+    .toArray()) {
+    expired.add(maybeText(row, "basis_draft_id") ?? "");
+  }
+  sql.exec("UPDATE draft_close_estimate SET quote = '' WHERE quote <> '' AND expires_at <= ?", nowIso);
+  sql.exec("UPDATE deal_expected_close SET basis_quote = '' WHERE basis_quote <> '' AND basis_expires_at <= ?", nowIso);
   const rows = sql.exec("SELECT deal_id FROM deal_expected_close WHERE previous_json IS NOT NULL").toArray();
-  for (const row of rows) purgeExpiredQuotes(sql, maybeText(row, "deal_id") ?? "", nowIso);
-  purgeExpiredQuotes(sql, "", nowIso);
-  scrubExpiredReceiptQuotes(sql, nowIso);
+  for (const row of rows) {
+    scrubPrevious(sql, maybeText(row, "deal_id") ?? "", (basis) => basis.expiresAt !== undefined && basis.expiresAt <= nowIso);
+  }
+  scrubReceiptQuotes(sql, expired);
 }
 
 /** 下一句原文什麼時候到期；沒有就 null。 */
@@ -444,6 +436,39 @@ function loadEstimate(sql: SqlExecutor, draftId: string): DraftEstimateRow | nul
   };
 }
 
+/** 讓還留在這案、最新的一場估計重新成為擁有者；舊的保持 SUPERSEDED，讓草稿頁看得出出處。 */
+function promoteCloseOwner(sql: SqlExecutor, dealId: string): void {
+  const rows = sql
+    .exec(
+      `SELECT e.draft_id, e.quote_hash FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
+        WHERE d.deal_id = ? AND e.auto_state IN (?, ?)
+        ORDER BY e.occurred_at DESC, e.seq DESC`,
+      dealId,
+      DraftAutoState.APPLIED,
+      DraftAutoState.SUPERSEDED,
+    )
+    .toArray();
+  const revision = loadStored(sql, dealId).revision;
+  let ownerId: string | null = null;
+  for (const row of rows) {
+    const id = maybeText(row, "draft_id") ?? "";
+    if (ownerId === null) {
+      const hash = maybeText(row, "quote_hash") ?? "";
+      const dismissed =
+        hash !== "" &&
+        sql.exec("SELECT 1 FROM deal_close_dismissed WHERE deal_id = ? AND quote_hash = ?", dealId, hash).toArray().length > 0;
+      if (!dismissed) ownerId = id;
+    }
+    const state = id === ownerId ? DraftAutoState.APPLIED : DraftAutoState.SUPERSEDED;
+    sql.exec(
+      "UPDATE draft_close_estimate SET auto_state = ?, auto_revision = ? WHERE draft_id = ?",
+      state,
+      state === DraftAutoState.APPLIED ? revision : 0,
+      id,
+    );
+  }
+}
+
 /** 票 #509：這一場明確講到的成交日直接算商機的預期成交日；你親手定過的不蓋，留成建議。 */
 export function autoApplyDraftClose(sql: SqlExecutor, draftId: string, dealId: string): boolean {
   const draftRow = sql.exec("SELECT auto_actions_enabled FROM draft WHERE draft_id = ?", draftId).toArray()[0];
@@ -468,7 +493,29 @@ export function autoApplyDraftClose(sql: SqlExecutor, draftId: string, dealId: s
       current.origin === ExpectedCloseOrigin.MISSY &&
       current.basis?.draftId === draftId,
   });
-  if (decision === "skip") return false;
+  if (decision === "skip") {
+    if (autoEnabled && estimate.autoState !== DraftAutoState.UNDONE) {
+      const newer = sql
+        .exec(
+          `SELECT 1 FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
+            WHERE d.deal_id = ? AND e.draft_id <> ? AND e.auto_state <> ? AND e.occurred_at > ?
+            LIMIT 1`,
+          dealId,
+          draftId,
+          DraftAutoState.UNDONE,
+          estimate.occurredAt,
+        )
+        .toArray();
+      if (newer.length > 0) {
+        sql.exec(
+          "UPDATE draft_close_estimate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?",
+          DraftAutoState.SUPERSEDED,
+          draftId,
+        );
+      }
+    }
+    return false;
+  }
   sql.exec(
     "UPDATE draft_close_estimate SET auto_state = ?, auto_revision = ? WHERE draft_id = ?",
     DraftAutoState.APPLIED,
@@ -521,6 +568,7 @@ export function undoDraftCloseAuto(sql: SqlExecutor, draftId: string): CloseAuto
     sql.exec("INSERT OR IGNORE INTO deal_close_dismissed (deal_id, quote_hash) VALUES (?, ?)", dealId, estimate.quoteHash);
   }
   bumpRevision(sql, dealId);
+  promoteCloseOwner(sql, dealId);
   return { changed: true, kept: 0, conflict: false };
 }
 
@@ -554,7 +602,7 @@ export function moveDraftEstimate(sql: SqlExecutor, draftId: string, from: strin
   if (from === to) return;
   const estimate = loadEstimate(sql, draftId);
   if (estimate === null) return;
-  let needsApply = estimate.autoState === DraftAutoState.UNSPECIFIED;
+  let needsApply = to !== null && estimate.autoState === DraftAutoState.UNSPECIFIED;
   if (estimate.autoState === DraftAutoState.APPLIED) {
     const storedFrom = from === null ? null : loadStored(sql, from);
     const untouched =
@@ -562,14 +610,25 @@ export function moveDraftEstimate(sql: SqlExecutor, draftId: string, from: strin
     if (untouched) {
       sql.exec(
         "UPDATE draft_close_estimate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?",
-        DraftAutoState.UNSPECIFIED,
+        to === null ? DraftAutoState.UNDONE : DraftAutoState.UNSPECIFIED,
         draftId,
       );
-      bumpRevision(sql, from);
-      needsApply = true;
+      if (from !== null) {
+        bumpRevision(sql, from);
+        promoteCloseOwner(sql, from);
+      }
+      needsApply = to !== null;
     } else {
       sql.exec("UPDATE draft_close_estimate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?", DraftAutoState.KEPT, draftId);
     }
+  } else if (estimate.autoState === DraftAutoState.SUPERSEDED || estimate.autoState === DraftAutoState.PENDING) {
+    sql.exec(
+      "UPDATE draft_close_estimate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?",
+      to === null ? DraftAutoState.UNDONE : DraftAutoState.UNSPECIFIED,
+      draftId,
+    );
+    if (from !== null && to === null) promoteCloseOwner(sql, from);
+    needsApply = to !== null;
   }
   if (to !== null) {
     bumpRevision(sql, to);
@@ -580,7 +639,7 @@ export function moveDraftEstimate(sql: SqlExecutor, draftId: string, from: strin
 /** 這場標成私人：估計整筆刪（`DRAFT_ID_TABLES`），你採用過的日期留著、原句清掉。 */
 export function forgetDraftQuotes(sql: SqlExecutor, draftId: string, dealId: string | null): void {
   moveDraftEstimate(sql, draftId, dealId, null);
-  scrubReceiptQuotes(sql, (id) => id === draftId);
+  scrubReceiptQuotes(sql, new Set([draftId]));
   const adopted = sql.exec("SELECT deal_id FROM deal_expected_close").toArray();
   for (const row of adopted) {
     const id = maybeText(row, "deal_id") ?? "";
