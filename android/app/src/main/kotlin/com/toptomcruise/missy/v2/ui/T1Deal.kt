@@ -544,7 +544,7 @@ internal fun OfflineIcon(size: Dp, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DealNewPanel(
+internal fun DealNewPanel(
     deal: DraftDealView,
     draftId: String,
     newName: String,

@@ -172,7 +172,13 @@ export function makeCallTracer({ baseFetch, secrets, inspect = () => ({}), now =
       record.end_s = ending === "client_stopped_reading" ? Math.round((lastChunkAt - startedAt) / 100) / 10 : seconds();
       record.delta_keys = [...keys].sort();
       record.last_events = groups.map((group) => (group.count === 1 ? group.kind : `${group.kind}×${group.count}`));
-      Object.assign(record, contentFacts(content), content.length === 0 ? {} : inspect(content));
+      Object.assign(record, contentFacts(content));
+      // 分析只是旁觀：丟錯不能傳進串流，否則正式 client 收到的就不是上游給的。
+      try {
+        if (content.length > 0) Object.assign(record, inspect(content));
+      } catch (error) {
+        record.inspect_error = errorCode(error);
+      }
     };
 
     const entry = { record, finish, release: null };

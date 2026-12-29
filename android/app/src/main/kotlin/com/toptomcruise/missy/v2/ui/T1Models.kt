@@ -885,6 +885,8 @@ data class CallMatchView(
     val allBrands: List<CallBrandOptionView> = emptyList(),
     val brandSync: MutationSyncView? = null,
     val brandError: String? = null,
+    val pendingBrandId: String? = null,
+    val pendingBrandName: String? = null,
 )
 
 /** 停住的待辦 id：只要佇列還有被拒絕的修改，不論本機狀態都要留在清單裡。 */

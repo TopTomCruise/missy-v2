@@ -18,6 +18,7 @@ import {
 import { mintTraceId, type TraceId, type WorkspaceId } from "../ids";
 import { logModelCall, type ModelCallEndReason, type ModelCallFinishReason, type ModelCallPurpose } from "../log";
 import { finishReasonOf, usageDetailsOf } from "../providerUsage";
+import { extractWrappedJsonObject } from "./jsonExtract";
 import type { ChatStep, ChatStepMessage, ChatToolCall, DraftCallFailure, DraftRun, BriefClient,
   MailJudgeClient, MeetingPrepClient, LlmClient, LlmFailure, LlmResult } from "./llm";
 import { llmApiKeyName, llmProviderOf, type ZdrEndpoint } from "./zdr";
@@ -496,10 +497,10 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
             { role: "system", content: `${prefix}${system}\n\n${ACK_INSTRUCTION}` },
             { role: "user", content: `${user}\n核對碼：${code}` },
           ],
-          response_format: { type: "json_object" },
+          ...(provider === "commandcode" ? {} : { response_format: { type: "json_object" } }),
         },
         judge(streamed) {
-          const parsed = modelJson(streamed.content);
+          const parsed = provider === "commandcode" ? extractWrappedJsonObject(streamed.content, modelJson) : modelJson(streamed.content);
           if (parsed === undefined) return { ok: false, code: streamed.done ? "invalid_json" : "truncated" };
           const content = acknowledged(parsed, code);
           if (content === null) return { ok: false, code: "no_ack" };

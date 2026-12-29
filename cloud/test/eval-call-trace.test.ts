@@ -122,4 +122,18 @@ describe("評測呼叫紀錄", () => {
     clock = 31_000;
     expect(tracer.drain()[0]).toMatchObject({ ending: "client_stopped_reading", end_s: 2 });
   });
+
+  it("分析回應內容時丟錯，不影響用戶端收到的串流", async () => {
+    const body = sse(delta({ content: "```json\n{}\n```" }, "stop"), "[DONE]");
+    const tracer = makeCallTracer({
+      baseFetch: async () => new Response(body),
+      secrets: [],
+      inspect: () => {
+        throw new SyntaxError("not json");
+      },
+    });
+    const text = await (await tracer.fetch("https://example.invalid", request("系統指示"))).text();
+    expect(text).toBe(body);
+    expect(tracer.drain()[0]).toMatchObject({ ending: "eof", done: true, json_valid: false, inspect_error: "SyntaxError" });
+  });
 });

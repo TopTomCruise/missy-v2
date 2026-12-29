@@ -7,7 +7,8 @@
  * - 每次呼叫由 evalCallTrace.mjs 旁路記代碼與數字，分得出是上游回錯、斷線還是解析問題。
  * - 供應商由 `--provider`／`LLM_PROVIDER` 決定（預設 commandcode）；金鑰只從對應的環境變數讀，
  *   不印出、不寫檔、不放命令列參數。
- * - 一題一題跑；遇 429／402（OpenKodo 另含用掉四分之一額度）後一個請求都不再送出，沒跑的寫「未測」。
+ * - 必填 `--max-requests`／`EVAL_MAX_REQUESTS`。一題一題跑；遇 429／402、到請求上限
+ *   （OpenKodo 另含用掉四分之一額度）後一個請求都不再送出，沒跑的寫「未測」。
  * - `--only id1,id2` 只跑指定題目（改到哪些就跑哪些）。
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -15,30 +16,18 @@ import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { evalApiKey, makeStopOnLimitFetch, markUnrunCases, resolveEvalProvider } from "./evalBudget.mjs";
+import {
+  evalApiKey,
+  makeStopOnLimitFetch,
+  markUnrunCases,
+  probeOpenkodoCredits,
+  resolveEvalProvider,
+  resolveMaxRequests,
+} from "./evalBudget.mjs";
 import { makeCallTracer } from "./evalCallTrace.mjs";
 
 const CLOUD_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE_PATH = resolve(CLOUD_ROOT, "scripts/fixtures/brand-deal-auto-eval.json");
-
-async function probeCredits(endpoint, apiKey, model, budget) {
-  if (budget.status().stopReason !== null) return;
-  const response = await fetch(`${endpoint.replace(/\/$/, "")}/chat/completions`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-    redirect: "manual",
-    body: JSON.stringify({
-      model,
-      messages: [{ role: "user", content: "只回 OK" }],
-      max_tokens: 1,
-      temperature: 0,
-      reasoning_effort: "low",
-      stream: false,
-    }),
-  });
-  budget.observe(response);
-  await response.body?.cancel().catch(() => undefined);
-}
 
 /** 一題：草稿走正式 client；console 上的 model_call 紀錄併回每一次呼叫。 */
 async function draftOnce({ createClient, tracer, request }) {
@@ -244,9 +233,11 @@ async function main(argv) {
   const only = argv.includes("--only") ? argv[argv.indexOf("--only") + 1].split(",") : null;
   let provider;
   let apiKey;
+  let maxRequests;
   try {
     provider = resolveEvalProvider(argv, process.env);
     apiKey = evalApiKey(provider, process.env);
+    maxRequests = resolveMaxRequests(argv, process.env);
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
@@ -269,8 +260,9 @@ async function main(argv) {
     const { planCreateTodos } = await server.ssrLoadModule("/src/draftAutoActions.ts");
     const { llmSpecOf, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
     const spec = llmSpecOf(provider);
-    const budget = makeStopOnLimitFetch({ provider });
-    if (provider === "openkodo") await probeCredits(spec.endpoint, apiKey, spec.model, budget);
+    const { extractWrappedJsonObject } = await server.ssrLoadModule("/src/providers/jsonExtract.ts");
+    const budget = makeStopOnLimitFetch({ provider, maxRequests });
+    if (provider === "openkodo") await probeOpenkodoCredits(spec.endpoint, apiKey, spec.model, budget);
     if (probeOnly) {
       process.stdout.write(`${JSON.stringify({ probe: true, credits: budget.status() })}\n`);
       return;
@@ -280,9 +272,9 @@ async function main(argv) {
     let totalTokens = 0;
 
     for (const item of fixture.cases) {
-      if (budget.status().stopReason !== null) break;
-      if (provider === "openkodo") await probeCredits(spec.endpoint, apiKey, spec.model, budget);
-      if (budget.status().stopReason !== null) break;
+      if (budget.atLimit()) break;
+      if (provider === "openkodo") await probeOpenkodoCredits(spec.endpoint, apiKey, spec.model, budget);
+      if (budget.atLimit()) break;
       const brands = item.brands ?? fixture.brands ?? [];
       const deals = item.deals ?? fixture.deals ?? [];
       const startedAt = new Date(item.started_at);
@@ -298,10 +290,20 @@ async function main(argv) {
         baseFetch: budget.fetch,
         secrets: [apiKey],
         inspect: (content) => {
-          // 這份回應照正式規則能不能用；只留代碼。
-          const { ack: _ack, ...value } = JSON.parse(content) ?? {};
+          // 這份回應照正式規則能不能用；只留代碼。Command Code 可能在 JSON 外多包東西，照正式路徑抽。
+          const parse = (text) => {
+            try {
+              return JSON.parse(text);
+            } catch {
+              return undefined;
+            }
+          };
+          const parsed = provider === "commandcode" ? extractWrappedJsonObject(content, parse) : parse(content);
+          if (parsed === undefined) return { usable: false, wrapped: null };
+          const { ack: _ack, ...value } = parsed ?? {};
           const { plan, dropped } = materializeDraftPlanWithDiagnostics(value, lines, "Asia/Taipei", []);
           return {
+            wrapped: parse(content) === undefined,
             usable: plan !== null,
             is_business: value.isBusiness !== false,
             dropped: dropped.map((drop) => `${drop.kind}:${drop.reason}`),
@@ -327,7 +329,9 @@ async function main(argv) {
       totalTokens += tokens;
       const meta = { elapsed_ms: elapsedMs, tokens, run: drafted.run, calls };
       if (!drafted.ok) {
-        results.push({ id: item.id, category: item.category, failed: drafted.run?.failure ?? String(drafted.failure), ...meta });
+        // 被停機守門擋下的題目記停止原因，不當成模型失敗。
+        const failed = budget.status().stopReason ?? drafted.run?.failure ?? String(drafted.failure);
+        results.push({ id: item.id, category: item.category, failed, ...meta });
         continue;
       }
       const plan = drafted.value;
@@ -386,7 +390,7 @@ async function main(argv) {
       `- 漏建（另列）：${missedCreates}`,
       `- 待辦漏歸：${missedTodos}（目標 0）；待辦錯歸：${wrongTodos}`,
       `- 相近選項不對：${badOptions}`,
-      `- 供應商：${provider}；停止原因=${credit.stopReason ?? "none"}${credit.spentMicros === null ? "" : `；花費 ${credit.spentMicros} micros`}`,
+      `- 供應商：${provider}；停止原因=${credit.stopReason ?? "none"}；送出請求 ${credit.requestsSent}／上限 ${credit.maxRequests}${credit.spentMicros === null ? "" : `；花費 ${credit.spentMicros} micros`}`,
       `- 呼叫：送出 ${summary.model_calls.sent}、成功 ${summary.model_calls.ok}、另一份勝出而取消 ${summary.model_calls.superseded}、失敗 ${summary.model_calls.failed} ${JSON.stringify(summary.model_calls.reasons)}`,
       `- 最慢一題：${summary.slowest_case_s} 秒（正式總上限 240 秒）`,
       "",
