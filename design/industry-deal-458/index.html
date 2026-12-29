@@ -342,7 +342,7 @@ svg.i.muted { color: var(--icon-muted); }
 <div class="demo-panel-scrim" id="panelScrim" hidden></div>
 <div class="demo-panel" id="panel" role="dialog" aria-modal="true" aria-label="示意稿切換" hidden></div>
 
-<script>
+<script id="model-script">
 /* ======================= helpers ======================= */
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ic = (p, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
@@ -444,21 +444,21 @@ const DATA = {
       { id: 'sales_exec_value', stage: 1, label: '高層會議重述價值', kind: 'action' },
       { id: 'sales_proposal_sent', stage: 1, label: '方案設計與報價送出', kind: 'action' },
       { id: 'sales_negotiation_outcome', stage: 2, label: '議價結果', kind: 'action' },
-      { id: 'sales_cooperation_timeline', stage: 2, label: '合作與上線時程', kind: 'term', term: 'TEXT', placeholder: '例：12月22日進場，1月5日上線' },
+      { id: 'sales_cooperation_timeline', stage: 2, label: '合作與上線時程', kind: 'term', term: 'TEXT', placeholder: '例：1 月 5 日首批進場，1 月底前全數上線' },
       { id: 'sales_payment_terms', stage: 2, label: '付款條件', kind: 'term', term: 'PAYMENT_TERMS' },
       { id: 'sales_payment_method', stage: 2, label: '付款方式', kind: 'term', term: 'PAYMENT_METHOD' },
-      { id: 'sales_seal_timeline', stage: 2, label: '用印流程時程', kind: 'term', term: 'TEXT', placeholder: '例：12月29日完成用印' },
+      { id: 'sales_seal_timeline', stage: 2, label: '用印流程時程', kind: 'term', term: 'TEXT', placeholder: '例：12月28日送出用印，12月29日完成' },
       { id: 'sales_signing_date', stage: 3, label: '簽約日', kind: 'term', term: 'DATE' },
       { id: 'sales_contract_back', stage: 3, label: '合約與報價簽回', kind: 'action' },
       { id: 'sales_launch_date', stage: 3, label: '上線日', kind: 'term', term: 'DATE' },
       { id: 'sales_payment_date', stage: 3, label: '付款日', kind: 'term', term: 'DATE' }
     ],
     initialEntries: {
-      sales_cross_department: { done: true, doneAt: '12月15日（二）', note: '' },
+      sales_cross_department: { done: true, doneAt: '12月4日（五）', note: '' },
       sales_exec_value: { done: true, doneAt: '12月16日（三）', note: '' },
       sales_proposal_sent: { done: true, doneAt: '12月18日（五）', note: '' },
       sales_negotiation_outcome: { done: true, doneAt: '12月22日（二）', note: '' },
-      sales_cooperation_timeline: { value: { type: 'TEXT', text: '12月22日分批進場，1月5日上線' } },
+      sales_cooperation_timeline: { value: { type: 'TEXT', text: '1 月 5 日首批進場，1 月底前全數上線' } },
       sales_payment_terms: { value: { type: 'PAYMENT_TERMS', option: 'acceptance_days', days: '30', other: '' } }
     },
     initialHistory: [
@@ -467,17 +467,17 @@ const DATA = {
     ],
     facts: [
       { state: 'confirmed', text: '五店分兩批導入', meta: '12月22日（二）會議' },
-      { state: 'hope', text: '五店同月上線', meta: '12月22日（二）會議' }
+      { state: 'hope', text: '一月底前五店全數上線', meta: '12月22日（二）會議' }
     ],
     todos: [
-      { text: '整理用印文件寄給林經理', due: '12月30日（三）' },
-      { text: '確認上線日與首批門市', due: '1月5日（二）' }
+      { stage: 2, text: '跟林經理確認付款方式與用印流程', due: '12月30日（三）' },
+      { stage: 2, text: '確認本週四簽約日與與會人員', due: '12月31日（四）' }
     ],
     timeline: [
-      { date: '12/22', kind: '會議', title: '五店導入與報價討論', meta: '45 分鐘 有逐字稿' },
-      { date: '12/28', kind: '人工紀錄', title: '林經理來電確認用印與簽約日', meta: '12月28日（一）' }
+      { date: '12/22', stage: 2, kind: '會議', title: '五店導入與報價討論', meta: '45 分鐘 有逐字稿' },
+      { date: '12/28', stage: 2, kind: '人工紀錄', title: '林經理來電確認用印進度與簽約日', meta: '12月28日（一）' }
     ],
-    auto: { target: 3, phrase: '合約用印好了，下週二簽約，報價照上次談的。', source: '12月29日（二）來電', keywords: ['簽約', '用印', '成交'] }
+    auto: { target: 3, phrase: '合約用印好了，這週四簽約，報價照上次談的。', source: '12月29日（二）來電', keywords: ['簽約', '用印', '成交'] }
   },
   gpu: {
     id: 'gpu', label: 'GPU 租賃', brand: { name: '北岸模型', mono: '北', cls: 'b3' }, deal: '八卡推論叢集',
@@ -486,10 +486,10 @@ const DATA = {
     judgment: {
       headline: '判斷問題', isMeddic: false,
       questions: [
-        { key: 'g1', name: '現在怎麼用、何時到期', state: 'evidence', sources: [{ kind: '會議', date: '12月22日（二）', title: '技術對談', quotes: ['現在 4 張卡跑推論，合約 3 月到期。'] }] },
-        { key: 'g2', name: '用途與用量', state: 'confirmed', sources: [{ kind: '會議', date: '12月22日（二）', title: '技術對談', quotes: ['大概每個月跑 600 個卡小時，都是推論。'], answer: '每月約 600 卡小時，以推論為主' }] },
-        { key: 'g3', name: '預算誰核', state: 'needs_review', sources: [{ kind: '會議', date: '12月22日（二）', title: '技術對談', statement: '財務長核價，額度還沒回覆', quotes: ['要送財務長核，他這週會回。'] }] },
-        { key: 'g4', name: '技術誰認可', state: 'confirmed', sources: [{ kind: '會議', date: '12月22日（二）', title: '技術對談', quotes: ['測試方式我這邊看過就可以。'], answer: '周技術長看過測試方式' }] },
+        { key: 'g1', name: '現在怎麼用、何時到期', state: 'evidence', sources: [{ kind: '會議', date: '12月15日（二）', title: '技術對談', quotes: ['現在 4 張卡跑推論，合約明年 3 月到期。'] }] },
+        { key: 'g2', name: '用途與用量', state: 'confirmed', sources: [{ kind: '會議', date: '12月15日（二）', title: '技術對談', quotes: ['大概每個月跑 600 個卡小時，都是推論。'], answer: '每月約 600 卡小時，以推論為主' }] },
+        { key: 'g3', name: '預算誰核', state: 'needs_review', sources: [{ kind: '會議', date: '12月15日（二）', title: '技術對談', statement: '財務部陳協理核價，額度還沒回覆', quotes: ['要送財務部核價，額度還在跑。'] }] },
+        { key: 'g4', name: '技術誰認可', state: 'confirmed', sources: [{ kind: '會議', date: '12月15日（二）', title: '技術對談', quotes: ['測試方式我這邊看過就可以。'], answer: '周技術長看過測試方式' }] },
         { key: 'g5', name: '採購與資安要過什麼', state: 'gap', sources: [] },
         { key: 'g6', name: '機房與資料要求', state: 'manual', sources: [{ kind: '你補充', date: '12月28日（一）', answer: '模型權重不外送，要放自家機房。' }] }
       ]
@@ -515,31 +515,31 @@ const DATA = {
       { id: 'gpu_acceptance_date', stage: 4, label: '驗收日', kind: 'term', term: 'DATE' }
     ],
     initialEntries: {
-      gpu_current_setup: { done: true, doneAt: '12月22日（二）', note: '' },
+      gpu_current_setup: { done: true, doneAt: '12月15日（二）', note: '' },
       gpu_contract_end: { value: { type: 'DATE', date: '2027-03-31' } },
       gpu_monthly_spend: { value: { type: 'TEXT', text: '每月約 18 萬' } },
-      gpu_tech_talk: { done: true, doneAt: '12月22日（二）', note: '' },
+      gpu_tech_talk: { done: true, doneAt: '12月15日（二）', note: '' },
       gpu_pass_criteria: { value: { type: 'TEXT', text: '延遲低於 120 毫秒，連續跑 72 小時' } },
       gpu_test_schedule: { value: { type: 'DATE', date: '2026-12-18' } },
       gpu_review_results: { done: true, doneAt: '12月24日（四）', note: '' },
-      gpu_one_page_quote: { done: true, doneAt: '12月24日（四）', note: '' },
+      gpu_one_page_quote: { done: true, doneAt: '12月25日（五）', note: '' },
       gpu_approver: { value: { type: 'TEXT', text: '財務部陳協理' } }
     },
     initialHistory: [
       { date: '12/24', from: '測試機', to: '報價' },
-      { date: '12/15', from: '需求確認', to: '測試機' }
+      { date: '12/16', from: '需求確認', to: '測試機' }
     ],
     facts: [
       { state: 'confirmed', text: '測試機跑 8 卡、連續 72 小時', meta: '12月24日（四）會議' },
-      { state: 'hope', text: '1 月 8 日（五）前交機', meta: '12月22日（二）會議' }
+      { state: 'hope', text: '1 月 8 日（五）前交機', meta: '12月15日（二）會議' }
     ],
     todos: [
-      { text: '寄一頁報價給周技術長', due: '12月30日（三）' },
-      { text: '追財務長核價回覆', due: '12月31日（四）' }
+      { stage: 2, text: '追財務部陳協理核價回覆', due: '12月31日（四）' },
+      { stage: 3, text: '跟周技術長確認採購與資安要過什麼', due: '1月4日（一）' }
     ],
     timeline: [
-      { date: '12/22', kind: '會議', title: '技術對談與現有算力盤點', meta: '45 分鐘 有逐字稿' },
-      { date: '12/24', kind: '會議', title: '一起看測試機結果', meta: '30 分鐘 有逐字稿' }
+      { date: '12/15', stage: 0, kind: '會議', title: '技術對談與現有算力盤點', meta: '45 分鐘 有逐字稿' },
+      { date: '12/24', stage: 1, kind: '會議', title: '一起看測試機結果', meta: '30 分鐘 有逐字稿' }
     ],
     auto: { target: 3, phrase: '測試機跑分我們看過了，租期就 12 個月，下週一來談合約。', source: '12月29日（二）會議', keywords: ['合約', '租期', '議約'] }
   },
@@ -553,8 +553,8 @@ const DATA = {
         { key: 'l1', name: '家庭與責任', state: 'evidence', sources: [{ kind: '面談', date: '12月20日（日）', title: '初次見面', quotes: ['家裡兩個小孩還在唸書，房貸還有 600 萬。'] }] },
         { key: 'l2', name: '現有保障與缺口', state: 'confirmed', sources: [{ kind: '面談', date: '12月20日（日）', title: '初次見面', quotes: ['我只有公司團保跟一張實支實付。'], answer: '現有醫療實支實付，缺重大傷病' }] },
         { key: 'l3', name: '預算', state: 'confirmed', sources: [{ kind: '面談', date: '12月20日（日）', title: '初次見面', quotes: ['一年大概可以抓 6 萬。'], answer: '一年保費 6 萬以內' }] },
-        { key: 'l4', name: '誰繳、誰簽、誰受益', state: 'gap', sources: [] },
-        { key: 'l5', name: '健康狀況', state: 'needs_review', sources: [{ kind: '面談', date: '12月20日（日）', title: '初次見面', statement: '客戶說血壓藥吃了三年，健告內容待確認', quotes: ['血壓藥吃大概三年了。'] }] }
+        { key: 'l4', name: '誰繳、誰簽、誰受益', state: 'confirmed', sources: [{ kind: '人工紀錄', date: '12月26日（六）', title: '確認要保書簽名與健康告知', quotes: ['保費我繳，簽名我自己簽，受益人就寫太太。'], answer: '先生繳費、本人簽名、太太是受益人' }] },
+        { key: 'l5', name: '健康狀況', state: 'confirmed', sources: [{ kind: '人工紀錄', date: '12月26日（六）', title: '確認要保書簽名與健康告知', quotes: ['血壓藥吃大概三年了。'], answer: '血壓藥吃三年，已照實填健康告知' }] }
       ]
     },
     items: [
@@ -583,14 +583,12 @@ const DATA = {
       life_review_policy: { done: true, doneAt: '12月20日（日）', note: '' },
       life_dependents: { value: { type: 'TEXT', text: '兩個小孩與太太' } },
       life_mortgage: { value: { type: 'TEXT', text: '房貸剩 600 萬' } },
-      life_budget: { value: { type: 'TEXT', text: '一年 6 萬以內' } },
+      life_budget: { value: { type: 'TEXT', text: '6 萬以內' } },
       life_gap_list: { done: true, doneAt: '12月23日（三）', note: '' },
       life_compare_plans: { done: true, doneAt: '12月26日（六）', note: '' },
       life_talk_decision_maker: { done: true, doneAt: '12月26日（六）', note: '' },
       life_who_pays: { done: true, doneAt: '12月26日（六）', note: '' },
-      life_health_disclosure: { done: true, doneAt: '12月26日（六）', note: '' },
-      life_submit_docs: { done: true, doneAt: '12月28日（一）', note: '' },
-      life_underwriting_request: { value: { type: 'TEXT', text: '10 年內病歷摘要、回診紀錄' } }
+      life_health_disclosure: { done: true, doneAt: '12月26日（六）', note: '' }
     },
     initialHistory: [
       { date: '12/26', from: '建議書', to: '簽要保書' },
@@ -602,19 +600,133 @@ const DATA = {
       { state: 'hope', text: '醫療與重大傷病一起規劃', meta: '12月20日（日）面談' }
     ],
     todos: [
-      { text: '整理現有保單缺口對照表', due: '12月30日（三）' },
-      { text: '約太太一起聽建議書', due: '1月2日（六）' }
+      { stage: 3, text: '跟林予安收回已簽名的要保書正本', due: '12月29日（二）' },
+      { stage: 3, text: '收齊要保書文件並送件', due: '12月30日（三）' }
     ],
     timeline: [
-      { date: '12/20', kind: '面談', title: '初次見面與現有保單盤點', meta: '50 分鐘 有逐字稿' },
-      { date: '12/26', kind: '人工紀錄', title: '確認要保書簽名與健康告知', meta: '12月26日（六）' }
+      { date: '12/20', stage: 1, kind: '面談', title: '初次見面與現有保單盤點', meta: '50 分鐘 有逐字稿' },
+      { date: '12/26', stage: 3, kind: '人工紀錄', title: '確認要保書簽名與健康告知', meta: '12月26日（六）' }
     ],
     auto: { target: 4, phrase: '要保書簽好、文件都交了，接下來等核保。', source: '12月29日（二）訊息', keywords: ['核保', '文件都交', '要保書'] }
   }
 };
 
-/* ======================= 狀態 ======================= */
 const clone = o => JSON.parse(JSON.stringify(o));
+
+function itemEntryDone(d, entries, itemId) {
+  const item = d.items.find(x => x.id === itemId);
+  if (!item) return false;
+  if (item.kind === 'meeting') return true;
+  const e = entries && entries[itemId];
+  if (!e) return false;
+  if (item.kind === 'action') return e.done === true;
+  if (item.kind === 'term') {
+    const v = e.value;
+    if (!v) return false;
+    if (v.type === 'TEXT') return String(v.text || '').trim().length > 0;
+    if (v.type === 'DATE') return Boolean(v.date);
+    if (v.type === 'PAYMENT_TERMS') return Boolean(v.option);
+    if (v.type === 'PAYMENT_METHOD') return Boolean(v.method);
+  }
+  return false;
+}
+
+function judgmentFor(d, entries) {
+  const questions = clone(d.judgment.questions);
+  const q = key => questions.find(x => x.key === key);
+  const base = key => d.judgment.questions.find(x => x.key === key);
+  const textOf = itemId => {
+    const e = entries && entries[itemId];
+    const v = e && e.value;
+    return v && v.type === 'TEXT' ? String(v.text || '').trim() : '';
+  };
+  if (d.id === 'sales') return questions;
+  if (d.id === 'gpu') {
+    const g1 = q('g1');
+    if (g1) {
+      if (itemEntryDone(d, entries, 'gpu_current_setup') && itemEntryDone(d, entries, 'gpu_contract_end')) {
+        g1.state = 'evidence';
+        g1.sources = clone(base('g1').sources);
+      } else { g1.state = 'gap'; g1.sources = []; }
+    }
+    const g3 = q('g3');
+    if (g3) {
+      const approver = textOf('gpu_approver');
+      const replyEntry = entries && entries.gpu_approval_reply;
+      const replyDate = replyEntry && replyEntry.value && replyEntry.value.type === 'DATE' ? replyEntry.value.date : '';
+      if (approver && replyDate) {
+        g3.state = 'confirmed';
+        g3.sources = [{ kind: '人工紀錄', date: formatDateTW(replyDate), title: '核價回覆', answer: `${approver} 已回覆核價（${formatDateTW(replyDate)}）` }];
+      } else {
+        g3.state = 'needs_review';
+        const baseSources = clone(base('g3').sources);
+        g3.sources = [{
+          kind: baseSources[0].kind, date: baseSources[0].date, title: baseSources[0].title,
+          statement: approver ? `${approver}核價，額度還沒回覆` : '還沒填誰核價，額度還沒回覆',
+          quotes: baseSources[0].quotes
+        }];
+      }
+    }
+    const g5 = q('g5');
+    if (g5) {
+      if (itemEntryDone(d, entries, 'gpu_legal_security')) {
+        g5.state = 'manual';
+        const when = entries.gpu_legal_security && entries.gpu_legal_security.doneAt ? entries.gpu_legal_security.doneAt : '12月29日（二）';
+        g5.sources = [{ kind: '你補充', date: when, answer: '採購、法務、資安意見已整理。' }];
+      } else { g5.state = 'gap'; g5.sources = []; }
+    }
+    return questions;
+  }
+  if (d.id === 'life') {
+    const l1 = q('l1');
+    if (l1) {
+      if (itemEntryDone(d, entries, 'life_dependents') && itemEntryDone(d, entries, 'life_mortgage')) {
+        l1.state = 'evidence';
+        l1.sources = clone(base('l1').sources);
+      } else { l1.state = 'gap'; l1.sources = []; }
+    }
+    const l2 = q('l2');
+    if (l2) {
+      if (itemEntryDone(d, entries, 'life_review_policy')) {
+        l2.state = 'confirmed';
+        l2.sources = clone(base('l2').sources);
+      } else { l2.state = 'gap'; l2.sources = []; }
+    }
+    const l3 = q('l3');
+    if (l3) {
+      const budget = textOf('life_budget');
+      if (budget) {
+        l3.state = 'confirmed';
+        const sources = clone(base('l3').sources);
+        sources[0].answer = `一年保費 ${budget}`;
+        l3.sources = sources;
+      } else { l3.state = 'gap'; l3.sources = []; }
+    }
+    const l4 = q('l4');
+    if (l4) {
+      if (itemEntryDone(d, entries, 'life_who_pays')) {
+        l4.state = 'confirmed';
+        l4.sources = clone(base('l4').sources);
+      } else { l4.state = 'gap'; l4.sources = []; }
+    }
+    const l5 = q('l5');
+    if (l5) {
+      if (itemEntryDone(d, entries, 'life_health_disclosure')) {
+        l5.state = 'confirmed';
+        l5.sources = clone(base('l5').sources);
+      } else {
+        l5.state = 'needs_review';
+        l5.sources = [{ kind: '人工紀錄', date: '12月26日（六）', title: '確認要保書簽名與健康告知', statement: '客戶說血壓藥吃了三年，健告內容待確認', quotes: ['血壓藥吃大概三年了。'] }];
+      }
+    }
+    return questions;
+  }
+  return questions;
+}
+</script>
+<script>
+/* ======================= 狀態 ======================= */
+/* ======================= 狀態 ======================= */
 function makeScreenState(id) {
   const d = DATA[id];
   return {
@@ -693,11 +805,12 @@ function judgeNameHTML(name) {
 }
 function judgmentHTML(id, d, s) {
   const j = d.judgment;
-  const doc = j.questions.filter(q => ['confirmed', 'evidence', 'manual'].includes(q.state)).length;
-  const missing = j.questions.filter(q => q.state === 'gap').map(q => q.name);
-  const pending = j.questions.filter(q => q.state === 'needs_review').map(q => q.name);
-  const headline = j.isMeddic ? `MEDDIC ${doc}／${j.questions.length} 有依據` : `${j.headline} ${doc}／${j.questions.length} 有依據`;
-  const cells = j.questions.map(q => {
+  const questions = judgmentFor(d, s.entries);
+  const doc = questions.filter(q => ['confirmed', 'evidence', 'manual'].includes(q.state)).length;
+  const missing = questions.filter(q => q.state === 'gap').map(q => q.name);
+  const pending = questions.filter(q => q.state === 'needs_review').map(q => q.name);
+  const headline = j.isMeddic ? `MEDDIC ${doc}／${questions.length} 有依據` : `${j.headline} ${doc}／${questions.length} 有依據`;
+  const cells = questions.map(q => {
     const showCount = q.sources.length > 0;
     return `<button class="jcell ${q.state} ${q.letter ? '' : 'noletter'}" type="button" data-act="openSource" data-key="${esc(q.key)}" aria-label="${esc(q.name)}，${STATE_LABEL[q.state]}${showCount ? `，${q.sources.length} 個來源` : ''}">
       <span class="jtop">${q.letter ? `<span class="jletter">${esc(q.letter)}</span>` : ''}<span class="jstate">${STATE_LABEL[q.state]}</span></span>
@@ -707,7 +820,7 @@ function judgmentHTML(id, d, s) {
   }).join('');
   return `<section class="judge" data-section="judgment">
     <button class="judge-head" type="button" data-act="toggleJudgment" aria-expanded="${s.judgmentOpen}">
-      ${snakeSvg(j.questions.map(q => q.state))}
+      ${snakeSvg(questions.map(q => q.state))}
       <span class="grow">
         <span class="judge-headline">${esc(headline)}</span>
         ${missing.length ? `<span class="judge-sub">缺：${esc(missing.join('、'))}</span>` : ''}
@@ -968,7 +1081,7 @@ function stageSheetHTML(id, d, s, sheet) {
   </div>`;
 }
 function sourceSheetHTML(id, d, s, sheet) {
-  const q = d.judgment.questions.find(x => x.key === sheet.key);
+  const q = judgmentFor(d, s.entries).find(x => x.key === sheet.key);
   if (!q) return '';
   const cards = q.sources.length ? q.sources.map(src => {
     const meta = [src.kind, src.date, src.title].filter(Boolean).map(x => `<span class="t-meta">${esc(x)}</span>`).join('');
@@ -1204,8 +1317,24 @@ function finishAutoUpdate(id) {
   s.stage = target;
   const historyId = 'h' + Date.now() + Math.random().toString(36).slice(2, 6);
   s.history.unshift({ id: historyId, date: '12/29', from: fromLabel, to: toLabel });
-  if (id === 'life' && target === 4) s.waitingDocs = true;
-  s.autoCard = { status: 'updated', fromStage, fromLabel, toLabel, targetStage: target, quote, source, historyId };
+  const entryBackup = [];
+  if (id === 'life' && target === 4) {
+    s.waitingDocs = true;
+    for (const itemId of ['life_submit_docs', 'life_underwriting_request']) {
+      entryBackup.push({
+        itemId,
+        had: Object.prototype.hasOwnProperty.call(s.entries, itemId),
+        prev: s.entries[itemId] ? clone(s.entries[itemId]) : null
+      });
+    }
+    const submitted = s.entries.life_submit_docs || {};
+    submitted.done = true;
+    submitted.doneAt = '12月29日（二）';
+    if (submitted.note == null) submitted.note = '';
+    s.entries.life_submit_docs = submitted;
+    s.entries.life_underwriting_request = { value: { type: 'TEXT', text: '10 年內病歷摘要、回診紀錄' } };
+  }
+  s.autoCard = { status: 'updated', fromStage, fromLabel, toLabel, targetStage: target, quote, source, historyId, entryBackup };
   renderScreen(id);
   scrollToStageBlock(id);
 }
@@ -1217,6 +1346,12 @@ function undoAuto(id) {
   if (c.historyId) {
     const idx = s.history.findIndex(h => h.id === c.historyId);
     if (idx >= 0) s.history.splice(idx, 1);
+  }
+  if (Array.isArray(c.entryBackup)) {
+    for (const b of c.entryBackup) {
+      if (b.had) s.entries[b.itemId] = clone(b.prev);
+      else delete s.entries[b.itemId];
+    }
   }
   s.autoUndone = true;
   s.autoCard = { status: 'undone', fromLabel: c.fromLabel, toLabel: c.toLabel, quote: c.quote, source: c.source };
