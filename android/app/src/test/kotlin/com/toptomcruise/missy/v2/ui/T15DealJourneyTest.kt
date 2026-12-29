@@ -4020,7 +4020,7 @@ class T15DealJourneyTest {
     }
 
     @Test
-    fun 商機頁_推進要他決定的收合時在待辦上面_展開後回到那一項旁邊() {
+    fun 商機頁_推進要他決定的收合時放在上面_展開後回到那一項旁邊() {
         seedTwoDeals()
         seedStage(dealA, DealStage.DEAL_STAGE_PROPOSAL)
         val current = api.serverProgress[dealA] ?: com.toptomcruise.missy.v2.DealProgress.getDefaultInstance()
@@ -4078,18 +4078,21 @@ class T15DealJourneyTest {
     }
 
     @Test
-    fun 客戶在意的事_展開後把後面那件改成已確認_留在原位() {
+    fun 客戶在意的事_展開後後面那件送出失敗_留在原位() {
         seedTwoDeals()
         seedHopeFacts(5)
         openDealPage(dealA)
         clickScrolled("facts-toggle")
-        waitForTag("fact-swipe:fact_4")
+        waitForTag("fact-swipe:fact_5")
 
-        compose.swipeCard("fact-swipe:fact_4", right = true)
-        waitForTag("fact-confirmed:fact_4")
+        compose.swipeCard("fact-swipe:fact_5", right = true)
+        clock.now += 4_000
+        api.offline = true
+        network.setOnline(false)
+        runBlocking { repository.flushOnlineFactActions() }
+        waitForTag("fact-retry:fact_5")
 
-        assertTrue("仍在第 3 件下面", top("fact-card:fact_3") < top("fact-card:fact_4"))
-        assertTrue("仍在第 5 件上面", top("fact-card:fact_4") < top("fact-card:fact_5"))
+        assertTrue("仍在第 4 件下面", top("fact-card:fact_4") < top("fact-card:fact_5"))
     }
 
     @Test
