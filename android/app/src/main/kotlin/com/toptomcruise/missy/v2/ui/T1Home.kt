@@ -1235,6 +1235,7 @@ internal fun HomeSheets(ui: T1Ui, actions: T1Actions) {
             Body("手機剩下的空間不多，這場可能錄不完。")
             Meta("空間用完會自動停止，已錄的部分會保存。")
         }
+        SheetKind.StopConfirm -> ui.home.recording?.let { StopConfirmSheet(it, actions) }
         else -> Unit
     }
 }
