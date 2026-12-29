@@ -58,9 +58,12 @@ import com.toptomcruise.missy.v2.data.state.hasLocalTranscript
 import com.toptomcruise.missy.v2.data.state.readChatDeal
 import com.toptomcruise.missy.v2.data.state.todoChanges
 import com.toptomcruise.missy.v2.data.state.DRAFT_DELETE_UNDO_PREFIX
+import com.toptomcruise.missy.v2.data.state.SILENT_RECORDING_DELETE_UNDO_PREFIX
 import com.toptomcruise.missy.v2.data.state.deleteDraft
 import com.toptomcruise.missy.v2.data.state.deleteDraftPrompt
+import com.toptomcruise.missy.v2.data.state.deleteSilentRecording
 import com.toptomcruise.missy.v2.data.state.restoreDraftDeletion
+import com.toptomcruise.missy.v2.data.state.restoreSilentRecordingDeletion
 import com.toptomcruise.missy.v2.data.state.NextEventUi
 import com.toptomcruise.missy.v2.data.state.MutationSyncState
 import com.toptomcruise.missy.v2.data.state.MutationSyncUi
@@ -1859,6 +1862,15 @@ class T1Presenter(
         rebuild(); noticeWithUndo(draftDeletedMessage(prompt, alwaysSkip), token)
     }
 
+    override fun deleteSilentRecording(recordingId: String) {
+        val token = repository?.deleteSilentRecording(recordingId) ?: run { notice("這筆錄音現在不能刪"); return }
+        if (processing?.recordingId == recordingId || _ui.value.screen == T1Screen.Processing) {
+            processing = null; processingId.value = null
+            _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null)
+        }
+        rebuild(); noticeWithUndo("已刪除這筆錄音", token)
+    }
+
     override fun restoreDraft(draftId: String) {
         repository?.restoreDraft(draftId)
     }
@@ -3358,6 +3370,12 @@ class T1Presenter(
             if (restored) notice("已復原草稿") else notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
             return
         }
+        if (clientMutationId.startsWith(SILENT_RECORDING_DELETE_UNDO_PREFIX)) {
+            val restored = repository?.restoreSilentRecordingDeletion(clientMutationId) == true
+            if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) { noticeJob?.cancel(); _ui.value = _ui.value.copy(notice = null) }
+            if (restored) notice("已復原這筆錄音") else notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
+            return
+        }
         if (clientMutationId.startsWith(DRAFT_SNOOZE_UNDO_PREFIX)) {
             repository?.restoreDraft(clientMutationId.removePrefix(DRAFT_SNOOZE_UNDO_PREFIX))
             if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) {
@@ -3995,6 +4013,7 @@ class T1Presenter(
 
     private fun toProcessing(ui: ProcessingUi): ProcessingView {
         val failedSeg = ui.failedSegments.firstOrNull()
+        val silent = ProcessingCoordinator.isSilentRecording(ui.phase, ui.detail, ui.draftId != null, ui.failedSegments.isNotEmpty())
         val headline: String
         val subline: String
         when {
@@ -4006,7 +4025,7 @@ class T1Presenter(
                 headline = "今天的整理次數用完了"
                 subline = "逐字稿已存好在手機，明天 00:00 後會自動整理"
             }
-            ui.phase == ProcessingCoordinator.PHASE_FAILED && ui.detail == ProcessingCoordinator.DRAFT_EMPTY_TRANSCRIPT -> {
+            silent -> {
                 headline = "這段錄音沒有聽到說話"
                 subline = "麥克風有開著，但沒有收到能轉成文字的聲音。這場沒有摘要、信稿與待辦。"
             }
@@ -4051,10 +4070,10 @@ class T1Presenter(
             draftId = ui.draftId,
             quotaLabel = ui.quotaResetsAt,
             detail = ui.detail,
-            durationLabel = null,
+            durationLabel = ui.durationMs.takeIf { it > 0 }?.let { T1Format.duration(it) },
             transcriptUntilLabel = null,
             callLabel = toCallLabel(ui.callLabel),
-            callDurationLabel = ui.durationMs.takeIf { it > 0 }?.let { T1Format.durationShort(it) },
+            callDurationLabel = ui.durationMs.takeIf { it > 0 }?.let { if (silent) T1Format.duration(it) else T1Format.durationShort(it) },
             meetingTitle = ui.meetingTitle,
         )
     }
@@ -4139,6 +4158,7 @@ class T1Presenter(
                 )
             },
             processings = ui.processings.map { toProcessing(it) },
+            silentRecordings = ui.silentRecordings.map { toProcessing(it) },
             brief = ui.brief.toViews(repository, ::toSync), mailBrief = ui.brief.mailBrief(repository), opportunities = ui.opportunities,
             drafts = ui.drafts.map { card(it) },
             snoozedDrafts = ui.snoozedDrafts.map { card(it) },

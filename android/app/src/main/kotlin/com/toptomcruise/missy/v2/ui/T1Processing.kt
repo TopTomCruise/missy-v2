@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
@@ -42,6 +43,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
+import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.metaLine
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 
@@ -49,7 +51,7 @@ import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
     val processing = ui.processing ?: return
     val failedSegment = processing.failedSegments.firstOrNull()
-    val emptyTranscript = processing.detail == ProcessingPhases.EmptyTranscript
+    val emptyTranscript = processing.silent
     val hasTranscript = !ui.transcript?.lines.isNullOrEmpty()
     val transcribed = processing.draftId != null ||
         processing.phase == ProcessingPhases.Drafting ||
@@ -73,6 +75,18 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                     .padding(horizontal = MissySpacing.pageGutter)
                     .padding(bottom = MissySpacing.x24),
             ) {
+                if (emptyTranscript) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = MissySpacing.x12),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        SmallPillButton(
+                            "刪除這筆",
+                            onClick = { actions.deleteSilentRecording(processing.recordingId) },
+                            modifier = Modifier.testTag("silent-recording-page-delete:${processing.recordingId}"),
+                        )
+                    }
+                }
                 if (processing.meetingTitle != null) {
                     Row(
                         Modifier
@@ -298,20 +312,20 @@ private fun StepCard(processing: ProcessingView, transcribed: Boolean, emptyTran
                 failedSegment != null -> StepState.Fix
                 else -> StepState.Active
             },
-            last = false,
+            last = emptyTranscript,
             segments = if (transcribed || emptyTranscript || processing.segmentsDone <= 0) null else {
                 { SegmentCells(processing, online) }
             },
         )
+        // 票 #535：沒聽到說話沒有後面兩步；直接停在結果，不再顯示等待中的步驟。
+        if (emptyTranscript) return
         StepRow(
             title = "在手機產出正式逐字稿",
             meta = when {
-                emptyTranscript -> "沒有可產出的逐字稿"
                 transcribed -> "已存好"
                 else -> "轉完才開始"
             },
             state = when {
-                emptyTranscript -> StepState.Wait
                 transcribed -> StepState.Done
                 else -> StepState.Wait
             },
@@ -320,7 +334,6 @@ private fun StepCard(processing: ProcessingView, transcribed: Boolean, emptyTran
         StepRow(
             title = "整理摘要、信稿與待辦",
             meta = when {
-                emptyTranscript -> "沒有可整理的內容"
                 processing.phase == ProcessingPhases.Failed -> "沒有完成"
                 processing.phase == ProcessingPhases.Quota -> "明天 00:00 後會自動整理"
                 processing.phase == ProcessingPhases.Drafting -> "雲端整理中"
@@ -328,7 +341,6 @@ private fun StepCard(processing: ProcessingView, transcribed: Boolean, emptyTran
                 else -> "等逐字稿"
             },
             state = when {
-                emptyTranscript -> StepState.Wait
                 processing.phase == ProcessingPhases.Failed || processing.phase == ProcessingPhases.Quota -> StepState.Fix
                 processing.phase == ProcessingPhases.Ready -> StepState.Done
                 processing.phase == ProcessingPhases.Drafting -> StepState.Active

@@ -625,6 +625,10 @@ class ProcessingCoordinator(
         const val MAX_REMEMBERED_TERMS_IN_DRAFT = 200
         const val DRAFT_EMPTY_TRANSCRIPT = "empty_transcript"
         const val RETRY_LIMIT = "retry_limit"
+
+        /** 票 #535：整場沒有人說話的結果（不是失敗待重試，也不是還在轉）。 */
+        fun isSilentRecording(phase: String?, detail: String?, hasDraft: Boolean, hasFailedSegment: Boolean): Boolean =
+            phase == PHASE_FAILED && detail == DRAFT_EMPTY_TRANSCRIPT && !hasDraft && !hasFailedSegment
         const val MAX_WORKER_ATTEMPTS = 5
         /** 雲端仍在轉錄／整理時的背景補拉上限（線性退避 30 秒起，足夠等過轉錄 30 分鐘與草稿重試）。 */
         const val MAX_PENDING_ATTEMPTS = 20

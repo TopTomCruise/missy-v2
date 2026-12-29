@@ -158,6 +158,14 @@ fun HomeScreen(
                         }
                     }
                 }
+                if (home.silentRecordings.isNotEmpty()) {
+                    HomeSection(title = "沒有聲音的錄音")
+                    home.silentRecordings.forEach { processing ->
+                        key("silent:${processing.recordingId}") {
+                            SilentRecordingRow(processing, actions)
+                        }
+                    }
+                }
                 // 今天到期（含更早還沒處理的）：錄音入口與處理中之後、草稿之前。
                 if (home.loaded && home.dueTodos.isNotEmpty()) {
                     if (home.notificationDenied) NotificationOffCard(onOpenSettings)
@@ -295,8 +303,8 @@ private fun homeLine(home: HomeView): String? = when {
     home.microphoneDenied -> "要先開麥克風才能錄"
     home.recording != null -> "正在錄音"
     home.interrupted != null -> "上一場錄音中斷了"
-    home.processings.any { it.detail == ProcessingPhases.EmptyTranscript } -> "這場錄音沒有聽到說話"
     home.processings.isNotEmpty() -> "我在整理這場會議"
+    home.silentRecordings.isNotEmpty() -> "這場錄音沒有聽到說話"
     home.drafts.isNotEmpty() -> "今天有 ${numberWithUnit(home.drafts.size, "場")}草稿要處理"
     home.dueTodos.any { it.today } -> "今天有 ${numberWithUnit(home.dueTodos.count { it.today }, "件")}到期。"
     home.handledToday.isNotEmpty() || home.handledEarlier.isNotEmpty() -> "今天的草稿都處理好了"
@@ -544,6 +552,50 @@ private fun HomeDraftCard(
                 )
             }
         }
+    }
+}
+
+/** 票 #535：沒聽到說話的錄音收成 ReceiptRow 樣子的一行；點列看內頁，右側直接刪除。 */
+@Composable
+private fun SilentRecordingRow(processing: ProcessingView, actions: T1Actions) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MissySizes.rowMinHeight)
+            .clip(RoundedCornerShape(MissyRadii.row))
+            .background(MissyColors.raised)
+            .padding(start = MissySpacing.x12, end = MissySpacing.x8, top = MissySpacing.x4, bottom = MissySpacing.x4),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = MissySizes.rowMinHeight)
+                .clip(RoundedCornerShape(MissyRadii.row))
+                .clickable(role = Role.Button) { actions.openProcessing(processing.recordingId) }
+                .testTag("silent-recording:${processing.recordingId}"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                RowText("沒有聽到說話")
+                Meta(
+                    metaLine(
+                        listOfNotNull(
+                            processing.startedLabel.takeIf { it.isNotBlank() },
+                            processing.durationLabel,
+                        ),
+                    ),
+                )
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+        }
+        SmallPillButton(
+            "刪除這筆",
+            onClick = { actions.deleteSilentRecording(processing.recordingId) },
+            modifier = Modifier.testTag("silent-recording-delete:${processing.recordingId}"),
+        )
     }
 }
 
@@ -876,7 +928,7 @@ private fun InterruptedCard(ui: T1Ui, actions: T1Actions) {
 @Composable
 private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, actions: T1Actions) {
     val failed = processing.failedSegments.isNotEmpty()
-    val empty = processing.detail == ProcessingPhases.EmptyTranscript
+    val empty = processing.silent
     val failure = (failed || processing.phase == ProcessingPhases.Failed) && !empty
     val headline = when {
         empty -> "這段錄音沒有聽到說話"
