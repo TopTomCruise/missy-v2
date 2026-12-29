@@ -32,8 +32,19 @@ object RecordingRuntime {
     private var activeRecordingId: String? = null
     private var ended = false
 
+    /** 票 #547：停止時實際長度 65 秒以內、已先留記號待 4 秒後清掉的事件。 */
+    data class ShortRecordingDiscarded(
+        val workspaceId: String,
+        val recordingId: String,
+        val token: String,
+        val expiresAtMs: Long,
+    )
+
     private val _live = MutableStateFlow<Live?>(null)
     val live: StateFlow<Live?> = _live.asStateFlow()
+
+    private val _shortDiscarded = MutableStateFlow<ShortRecordingDiscarded?>(null)
+    val shortDiscarded: StateFlow<ShortRecordingDiscarded?> = _shortDiscarded.asStateFlow()
 
     /** 錯誤帶著帳號：甲的收音錯誤只給甲看，換成乙不會在乙的畫面出現。 */
     data class Failure(val workspaceId: String, val message: String)
@@ -99,11 +110,20 @@ object RecordingRuntime {
         perWorkspace.forEach { (workspace, flow) -> flow.value = messageFor(workspace) }
     }
 
+    fun reportShortDiscarded(event: ShortRecordingDiscarded) {
+        _shortDiscarded.value = event
+    }
+
+    fun consumeShortDiscarded(token: String) {
+        if (_shortDiscarded.value?.token == token) _shortDiscarded.value = null
+    }
+
     internal fun reset() {
         synchronized(lock) {
             activeRecordingId = null
             ended = false
             _live.value = null
+            _shortDiscarded.value = null
             _failure.value = null
             perWorkspace.values.forEach { it.value = null }
         }
