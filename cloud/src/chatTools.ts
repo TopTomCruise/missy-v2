@@ -129,6 +129,10 @@ export const FINISH_TOOL: ChatToolSpec = {
         description: "用 read_history 查到的回答寫在這裡，一句一個，最多 6 句；沒有就空陣列",
       },
       transcript: { type: "boolean", description: "他要逐字稿原話（原話怎麼說、他講了哪些字）時給 true" },
+      progress: {
+        type: "boolean",
+        description: "他問某一家或某個商機的進度／現在狀況時給 true（points 最多 3 句：階段、上次談定什麼、下一步或卡在哪）；問特定細節或追問給 false",
+      },
       options: {
         type: "array",
         items: text,
@@ -231,7 +235,7 @@ const BASIS_LABELS: Readonly<Record<ChatHistoryBasis, string>> = {
 const READ_HISTORY: ChatToolSpec = {
   name: "read_history",
   description:
-    "看某一家的來龍去脈：會議重點、往來紀錄、更新狀況、案情、待查、小蛇卡、待辦和商機現況。回傳 recordCount（這一家全部紀錄筆數）、total（符合條件的筆數）與最多 60 筆（代號 s1、s2…、date 日期、kind 哪一種、deal 商機、status 多確定、text 內容），新的在前。沒有逐字稿原話。",
+    "看某一家的來龍去脈：會議重點、往來紀錄、更新狀況、案情、待查、MEDDIC、待辦和商機現況。回傳 recordCount（這一家全部紀錄筆數）、total（符合條件的筆數）與最多 60 筆（代號 s1、s2…、date 日期、kind 哪一種、deal 商機、status 多確定、text 內容），新的在前。沒有逐字稿原話。",
   parameters: {
     type: "object",
     properties: {

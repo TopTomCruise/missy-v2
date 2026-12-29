@@ -8,7 +8,7 @@ import { createAssistantMessageEventStream, type AssistantMessage, type JsonObje
 
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { askObjection, isQuestion, MAX_CHAT_OPTIONS, offered, rawOptions, YES_NO_LABELS, type ChatAsk, type RawOption } from "./chatOptions";
-import { rawPoints, sourceLabel, sourcedPoints, type ChatAnswerPoint } from "./chatPoints";
+import { MAX_CHAT_POINTS, MAX_PROGRESS_POINTS, rawPoints, sourceLabel, sourcedPoints, type ChatAnswerPoint } from "./chatPoints";
 import { chatSystemPrompt } from "./chatPrompt";
 import { buildChatUserMessage, GONE_REPLY, materializeChatPlan, targetCodes, type ChatContext, type ChatPlan } from "./chatProtocol";
 import {
@@ -346,7 +346,8 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const { ask, program = "", ...plan } = materialized;
   const readable = (words: string): string => words.replaceAll(MASKED_PHONE, "電話");
   const wanted = rawPoints(final["points"]);
-  const points = sourcedPoints(wanted, await session.sources(wanted.flatMap((point) => point.codes)), context, plan.actions);
+  const maxPoints = final["progress"] === true ? MAX_PROGRESS_POINTS : MAX_CHAT_POINTS;
+  const points = sourcedPoints(wanted, await session.sources(wanted.flatMap((point) => point.codes)), context, plan.actions, maxPoints);
   const brandsRead = session.historyBrands();
   const asking = points.length === 0 && isQuestion(plan.reply) && [...plan.reply].length <= MAX_ASK_CHARS;
   // 查過紀錄：整句由程式寫（開頭句＋程式要交代的那句），同一句又交代做事也一樣。

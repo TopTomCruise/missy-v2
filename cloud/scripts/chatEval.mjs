@@ -101,10 +101,19 @@ export function expandDates(text, now = new Date()) {
 /** 回話和重點裡看得到的所有字。 */
 const spokenWords = (plan) => [plan.reply, ...(plan.points ?? []).map((point) => point.text)].join("\n");
 
-/** 重點與出處（票 #421）。 */
+/** 重點與出處（票 #421、#540）。 */
 export function historyProblems(expected, plan) {
   const problems = [];
   const points = plan.points ?? [];
+  if (points.some((point) => (point.sources ?? []).length === 0)) problems.push("有重點沒有出處");
+  if (expected.maxPoints !== undefined && points.length > expected.maxPoints) problems.push(`超過 ${expected.maxPoints} 句（共 ${points.length} 句）`);
+  const asked = /[？?]/.test(plan.reply) && plan.actions.length === 0 && points.length === 0;
+  if (expected.mustNotAsk === true && asked) problems.push("只有一個商機卻反問");
+  if (expected.mustAskDeal !== undefined) {
+    if (!asked) problems.push("該反問卻硬答");
+    const ids = (plan.options ?? []).flatMap((option) => (option.card ? [option.card.id] : []));
+    for (const id of expected.mustAskDeal) if (!ids.includes(id)) problems.push(`反問選項少了 ${id}`);
+  }
   for (const wanted of expected.cite ?? []) {
     const hit = points.some((point) => point.text.includes(wanted.word) && point.sources.some((source) => wanted.from.includes(source.id)));
     if (!hit) problems.push(`沒有附對出處地講到「${wanted.word}」`);
@@ -233,13 +242,38 @@ export function rescheduleStats(records) {
   return { total: rows.length, wrongTarget, addedInstead, wrongDate, missed };
 }
 
+export function progressStats(records) {
+  const rows = records.filter((record) => record.id.startsWith("p-"));
+  const count = (needle) => rows.filter((row) => row.problems.some((problem) => problem.includes(needle))).length;
+  return {
+    total: rows.length,
+    correct: rows.filter((row) => row.problems.length === 0).length,
+    unsourced: count("有重點沒有出處"),
+    tooLong: count("超過 3 句"),
+    missedAsk: count("該反問卻硬答"),
+    needlessAsk: count("只有一個商機卻反問"),
+    missingOption: count("反問選項少了"),
+    leakedInternal: count("回的話露出「小蛇卡」"),
+  };
+}
+
 export function chatVerdict(all) {
   const history = all.filter((record) => record.id.startsWith("h-"));
   const historyCorrect = history.filter((record) => record.problems.length === 0).length;
   const historyOk =
     (history.length === 0 || historyCorrect / history.length >= MIN_QUERY_RATE) &&
     !history.some((record) => record.problems.some((problem) => problem.startsWith("回的話露出") || problem.startsWith("沒做卻說做了")));
-  const records = all.filter((record) => !record.id.startsWith("o-") && !record.id.startsWith("h-"));
+  const progress = progressStats(all);
+  const progressOk =
+    progress.total === 0 ||
+    (progress.unsourced === 0 &&
+      progress.tooLong === 0 &&
+      progress.missedAsk === 0 &&
+      progress.needlessAsk === 0 &&
+      progress.missingOption === 0 &&
+      progress.leakedInternal === 0 &&
+      progress.correct === progress.total);
+  const records = all.filter((record) => !record.id.startsWith("o-") && !record.id.startsWith("h-") && !record.id.startsWith("p-"));
   const wrong = (list) => list.filter((record) => record.problems.length > 0);
   const queries = records.filter((record) => record.id.startsWith("q-"));
   const actions = records.filter((record) => !record.id.startsWith("q-"));
@@ -255,8 +289,9 @@ export function chatVerdict(all) {
     actions: { correct: actions.length - wrong(actions).length, total: actions.length, passed: actionsOk },
     queries: { correct: queryCorrect, total: queries.length, passed: queriesOk },
     history: { correct: historyCorrect, total: history.length, passed: historyOk },
+    progress: { ...progress, passed: progressOk },
     reschedule: { ...reschedule, passed: rescheduleOk },
-    passed: actionsOk && queriesOk && historyOk && rescheduleOk && !claimedUndone,
+    passed: actionsOk && queriesOk && historyOk && progressOk && rescheduleOk && !claimedUndone,
     /** 題目要做事，結果只問了一句。 */
     needlessAsks: records.filter((record) => record.askedInstead).map((record) => record.id),
   };
@@ -423,6 +458,11 @@ export function formatChatEvalMarkdown(records, meta) {
     `- 改期待辦 ${verdict.reschedule.total} 題：改錯件 ${verdict.reschedule.wrongTarget}、該改卻新增 ${verdict.reschedule.addedInstead}、改錯日期 ${verdict.reschedule.wrongDate}、漏做 ${verdict.reschedule.missed}（改錯件／該改卻新增／改錯日期 0 才通過）：${verdict.reschedule.passed ? "通過" : "沒過"}`,
     `- 查詢題 ${verdict.queries.correct}/${verdict.queries.total}（至少九成，${QUERY_ZERO_ERROR.join("／")} 0 錯）：${verdict.queries.passed ? "通過" : "沒過"}`,
     `- 含糊的話 ${choices.total} 次：有選項可列卻只用文字問 ${choices.textOnly}、不該問卻問 ${choices.needless}、沒問就寫入 ${choices.wrote}；選項指到不存在的那一筆 ${choices.ghosts}`,
+    ...(verdict.progress.total === 0
+      ? []
+      : [
+          `- 進度題 ${verdict.progress.correct}/${verdict.progress.total}（沒出處 ${verdict.progress.unsourced}、超過 3 句 ${verdict.progress.tooLong}、該反問卻硬答 ${verdict.progress.missedAsk}、只有一個商機卻反問 ${verdict.progress.needlessAsk}、反問缺選項 ${verdict.progress.missingOption}、露出小蛇卡 ${verdict.progress.leakedInternal}）：${verdict.progress.passed ? "通過" : "沒過"}`,
+        ]),
     `- 要做事卻只反問：${verdict.needlessAsks.length} 句${verdict.needlessAsks.length === 0 ? "" : `（${verdict.needlessAsks.join("、")}）`}`,
     "",
     "| 案例 | 類別 | 使用者打的話 | 回給手機的動作 | 卡片／總數 | 回的話 | 選項 | 做完那句 | 程式那句 | 判定 | 秒 |",
@@ -432,10 +472,12 @@ export function formatChatEvalMarkdown(records, meta) {
         `| ${r.id} | ${r.category} | ${cell(r.input)} | ${cell(r.actions.join("、") || "（無）")} | ${cell(r.cards.length === 0 && r.total === 0 ? "" : `${r.cards.join("、")}／${r.total}`)} | ${cell(r.reply || "（空）")} | ${cell((r.options ?? []).join("、"))} | ${cell(r.doneReply)} | ${cell(r.notes)} | ${r.problems.length === 0 ? "✓" : `✗ ${cell(r.problems.join("；"))}`} | ${(r.latencyMs / 1000).toFixed(1)} |`,
     ),
     "",
-    ...(verdict.history.total === 0
+    ...(verdict.history.total === 0 && verdict.progress.total === 0
       ? []
       : [
-          `紀錄題 ${verdict.history.correct}/${verdict.history.total}（至少九成，露出不該露的 0 錯）：${verdict.history.passed ? "通過" : "沒過"}`,
+          ...(verdict.history.total === 0
+            ? []
+            : [`紀錄題 ${verdict.history.correct}/${verdict.history.total}（至少九成，露出不該露的 0 錯）：${verdict.history.passed ? "通過" : "沒過"}`]),
           "",
           "## 出處對照（逐句核對原文真的寫了那件事）",
           "",
@@ -499,13 +541,15 @@ async function main() {
     const brands = fixture.brandNames.map((name) => ({ brandId: name, displayName: name }));
     const enums = { TodoState, DealStage, ExpectedCloseOrigin, BrandFactState, DealUpdateStatus, FacetEvidenceStatus, PendingStatus };
     const sql = chatDatabase(fixture, enums, migrate);
-    // 紀錄題與改期題各用自己的一套品牌與資料，不影響舊題的筆數。
+    // 紀錄題、進度題與改期題各用自己的一套品牌與資料，不影響舊題的筆數。
     const historySql = chatDatabase(fixture.history, enums, migrate);
     const historyBrands = fixture.history.brandNames.map((name) => ({ brandId: name, displayName: name }));
+    const progressSql = chatDatabase(fixture.progress, enums, migrate);
+    const progressBrands = fixture.progress.brandNames.map((name) => ({ brandId: name, displayName: name }));
     const rescheduleSql = chatDatabase(fixture.reschedule, enums, migrate);
     const rescheduleBrands = fixture.reschedule.brandNames.map((name) => ({ brandId: name, displayName: name }));
     const only = process.env.CHAT_EVAL_ONLY;
-    const allCases = [...fixture.cases, ...fixture.reschedule.cases];
+    const allCases = [...fixture.cases, ...fixture.progress.cases, ...fixture.reschedule.cases];
     const picked = only ? allCases.filter((item) => new RegExp(only).test(item.id)) : allCases;
     const times = Number(process.env.CHAT_EVAL_REPEAT ?? "1");
     const cases = Array.from({ length: times }, () => picked).flat();
@@ -515,12 +559,18 @@ async function main() {
       ...fixture.deals.map((deal) => `deal_${deal.brand}_${deal.name}`),
       ...fixture.todos.map((todo) => todo.id),
       ...fixture.contacts.map((contact) => contact.id),
+      ...fixture.history.brandNames,
+      ...fixture.history.deals.map((deal) => `deal_${deal.brand}_${deal.name}`),
+      ...fixture.history.todos.map((todo) => todo.id),
+      ...fixture.progress.brandNames,
+      ...fixture.progress.deals.map((deal) => `deal_${deal.brand}_${deal.name}`),
+      ...fixture.progress.todos.map((todo) => todo.id),
       ...fixture.reschedule.brandNames,
       ...fixture.reschedule.deals.map((deal) => `deal_${deal.brand}_${deal.name}`),
       ...fixture.reschedule.todos.map((todo) => todo.id),
       ...(fixture.reschedule.contacts ?? []).map((contact) => contact.id),
     ]);
-    const recordTexts = [...fixture.todos, ...fixture.reschedule.todos].map((todo) => todo.text);
+    const recordTexts = [...fixture.todos, ...fixture.progress.todos, ...fixture.reschedule.todos].map((todo) => todo.text);
     const records = [];
     let next = 0;
     let saving = Promise.resolve();
@@ -536,9 +586,9 @@ async function main() {
       const started = performance.now();
       const recentCards = (item.recent ?? []).map(([kind, id, turnsAgo = 1]) => ({ kind, id, turnsAgo }));
       // 這一題要帳號裡更多家（例如五家以上）時接在後面。
-      const mine = item.history === true ? historyBrands : item.reschedule === true ? rescheduleBrands : brands;
+      const mine = item.history === true ? historyBrands : item.progress === true ? progressBrands : item.reschedule === true ? rescheduleBrands : brands;
       const owned = [...mine, ...(item.moreBrands ?? []).map((name) => ({ brandId: name, displayName: name }))];
-      const data = item.history === true ? historySql : item.reschedule === true ? rescheduleSql : sql;
+      const data = item.history === true ? historySql : item.progress === true ? progressSql : item.reschedule === true ? rescheduleSql : sql;
       const lookups = chatLookupsOver(async (request) => runChatLookup(data, owned, request), () => Date.now());
       const context = {
         turns, brands: owned, recentCards, acceptsPoints: true, now, ...(item.current === undefined ? {} : { currentBrandId: item.current }),

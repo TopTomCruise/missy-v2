@@ -5,6 +5,8 @@ import com.toptomcruise.missy.v2.ChatSource
 import com.toptomcruise.missy.v2.ChatSourceBasis
 import com.toptomcruise.missy.v2.ChatSourceKind
 import com.toptomcruise.missy.v2.ChatTurnResponse
+import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
 import com.toptomcruise.missy.v2.data.chat.ChatKind
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -19,8 +21,12 @@ import kotlinx.coroutines.Job
 /** 一句重點和它的出處。 */
 data class ChatPointView(val text: String, val sources: List<ChatSourceView>)
 
-/** 一顆出處晶片。[id]＝紀錄編號:第幾句:第幾個；[note]＝按過之後那一行（正在讀取、已刪除…）。 */
-data class ChatSourceView(val id: String, val label: String, val note: String? = null, val gone: Boolean = false)
+/** 一顆出處晶片。[id]＝紀錄編號:第幾句:第幾個；[note]＝按過之後那一行（正在讀取、已刪除…）；[key]＝同一筆的去重鍵。 */
+data class ChatSourceView(val id: String, val label: String, val note: String? = null, val gone: Boolean = false, val key: String = id)
+
+/** 一則回答裡所有看得到的出處，同一筆只留一次（票 #540）。 */
+internal fun uniqueChatSources(points: List<ChatPointView>): List<ChatSourceView> =
+    points.flatMap { it.sources }.distinctBy { it.key }
 
 private val KIND_WORDS = mapOf(
     ChatSourceKind.CHAT_SOURCE_KIND_MEETING to "會議",
@@ -28,7 +34,7 @@ private val KIND_WORDS = mapOf(
     ChatSourceKind.CHAT_SOURCE_KIND_UPDATE to "更新狀況",
     ChatSourceKind.CHAT_SOURCE_KIND_FACT to "案情",
     ChatSourceKind.CHAT_SOURCE_KIND_PENDING to "待查",
-    ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC to "小蛇卡",
+    ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC to "MEDDIC",
     ChatSourceKind.CHAT_SOURCE_KIND_TODO to "待辦",
     ChatSourceKind.CHAT_SOURCE_KIND_DEAL to "商機",
 )
@@ -95,16 +101,51 @@ internal class ChatSources(
 
     fun hidden(data: MissyRepository): Set<String> = data.chatHiddenRecordings()
 
-    fun views(entry: ChatEntry, hidden: Set<String>): List<ChatPointView> = visible(entry, hidden).mapIndexed { at, point ->
-        ChatPointView(
-            point.text,
-            point.sourcesList.mapIndexedNotNull { index, source ->
-                // 更新的雲端才有的種類：畫不出來就不放。
-                val kind = KIND_WORDS[source.kind] ?: return@mapIndexedNotNull null
-                val note = notes[source.key()]
-                ChatSourceView("${entry.id}:$at:$index", label(source, kind), note, note == GONE)
-            },
-        )
+    fun views(entry: ChatEntry, hidden: Set<String>): List<ChatPointView> {
+        val data = repository()
+        val drafts = mutableMapOf<String, Draft?>()
+        val snapshots = mutableMapOf<String, DealSnapshot?>()
+        return visible(entry, hidden).mapIndexed { at, point ->
+            ChatPointView(
+                point.text,
+                point.sourcesList.mapIndexedNotNull { index, source ->
+                    // 更新的雲端才有的種類：畫不出來就不放。
+                    val baseKind = KIND_WORDS[source.kind] ?: return@mapIndexedNotNull null
+                    val kind = if (source.kind == ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC) {
+                        meddicKindLabel(source, data, drafts, snapshots)
+                    } else {
+                        baseKind
+                    }
+                    val key = source.key()
+                    val note = notes[key]
+                    ChatSourceView("${entry.id}:$at:$index", label(source, kind), note, note == GONE, key = key)
+                },
+            )
+        }
+    }
+
+    private fun meddicKindLabel(
+        source: ChatSource,
+        data: MissyRepository?,
+        drafts: MutableMap<String, Draft?>,
+        snapshots: MutableMap<String, DealSnapshot?>,
+    ): String {
+        val draft = if (source.draftId.isNotEmpty()) {
+            drafts.getOrPut(source.draftId) { runCatching { data?.vault?.draft(source.draftId) }.getOrNull() }
+        } else {
+            null
+        }
+        val fromDraft = draft?.evidenceList?.firstOrNull { it.evidenceId == source.id }?.facetKey
+        val facetKey = fromDraft ?: if (source.dealId.isNotEmpty()) {
+            snapshots.getOrPut(source.dealId) { runCatching { data?.vault?.dealSnapshot(source.dealId) }.getOrNull() }
+                ?.meddicList?.firstOrNull { it.evidence.evidenceId == source.id }?.evidence?.facetKey
+        } else {
+            null
+        }
+        if (facetKey.isNullOrBlank()) return "MEDDIC"
+        return meddicFacetName(facetKey)
+            ?: draft?.framework?.facetsList?.firstOrNull { it.key == facetKey }?.label?.takeIf { it.isNotBlank() }
+            ?: "MEDDIC"
     }
 
     fun open(id: String) {

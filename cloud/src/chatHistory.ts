@@ -33,8 +33,25 @@ export interface ChatHistoryEntry {
   readonly draftId: string;
   readonly recordingId: string;
   readonly basis: ChatHistoryBasis;
+  /** MEDDIC 欄位名稱（只在雲端內部給舊手機標籤用，不送上線路）。 */
+  readonly facetLabel?: string;
   readonly text: string;
 }
+
+const DEFAULT_FACET_LABELS: Readonly<Record<string, string>> = {
+  M: "指標",
+  E: "決策者",
+  D1: "決策標準",
+  D2: "決策流程",
+  I: "痛點",
+  C: "支持者",
+  metrics: "指標",
+  economic_buyer: "決策者",
+  decision_criteria: "決策標準",
+  decision_process: "決策流程",
+  pain: "痛點",
+  champion: "支持者",
+};
 
 export const STAGE_LABELS: Readonly<Record<number, string>> = {
   [DealStage.PROSPECT]: "潛在",
@@ -211,13 +228,15 @@ export function queryHistory(sql: SqlExecutor, brandId: string): ChatHistoryEntr
     const status = Number(row["status"]) as FacetEvidenceStatus;
     const confirmed = status === FacetEvidenceStatus.CONFIRMED || status === FacetEvidenceStatus.USER;
     const key = textOf(row, "facet_key");
+    const facetLabel = found.facets.get(key) ?? DEFAULT_FACET_LABELS[key] ?? "MEDDIC";
     add({
       ...found.at,
       kind: "meddic",
       id: textOf(row, "evidence_id"),
       // 他沒確認過的都是 Missy 的判斷。
       basis: confirmed ? "confirmed" : "unconfirmed",
-      text: `${found.facets.get(key) ?? key}：${textOf(row, "point")}`,
+      facetLabel,
+      text: `${facetLabel}：${textOf(row, "point")}`,
     });
   }
 
