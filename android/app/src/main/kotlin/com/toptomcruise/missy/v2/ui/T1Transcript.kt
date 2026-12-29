@@ -462,6 +462,7 @@ private fun TermEditor(transcript: TranscriptView, session: DraftSession, action
         RememberControl(term.remember) { session.term = term.copy(remember = it) }
         Meta("只存在這台手機。")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
+            // allow-duplicate-button: 待 Tom 決定是否保留右上角「收合」與右下角「取消」兩顆都執行 session.term = null（票 #552）
             SecondaryPillButton("取消", onClick = { session.term = null })
             PrimaryPillButton(
                 "改好",

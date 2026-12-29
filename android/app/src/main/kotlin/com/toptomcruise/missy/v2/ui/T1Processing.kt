@@ -221,6 +221,7 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                 val hasOtherEntry = cloudFailed || processing.phase == ProcessingPhases.Quota ||
                     (processing.phase == ProcessingPhases.Ready && processing.draftId != null)
                 if (hasTranscript && !(transcribed && hasOtherEntry)) {
+                    // allow-duplicate-button: 待 Tom 決定是否修掉 cloudFailed && hasTranscript && !transcribed 與第 194 行同時出現（票 #552）
                     SecondaryPillButton(
                         if (transcribed) "看逐字稿" else "看已轉好的逐字稿",
                         onClick = { actions.openTranscript(processing.recordingId) },
