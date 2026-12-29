@@ -140,17 +140,14 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .meeting-card .t-body { font-size: calc(15px * var(--k)); line-height: 1.5; }
 .source-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .qcard { background: var(--sunken); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px; flex: none; }
-.qcard.brief { background: var(--raised); border: 1px solid var(--border-subtle); }
-.qcard.stale { background: var(--raised); border: 1px solid var(--border-strong); }
 .qcard-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .qcard-title { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .qcard-context { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .options { display: flex; flex-wrap: wrap; gap: 8px; }
 .opt-pill { min-height: 48px; border-radius: 999px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); padding: 10px 18px; font-size: calc(15px * var(--k)); line-height: 1.35; font-weight: 600; cursor: pointer; transition: transform 160ms var(--ease-enter); }
 .opt-pill:active { transform: scale(0.97); }
-.result-card { background: var(--sunken); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 8px; flex: none; }
+.result-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 8px; flex: none; }
 .result-card .t-title { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
-.result-card.plain { background: var(--raised); border: 1px solid var(--border-subtle); }
 .todo-result { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; flex: none; }
 .todo-result-row { display: flex; gap: 12px; align-items: flex-start; }
 .todo-box { width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--border-ui); margin-top: 2px; flex: none; }
@@ -160,11 +157,15 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .stage-diff-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .stage-arrow { color: var(--mut); }
 .stage-name-strong { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 600; color: var(--ink); }
+.example-bar { flex: none; padding: 6px 12px 6px; border-top: 1px solid var(--border-subtle); background: var(--raised); display: flex; flex-direction: column; gap: 6px; }
+.example-label { font-size: calc(11px * var(--k)); line-height: 1.3; font-weight: 700; color: var(--mut); }
+.example-chips { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.example-chip { flex: 0 1 auto; min-height: 44px; border-radius: 999px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); padding: 6px 12px; font-size: calc(13px * var(--k)); line-height: 1.35; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.example-chip:active { transform: scale(0.97); }
 .chat-input-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-subtle); background: var(--raised); }
 .chat-input { flex: 1; min-width: 0; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 24px; background: var(--raised); padding: 10px 16px; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); }
 .chat-input::placeholder { color: var(--mut); opacity: 1; }
 .chat-input:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
-.ib.mic { background: var(--sunken); border-radius: 24px; }
 .send-circle { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--ink); color: var(--inv); display: grid; place-items: center; flex: none; cursor: pointer; }
 .send-circle:disabled { background: var(--sunken); color: var(--mut); cursor: default; }
 .chat-notice { align-self: center; max-width: 90%; text-align: center; font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--hl-text); background: var(--hl-tint); padding: 8px 12px; border-radius: 12px; border: 1px solid rgba(115,86,0,0.35); }
@@ -222,12 +223,14 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .todo-row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .empty-line { padding: 12px 0; font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); }
 .timeline { display: flex; flex-direction: column; }
-.tl-row { width: 100%; display: grid; grid-template-columns: 44px 16px minmax(0, 1fr); gap: 8px; padding: 8px 0 8px; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; border-radius: 12px; }
-.tl-date { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); font-variant-numeric: tabular-nums; padding-top: 2px; }
-.tl-rail { position: relative; display: flex; justify-content: center; }
-.tl-rail::before { content: ""; position: absolute; top: 0; bottom: 0; width: 2px; background: var(--border-strong); }
-.tl-node { position: relative; z-index: 1; width: 12px; height: 12px; border-radius: 50%; background: var(--ink); margin-top: 6px; }
-.tl-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tl-row { width: 100%; display: grid; grid-template-columns: 48px 28px minmax(0, 1fr); gap: 8px; padding: 0; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; border-radius: 12px; }
+.tl-datecol { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; padding: 8px 0 4px; gap: 4px; }
+.tl-date { font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; color: var(--mut); font-variant-numeric: tabular-nums; }
+.tl-gap { font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; color: var(--mut); }
+.tl-rail { position: relative; min-height: 68px; }
+.tl-wave { position: absolute; left: 50%; width: 11px; transform: translateX(-50%); background-image: url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' width='11' height='24' viewBox='0 0 11 24'%3E%3Cpath d='M5.5 0 C9.5 4 9.5 8 5.5 12 C1.5 16 1.5 20 5.5 24' fill='none' stroke='%23D3D7D9' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: repeat-y; background-size: 11px 24px; }
+.tl-node { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 1; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); }
+.tl-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 0; }
 .tl-title { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
 .judge-head { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid rgba(255,255,255,0.86); border-radius: 16px; background: var(--raised-glass); color: var(--ink); cursor: pointer; text-align: left; }
 .judge-head .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -284,17 +287,6 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .source-note { background: var(--sunken); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
 .text-input { width: 100%; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 12px; background: var(--raised); padding: 8px 12px; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); }
 .textarea { width: 100%; min-height: 120px; resize: vertical; border: 1.5px solid var(--border-strong); border-radius: 16px; background: var(--raised); padding: 12px 14px; font-size: calc(16px * var(--k)); line-height: 1.55; color: var(--ink); }
-.voice-body { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 8px 0 4px; }
-.wave { display: flex; align-items: center; justify-content: center; gap: 4px; height: 48px; }
-.wave span { width: 4px; border-radius: 999px; background: var(--missy); height: 16px; animation: wave 900ms ease-in-out infinite alternate; }
-.wave span:nth-child(2) { animation-delay: 120ms; }
-.wave span:nth-child(3) { animation-delay: 240ms; }
-.wave span:nth-child(4) { animation-delay: 360ms; }
-.wave span:nth-child(5) { animation-delay: 180ms; }
-.wave span:nth-child(6) { animation-delay: 60ms; }
-.wave span:nth-child(7) { animation-delay: 300ms; }
-@keyframes wave { from { height: 10px; opacity: 0.55; } to { height: 40px; opacity: 1; } }
-.voice-transcript { width: 100%; background: var(--canvas); border-radius: 16px; padding: 12px 14px; font-size: calc(16px * var(--k)); line-height: 1.55; color: var(--ink); }
 .snack-wrap { position: absolute; left: 12px; right: 12px; bottom: 84px; z-index: 55; pointer-events: none; }
 .snack { background: var(--ink); color: var(--inv); border-radius: 16px; min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 8px 16px; font-size: calc(14px * var(--k)); line-height: 1.4; pointer-events: auto; animation: snackIn 200ms var(--ease-enter); }
 @keyframes sheetIn { from { transform: translateY(100%); } to { transform: none; } }
@@ -391,11 +383,14 @@ const SOURCES = [
   { id: 's-1215-user', kind: '你', date: '2026-12-15', timecode: '對話', title: '你對 Missy 說', speaker: '你', quote: '跨部門提報已經完成了。' },
   { id: 's-1222', kind: '會議', date: '2026-12-22', timecode: '08:40', title: '高層會議', speaker: '林經理', quote: '五間店分兩批導入，每週要能對帳，預算最後由我點頭。' },
   { id: 's-1229', kind: '會議', date: '2026-12-29', timecode: '04:18', title: '五店導入討論', speaker: '林經理', quote: '五店要分兩批導入，第一批 3 間店 1 月 5 日進場，第二批 2 間店 1 月底前。' },
-  { id: 's-1229-quote', kind: '會議', date: '2026-12-29', timecode: '12:05', title: '五店導入討論', speaker: '林經理', quote: '報價週三前給我。' },
+  { id: 's-1229-instruction', kind: '會議', date: '2026-12-29', timecode: '12:05', title: '五店導入討論', speaker: '林經理', quote: '週三前把五店導入時程寄給我。' },
+  { id: 's-1229-budget', kind: '會議', date: '2026-12-29', timecode: '14:20', title: '五店導入討論', speaker: '林經理', quote: '預算我下週一送審，報價要一起附進去。' },
   { id: 's-1229-plan', kind: '會議', date: '2026-12-29', timecode: '18:22', title: '五店導入討論', speaker: '林經理', quote: '我今天會把五間店的平面圖寄給你。' },
-  { id: 's-1229-website', kind: '會議', date: '2026-12-29', timecode: '21:10', title: '五店導入討論', speaker: '林經理', quote: '官網改版的初稿也請一起給我看。' },
+  { id: 's-1229-website-instruction', kind: '會議', date: '2026-12-29', timecode: '21:10', title: '官網改版討論', speaker: '林經理', quote: '官網改版的初稿也請一起給我看。' },
+  { id: 's-1229-website-contract', kind: '會議', date: '2026-12-29', timecode: '22:00', title: '官網改版討論', speaker: '林經理', quote: '下週一要簽約，合約要先用印。' },
   { id: 's-1229-user-remind', kind: '你', date: '2026-12-29', timecode: '對話', title: '你對 Missy 說', speaker: '你', quote: '1 月 5 日提醒我確認第一批門市場地。' },
-  { id: 's-shanwu', kind: '會議', date: '2026-12-29', timecode: '22:00', title: '山霧會員系統會議', speaker: '陳店長', quote: '會員系統提案週四前給我。' },
+  { id: 's-shanwu-instruction', kind: '會議', date: '2026-12-29', timecode: '21:50', title: '山霧會員系統會議', speaker: '陳店長', quote: '會員系統提案週四前給我。' },
+  { id: 's-shanwu', kind: '會議', date: '2026-12-29', timecode: '22:00', title: '山霧會員系統會議', speaker: '陳店長', quote: '預算週五要送審，提案要一起附進去。' },
   { id: 's-0108', kind: '來電', date: '2027-01-08', timecode: '09:30', title: '林經理來電', speaker: '林經理', quote: '合約簽回了，下週一可以開始。' }
 ];
 
@@ -405,10 +400,15 @@ const BASE_RECORDS = [
   { id: 'rec-high-level', kind: 'record', stage: 1, text: '高層會議重述價值', detail: '', date: '2026-12-22', sourceIds: ['s-1222'] }
 ];
 
+const DIRECT_TODOS = [
+  { id: 'todo-timeplan', kind: 'todo', dealId: 'deal-wudian', topic: 'timeplan', text: '寄五店導入時程給林經理', due: '2026-12-30', sourceIds: ['s-1229-instruction'], derived: [{ kind: 'nextWeekday', weekday: '三', from: '2026-12-29', result: '2026-12-30' }] },
+  { id: 'todo-website-draft', kind: 'todo', dealId: 'deal-website', topic: 'website-draft', text: '給林經理官網改版初稿', due: '2026-12-29', sourceIds: ['s-1229-website-instruction'], derived: [{ kind: 'sameDay', from: '2026-12-29', result: '2026-12-29' }] },
+  { id: 'todo-shanwu-proposal', kind: 'todo', dealId: 'deal-shanwu', topic: 'proposal-sent-todo', text: '寄山霧會員系統提案給陳店長', due: '2026-12-31', sourceIds: ['s-shanwu-instruction'], derived: [{ kind: 'nextWeekday', weekday: '四', from: '2026-12-29', result: '2026-12-31' }] }
+];
+
 const MEETING_OUTPUTS = [
   { id: 'out-m1', kind: 'fact', text: '五店要分兩批導入，第一批 3 間店 1 月 5 日進場，第二批 2 間店 1 月底前。', detail: '', date: '2026-12-29', sourceIds: ['s-1229'] },
-  { id: 'out-m2', kind: 'fact', text: '林經理說報價週三前要給他。', detail: '', date: '2026-12-29', sourceIds: ['s-1229-quote'] },
-  { id: 'out-m3', kind: 'fact', text: '林經理今天會把五間店的平面圖寄給你。', detail: '', date: '2026-12-29', sourceIds: ['s-1229-plan'] }
+  { id: 'out-m2', kind: 'fact', text: '林經理說下週一預算要送審，報價要一起附進去。', detail: '', date: '2026-12-29', sourceIds: ['s-1229-budget'] }
 ];
 
 const WATCH_ITEM = { id: 'watch-plan', kind: 'watch', topic: 'floor-plan', text: '等林經理寄五間店的平面圖', detail: '林經理說今天會寄，收到就告訴我', date: '2026-12-29', sourceIds: ['s-1229-plan'] };
@@ -419,30 +419,42 @@ const PENDING_UPDATE = { id: 'pending-win', kind: 'pendingUpdate', topic: 'mark-
 const QUESTIONS = {
   'q-quote': {
     id: 'q-quote', dealId: 'deal-wudian', topic: 'quote-sent', trigger: 'after-meeting',
-    text: '晴禾的報價送出去了嗎？', context: '林經理說週三前要報價',
-    sourceIds: ['s-1229-quote'],
+    text: '晴禾的報價送出去了嗎？',
+    whyNow: '林經理說下週一預算要送審；報價沒送就進不了議價。',
+    sourceIds: ['s-1229-budget'],
     options: [{ id: 'sent', label: '送了' }, { id: 'not_yet', label: '還沒' }, { id: 'skip', label: '不用送' }]
   },
   'q-website': {
-    id: 'q-website', dealId: 'deal-website', topic: 'website-draft', trigger: 'after-meeting',
-    text: '官網改版的初稿給林經理了嗎？', context: '林經理開會時說想看初稿',
-    sourceIds: ['s-1229-website'],
-    options: [{ id: 'sent', label: '給了' }, { id: 'not_yet', label: '還沒' }, { id: 'skip', label: '不用問' }]
+    id: 'q-website', dealId: 'deal-website', topic: 'contract-seal', trigger: 'after-meeting',
+    text: '官網改版的合約用印了嗎？',
+    whyNow: '林經理說下週一要簽約；合約沒用印就進不了成交。',
+    sourceIds: ['s-1229-website-contract'],
+    options: [{ id: 'sent', label: '用印了' }, { id: 'not_yet', label: '還沒用印' }, { id: 'skip', label: '不用印' }]
   },
   'q-shanwu': {
     id: 'q-shanwu', dealId: 'deal-shanwu', topic: 'proposal-sent', trigger: 'after-meeting',
-    text: '山霧的提案寄給陳店長了嗎？', context: '陳店長說週四前要提案',
+    text: '山霧的提案寄給陳店長了嗎？',
+    whyNow: '陳店長說週五預算要送審；提案沒寄就進不了議價。',
     sourceIds: ['s-shanwu'],
     options: [{ id: 'sent', label: '寄了' }, { id: 'not_yet', label: '還沒' }, { id: 'skip', label: '不用問' }]
   },
   'q-venue': {
     id: 'q-venue', dealId: 'deal-wudian', topic: 'venue-ready', trigger: 'agreed-date',
     scheduledDate: '2027-01-05', scheduledFor: '2027-01-05T08:00',
-    text: '第一批 3 間店的場地準備好了嗎？', context: '你 12 月 29 日說好 1 月 5 日確認',
+    text: '第一批 3 間店的場地準備好了嗎？',
+    whyNow: '你 12 月 29 日說好今天確認；第一批 3 間店今天要進場。',
     sourceIds: ['s-1229-user-remind', 's-1229'],
     options: [{ id: 'ready', label: '都好了' }, { id: 'almost', label: '還有一間在等' }, { id: 'skip', label: '不用再問' }]
   }
 };
+
+const EXAMPLE_ANSWERS = [
+  { id: 'ex-yes-1', questionId: 'q-quote', text: '有啊，昨天下午就給他了', intent: 'sent', note: '對應「送了」' },
+  { id: 'ex-no-1', questionId: 'q-quote', text: '沒有寄出去', intent: 'not_yet', note: '對應「還沒」' },
+  { id: 'ex-skip-1', questionId: 'q-quote', text: '不用送了', intent: 'skip', note: '對應「不用送」' }
+];
+const EXAMPLE_NOTE = '實際由模型判斷';
+const FREE_TEXT_NOTICE = '這是示意稿，沒有接真模型；請點下面的例句，或直接按選項。';
 
 const MEDDIC_DATA = [
   { key: 'M', letter: 'M', name: '指標', state: 'evidence', sourceIds: ['s-1222'], note: '每週要能對帳' },
@@ -460,7 +472,7 @@ function initialState() {
     stage: STORY.initialStage,
     stageHistory: [{ date: '2026-12-18', from: 0, to: 1 }],
     records: clone(BASE_RECORDS),
-    todos: [],
+    todos: clone(DIRECT_TODOS.filter(t => t.dealId === 'deal-wudian')),
     suppressed: [],
     questions: {
       'q-quote': { status: 'asked', askedDate: '2026-12-29', askedAt: '2026-12-29T11:05' },
@@ -471,6 +483,7 @@ function initialState() {
     askedLog: [{ date: '2026-12-29', questionId: 'q-quote', dealId: 'deal-wudian' }],
     userSources: [],
     answerSeq: 0,
+    answers: {},
     lastUndo: null
   };
 }
@@ -501,20 +514,11 @@ function askQuestion(state, questionId, dateStr) {
   return { ok: true, state: s, reason: 'ok' };
 }
 
-function interpretAnswer(text) {
-  const t = String(text || '').trim();
-  if (!t) return null;
-  if (/不用|不要|不必|免了|別問/.test(t)) return 'skip';
-  if (/還沒|未送|未寄|沒寄|沒給|沒送/.test(t)) return 'not_yet';
-  if (/送了|寄了|寄出|已經寄|送出去|已寄|給了|發了|寄過去|準備好|好了/.test(t)) return 'sent';
-  return null;
-}
-
 function answerQuote(q, intent, payload) {
   if (payload && payload.text) return payload.text;
   if (q.id === 'q-quote') {
     if (intent === 'sent') return '送了，早上已經寄給林經理了。';
-    if (intent === 'not_yet') return '還沒，我週三前寄。';
+    if (intent === 'not_yet') return '還沒，報價還沒寄。';
     return '不用送。';
   }
   if (q.id === 'q-venue') {
@@ -523,9 +527,9 @@ function answerQuote(q, intent, payload) {
     return '不用再問。';
   }
   if (q.id === 'q-website') {
-    if (intent === 'sent') return '給了，早上一起寄給林經理了。';
-    if (intent === 'not_yet') return '還沒寄。';
-    return '不用問。';
+    if (intent === 'sent') return '合約用印了。';
+    if (intent === 'not_yet') return '還沒用印。';
+    return '不用印。';
   }
   if (intent === 'sent') return '送了。';
   if (intent === 'not_yet') return '還沒。';
@@ -540,117 +544,140 @@ function applyAnswer(state, questionId, intent, payload) {
     return { state, outputs: [], blocked: current ? current.status : 'missing' };
   }
   const s = clone(state);
+  const ansDate = (payload && payload.date) || s.today;
   const sid = `ans-${questionId}-${s.answerSeq}`;
   s.answerSeq += 1;
   const quote = answerQuote(q, intent, payload);
   const mode = payload && payload.mode;
-  const kind = mode === 'voice' ? '語音（示意）' : mode === 'typed' ? '你打字' : '你';
-  const speaker = mode === 'voice' ? '你（語音）' : '你';
-  s.userSources.push({ id: sid, kind, date: s.today, timecode: mode === 'voice' ? '語音' : '對話', title: '你回答 Missy', speaker, quote });
-  const outputs = [];
+  const kind = mode === 'example' ? '你選的例句' : '你';
+  const speaker = '你';
+  s.userSources.push({ id: sid, kind, date: ansDate, timecode: '對話', title: '你回答 Missy', speaker, quote });
   const qs = s.questions[questionId];
+  const snapshot = {
+    questionId,
+    questionStatusBefore: qs.status,
+    askedAtBefore: qs.askedAt,
+    askedDateBefore: qs.askedDate,
+    stageBefore: s.stage,
+    historyLength: s.stageHistory.length,
+    recordIdsAdded: [],
+    todoIdsAdded: [],
+    suppressedBeforeLength: s.suppressed.length,
+    pendingUpdateBefore: s.pendingUpdate ? clone(s.pendingUpdate) : null,
+    sourceIds: [sid, ...(q.sourceIds || [])]
+  };
+  const finish = (out, status, intentKey) => {
+    qs.status = status;
+    qs.answerIntent = intentKey || intent;
+    s.lastUndo = snapshot;
+    s.answers = s.answers || {};
+    s.answers[questionId] = {
+      intent,
+      intentLabel: (q.options.find(o => o.id === intent) || {}).label || '',
+      sourceId: sid,
+      displayText: (payload && payload.displayText) || (q.options.find(o => o.id === intent) || {}).label || quote,
+      outputs: [clone(out)]
+    };
+    return { state: s, outputs: [out], undoable: true };
+  };
 
   if (intent === 'skip') {
-    qs.status = 'suppressed';
-    qs.answerIntent = 'skip';
     s.suppressed.push({ topic: q.topic, questionId, sourceId: sid });
-    outputs.push({ id: `out-skip-${questionId}`, kind: 'skip', text: '好，以後不再問這件事', detail: '這個問題不會再出現', date: s.today, sourceIds: [sid] });
-    return { state: s, outputs, undoable: false };
+    const out = { id: `out-skip-${questionId}`, kind: 'skip', text: '好，以後不再問這件事', detail: '這個問題不會再出現', date: ansDate, sourceIds: [sid], questionId, intent };
+    return finish(out, 'suppressed');
   }
 
   if (questionId === 'q-quote' && intent === 'sent') {
-    qs.status = 'answered';
-    qs.answerIntent = intent;
-    const rec = { id: 'rec-quote-sent', kind: 'record', stage: 1, text: '方案設計與報價送出', detail: '已送給林經理', date: s.today, sourceIds: [sid, ...q.sourceIds] };
+    const rec = { id: 'rec-quote-sent', kind: 'record', stage: 1, text: '方案設計與報價送出', detail: '已送給林經理', date: ansDate, sourceIds: [sid, ...q.sourceIds] };
     s.records.push(rec);
-    outputs.push(rec);
+    snapshot.recordIdsAdded.push(rec.id);
     const prevStage = s.stage;
     const nextStage = prevStage + 1;
-    const prevHistoryLen = s.stageHistory.length;
+    let stageText = '';
     if (STORY.stages[nextStage] === '成交') {
-      // 標成交仍先問，不自動改階段
-      s.pendingUpdate = { id: 'pending-win-auto', topic: 'mark-won', text: '要標成成交嗎？', detail: '', date: s.today, sourceIds: [sid] };
-      outputs.push({ id: 'out-pending-win', kind: 'pendingUpdate', text: '要標成成交嗎？', detail: '標成交會先問你', date: s.today, sourceIds: [sid] });
-      s.lastUndo = { stageBefore: prevStage, historyLength: prevHistoryLen, recordIdsAdded: [rec.id], questionId, questionStatusBefore: current.status, sourceIds: [sid] };
+      s.pendingUpdate = { id: 'pending-win-auto', topic: 'mark-won', text: '要標成成交嗎？', detail: '', date: ansDate, sourceIds: [sid] };
     } else {
       s.stage = nextStage;
-      s.stageHistory.push({ date: s.today, from: prevStage, to: nextStage });
-      const outStage = { id: 'out-stage-sent', kind: 'stage', text: `階段：${STORY.stages[prevStage]} → ${STORY.stages[nextStage]}`, detail: '方案設計與報價送出', date: s.today, sourceIds: [sid] };
-      outputs.push(outStage);
-      s.lastUndo = { stageBefore: prevStage, historyLength: prevHistoryLen, recordIdsAdded: [rec.id], questionId, questionStatusBefore: current.status, sourceIds: [sid] };
+      s.stageHistory.push({ date: ansDate, from: prevStage, to: nextStage });
+      stageText = `${STORY.stages[prevStage]} → ${STORY.stages[nextStage]}`;
     }
-    return { state: s, outputs, undoable: true };
+    const out = { id: `out-${questionId}-sent`, kind: 'answer', text: rec.text, detail: rec.detail, stageText, date: ansDate, sourceIds: [sid, ...q.sourceIds], questionId, intent };
+    return finish(out, 'answered');
   }
 
   if (questionId === 'q-venue' && intent === 'ready') {
-    qs.status = 'answered';
-    qs.answerIntent = intent;
-    const rec = { id: 'rec-venue-ready', kind: 'record', stage: 2, text: '第一批 3 間店的場地準備好了', detail: '', date: s.today, sourceIds: [sid, ...q.sourceIds] };
+    const rec = { id: 'rec-venue-ready', kind: 'record', stage: 2, text: '第一批 3 間店的場地準備好了', detail: '', date: ansDate, sourceIds: [sid, ...q.sourceIds] };
     s.records.push(rec);
-    outputs.push(rec);
-    s.lastUndo = { stageBefore: s.stage, historyLength: s.stageHistory.length, recordIdsAdded: [rec.id], questionId, questionStatusBefore: current.status, sourceIds: [sid, ...q.sourceIds] };
-    return { state: s, outputs, undoable: true };
+    snapshot.recordIdsAdded.push(rec.id);
+    const out = { id: `out-${questionId}-ready`, kind: 'answer', text: rec.text, detail: '', stageText: '', date: ansDate, sourceIds: [sid, ...q.sourceIds], questionId, intent };
+    return finish(out, 'answered');
   }
 
   if (questionId === 'q-website' && intent === 'sent') {
-    qs.status = 'answered';
-    qs.answerIntent = intent;
-    const rec = { id: 'rec-website-sent', kind: 'record', stage: 1, text: '官網改版初稿已給林經理', detail: '', date: s.today, sourceIds: [sid, ...q.sourceIds] };
+    const rec = { id: 'rec-website-sent', kind: 'record', stage: 1, text: '官網改版合約已用印', detail: '', date: ansDate, sourceIds: [sid, ...q.sourceIds] };
     s.records.push(rec);
-    outputs.push(rec);
-    s.lastUndo = { stageBefore: s.stage, historyLength: s.stageHistory.length, recordIdsAdded: [rec.id], questionId, questionStatusBefore: current.status, sourceIds: [sid, ...q.sourceIds] };
-    return { state: s, outputs, undoable: true };
+    snapshot.recordIdsAdded.push(rec.id);
+    const out = { id: `out-${questionId}-sent`, kind: 'answer', text: rec.text, detail: '', stageText: '', date: ansDate, sourceIds: [sid, ...q.sourceIds], questionId, intent };
+    return finish(out, 'answered');
   }
 
   if (intent === 'not_yet' || intent === 'almost') {
-    qs.status = 'todo';
-    qs.answerIntent = intent;
     let todo;
     if (questionId === 'q-quote') {
-      todo = {
-        id: 'todo-quote', topic: q.topic, text: '寄五店導入報價給林經理', due: '2026-12-30',
-        sourceIds: [sid, 's-1229-quote'],
-        derived: [{ kind: 'nextWeekday', weekday: '三', from: '2026-12-29', result: '2026-12-30' }]
-      };
+      todo = { id: 'todo-quote', topic: q.topic, dealId: q.dealId, kind: 'todo', text: '寄五店導入報價給林經理', due: '2027-01-04', sourceIds: [sid, 's-1229-budget'], derived: [{ kind: 'nextWeekday', weekday: '一', from: '2026-12-29', result: '2027-01-04' }] };
     } else if (questionId === 'q-venue') {
-      todo = {
-        id: 'todo-venue', topic: q.topic, text: '追第一批 3 間店的最後一間場地', due: '2027-01-05',
-        sourceIds: [sid, ...q.sourceIds],
-        derived: [{ kind: 'sameDay', from: '2027-01-05', result: '2027-01-05' }]
-      };
+      todo = { id: 'todo-venue', topic: q.topic, dealId: q.dealId, kind: 'todo', text: '追第一批 3 間店的最後一間場地', due: '2027-01-05', sourceIds: [sid, ...q.sourceIds], derived: [{ kind: 'sameDay', from: '2027-01-05', result: '2027-01-05' }] };
     } else if (questionId === 'q-website') {
-      todo = {
-        id: 'todo-website', topic: q.topic, text: '寄官網改版初稿給林經理', due: '2026-12-29',
-        sourceIds: [sid, ...q.sourceIds],
-        derived: [{ kind: 'sameDay', from: '2026-12-29', result: '2026-12-29' }]
-      };
+      todo = { id: 'todo-website-contract', topic: q.topic, dealId: q.dealId, kind: 'todo', text: '追官網改版合約用印', due: '2027-01-04', sourceIds: [sid, ...q.sourceIds], derived: [{ kind: 'nextWeekday', weekday: '一', from: '2026-12-29', result: '2027-01-04' }] };
     } else {
-      todo = {
-        id: `todo-${questionId}`, topic: q.topic, text: `處理：${q.text}`, due: s.today,
-        sourceIds: [sid, ...q.sourceIds], derived: [{ kind: 'sameDay', from: s.today, result: s.today }]
-      };
+      todo = { id: `todo-${questionId}`, topic: q.topic, dealId: q.dealId, kind: 'todo', text: `處理：${q.text}`, due: ansDate, sourceIds: [sid, ...q.sourceIds], derived: [{ kind: 'sameDay', from: ansDate, result: ansDate }] };
     }
     s.todos.push(todo);
-    outputs.push({ ...todo, id: `out-${todo.id}`, kind: 'todo', date: s.today });
-    return { state: s, outputs, undoable: false };
+    snapshot.todoIdsAdded.push(todo.id);
+    const { derived, ...todoCore } = todo;
+    const out = { id: `out-${todo.id}`, ...todoCore, derived, date: ansDate, questionId, intent };
+    return finish(out, 'todo');
   }
 
-  // 其他送出型答案（例如官網以外的 sent）
+  // 其他（例如官網以外）的 sent 分支：直接記下
   qs.status = 'answered';
-  qs.answerIntent = intent;
-  return { state: s, outputs, undoable: false };
+  const out = { id: `out-${questionId}-${intent}`, kind: 'answer', text: q.text, detail: '', stageText: '', date: ansDate, sourceIds: [sid, ...q.sourceIds], questionId, intent };
+  return finish(out, 'answered');
+}
+
+function applyExample(state, questionId, exampleId, payload) {
+  const ex = EXAMPLE_ANSWERS.find(x => x.id === exampleId && x.questionId === questionId);
+  if (!ex) return { state, outputs: [], blocked: 'unknown_example' };
+  return applyAnswer(state, questionId, ex.intent, { ...(payload || {}), mode: 'example', text: ex.text, displayText: ex.text, exampleId });
 }
 
 function undoLast(state) {
   if (!state.lastUndo) return { state, undone: false, outputs: [] };
   const s = clone(state);
   const u = s.lastUndo;
+  const stageChanged = s.stage !== u.stageBefore;
   s.stage = u.stageBefore;
   s.stageHistory = s.stageHistory.slice(0, u.historyLength);
-  s.records = s.records.filter(r => !u.recordIdsAdded.includes(r.id));
-  if (s.questions[u.questionId]) s.questions[u.questionId].status = 'undone';
+  if (u.recordIdsAdded && u.recordIdsAdded.length) s.records = s.records.filter(r => !u.recordIdsAdded.includes(r.id));
+  if (u.todoIdsAdded && u.todoIdsAdded.length) s.todos = s.todos.filter(t => !u.todoIdsAdded.includes(t.id));
+  s.suppressed = s.suppressed.slice(0, u.suppressedBeforeLength);
+  if (u.pendingUpdateBefore) s.pendingUpdate = clone(u.pendingUpdateBefore);
+  else delete s.pendingUpdate;
+  const qs = s.questions[u.questionId];
+  if (qs) {
+    qs.status = u.questionStatusBefore;
+    qs.askedAt = u.askedAtBefore;
+    qs.askedDate = u.askedDateBefore;
+    delete qs.answerIntent;
+  }
+  if (s.answers) delete s.answers[u.questionId];
   s.lastUndo = null;
-  const out = { id: 'out-undo', kind: 'undo', text: `已復原：維持「${STORY.stages[s.stage]}」`, detail: '不會再做回去', date: s.today, sourceIds: u.sourceIds || [] };
+  const out = {
+    id: 'out-undo', kind: 'undo',
+    text: '已復原，可以重新回答。',
+    detail: stageChanged ? `階段回到「${STORY.stages[s.stage]}」，剛剛記下的也移除了。` : '剛剛記下的先不算。',
+    date: s.today, sourceIds: u.sourceIds || []
+  };
   return { state: s, undone: true, outputs: [out] };
 }
 
@@ -690,7 +717,6 @@ const I = {
   close: ic('<path d="M6 6l12 12M18 6L6 18"/>'),
   edit: ic('<path d="M4 20h4l10-10-4-4L4 16v4zM13.5 5.5l4 4"/>'),
   tune: ic('<path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/>'),
-  mic: ic('<rect x="9" y="3.5" width="6" height="10" rx="3"/><path d="M6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3.5M9 20.5h6"/>'),
   send: ic('<path d="M12 19V5M6.5 10.5L12 5l5.5 5.5"/>'),
   eyes: ic('<path d="M3.5 12s3-6 8.5-6 8.5 6 8.5 6-3 6-8.5 6S3.5 12 3.5 12z"/><circle cx="12" cy="12" r="2.6"/>')
 };
@@ -747,79 +773,106 @@ function chatTopBar() {
   </header>`;
 }
 
-/* ======================= 場景狀態 ======================= */
+/* ======================= 場景與共用狀態 ======================= */
 const SCENES = [
-  { id: 'ask', num: '1', label: '會後對話：只問一件', note: '會議記下 3 件不用問的，只問一件不知道的。' },
-  { id: 'sent', num: '2', label: '按「送了」：更新＋復原', note: '階段直接更新，可按復原；不會重複問。' },
-  { id: 'notyet', num: '3', label: '按「還沒」：變成待辦', note: '變成待辦，看得到日期；不重複問。' },
-  { id: 'skip', num: '4', label: '按「不用送」：不再問', note: '這個商機以後不再問這件事。' },
-  { id: 'type', num: '5', label: '打字或說的，結果一樣', note: '打字或按麥克風說，結果和按鈕相同。' },
-  { id: 'notify', num: '6', label: '說好的日子：通知→那一題', note: '只有說好的日子跳通知；點通知直接到那題。' },
-  { id: 'morning', num: '7', label: '早報裡有一題', note: '早報只出現同一題，不另外重複問。' },
-  { id: 'nextday', num: '8', label: '沒回答，隔天回來', note: '沒回答就留著，不重複發問；有新進展才再問。' },
-  { id: 'cap', num: '8', label: '當天已問滿 2 件', note: '一天最多 2 件、同商機 1 件；第 3 件留到明天。' },
-  { id: 'deal', num: '9', label: '商機頁拿掉推進清單', note: '新順序；點階段看以前記過的事；標成交仍先問。' }
+  { id: 'ask', num: '1', label: '會後對話：只問關鍵一件', note: '會議交代的事直接記成待辦；只問會議裡聽不出來、又是進下一階關鍵的一件。' },
+  { id: 'sent', num: '2', label: '按「送了」：更新＋復原', note: '按「送了」直接更新階段，同一張結果卡可復原；切換別的段落會保留答案。' },
+  { id: 'notyet', num: '3', label: '按「還沒」：變成待辦', note: '按「還沒」變成待辦，日期由「下週一預算要送審」推得；可復原。' },
+  { id: 'skip', num: '4', label: '按「不用送」：不再問', note: '按「不用送」以後不再問，也能復原。' },
+  { id: 'type', num: '5', label: '例句：打字或說的結果一樣', note: '例句先寫好對應結果（實際由模型判斷）；自己打的其他內容只會說明這是示意。' },
+  { id: 'notify', num: '6', label: '說好的日子：通知→那一題', note: '只有說好的日子跳通知；點通知直接到那一題。' },
+  { id: 'morning', num: '7', label: '早報裡有一題', note: '早報只出現同一題；在任何地方答過就顯示已回答的結果。' },
+  { id: 'nextday', num: '8', label: '沒回答，隔天回來', note: '沒回答隔天只留著原題，不重複發問；已回答就顯示結果。' },
+  { id: 'cap', num: '8', label: '當天已問滿 2 件', note: '一天最多 2 件、同商機 1 件；到上限就安靜不問，第 3 件留到明天。' },
+  { id: 'deal', num: '9', label: '商機頁拿掉推進清單', note: '新順序；點階段看以前記過的事；標成交仍先問；往來沿用波浪時間軸、新的在上。' }
 ];
+let storyState = initialState();
 const app = {
-  scene: 'ask', k: 1, panelOpen: false, overlay: null, voiceOpen: false, voiceTranscript: '送了，早上已經寄過去了。',
-  draft: '', state: initialState(), outputs: [], userText: '', mode: 'button', lockOpened: false, notice: '',
+  scene: 'ask', k: 1, panelOpen: false, overlay: null, draft: '', notice: '', undoNotice: '',
   meddicOpen: false, updateSheet: false, updateDraft: '', watchStopped: false, pendingResolved: null,
-  stageSheetStage: null, snack: '', snackTimer: null, focusInput: false
+  stageSheetStage: null, snack: '', snackTimer: null, lockOpened: false, capState: null, resetScroll: true
 };
-let capBaseOutputs = [];
 
-function venueState() {
-  let s = applyAnswer(initialState(), 'q-quote', 'sent').state;
-  s.today = '2027-01-05';
-  s.questions['q-venue'] = { status: 'asked', askedDate: '2027-01-05', askedAt: '2027-01-05T08:00' };
-  return s;
+function activeState() { return app.scene === 'cap' && app.capState ? app.capState : storyState; }
+function answerData(qid, state = activeState()) { return state && state.answers ? state.answers[qid] : null; }
+function outputsFor(qid, state = activeState()) { const a = answerData(qid, state); return a ? a.outputs : []; }
+function isOpen(qid, state = activeState()) {
+  const qs = state && state.questions ? state.questions[qid] : null;
+  return Boolean(qs && ['asked', 'pending', 'scheduled'].includes(qs.status) && !answerData(qid, state));
 }
-function capState() {
-  const sent = applyAnswer(initialState(), 'q-quote', 'sent');
-  let s = sent.state;
-  const ask = askQuestion(s, 'q-website', '2026-12-29');
-  if (ask.ok) s = ask.state;
-  return { state: s, outputs: sent.outputs };
+function allSources(state = storyState) { return [...SOURCES, ...((state && state.userSources) || [])]; }
+function sourceById(id, state = storyState) { return allSources(state).find(s => s.id === id); }
+function sceneAnswerDate() {
+  if (app.scene === 'nextday' || app.scene === 'morning') return '2026-12-30';
+  if (app.scene === 'notify' && app.lockOpened) return '2027-01-05';
+  return '2026-12-29';
+}
+function buildCapState() {
+  app.capState = clone(storyState);
+  if (app.capState.questions['q-website'].status === 'pending') {
+    app.capState.questions['q-website'] = { status: 'asked', askedDate: '2026-12-29', askedAt: '2026-12-29T11:20' };
+    app.capState.askedLog.push({ date: '2026-12-29', questionId: 'q-website', dealId: 'deal-website' });
+  }
+}
+function clearTransients() {
+  app.overlay = null; app.notice = ''; app.undoNotice = ''; app.draft = '';
+  app.meddicOpen = false; app.updateSheet = false; app.updateDraft = ''; app.watchStopped = false;
+  app.pendingResolved = null; app.stageSheetStage = null; app.lockOpened = false; app.capState = null;
+  app.resetScroll = true;
 }
 function setupScene(id) {
-  app.scene = id; app.overlay = null; app.voiceOpen = false; app.draft = ''; app.userText = ''; app.mode = 'button'; app.notice = '';
-  app.lockOpened = false; app.meddicOpen = false; app.updateSheet = false; app.updateDraft = ''; app.watchStopped = false; app.pendingResolved = null; app.stageSheetStage = null; app.outputs = []; app.snack = '';
-  app.focusInput = false;
-  if (id === 'ask' || id === 'type') { app.state = initialState(); }
-  else if (id === 'sent') { const r = applyAnswer(initialState(), 'q-quote', 'sent'); app.state = r.state; app.outputs = r.outputs; app.userText = '送了'; }
-  else if (id === 'notyet') { const r = applyAnswer(initialState(), 'q-quote', 'not_yet'); app.state = r.state; app.outputs = r.outputs; app.userText = '還沒'; }
-  else if (id === 'skip') { const r = applyAnswer(initialState(), 'q-quote', 'skip'); app.state = r.state; app.outputs = r.outputs; app.userText = '不用送'; }
-  else if (id === 'notify') { app.state = initialState(); }
-  else if (id === 'morning') { app.state = initialState(); app.state.today = '2026-12-30'; }
-  else if (id === 'nextday') { app.state = initialState(); app.state.today = '2026-12-30'; }
-  else if (id === 'cap') { const c = capState(); app.state = c.state; app.outputs = c.outputs; capBaseOutputs = c.outputs; }
-  else if (id === 'deal') { const r = applyAnswer(initialState(), 'q-quote', 'sent'); app.state = r.state; app.state.today = '2027-01-08'; app.state.pendingUpdate = PENDING_UPDATE; }
-  if (id === 'type') app.focusInput = true;
+  app.scene = id;
+  clearTransients();
+  if (['sent', 'notyet', 'skip'].includes(id)) {
+    if (isOpen('q-quote', storyState)) {
+      const intent = id === 'sent' ? 'sent' : id === 'notyet' ? 'not_yet' : 'skip';
+      const label = (QUESTIONS['q-quote'].options.find(o => o.id === intent) || {}).label || '';
+      const res = applyAnswer(storyState, 'q-quote', intent, { mode: 'button', displayText: label, date: '2026-12-29' });
+      if (!res.blocked) storyState = res.state;
+    }
+  }
+  if (id === 'cap') buildCapState();
+  if (id === 'notify') {
+    const qs = storyState.questions['q-venue'];
+    if (['answered', 'todo', 'suppressed'].includes(qs.status)) app.lockOpened = true;
+  }
+  renderPanel(); renderSide(); render();
+}
+function restartStory() {
+  storyState = initialState();
+  app.scene = 'ask';
+  app.panelOpen = false;
+  clearTransients();
   renderPanel(); renderSide(); render();
 }
 
 /* ======================= 共用片段 ======================= */
-function allSources() { return [...SOURCES, ...((app.state && app.state.userSources) || [])]; }
-function sourceById(id) { return allSources().find(s => s.id === id); }
-function sourceChip(ids, label) {
+function sourceChip(ids, label, state = activeState()) {
   if (!ids || !ids.length) return '';
-  const srcs = ids.map(sourceById).filter(Boolean);
-  const text = label || (srcs[0] && (srcs[0].timecode || srcs[0].kind)) || '來源';
+  const srcs = ids.map(id => sourceById(id, state)).filter(Boolean);
+  let text = label;
+  if (!text) {
+    const src = srcs[0];
+    if (!src) text = '來源';
+    else if (src.speaker === '你' || String(src.speaker || '').startsWith('你')) text = src.kind === '你選的例句' ? '例句' : '你說的';
+    else text = src.timecode || src.kind || '來源';
+  }
   return `<button class="source-chip" type="button" data-act="source" data-ids="${esc(ids.join(','))}" aria-label="看來源 ${esc(text)}">${esc(text)}</button>`;
 }
-function sourceMeta(ids) {
-  const src = (ids || []).map(sourceById).find(Boolean);
+function sourceMeta(ids, state = activeState()) {
+  const src = (ids || []).map(id => sourceById(id, state)).find(Boolean);
   if (!src) return '';
-  return `<span class="t-micro">${esc(src.speaker)}・${esc(formatDateTW(src.date))}</span>`;
+  const who = src.speaker === '你' || String(src.speaker || '').startsWith('你') ? '你說的' : src.speaker;
+  return `<span class="t-micro">${esc(who)}・${esc(formatDateTW(src.date))}</span>`;
 }
 function sourceSheetHTML() {
   const ids = app.overlay && app.overlay.type === 'source' ? app.overlay.ids : [];
-  const srcs = ids.map(sourceById).filter(Boolean);
+  const state = activeState();
+  const srcs = ids.map(id => sourceById(id, state)).filter(Boolean);
   const cards = srcs.length ? srcs.map(src => `<div class="source-card">
       <div class="source-line">${[src.kind, formatDateTW(src.date), src.title].filter(Boolean).map(x => `<span class="t-meta">${esc(x)}</span>`).join('')}</div>
       ${src.quote ? `<div class="t-quote">「${esc(src.quote)}」</div>` : ''}
-      ${src.answer ? `<div class="source-note"><span class="t-micro">${src.speaker === '你' || String(src.speaker).includes('語音') ? '你說的' : esc(src.speaker)}</span><span class="t-body">${esc(src.answer)}</span></div>` : ''}
-      <div class="source-line"><span class="chip chip-sunk">${esc(src.speaker === '你' || String(src.speaker).includes('語音') ? '你說的' : src.speaker)}</span>${src.timecode ? `<span class="t-micro tnum">${esc(src.timecode)}</span>` : ''}</div>
+      <div class="source-line"><span class="chip chip-sunk">${esc(src.speaker === '你' || String(src.speaker).startsWith('你') ? '你說的' : src.speaker)}</span>${src.timecode ? `<span class="t-micro tnum">${esc(src.timecode)}</span>` : ''}</div>
     </div>`).join('') : `<span class="t-body">找不到來源</span>`;
   return `<div class="sheet-scrim" data-act="closeOverlay"></div>
   <div class="missy-sheet" role="dialog" aria-modal="true" aria-label="來源">
@@ -828,153 +881,109 @@ function sourceSheetHTML() {
     <div class="sheet-body">${cards}</div>
   </div>`;
 }
-function voiceSheetHTML() {
-  return `<div class="sheet-scrim" data-act="closeVoice"></div>
-  <div class="missy-sheet" role="dialog" aria-modal="true" aria-label="用說的">
-    <div class="sheet-handle"></div>
-    <div class="sheet-head"><h4>用說的</h4><button class="ib" type="button" data-act="closeVoice" aria-label="關閉">${I.close}</button></div>
-    <div class="sheet-body">
-      <div class="voice-body">
-        <div class="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
-        <div class="t-row" role="status">正在聽…</div>
-        <div class="voice-transcript">「${esc(app.voiceTranscript)}」</div>
-        <div class="t-meta">語音辨識為示意；說完了會和按選項走同一條路。</div>
-        <div class="flow-actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
-          <button class="pill" type="button" data-act="closeVoice">取消</button>
-          <button class="pill ink" type="button" data-act="finishVoice">說完了</button>
-        </div>
-      </div>
-    </div>
-  </div>`;
-}
-function meetingCardHTML() {
-  return `<div class="meeting-card">${MEETING_OUTPUTS.map(o => `<div class="summary-row">
-    <span class="grow"><span class="t-body">${esc(o.text)}</span><span class="source-line">${sourceChip(o.sourceIds)}${sourceMeta(o.sourceIds)}</span></span>
-  </div>`).join('')}</div>`;
+function meetingRecordsHTML(state = activeState()) {
+  const facts = MEETING_OUTPUTS.map(o => `<div class="summary-row">
+    <span class="grow"><span class="t-body">${esc(o.text)}</span><span class="source-line">${sourceChip(o.sourceIds, undefined, state)}${sourceMeta(o.sourceIds, state)}</span></span>
+  </div>`).join('');
+  const direct = DIRECT_TODOS.filter(t => t.dealId === 'deal-wudian').map(t => `<div class="summary-row direct-todo">
+    <span class="grow">
+      <span class="source-line"><span class="chip chip-done">已加入待辦</span><span class="t-body">${esc(t.text)}</span></span>
+      <span class="source-line"><span class="due-date">${esc(formatDateTW(t.due))}</span>${sourceChip(t.sourceIds, '看為什麼是這天', state)}</span>
+    </span>
+  </div>`).join('');
+  return `<div class="meeting-card">${facts}${direct}</div>`;
 }
 function questionCardHTML(qid, opts = {}) {
   const q = QUESTIONS[qid];
-  const qs = app.state.questions[qid] || {};
-  const open = ['asked', 'pending', 'scheduled'].includes(qs.status);
+  const state = opts.state || activeState();
+  const qs = state.questions[qid] || {};
+  const ans = answerData(qid, state);
+  const open = ['asked', 'pending', 'scheduled'].includes(qs.status) && !ans;
   const stale = opts.stale ? `<span class="chip chip-sunk">昨天問的</span>` : '';
-  const label = opts.label || 'Missy 問你';
-  return `<section class="qcard ${opts.cls || ''}" data-question="${esc(qid)}">
-    <div class="qcard-top"><span class="t-micro">${esc(label)}</span>${stale}</div>
+  const answered = ans ? `<span class="chip chip-sunk">已回答・${esc(ans.intentLabel)}</span>` : '';
+  return `<section class="qcard" data-question="${esc(qid)}">
+    <div class="qcard-top"><span class="t-micro">${esc(opts.label || 'Missy 問你')}</span>${stale}${answered}</div>
     <div class="qcard-title">${esc(q.text)}</div>
-    <div class="qcard-context"><span class="t-meta">${esc(q.context)}</span>${sourceChip(q.sourceIds)}</div>
+    <div class="qcard-context"><span class="t-meta">${esc(q.whyNow)}</span>${sourceChip(q.sourceIds, undefined, state)}</div>
     ${open ? `<div class="options">${q.options.map(o => `<button class="opt-pill" type="button" data-act="answer" data-qid="${esc(q.id)}" data-intent="${esc(o.id)}">${esc(o.label)}</button>`).join('')}</div>` : ''}
   </section>`;
 }
-function recordCardHTML(o, opts = {}) {
-  const src = (o.sourceIds || []).map(sourceById).filter(Boolean);
-  const label = opts.label || '記下來了';
-  const chipLabel = src[0] && (src[0].speaker === '你' || String(src[0].speaker).includes('語音') ? (String(src[0].speaker).includes('語音') ? '你說的（語音）' : '你說的') : null);
-  return `<section class="result-card" data-output="${esc(o.id)}">
-    <span class="t-micro">${esc(label)}</span>
-    <span class="t-title">${esc(o.text)}${o.detail ? `：${esc(o.detail)}` : ''}</span>
-    <div class="source-line">${o.date ? `<span class="t-micro tnum">${esc(formatDateTW(o.date))}</span>` : ''}${sourceChip(o.sourceIds, chipLabel || undefined)}</div>
-  </section>`;
+function resultCardHTML(o, state = activeState()) {
+  if (!o) return '';
+  let body = '';
+  if (o.kind === 'answer') {
+    body = `<span class="t-micro">記下來了</span>
+      <span class="t-title">${esc(o.text)}${o.detail ? `：${esc(o.detail)}` : ''}</span>
+      ${o.stageText ? `<div class="stage-diff-line"><span class="chip chip-done">已更新</span><span class="stage-name-strong">${esc(o.stageText)}</span></div>` : ''}
+      <div class="source-line">${o.date ? `<span class="t-micro tnum">${esc(formatDateTW(o.date))}</span>` : ''}${sourceChip(o.sourceIds, undefined, state)}</div>`;
+  } else if (o.kind === 'todo') {
+    body = `<span class="t-micro">已加入待辦</span>
+      <div class="todo-result-row"><span class="todo-box" aria-hidden="true"></span><span class="grow"><span class="t-row">${esc(o.text)}</span><span class="due-date">${esc(formatDateTW(o.due))}</span></span></div>
+      <div class="source-line">${sourceChip(o.sourceIds, '看為什麼是這天', state)}${o.date ? `<span class="t-micro tnum">${esc(formatDateTW(o.date))}</span>` : ''}</div>`;
+  } else if (o.kind === 'skip') {
+    body = `<span class="t-micro">記下來了</span><span class="t-title">${esc(o.text)}</span><span class="t-meta">${esc(o.detail)}</span><div class="source-line">${sourceChip(o.sourceIds, undefined, state)}</div>`;
+  } else if (o.kind === 'undo') {
+    body = `<span class="t-micro">已復原</span><span class="t-title">${esc(o.text)}</span><span class="t-meta">${esc(o.detail)}</span>`;
+  } else {
+    body = `<span class="t-title">${esc(o.text || '')}</span>`;
+  }
+  const undo = o.kind !== 'undo' ? `<div><button class="pill sm" type="button" data-act="undo">復原</button></div>` : '';
+  return `<section class="result-card" data-result-card data-output="${esc(o.id || '')}" data-kind="${esc(o.kind || '')}">${body}${undo}</section>`;
 }
-function stageCardHTML(o, opts = {}) {
-  return `<section class="stage-result" data-output="${esc(o.id)}">
-    <div class="source-line"><span class="chip chip-done">已更新</span><span class="t-micro">${esc(formatDateTW(o.date))}</span></div>
-    <div class="stage-diff-line"><span class="stage-name-strong">${esc(o.text)}</span></div>
-    <div><button class="pill sm" type="button" data-act="undo">復原</button></div>
-  </section>`;
+function exampleBarHTML() {
+  const examples = EXAMPLE_ANSWERS.filter(x => x.questionId === 'q-quote');
+  return `<div class="example-bar">
+    <div class="example-label">示意例句（${esc(EXAMPLE_NOTE)}）</div>
+    <div class="example-chips">${examples.map(ex => `<button class="example-chip" type="button" data-act="example" data-example="${esc(ex.id)}" data-qid="q-quote">「${esc(ex.text)}」</button>`).join('')}</div>
+  </div>`;
 }
-function todoCardHTML(o) {
-  return `<section class="todo-result" data-output="${esc(o.id)}">
-    <div class="source-line"><span class="t-micro">已加入待辦</span></div>
-    <div class="todo-result-row">
-      <span class="todo-box" aria-hidden="true"></span>
-      <span class="grow"><span class="t-row">${esc(o.text)}</span><span class="due-date">${esc(formatDateTW(o.due))}</span></span>
-    </div>
-    <div class="source-line">${sourceChip(o.sourceIds, '看為什麼是這天')}<span class="t-meta">林經理說週三前要報價</span></div>
-  </section>`;
-}
-function skipCardHTML(o) {
-  return `<section class="result-card plain" data-output="${esc(o.id)}">
-    <span class="t-micro">記下來了</span>
-    <span class="t-title">${esc(o.text)}</span>
-    <span class="t-meta">${esc(o.detail)}</span>
-    <div class="source-line">${sourceChip(o.sourceIds, '你說的')}</div>
-  </section>`;
-}
-function undoCardHTML(o) {
-  return `<section class="result-card plain" data-output="${esc(o.id)}">
-    <span class="t-micro">已復原</span>
-    <span class="t-title">${esc(o.text)}</span>
-    <span class="t-meta">${esc(o.detail)}</span>
-  </section>`;
-}
-function outputHTML(o) {
-  if (o.kind === 'record' || o.kind === 'fact') return recordCardHTML(o);
-  if (o.kind === 'stage') return stageCardHTML(o);
-  if (o.kind === 'todo') return todoCardHTML(o);
-  if (o.kind === 'skip') return skipCardHTML(o);
-  if (o.kind === 'undo') return undoCardHTML(o);
-  if (o.kind === 'pendingUpdate') return `<section class="result-card"><span class="t-micro">待你決定</span><span class="t-title">${esc(o.text)}</span><span class="t-meta">${esc(o.detail)}</span></section>`;
-  return '';
-}
-function chatInputBarHTML(placeholder = '交代 Missy…', opts = {}) {
+function chatInputBarHTML(placeholder = '交代 Missy…') {
   const draft = app.draft || '';
   return `<div class="chat-input-bar">
-    <button class="ib mic" type="button" data-act="openVoice" aria-label="用說的">${I.mic}</button>
     <input class="chat-input" type="text" data-chat-input placeholder="${esc(placeholder)}" aria-label="交代 Missy" value="${esc(draft)}" autocomplete="off">
     <button class="send-circle" type="button" data-act="sendChat" aria-label="送出" ${draft.trim() ? '' : 'disabled'}>${I.send}</button>
   </div>`;
 }
+function threadOverlays() {
+  return `${app.overlay && app.overlay.type === 'source' ? sourceSheetHTML() : ''}`;
+}
 
 /* ======================= 對話畫面 ======================= */
-function chatSceneHTML(opts) {
+function chatQuoteView(opts = {}) {
+  const state = storyState;
+  const ans = answerData('q-quote', state);
+  const open = isOpen('q-quote', state);
   const thread = [];
   if (opts.dateLabel) thread.push(`<div class="date-sep tnum">${esc(opts.dateLabel)}</div>`);
-  if (opts.meeting) {
-    thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(26)}</span><div class="msg-missy-col"><div class="msg-missy-bubble">剛整理完那場會議，這幾件我直接記下了：</div>${meetingCardHTML()}</div></div>`);
+  thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${questionCardHTML('q-quote', { state, stale: opts.stale })}</div></div>`);
+  if (ans) {
+    thread.push(`<div class="msg-tom">${esc(ans.displayText)}</div>`);
+    const outs = outputsFor('q-quote', state);
+    if (outs[0]) thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${resultCardHTML(outs[0], state)}</div></div>`);
   }
-  if (opts.extraThread) thread.push(opts.extraThread);
-  if (opts.userText) thread.push(`<div class="msg-tom">${esc(opts.userText)}</div>`);
-  if (opts.outputs) {
-    for (const o of opts.outputs) {
-      if (o.kind === 'fact') continue;
-      thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${outputHTML(o)}</div></div>`);
-    }
-  }
-  if (opts.questionId) thread.push(questionCardHTML(opts.questionId, opts.questionOpts || {}));
-  if (opts.footer) thread.push(opts.footer);
+  if (app.undoNotice) thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${resultCardHTML(app.undoNotice, state)}</div></div>`);
   if (app.notice) thread.push(`<div class="chat-notice" role="status">${esc(app.notice)}</div>`);
+  if (opts.summary !== false) {
+    thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col"><div class="msg-missy-bubble">剛整理完那場會議，這幾件不用問，我直接記下了：</div>${meetingRecordsHTML(state)}</div></div>`);
+  }
+  const composer = `${open && opts.examples !== false ? exampleBarHTML() : ''}${chatInputBarHTML()}`;
   return `<div class="screen chat-bg">
     ${sbar(opts.time || '11:05')}
     ${chatTopBar()}
     <div class="chat-thread" id="chatThread">${thread.join('')}</div>
-    ${chatInputBarHTML()}
-    ${app.overlay ? app.overlay.type === 'source' ? sourceSheetHTML() : '' : ''}
-    ${app.voiceOpen ? voiceSheetHTML() : ''}
+    ${composer}
+    ${threadOverlays()}
   </div>`;
 }
-
 function renderAsk() {
-  const answered = ['answered', 'todo', 'suppressed', 'undone'].includes(app.state.questions['q-quote'].status);
-  if (!answered) return chatSceneHTML({ time: '11:05', dateLabel: '12月29日（二）11:05', meeting: true, questionId: 'q-quote' });
-  return chatSceneHTML({ time: '11:06', dateLabel: '12月29日（二）11:06', meeting: false, userText: app.userText, outputs: app.outputs });
+  return chatQuoteView({ time: '11:05', dateLabel: '12月29日（二）11:05', bubble: true, examples: true, summary: true });
 }
-function renderSent() {
-  return chatSceneHTML({ time: '11:06', dateLabel: '12月29日（二）11:06', meeting: false, userText: app.userText, outputs: app.outputs });
-}
-function renderNotYet() {
-  return chatSceneHTML({ time: '11:06', dateLabel: '12月29日（二）11:06', meeting: false, userText: app.userText, outputs: app.outputs });
-}
-function renderSkip() {
-  return chatSceneHTML({ time: '11:06', dateLabel: '12月29日（二）11:06', meeting: false, userText: app.userText, outputs: app.outputs });
-}
-function renderType() {
-  const answered = ['answered', 'todo', 'suppressed', 'undone'].includes(app.state.questions['q-quote'].status);
-  return chatSceneHTML({
-    time: '11:08', dateLabel: '12月29日（二）11:08', meeting: !answered,
-    userText: app.userText, outputs: app.outputs,
-    questionId: answered ? null : 'q-quote'
-  });
-}
+function renderSent() { return chatQuoteView({ time: '11:06', dateLabel: '12月29日（二）11:06', bubble: true, examples: false, summary: true }); }
+function renderNotYet() { return chatQuoteView({ time: '11:06', dateLabel: '12月29日（二）11:06', bubble: true, examples: false, summary: true }); }
+function renderSkip() { return chatQuoteView({ time: '11:06', dateLabel: '12月29日（二）11:06', bubble: true, examples: false, summary: true }); }
+function renderType() { return chatQuoteView({ time: '11:08', dateLabel: '12月29日（二）11:08', bubble: true, examples: true, summary: true }); }
+function renderNextDay() { return chatQuoteView({ time: '07:35', dateLabel: '12月30日（三）07:35', stale: true, bubble: false, examples: true, summary: true }); }
+
 function renderNotify() {
   if (!app.lockOpened) {
     return `<div class="screen lock-mode">
@@ -997,21 +1006,42 @@ function renderNotify() {
       </div>
     </div>`;
   }
-  const answered = ['answered', 'todo', 'suppressed', 'undone'].includes(app.state.questions['q-venue'].status);
-  return chatSceneHTML({
-    time: '08:01', dateLabel: '1月5日（二）08:01', meeting: false,
-    userText: app.userText, outputs: app.outputs,
-    questionId: answered ? null : 'q-venue'
-  });
+  const state = storyState;
+  const q = 'q-venue';
+  const ans = answerData(q, state);
+  const thread = [`<div class="date-sep tnum">1月5日（二）08:01</div>`];
+  thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${questionCardHTML(q, { state })}</div></div>`);
+  if (ans) {
+    thread.push(`<div class="msg-tom">${esc(ans.displayText)}</div>`);
+    const outs = outputsFor(q, state);
+    if (outs[0]) thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${resultCardHTML(outs[0], state)}</div></div>`);
+  }
+  if (app.undoNotice) thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${resultCardHTML(app.undoNotice, state)}</div></div>`);
+  if (app.notice) thread.push(`<div class="chat-notice" role="status">${esc(app.notice)}</div>`);
+  return `<div class="screen chat-bg">
+    ${sbar('08:01')}
+    ${chatTopBar()}
+    <div class="chat-thread" id="chatThread">${thread.join('')}</div>
+    ${chatInputBarHTML()}
+    ${threadOverlays()}
+  </div>`;
 }
 function renderMorning() {
-  const state = app.state;
+  const state = storyState;
+  const q = 'q-quote';
+  const ans = answerData(q, state);
   const brief = morningBrief(state, '2026-12-30');
-  const showQ = brief.some(q => q.id === 'q-quote') && ['asked'].includes(state.questions['q-quote'].status);
-  const questionBlock = showQ
-    ? questionCardHTML('q-quote', { cls: 'brief', label: 'Missy 想問你' })
-    : (app.outputs.length ? app.outputs.map(outputHTML).join('') : `<div class="qcard brief"><span class="t-micro">Missy 早上想問你</span><div class="qcard-title">今天沒有要問的</div></div>`);
-  const yesterday = `<div class="brief-yesterday">${MEETING_OUTPUTS.map(o => `<div class="summary-row"><span class="grow"><span class="t-body">${esc(o.text)}</span><span class="source-line">${sourceChip(o.sourceIds)}${sourceMeta(o.sourceIds)}</span></span></div>`).join('')}</div>`;
+  const open = isOpen(q, state) && brief.some(x => x.id === q);
+  let questionBlock = '';
+  if (open) questionBlock = questionCardHTML(q, { state, label: 'Missy 想問你' });
+  else if (ans) {
+    const outs = outputsFor(q, state);
+    questionBlock = `<div class="msg-missy" style="display:flex;gap:8px;align-items:flex-start"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${questionCardHTML(q, { state })}${outs[0] ? resultCardHTML(outs[0], state) : ''}</div></div>`;
+  } else {
+    questionBlock = `<div class="qcard"><span class="t-micro">Missy 想問你</span><div class="qcard-title">今天沒有要問的</div></div>`;
+  }
+  if (app.undoNotice) questionBlock += `<div class="msg-missy" style="display:flex;gap:8px;align-items:flex-start"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${resultCardHTML(app.undoNotice, state)}</div></div>`;
+  if (app.notice) questionBlock += `<div class="chat-notice" role="status">${esc(app.notice)}</div>`;
   return `<div class="screen brief-bg">
     <div class="sky-bg"></div>
     ${sbar('07:30')}
@@ -1021,44 +1051,47 @@ function renderMorning() {
       <div class="t-lbl">要你回答</div>
       ${questionBlock}
       <div class="t-lbl">昨天記下的</div>
-      ${yesterday}
+      ${meetingRecordsHTML(state)}
     </div>
-    ${app.overlay && app.overlay.type === 'source' ? sourceSheetHTML() : ''}
+    ${threadOverlays()}
   </div>`;
 }
-function renderNextDay() {
-  const open = ['asked', 'pending'].includes(app.state.questions['q-quote'].status);
-  if (!open) {
-    return chatSceneHTML({ time: '07:36', dateLabel: '12月30日（三）07:36', meeting: false, userText: app.userText, outputs: app.outputs });
-  }
-  const thread = `<div class="date-sep tnum">12月30日（三）07:35</div>
-    <div class="msg-missy"><span class="m-av">${missySvg(26)}</span><div class="msg-missy-col">${questionCardHTML('q-quote', { cls: 'stale', stale: true })}</div></div>`;
-  return chatSceneHTML({ time: '07:35', dateLabel: '', meeting: false, extraThread: thread });
-}
 function renderCap() {
-  const state = app.state;
-  const q = state.questions['q-website'];
-  const outputBlock = app.outputs.map(o => `<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${outputHTML(o)}</div></div>`).join('');
-  const qHTML = ['asked', 'pending'].includes(q.status) ? `<div class="msg-missy"><span class="m-av">${missySvg(26)}</span><div class="msg-missy-col">${questionCardHTML('q-website')}</div></div>` : '';
-  const footer = `<div class="msg-missy"><span class="m-av">${missySvg(26)}</span><div class="msg-missy-col"><div class="msg-missy-bubble">今天已經問你 2 件了，剩下的明天早上再說。</div></div></div>`;
+  const state = activeState();
+  const q1 = 'q-quote', q2 = 'q-website';
+  const thread = [`<div class="date-sep tnum">12月29日（二）11:30</div>`];
+  const a1 = answerData(q1, state);
+  if (a1) {
+    thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${questionCardHTML(q1, { state })}</div></div>`);
+    thread.push(`<div class="msg-tom">${esc(a1.displayText)}</div>`);
+    const o1 = outputsFor(q1, state)[0];
+    if (o1) thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${resultCardHTML(o1, state)}</div></div>`);
+  } else {
+    thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${questionCardHTML(q1, { state })}</div></div>`);
+  }
+  const a2 = answerData(q2, state);
+  if (a2) {
+    thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${questionCardHTML(q2, { state })}</div></div>`);
+    thread.push(`<div class="msg-tom">${esc(a2.displayText)}</div>`);
+    const o2 = outputsFor(q2, state)[0];
+    if (o2) thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${resultCardHTML(o2, state)}</div></div>`);
+  } else if (isOpen(q2, state)) {
+    thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${questionCardHTML(q2, { state })}</div></div>`);
+  }
+  if (app.undoNotice) thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${resultCardHTML(app.undoNotice, state)}</div></div>`);
+  if (app.notice) thread.push(`<div class="chat-notice" role="status">${esc(app.notice)}</div>`);
   return `<div class="screen chat-bg">
     ${sbar('11:30')}
     ${chatTopBar()}
-    <div class="chat-thread" id="chatThread">
-      <div class="date-sep tnum">12月29日（二）11:30</div>
-      <div class="msg-tom">送了</div>
-      ${outputBlock}
-      ${qHTML}
-      ${footer}
-    </div>
+    <div class="chat-thread" id="chatThread">${thread.join('')}</div>
     ${chatInputBarHTML()}
-    ${app.overlay && app.overlay.type === 'source' ? sourceSheetHTML() : ''}
+    ${threadOverlays()}
   </div>`;
 }
 
 /* ======================= 商機頁 ======================= */
 function stageLadderHTML() {
-  const stage = app.state.stage;
+  const stage = storyState.stage;
   const stages = STORY.stages;
   const cols = stages.map((name, i) => {
     const dotLit = i <= stage;
@@ -1066,7 +1099,7 @@ function stageLadderHTML() {
     const rightOff = i === stages.length - 1;
     const leftLit = i <= stage;
     const rightLit = i + 1 <= stage;
-    const label = name.length === 4 ? `${esc(name.slice(0,2))}<wbr>${esc(name.slice(2))}` : esc(name);
+    const label = name.length === 4 ? `${esc(name.slice(0, 2))}<wbr>${esc(name.slice(2))}` : esc(name);
     return `<button class="stage-step ${stage === i ? 'current' : ''}" type="button" data-act="openStage" data-stage="${i}" aria-label="${esc(name)}，看以前記過的事">
       <span class="stage-track">
         <span class="stage-line left ${leftOff ? 'off' : leftLit ? 'lit' : ''}"></span>
@@ -1087,10 +1120,10 @@ function recordRowHTML(r) {
   </div>`;
 }
 function stageSheetHTML() {
-  const idx = app.stageSheetStage == null ? app.state.stage : app.stageSheetStage;
-  const records = app.state.records.filter(r => r.stage === idx);
+  const idx = app.stageSheetStage == null ? storyState.stage : app.stageSheetStage;
+  const records = storyState.records.filter(r => r.stage === idx);
   const tabs = STORY.stages.map((name, i) => `<button class="stage-tab ${idx === i ? 'on' : ''}" type="button" data-act="stageTab" data-stage="${i}" aria-pressed="${idx === i}">${esc(name)}</button>`).join('');
-  const history = app.state.stageHistory.slice().reverse().map(h => `<div class="hist-row">
+  const history = storyState.stageHistory.slice().reverse().map(h => `<div class="hist-row">
     <span class="hist-date">${esc(formatShortTW(h.date))}</span>
     <span class="hist-rail"><span class="hist-node"></span></span>
     <span class="hist-text">${esc(STORY.stages[h.from])} → ${esc(STORY.stages[h.to])}</span>
@@ -1137,22 +1170,23 @@ function meddicHTML() {
   </section>`;
 }
 function dealHTML() {
-  const state = app.state;
-  const pendingOpen = state.pendingUpdate && !app.pendingResolved;
+  const state = storyState;
+  const pending = state.stage === 2 ? PENDING_UPDATE : null;
+  const pendingOpen = pending && !app.pendingResolved;
   const pendingBlock = pendingOpen
     ? `<section class="pending-card" data-pending-update>
-        <div class="pending-top"><span class="chip chip-wait">待你決定</span>${sourceChip(state.pendingUpdate.sourceIds)}</div>
-        <div class="pending-title">${esc(state.pendingUpdate.text)}</div>
-        <div class="source-line"><span class="t-meta">${esc(state.pendingUpdate.detail || '')}</span></div>
+        <div class="pending-top"><span class="chip chip-wait">待你決定</span>${sourceChip(pending.sourceIds)}</div>
+        <div class="pending-title">${esc(pending.text)}</div>
+        <div class="source-line"><span class="t-meta">${esc(pending.detail || '')}</span></div>
         <div class="pending-acts">
           <button class="pill" type="button" data-act="dismissPending">先維持議價</button>
           <button class="pill ink" type="button" data-act="confirmWon">標成成交</button>
         </div>
       </section>`
     : app.pendingResolved === 'won'
-      ? `<section class="stage-result" data-pending-resolved="won"><div class="source-line"><span class="chip chip-done">已標成成交</span>${sourceChip(state.pendingUpdate ? state.pendingUpdate.sourceIds : ['s-0108'])}</div><span class="t-meta">階段已改成成交</span></section>`
+      ? `<section class="result-card" data-pending-resolved="won"><div class="source-line"><span class="chip chip-done">已標成成交</span>${sourceChip(pending ? pending.sourceIds : ['s-0108'])}</div><span class="t-meta">階段已改成成交</span></section>`
       : app.pendingResolved === 'dismiss'
-        ? `<section class="result-card plain" data-pending-resolved="dismiss"><span class="t-micro">先維持議價</span><span class="t-title">這件沒有改階段</span><div class="source-line">${sourceChip(state.pendingUpdate ? state.pendingUpdate.sourceIds : ['s-0108'])}</div></section>`
+        ? `<section class="result-card" data-pending-resolved="dismiss"><span class="t-micro">先維持議價</span><span class="t-title">這件沒有改階段</span><div class="source-line">${sourceChip(pending ? pending.sourceIds : ['s-0108'])}</div></section>`
         : `<div class="quiet-card"><div class="empty-line">目前沒有等你決定的更新</div></div>`;
   const todos = state.todos.length
     ? `<div class="quiet-card">${state.todos.map(t => `<div class="todo-row"><span class="todo-box"></span><span class="grow"><span class="t-row">${esc(t.text)}</span><span class="t-meta">${esc(formatDateTW(t.due))}</span></span></div>`).join('')}</div>`
@@ -1164,13 +1198,14 @@ function dealHTML() {
         <div class="source-line">${sourceChip(WATCH_ITEM.sourceIds)}${sourceMeta(WATCH_ITEM.sourceIds)}</div>
         <div><button class="pill sm" type="button" data-act="stopWatch">停掉</button></div>
       </section>`;
-  const timeline = [
-    { dateLabel: '12/29', kind: '會議', title: '五店導入討論', meta: '45 分鐘 有逐字稿', sourceIds: ['s-1229', 's-1229-quote'] },
-    { dateLabel: '1/8', kind: '來電', title: '林經理來電：合約簽回了', meta: '8 分鐘 有逐字稿', sourceIds: ['s-0108'] }
-  ].map(t => `<button class="tl-row" type="button" data-act="source" data-ids="${esc(t.sourceIds.join(','))}">
-      <span class="tl-date tnum">${esc(t.dateLabel)}</span>
-      <span class="tl-rail"><span class="tl-node"></span></span>
-      <span class="tl-body"><span class="t-micro">${esc(t.kind)}</span><span class="tl-title">${esc(t.title)}</span><span class="t-meta">${esc(t.meta)}</span></span>
+  const timelineRows = [
+    { dateLabel: '1/8', gap: '10 天', kindLabel: '對話紀錄', title: '林經理來電：合約簽回了', meta: '通話 8 分鐘 有逐字稿', sourceIds: ['s-0108'] },
+    { dateLabel: '12/29', gap: '', kindLabel: '對話紀錄', title: '五店導入討論', meta: '會議 45 分鐘 有逐字稿', sourceIds: ['s-1229', 's-1229-budget'] }
+  ];
+  const timeline = timelineRows.map((t, i) => `<button class="tl-row ${i === 0 ? 'first' : i === timelineRows.length - 1 ? 'last' : ''}" type="button" data-act="source" data-ids="${esc(t.sourceIds.join(','))}">
+      <span class="tl-datecol"><span class="tl-date tnum">${esc(t.dateLabel)}</span>${t.gap ? `<span class="tl-gap">${esc(t.gap)}</span>` : ''}</span>
+      <span class="tl-rail"><span class="tl-wave" style="${i === 0 ? 'top:30px;bottom:-12px' : 'top:0;height:11px'}"></span><span class="tl-node"></span></span>
+      <span class="tl-body"><span class="t-micro">${esc(t.kindLabel)}</span><span class="tl-title">${esc(t.title)}</span><span class="t-meta">${esc(t.meta)}</span></span>
     </button>`).join('');
   const concernSources = [
     { ids: ['s-1229'], quote: sourceById('s-1229').quote },
@@ -1224,7 +1259,7 @@ function dealHTML() {
     <button class="fab-missy" type="button" data-act="toast" data-msg="Missy 在這裡（示意）" aria-label="Missy">${missySvg(36)}</button>
     ${app.stageSheetStage != null ? stageSheetHTML() : ''}
     ${app.updateSheet ? updateSheetHTML() : ''}
-    ${app.overlay && app.overlay.type === 'source' ? sourceSheetHTML() : ''}
+    ${threadOverlays()}
   </div>`;
 }
 
@@ -1242,27 +1277,23 @@ function screenHTML() {
   return '';
 }
 
-/* ======================= 畫面重繪與面板 ======================= */
+/* ======================= 重繪與面板 ======================= */
 function render() {
   const screenEl = document.getElementById('screen');
-  const prevDealScroll = screenEl.querySelector('.pscr')?.scrollTop || 0;
+  const prevScroll = screenEl.querySelector('.pscr')?.scrollTop || 0;
   const prevSheetScroll = screenEl.querySelector('.sheet-body')?.scrollTop || 0;
   screenEl.innerHTML = screenHTML();
   const isChat = ['ask','sent','notyet','skip','type','nextday','cap'].includes(app.scene) || (app.scene === 'notify' && app.lockOpened);
   if (isChat) {
     const th = screenEl.querySelector('#chatThread');
-    if (th) th.scrollTop = th.scrollHeight;
-    if (app.focusInput) {
-      const inp = screenEl.querySelector('[data-chat-input]');
-      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
-      app.focusInput = false;
-    }
+    if (th) th.scrollTop = app.resetScroll ? 0 : th.scrollTop;
   } else {
     const p = screenEl.querySelector('.pscr');
-    if (p) p.scrollTop = prevDealScroll;
+    if (p) p.scrollTop = app.resetScroll ? 0 : prevScroll;
   }
   const sb = screenEl.querySelector('.sheet-body');
   if (sb) sb.scrollTop = prevSheetScroll;
+  app.resetScroll = false;
   const appEl = document.getElementById('app');
   appEl.classList.toggle('lock-mode', app.scene === 'notify' && !app.lockOpened);
   appEl.style.setProperty('--k', String(app.k));
@@ -1278,11 +1309,17 @@ function render() {
 function syncSwitch() {
   const btn = document.getElementById('switchBtn');
   if (!btn) return;
-  btn.hidden = Boolean(app.overlay || app.voiceOpen || app.updateSheet || app.stageSheetStage != null);
+  btn.hidden = Boolean(app.overlay || app.updateSheet || app.stageSheetStage != null);
   btn.setAttribute('aria-expanded', String(app.panelOpen));
 }
-function snapshotPaths() {
-  return SCENES.map((s, i) => `${s.num}${s.id === 'cap' ? 'b' : ''}`);
+function sceneNote(id) {
+  const s = SCENES.find(x => x.id === id);
+  let note = s ? s.note : '';
+  if (['sent', 'notyet', 'skip'].includes(id)) {
+    const a = storyState.answers && storyState.answers['q-quote'];
+    if (a) note += `（已保留前面的答案：${a.intentLabel}；要換答案請按「重新開始」。）`;
+  }
+  return note;
 }
 function renderPanel() {
   const panel = document.getElementById('panel');
@@ -1291,7 +1328,7 @@ function renderPanel() {
   scrim.hidden = !app.panelOpen;
   if (!app.panelOpen) { panel.innerHTML = ''; return; }
   panel.innerHTML = `<div class="dp-head">
-      <div class="grow"><div class="dp-title">示意稿切換</div><div class="dp-sub">全虛構，不連外部網路。九段故事用同一位客戶：晴禾選品・五店擴點。</div></div>
+      <div class="grow"><div class="dp-title">示意稿切換</div><div class="dp-sub">全虛構，不連外部網路。九段故事用同一位客戶：晴禾選品・五店擴點。切換段落會保留前面的答案；要重來請按「重新開始」。</div></div>
       <button class="ib" type="button" data-gact="closePanel" aria-label="關閉">${I.close}</button>
     </div>
     <div class="dp-row">
@@ -1305,8 +1342,8 @@ function renderPanel() {
         <button type="button" class="${app.k === 1.3 ? 'on' : ''}" data-gact="font" data-k="1.3">130%</button>
       </div>
     </div>
-    <div class="dp-actions"><button class="pill sm" type="button" data-gact="reset">重設本段</button></div>
-    <div class="dp-note">${esc((SCENES.find(s => s.id === app.scene) || {}).note || '')}</div>`;
+    <div class="dp-actions"><button class="pill sm" type="button" data-gact="reset">重新開始</button></div>
+    <div class="dp-note">${esc(sceneNote(app.scene))}</div>`;
 }
 function renderSide() {
   const side = document.getElementById('deskSide');
@@ -1318,183 +1355,146 @@ function renderSide() {
     <div class="ds-card">
       <div class="t-lbl" style="font-size:13px">九段故事</div>
       <div class="ds-scenes">${SCENES.map(s => `<button type="button" class="${app.scene === s.id ? 'on' : ''}" data-gact="scene" data-scene="${s.id}"><span class="num">${esc(s.num)}${s.id === 'cap' ? 'b' : ''}</span>${esc(s.label)}</button>`).join('')}</div>
-      <div class="ds-fonts"><button type="button" class="${app.k === 1 ? 'on' : ''}" data-gact="font" data-k="1">字級 100%</button><button type="button" class="${app.k === 1.3 ? 'on' : ''}" data-gact="font" data-k="1.3">字級 130%</button><button type="button" data-gact="reset">重設本段</button></div>
-      <p class="ds-note">${esc((SCENES.find(s => s.id === app.scene) || {}).note || '')}</p>
+      <div class="ds-fonts"><button type="button" class="${app.k === 1 ? 'on' : ''}" data-gact="font" data-k="1">字級 100%</button><button type="button" class="${app.k === 1.3 ? 'on' : ''}" data-gact="font" data-k="1.3">字級 130%</button><button type="button" data-gact="reset">重新開始</button></div>
+      <p class="ds-note">${esc(sceneNote(app.scene))}</p>
     </div>
     <div class="ds-card">
       <div class="t-lbl" style="font-size:13px">依照票 #543</div>
-      <p class="ds-note">• 商機頁沒有推進清單；舊資料留在階段紀錄裡。<br>• 會議找得到的直接記下附依據；找不到才問。<br>• 一次一件；「送了」直接更新可復原；「還沒」待辦；「不用送」不再問。<br>• 只有說好的日子跳手機通知；每日最多 2 件、同商機 1 件。<br>• 已在待辦／早報／盯著的不重複問。</p>
+      <p class="ds-note">• 商機頁沒有推進清單；舊資料留在階段紀錄裡。<br>• 會議聽不出來又是進下一階關鍵才問；客戶交代的事直接記成待辦。<br>• 一次一件；每種回答都可復原，結果合成一張卡。<br>• 只有說好的日子跳手機通知；每日最多 2 件、同商機 1 件。<br>• 回答後切換段落會保留答案；按「重新開始」可重來。</p>
     </div>
     <div class="ds-card">
       <div class="t-lbl" style="font-size:13px">沿用與新畫</div>
-      <p class="ds-note"><b>沿用：</b>DESIGN tokens、Missy 對話泡泡與選項 pill、早報卡片、鎖定通知、盯著卡、MEDDIC 小蛇卡。<br><b>真的新畫：</b>對話裡的提問卡（sunken）＋輸入列與語音示意、階段紀錄（依階段看以前記過的事）、商機頁新順序與拿掉推進、每日上限情境。</p>
+      <p class="ds-note"><b>沿用：</b>DESIGN tokens、Missy 對話泡泡與選項 pill、早報卡片、鎖定通知、盯著卡、MEDDIC 小蛇卡、商機頁波浪時間軸與新的在上排序。<br><b>真的新畫：</b>對話提問卡（統一底色）＋例句列與輸入框（沒有自製麥克風）、階段紀錄（依階段看以前記過的事）、商機頁新順序與拿掉推進。<br><b>示意：</b>例句對應結果先寫好並標「實際由模型判斷」；用說的交給手機鍵盤語音輸入，不另做語音面板。</p>
     </div>
     <div class="ds-card">
       <div class="t-lbl" style="font-size:13px">重跑檢查</div>
-      <p class="ds-note">在倉庫根目錄執行 <b>node design/progress-ask-543/check.mjs</b>；檢查不重複問、每日上限、復原回得去、成果人名日期數量有出處。</p>
+      <p class="ds-note">在倉庫根目錄執行 <b>node design/progress-ask-543/check.mjs</b>；會再跑 browser-check.cjs 實際點這段故事。</p>
     </div>`;
 }
 
 /* ======================= 動作 ======================= */
-function openOverlay(o) { app.overlay = o; render(); }
-function closeOverlay() { app.overlay = null; app.stageSheetStage = null; render(); }
 function toast(msg) {
   app.snack = msg;
   clearTimeout(app.snackTimer);
   render();
   app.snackTimer = setTimeout(() => { if (app.snack === msg) { app.snack = ''; render(); } }, 2000);
 }
-function answerQuestion(qid, intent, payload) {
-  const res = applyAnswer(app.state, qid, intent, payload);
+function closeAllOverlays() { app.overlay = null; app.stageSheetStage = null; app.updateSheet = false; render(); }
+function applyAnswerAction(qid, intent, payload) {
+  let res;
+  if (app.scene === 'cap' && app.capState) {
+    if (qid === 'q-quote') {
+      res = applyAnswer(storyState, qid, intent, payload);
+      if (!res.blocked) {
+        storyState = res.state;
+        buildCapState();
+      }
+    } else {
+      res = applyAnswer(app.capState, qid, intent, payload);
+      if (!res.blocked) app.capState = res.state;
+    }
+  } else {
+    res = applyAnswer(storyState, qid, intent, payload);
+    if (!res.blocked) storyState = res.state;
+  }
+  if (res.blocked) { toast('這題已經處理過了'); return false; }
+  app.undoNotice = ''; app.notice = ''; app.draft = '';
+  render();
+  return true;
+}
+function applyExampleAction(qid, exampleId) {
+  const ex = EXAMPLE_ANSWERS.find(x => x.id === exampleId && x.questionId === qid);
+  if (!ex) return;
+  const target = app.scene === 'cap' && app.capState ? app.capState : storyState;
+  const res = applyExample(target, qid, ex.id, { mode: 'example', displayText: ex.text, date: sceneAnswerDate() });
   if (res.blocked) { toast('這題已經處理過了'); return; }
-  app.state = res.state;
-  app.outputs = res.outputs;
+  if (app.scene === 'cap' && app.capState) app.capState = res.state;
+  else storyState = res.state;
+  app.undoNotice = ''; app.notice = ''; app.draft = '';
+  render();
+}
+function undoAction() {
+  const state = activeState();
+  const lastQ = state.lastUndo && state.lastUndo.questionId;
+  const res = undoLast(state);
+  if (!res.undone) return;
+  if (app.scene === 'cap' && app.capState) {
+    if (lastQ === 'q-quote') {
+      const shared = undoLast(storyState);
+      if (shared.undone) storyState = shared.state;
+      app.capState = res.state;
+    } else app.capState = res.state;
+  } else storyState = res.state;
+  app.undoNotice = res.outputs[0] || '';
   app.notice = '';
-  app.draft = '';
-  app.overlay = null;
   render();
 }
-function sendChat(rawText, mode = 'typed') {
-  const text = String(rawText || '').trim();
-  if (!text) return;
-  let qid = null;
-  if (app.scene === 'ask' || app.scene === 'type' || app.scene === 'sent' || app.scene === 'notyet' || app.scene === 'skip' || app.scene === 'nextday' || app.scene === 'cap') {
-    if (['asked', 'pending'].includes(app.state.questions['q-quote'].status) && app.scene !== 'cap') qid = 'q-quote';
-    else if (app.scene === 'cap' && ['asked', 'pending'].includes(app.state.questions['q-website'].status)) qid = 'q-website';
-  }
-  if (app.scene === 'notify' && app.lockOpened) {
-    if (['asked', 'pending'].includes(app.state.questions['q-venue'].status)) qid = 'q-venue';
-  }
-  if (!qid) { toast('已記下（示意）'); return; }
-  let intent = interpretAnswer(text);
-  if (qid === 'q-venue') {
-    if (/不用|不要|別問/.test(text)) intent = 'skip';
-    else if (/還有一間|在等|還沒/.test(text)) intent = 'almost';
-    else if (/都好了|準備好|好了|可以/.test(text)) intent = 'ready';
-  }
-  if (!intent) {
-    app.notice = '看不出是送了、還沒，還是不用送；可以再用下面選項。';
-    render();
-    return;
-  }
-  if (app.scene === 'cap') {
-    const res = applyAnswer(app.state, qid, intent, { mode, text });
-    if (res.blocked) { toast('這題已經處理過了'); return; }
-    app.state = res.state;
-    app.outputs = [...capBaseOutputs, ...res.outputs];
-    app.userText = text;
-    app.notice = '';
-    app.draft = '';
-    render();
-    return;
-  }
-  app.userText = text;
-  app.mode = mode;
-  const res = applyAnswer(app.state, qid, intent, { mode, text });
-  if (res.blocked) { toast('這題已經處理過了'); return; }
-  app.state = res.state;
-  app.outputs = res.outputs;
-  app.notice = '';
-  app.draft = '';
-  render();
-}
-function applyMorningAnswer(qid, intent) {
-  const res = applyAnswer(app.state, qid, intent);
-  if (res.blocked) { toast('這題已經處理過了'); return; }
-  app.state = res.state;
-  app.outputs = res.outputs;
-  render();
-}
-function addRecordForWin() {
-  const src = sourceById('s-0108');
-  return { id: 'rec-won', kind: 'record', stage: 3, text: '標成成交', detail: '合約簽回', date: '2027-01-08', sourceIds: ['s-0108'] };
-}
-
-function handleAct(act, el, e) {
+function handleAct(act, el) {
   if (act === 'toast') { toast(el.dataset.msg || '示意'); return; }
   if (act === 'source') {
     const ids = (el.dataset.ids || '').split(',').filter(Boolean);
-    openOverlay({ type: 'source', ids });
+    app.overlay = { type: 'source', ids };
+    render();
     return;
   }
-  if (act === 'closeOverlay') { closeOverlay(); return; }
-  if (act === 'closeVoice') { app.voiceOpen = false; render(); return; }
-  if (act === 'openVoice') { app.voiceOpen = true; render(); return; }
-  if (act === 'finishVoice') {
-    app.voiceOpen = false;
-    sendChat(app.voiceTranscript, 'voice');
-    return;
-  }
-  if (act === 'sendChat') {
-    const inp = document.querySelector('[data-chat-input]');
-    sendChat(inp ? inp.value : app.draft, 'typed');
-    return;
-  }
+  if (act === 'closeOverlay') { closeAllOverlays(); return; }
+  if (act === 'closeUpdate') { app.updateSheet = false; render(); return; }
   if (act === 'answer') {
     const qid = el.dataset.qid, intent = el.dataset.intent;
-    if (app.scene === 'morning') { applyMorningAnswer(qid, intent); return; }
-    if (app.scene === 'cap') {
-      const res = applyAnswer(app.state, qid, intent);
-      if (res.blocked) { toast('這題已經處理過了'); return; }
-      app.state = res.state;
-      app.outputs = [...capBaseOutputs, ...res.outputs];
-      render();
-      return;
-    }
-    app.userText = (QUESTIONS[qid].options.find(o => o.id === intent) || {}).label || '';
-    answerQuestion(qid, intent);
+    const q = QUESTIONS[qid];
+    const label = (q.options.find(o => o.id === intent) || {}).label || '';
+    applyAnswerAction(qid, intent, { mode: 'button', displayText: label, date: sceneAnswerDate() });
     return;
   }
-  if (act === 'undo') {
-    const res = undoLast(app.state);
-    if (!res.undone) return;
-    app.state = res.state;
-    app.outputs = res.outputs;
-    if (app.scene === 'cap') capBaseOutputs = [];
+  if (act === 'example') {
+    applyExampleAction(el.dataset.qid || 'q-quote', el.dataset.example);
+    return;
+  }
+  if (act === 'undo') { undoAction(); return; }
+  if (act === 'sendChat') {
+    const inp = document.querySelector('[data-chat-input]');
+    if (inp) app.draft = inp.value;
+    if (!String(app.draft || '').trim()) return;
+    app.notice = FREE_TEXT_NOTICE;
     render();
     return;
   }
   if (act === 'openNotification') {
     app.lockOpened = true;
-    app.state = venueState();
+    if (storyState.questions['q-venue'].status === 'scheduled') {
+      storyState = clone(storyState);
+      storyState.questions['q-venue'] = { status: 'asked', askedDate: '2027-01-05', askedAt: '2027-01-05T08:00' };
+      storyState.askedLog.push({ date: '2027-01-05', questionId: 'q-venue', dealId: 'deal-wudian' });
+    }
+    app.resetScroll = true;
     render();
     return;
   }
-  if (act === 'openStage') {
-    app.stageSheetStage = Number(el.dataset.stage);
-    render();
-    return;
-  }
-  if (act === 'stageTab') {
-    app.stageSheetStage = Number(el.dataset.stage);
-    render();
-    return;
-  }
+  if (act === 'openStage') { app.stageSheetStage = Number(el.dataset.stage); render(); return; }
+  if (act === 'stageTab') { app.stageSheetStage = Number(el.dataset.stage); render(); return; }
   if (act === 'toggleMeddic') { app.meddicOpen = !app.meddicOpen; render(); return; }
   if (act === 'meddicCell') {
     const item = MEDDIC_DATA.find(q => q.key === el.dataset.key);
-    if (item && item.sourceIds.length) openOverlay({ type: 'source', ids: item.sourceIds });
+    if (item && item.sourceIds.length) { app.overlay = { type: 'source', ids: item.sourceIds }; render(); }
     else toast('這一格還沒有依據');
     return;
   }
   if (act === 'stopWatch') { app.watchStopped = true; render(); return; }
   if (act === 'restoreWatch') { app.watchStopped = false; render(); return; }
   if (act === 'openUpdate') { app.updateSheet = true; app.updateDraft = ''; render(); return; }
-  if (act === 'closeUpdate') { app.updateSheet = false; render(); return; }
   if (act === 'submitUpdate') {
-    const txt = app.updateDraft.trim();
-    if (!txt) { toast('請先輸入內容'); return; }
+    if (!app.updateDraft.trim()) { toast('請先輸入內容'); return; }
     app.updateSheet = false;
     toast('已記下（示意）');
     return;
   }
   if (act === 'confirmWon') {
-    if (!app.state.pendingUpdate) return;
-    const s = clone(app.state);
+    if (storyState.stage !== 2) return;
+    const s = clone(storyState);
     s.stage = 3;
     s.stageHistory.push({ date: '2027-01-08', from: 2, to: 3 });
-    s.records.push(addRecordForWin());
-    app.state = s;
+    s.records.push({ id: 'rec-won', kind: 'record', stage: 3, text: '標成成交', detail: '合約簽回', date: '2027-01-08', sourceIds: ['s-0108'] });
+    storyState = s;
     app.pendingResolved = 'won';
     render();
     return;
@@ -1511,11 +1511,7 @@ function handleGlobalAct(act, el) {
     renderPanel(); renderSide(); render();
     return;
   }
-  if (act === 'reset') {
-    app.panelOpen = false;
-    setupScene(app.scene);
-    return;
-  }
+  if (act === 'reset') { restartStory(); return; }
 }
 document.addEventListener('click', e => {
   const sw = e.target.closest('#switchBtn');
@@ -1525,36 +1521,34 @@ document.addEventListener('click', e => {
   if (g) { handleGlobalAct(g.dataset.gact, g); return; }
   const t = e.target.closest('[data-act]');
   if (!t) return;
-  handleAct(t.dataset.act, t, e);
+  handleAct(t.dataset.act, t);
 });
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.matches('[data-chat-input]')) {
     app.draft = t.value;
     const bar = t.closest('.chat-input-bar');
-    const btn = bar?.querySelector('[data-act="sendChat"]');
+    const btn = bar && bar.querySelector('[data-act="sendChat"]');
     if (btn) btn.disabled = !t.value.trim();
     return;
   }
-  if (t.matches('[data-update-input]')) {
-    app.updateDraft = t.value;
-    return;
-  }
+  if (t.matches('[data-update-input]')) { app.updateDraft = t.value; }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-chat-input]')) {
     e.preventDefault();
-    sendChat(e.target.value, 'typed');
+    const inp = e.target;
+    app.draft = inp.value;
+    const btn = document.querySelector('[data-act="sendChat"]');
+    if (btn) btn.click();
     return;
   }
   if (e.key !== 'Escape') return;
   if (app.panelOpen) { app.panelOpen = false; renderPanel(); syncSwitch(); return; }
-  if (app.voiceOpen) { app.voiceOpen = false; render(); return; }
   if (app.overlay) { app.overlay = null; render(); return; }
   if (app.stageSheetStage != null) { app.stageSheetStage = null; render(); return; }
   if (app.updateSheet) { app.updateSheet = false; render(); return; }
 });
-// 初始化
 setupScene('ask');
 </script>
 </body>
