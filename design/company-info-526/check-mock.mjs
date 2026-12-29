@@ -42,6 +42,8 @@ const TRACKED_TERMS = new RegExp(
     '7 個工作天', '14 天', '21 天', '24 天', '30 天', '3 年', '2 年', '10 天前', '2 分鐘前',
     '第 3 頁', '第 6 頁', '第 7 頁', '第 9 頁', '第 14 頁',
     '待確認', '已停用', '使用中', '已刪除', '已復原', '回答不會用到', '連上網',
+    '下單', '搬運費', '上樓', '出貨', '報修', '車馬費', '安裝費', '早鳥', '折數', '解約',
+    '違約金', '專案價', '防水系列', '驅動器', '工程行', '接線圖', '國定假日', '最小訂量', '月底前', '另計',
     '\\d+(?:[.,]\\d+)?\\s*(?:MB|KB|GB|頁|天|日|年|元|盞|折|則|份|張|秒|%|K)'
   ].join('|'),
   'g'
@@ -67,7 +69,7 @@ const KEY_SHOTS_412 = [
 ];
 
 const KEY_SHOTS_360 = [
-  'Settings', 'Chat_entry', 'List', 'Detail', 'Detail_disabled', 'Delete_confirm',
+  'Settings', 'Chat_entry', 'List', 'List_filter_disabled', 'Detail', 'Detail_disabled', 'Delete_confirm',
   'Deleted_toast', 'Detail_uncertain', 'Edit', 'Offline_edit', 'Empty'
 ];
 
@@ -320,23 +322,33 @@ function lineIssues(item) {
   // 4) 端對端主旅程：設定 → 清單 → 看一則 → 改 → 停用 → 刪除 → 復原
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto(`${baseUrl}?shot=1&rm=1&s=Settings`, { waitUntil: 'domcontentloaded' });
+  const settingsSecLabels = await page.locator('#screen .sec-label').allTextContents();
+  if (settingsSecLabels.some(t => t.trim() === '公司資料')) fail('設定頁重複標題', 'Settings', '不應保留與列同名的「公司資料」小標');
   await page.click('[data-act="openList"]');
   let txt = await page.textContent('#screen');
   if (!txt.includes('SL-240 與 SL-510 單價')) fail('主旅程', 'List', '從設定進清單找不到 SL-240');
 
   await page.click('[data-act="openDetail"][data-id="c1"]');
   txt = await page.textContent('#screen');
-  if (!txt.includes('第 3 頁') || !txt.includes('停用') || !txt.includes('刪除')) fail('主旅程', 'Detail', '缺少來源頁碼或停用/刪除說明');
+  if (!txt.includes('第 3 頁')) fail('主旅程', 'Detail', '缺少來源頁碼');
+  if (await page.locator('#screen .diff-box').count() > 0) fail('單則重複說明', 'Detail', '單則頁不應再放停用與刪除對照灰框');
 
   await page.click('[data-act="openEdit"][data-id="c1"]');
   await page.fill('#editDraftInput', 'SL-240 崁燈單價 1,400 元；SL-510 軌道燈單價 2,800 元。');
   await page.click('[data-act="saveEdit"]');
-  txt = await page.textContent('#screen');
-  if (!txt.includes('1,400 元') || !txt.includes('不會覆蓋')) fail('主旅程', 'Edit→Detail', '修改後內容沒有反映或缺少不覆蓋提示');
+  const contentCardTxt = await page.locator('#screen .card').nth(0).textContent();
+  const sourceCardTxt = await page.locator('#screen .card').nth(1).textContent();
+  if (!contentCardTxt.includes('1,400 元') || !contentCardTxt.includes('你改於 剛剛') || !contentCardTxt.includes('不會覆蓋')) {
+    fail('主旅程', 'Edit→Detail', '修改後內容或「你改於 剛剛」未出現在內容卡');
+  }
+  if (sourceCardTxt.includes('更新於') || sourceCardTxt.includes('剛剛')) {
+    fail('來源卡誤標更新', 'Edit→Detail', '來源卡不應寫修改時間');
+  }
 
   await page.click('[data-act="toggleDisable"][data-id="c1"]');
   txt = await page.textContent('#screen');
-  if (!txt.includes('已停用') || !txt.includes('不會用到')) fail('主旅程', 'Disable', '停用後沒有明確標示不會用到');
+  const disabledMatches = (txt.match(/已停用/g) || []).length;
+  if (disabledMatches !== 1) fail('已停用重複標示', 'Detail_disabled', `「已停用」出現 ${disabledMatches} 次（應只留開關一處）`);
 
   await page.click('[data-act="openDeleteConfirm"][data-id="c1"]');
   txt = await page.textContent('#screen');
@@ -350,17 +362,47 @@ function lineIssues(item) {
   txt = await page.textContent('#screen');
   if (!txt.includes('已復原') || !txt.includes('SL-240 與 SL-510 單價')) fail('主旅程', 'Undo', '按復原後沒有回到清單');
 
-  // 5) 對話卡入口旅程
+  // 5) 對話卡入口旅程（含復原＋去管理公司資料）
   await page.goto(`${baseUrl}?shot=1&rm=1&s=Chat_entry`, { waitUntil: 'domcontentloaded' });
+  txt = await page.textContent('#screen');
+  if (!txt.includes('復原') || !txt.includes('管理公司資料')) fail('對話卡入口', 'Chat_entry', '對話卡缺少「復原」或「管理公司資料」');
+  await page.click('[data-act="undoChatSave"]');
+  txt = await page.textContent('#screen');
+  if (!txt.includes('已復原，沒有記進公司資料')) fail('對話卡復原', 'undoChatSave', '按復原後沒切到已取消儲存');
+  await page.click('[data-act="redoChatSave"]');
   await page.click('[data-act="openListFromChat"]');
   txt = await page.textContent('#screen');
   if (!txt.includes('公司資料') || !txt.includes('專案燈具色溫客製')) fail('對話卡入口', 'Chat→List', '沒進到公司資料清單');
 
-  // 6) 待確認確認旅程
+  // 6) 待確認旅程：內容不含提醒；點選數字即完成確認
   await page.goto(`${baseUrl}?shot=1&rm=1&s=Detail_uncertain`, { waitUntil: 'domcontentloaded' });
-  await page.click('[data-act="confirmReview"][data-id="c_uncertain"]');
+  const revContentBefore = await page.locator('#screen .card').nth(0).textContent();
+  if (revContentBefore.includes('截圖不太清楚') || revContentBefore.includes('請先核對數字')) {
+    fail('待確認內容混提醒', 'Detail_uncertain', '內容卡不應包含截圖不清楚等提醒字句');
+  }
+  await page.click('[data-act="pickUncertain"][data-field="qty"][data-val="50 盞"]');
+  await page.click('[data-act="pickUncertain"][data-field="days"][data-val="24 天"]');
   txt = await page.textContent('#screen');
-  if (!txt.includes('已確認，回答現在會用到')) fail('待確認', 'confirmReview', '確認後狀態沒更新');
+  const revContentAfter = await page.locator('#screen .card').nth(0).textContent();
+  if (!txt.includes('已確認，回答現在會用到') || !revContentAfter.includes('50 盞') || !revContentAfter.includes('24 天')) {
+    fail('待確認選項', 'pickUncertain', '選完兩項數字後未確認或內容未更新');
+  }
+  if (revContentAfter.includes('截圖不太清楚') || revContentAfter.includes('請先核對數字')) {
+    fail('待確認確認後殘留', 'pickUncertain', '確認後內容卡仍殘留提醒字句');
+  }
+
+  // 6b) 網址與口說來源卡同一天不寫兩個日期
+  for (const sid of ['Detail_url', 'Detail_spoken']) {
+    await page.goto(`${baseUrl}?shot=1&rm=1&s=${sid}`, { waitUntil: 'domcontentloaded' });
+    const srcCard = await page.locator('#screen .card').nth(1).textContent();
+    const dates = srcCard.match(/\d{1,2}月\d{1,2}日/g) || [];
+    if (dates.length !== 1) fail('來源卡重複日期', sid, `來源卡出現 ${dates.length} 個日期：${dates.join('、')}`);
+  }
+
+  // 6c) 使用中項目的刪除確認面板仍提供「改用停用」
+  await page.goto(`${baseUrl}?shot=1&rm=1&s=Delete_confirm`, { waitUntil: 'domcontentloaded' });
+  txt = await page.textContent('#screen');
+  if (!txt.includes('改用停用')) fail('刪除確認面板', 'Delete_confirm', '使用中項目缺少「改用停用」');
 
   // 7) 離線修改保留文字
   await page.goto(`${baseUrl}?shot=1&rm=1&s=Offline_edit`, { waitUntil: 'domcontentloaded' });

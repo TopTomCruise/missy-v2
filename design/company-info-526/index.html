@@ -181,6 +181,13 @@ svg.i.xs { width: 14px; height: 14px; }
 .src-box strong { color: var(--pen); }
 .src-quote { color: var(--pen); font-size: calc(15px * var(--k)); line-height: 1.55; margin: 0; overflow-wrap: anywhere; }
 .src-url { color: var(--pen); font-size: calc(14px * var(--k)); line-height: 1.45; overflow-wrap: anywhere; margin: 0; }
+.pick-group { display: grid; gap: 6px; }
+.pick-label { font-size: calc(13px * var(--k)); line-height: 1.38; font-weight: 700; color: var(--hl-text); }
+.pick-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pchip { min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid rgba(115,86,0,0.55); background: var(--raised); color: var(--ink); font-size: calc(14px * var(--k)); line-height: 1.3; font-weight: 600; cursor: pointer; position: relative; }
+.pchip::before { content: ""; position: absolute; inset: -4px 0; }
+.pchip.on { background: var(--ink); border-color: var(--ink); color: var(--inv); }
+.pchip:disabled { opacity: 0.45; cursor: default; }
 
 /* 停用 vs 刪除 對照卡 */
 .diff-box { background: var(--sunken); border-radius: 14px; padding: 12px 14px; display: grid; gap: 8px; }
@@ -424,16 +431,20 @@ const INITIAL_ITEMS = [
   {
     id: 'c_uncertain',
     title: '專案燈具色溫客製',
-    body: '特殊色溫最小訂量 30 盞，交期約 21 天。網頁表格截圖不太清楚，請先核對數字。',
+    body: '特殊色溫最小訂量 30 盞，交期約 21 天。',
     status: 'review',
     sourceType: 'url',
     sourceLabel: '官網網址',
     sourceName: 'senchuan.example/custom',
     sourceMeta: '抓於 12月28日',
     updatedAt: '12月28日',
-    uncertainNote: '表格字跡模糊，「30 盞」也像「50 盞」，「21 天」也像「24 天」，確認前 Missy 回答不會用到。',
+    uncertainNote: '網頁表格截圖不太清楚，請直接點選正確數字（選完即確認），也可以點下方「修改」輸入別的數字。',
+    uncertainOptions: {
+      qty: ['30 盞', '50 盞'],
+      days: ['21 天', '24 天']
+    },
     quoteBefore: '特殊訂製款皆需確認燈珠庫存後方可排單。',
-    quote: '特殊色溫最小訂量 30 盞，交期約 21 天（原表格解析模糊）。',
+    quote: '特殊色溫最小訂量 30 盞，交期約 21 天。',
     quoteAfter: '急件請另行與業務確認空運加價條件。'
   },
   {
@@ -680,7 +691,7 @@ const INITIAL_DELETED = [
    ========================================================================== */
 const STATES = [
   { id: 'Settings', g: 'a', name: '設定頁入口', enter: '打開設定頁', shows: '最上方「公司資料」一列，副標顯示則數與待確認數。', acts: '點「公司資料」進清單' },
-  { id: 'Chat_entry', g: 'a', name: '對話卡入口', enter: '在對話裡貼完或傳檔後', shows: '沿用「已記成公司資料」卡片，可點單列看該則，或點「管理公司資料」看全部。', acts: '點任一列／管理公司資料' },
+  { id: 'Chat_entry', g: 'a', name: '對話卡入口', enter: '在對話裡貼完或傳檔後', shows: '沿用「已記成公司資料」卡片，保留「復原」，並附「管理公司資料」入口。', acts: '點任一列／復原／管理公司資料' },
   { id: 'List', g: 'a', name: '公司資料清單', enter: '從設定或對話卡進來', shows: '16 則虛構資料；待確認排最前、已停用降對比並標「已停用」；附搜尋框與篩選。', acts: '搜尋／篩選／點一則／最近刪除' },
   { id: 'List_search', g: 'a', name: '搜尋結果', enter: '在清單搜尋欄輸入 SL-240', shows: '即時篩出內容或來源符合的項目，附清除搜尋鈕。', acts: '點結果看詳情／清除搜尋' },
   { id: 'List_search_empty', g: 'a', name: '找不到結果', enter: '輸入清單裡沒有的詞', shows: '老實說找不到，並提供「清除搜尋」。', acts: '清除搜尋回清單' },
@@ -699,7 +710,7 @@ const STATES = [
   { id: 'Deleted_toast', g: 'c', name: '刪除後可復原', enter: '確認刪除後回到清單', shows: '清單移除該則，底部 4 秒提示條附「復原」鈕。', acts: '復原／看最近刪除' },
   { id: 'Recently_deleted', g: 'c', name: '最近刪除', enter: '點清單底部「最近刪除」', shows: '列出 30 天內刪掉的項目，每則都能一鍵復原。', acts: '復原這則／返回清單' },
 
-  { id: 'Detail_uncertain', g: 'd', name: '來源模糊待確認', enter: '點清單最上方「待確認」項目', shows: '黃框說明哪裡模糊，確認前回答不會用到；主鈕「確認沒問題」。', acts: '確認沒問題／修改／看原文／刪除' },
+  { id: 'Detail_uncertain', g: 'd', name: '來源模糊待確認', enter: '點清單最上方「待確認」項目', shows: '黃框提醒與可直接點選的數字選項（選完即確認），內容只放公司事實。', acts: '點選數字／修改／看抓取段落／刪除' },
   { id: 'Offline_list', g: 'd', name: '沒網路瀏覽', enter: '離線打開公司資料清單', shows: '可看手機已存內容，頂部說明連上網才能修改、停用或刪除。', acts: '瀏覽單則／外殼「模擬恢復網路」' },
   { id: 'Offline_edit', g: 'd', name: '沒網路儲存失敗', enter: '離線按儲存修改', shows: '誠實說沒存到，你改的字完整保留，可連網後按「再存一次」。', acts: '再存一次／放棄返回' }
 ];
@@ -772,7 +783,9 @@ const APP = {
   editError: '',
   sheet: null, // null | source | deleteConfirm | editDiscard
   snack: null, // { text, undoId }
-  emptyMode: false
+  emptyMode: false,
+  chatSavedUndone: false,
+  uncertainPick: { qty: null, days: null }
 };
 
 let snackTimer = null;
@@ -804,6 +817,8 @@ function resetData() {
   APP.editError = '';
   APP.sheet = null;
   APP.emptyMode = false;
+  APP.chatSavedUndone = false;
+  APP.uncertainPick = { qty: null, days: null };
   clearSnack();
 }
 
@@ -930,7 +945,9 @@ const BREAK_TERMS = [
   '12月28日', '12月27日', '12月26日', '12月25日', '12月24日', '12月22日', '12月20日', '10月15日', '11月02日',
   '7 個工作天', '14 天', '21 天', '24 天', '30 天', '3 年', '2 年', '10 天前', '2 分鐘前',
   '第 3 頁', '第 6 頁', '第 7 頁', '第 9 頁', '第 14 頁',
-  '待確認', '已停用', '使用中', '已刪除', '已復原', '回答不會用到', '連上網'
+  '待確認', '已停用', '使用中', '已刪除', '已復原', '回答不會用到', '連上網',
+  '下單', '搬運費', '上樓', '出貨', '報修', '車馬費', '安裝費', '早鳥', '折數', '解約',
+  '違約金', '專案價', '防水系列', '驅動器', '工程行', '接線圖', '國定假日', '最小訂量', '月底前', '另計'
 ];
 const BREAK_TERM_RE = new RegExp(
   [...BREAK_TERMS].sort((a, b) => b.length - a.length)
@@ -1087,7 +1104,6 @@ function renderSettings() {
       <h2>設定</h2>
     </div>
     <div class="scroll-body tight">
-      <div class="sec-label">公司資料</div>
       <div class="card">
         <button type="button" class="row-btn mid" data-act="openList">
           <span class="row-ico">${ICONS.book}</span>
@@ -1192,6 +1208,21 @@ function renderChatEntry() {
           <div class="msg-ai-wrap">
             <div class="ai-avatar">${missySvg(24)}</div>
             <div class="ai-col">
+              ${APP.chatSavedUndone ? `
+              <p class="ai-text">已復原，沒有記進公司資料。</p>
+              <div class="card">
+                <div class="card-head">
+                  <div class="card-head-ico">${ICONS.undo}</div>
+                  <div class="grow">
+                    <div class="card-title">已取消儲存</div>
+                    <div class="card-sub">來自 <span class="fname">${fmtFname('2027_森川照明_型錄報價.pdf')}</span></div>
+                  </div>
+                </div>
+                <hr class="card-div">
+                <div class="card-foot">
+                  <button type="button" class="pill sm" data-act="redoChatSave">再存一次</button>
+                </div>
+              </div>` : `
               <p class="ai-text">記好了，之後問產品或寫信都會用到。</p>
               <div class="card">
                 <div class="card-head">
@@ -1225,10 +1256,13 @@ function renderChatEntry() {
                 <hr class="card-div">
                 <div class="card-foot between">
                   <span class="foot-note">點任一列可查看或修改</span>
-                  <button type="button" class="pill sm" data-act="openListFromChat">管理公司資料</button>
+                  <button type="button" class="pill sm" data-act="undoChatSave">復原</button>
                 </div>
               </div>
-              <p class="ai-note-once">${ICONS.info}<span>原始檔一天後會清掉，上面記下的內容會留著。</span></p>
+              <div class="btn-row">
+                <button type="button" class="pill sm" data-act="openListFromChat">管理公司資料</button>
+              </div>
+              <p class="ai-note-once">${ICONS.info}<span>原始檔一天後會清掉，上面記下的內容會留著。</span></p>`}
             </div>
           </div>
         </div>
@@ -1427,42 +1461,50 @@ function renderDetail() {
         </div>
       </div>`;
   } else if (isReview) {
+    const qtyPicked = APP.uncertainPick.qty;
+    const daysPicked = APP.uncertainPick.days;
+    const remaining = !qtyPicked && !daysPicked ? '兩項都選完就完成確認。'
+      : !qtyPicked ? '再選「最小訂量」就完成確認。'
+      : '再選「交期」就完成確認。';
+    const optHtml = item.uncertainOptions ? `
+      <div class="pick-group">
+        <div class="pick-label">最小訂量</div>
+        <div class="pick-row">${item.uncertainOptions.qty.map(v =>
+          `<button type="button" class="pchip${qtyPicked === v ? ' on' : ''}" data-act="pickUncertain" data-field="qty" data-val="${esc(v)}" aria-pressed="${qtyPicked === v}" ${APP.offline ? 'disabled' : ''}>${esc(v)}</button>`
+        ).join('')}</div>
+      </div>
+      <div class="pick-group">
+        <div class="pick-label">交期</div>
+        <div class="pick-row">${item.uncertainOptions.days.map(v =>
+          `<button type="button" class="pchip${daysPicked === v ? ' on' : ''}" data-act="pickUncertain" data-field="days" data-val="${esc(v)}" aria-pressed="${daysPicked === v}" ${APP.offline ? 'disabled' : ''}>${esc(v)}</button>`
+        ).join('')}</div>
+      </div>
+      <div class="b-desc">${esc(remaining)}</div>` : '';
     topBanner = `
       <div class="banner hl">
         ${ICONS.warn}
         <div class="b-grow">
           <div class="b-title">來源讀不清楚，待確認</div>
           <div class="b-desc">${esc(item.uncertainNote || '確認前，Missy 回答不會用到這則。')}</div>
-        </div>
-      </div>`;
-  } else if (isDisabled) {
-    topBanner = `
-      <div class="banner sunk">
-        ${ICONS.pause}
-        <div class="b-grow">
-          <div class="b-title">已停用</div>
-          <div class="b-desc">Missy 回答不會用到這則，內容仍留在這裡。</div>
+          ${optHtml}
         </div>
       </div>`;
   }
 
   const sourceDetail = item.sourceType === 'file'
     ? `<p class="body-text"><span class="fname">${fmtFname(item.sourceName)}</span></p>
-       <div class="meta-pair tnum"><span class="nw">第 ${item.sourcePage} 頁（共 ${item.sourceTotal} 頁）</span><span class="nw">更新於 ${esc(item.updatedAt)}</span></div>`
+       <div class="meta-pair tnum"><span class="nw">第 ${item.sourcePage} 頁（共 ${item.sourceTotal} 頁）</span><span class="nw">記於 ${esc(item.updatedAt)}</span></div>`
     : item.sourceType === 'url'
       ? `<p class="src-url">${fmtFname('https://' + item.sourceName)}</p>
-         <div class="meta-pair"><span class="nw">${esc(item.sourceMeta)}</span><span class="nw">更新於 ${esc(item.updatedAt)}</span></div>`
+         <p class="meta-text">${esc(item.sourceMeta)}</p>`
       : `<p class="body-text">${esc(item.sourceLabel)}</p>
-         <div class="meta-pair"><span class="nw">${esc(item.sourceMeta)}</span><span class="nw">更新於 ${esc(item.updatedAt)}</span></div>`;
+         <p class="meta-text">記於 ${esc(item.sourceMeta)}</p>`;
 
   const previewBtnLabel = item.sourceType === 'file' ? '看原文'
     : item.sourceType === 'url' ? '看抓取段落'
     : '看原話';
 
-  const confirmBar = isReview ? `
-    <div class="bottom-bar">
-      <button type="button" class="pill main full" data-act="confirmReview" data-id="${item.id}" ${APP.offline ? 'disabled' : ''}>確認沒問題</button>
-    </div>` : '';
+  const confirmBar = '';
 
   const snackHtml = APP.snack ? `<div class="snack-inline" role="status"><span>${esc(APP.snack.text)}</span></div>` : '';
 
@@ -1478,7 +1520,7 @@ function renderDetail() {
       <div class="card pad">
         <p class="field-label">內容</p>
         <p class="body-text">${esc(item.body)}</p>
-        ${item.edited ? `<p class="meta-text">已修改過，下次再匯入同來源不會覆蓋。</p>` : ''}
+        ${item.edited ? `<p class="meta-text">你改於 ${esc(item.editedAt || '剛剛')}，下次再匯入同來源不會覆蓋。</p>` : ''}
         <div class="btn-row">
           <button type="button" class="pill sm" data-act="openEdit" data-id="${item.id}" ${APP.offline ? 'disabled' : ''}>${ICONS.edit}<span>修改</span></button>
         </div>
@@ -1497,22 +1539,11 @@ function renderDetail() {
         <button type="button" class="switch-row" role="switch" aria-checked="${!isDisabled}" data-act="toggleDisable" data-id="${item.id}" ${APP.offline ? 'disabled' : ''}>
           <span class="sg">
             <span class="st">${isDisabled ? '已停用' : '讓 Missy 回答時使用'}</span>
-            <span class="sd">${isDisabled ? '打開後，Missy 回答就會再用這則。' : '關掉就先停用，回答不會用到。'}</span>
+            <span class="sd">${isDisabled ? '回答不會用到，內容仍保留；打開就能再用。' : '關掉就先停用，內容留著，回答不會用到。'}</span>
           </span>
           <span class="sw${isDisabled ? '' : ' on'}" aria-hidden="true"></span>
         </button>
       </div>`}
-
-      <div class="diff-box" aria-label="停用與刪除的差別">
-        <div class="diff-row">
-          <span class="diff-tag">停用</span>
-          <span class="diff-desc"><strong>內容留著</strong>，回答暫不用到，隨時能開回來。</span>
-        </div>
-        <div class="diff-row">
-          <span class="diff-tag">刪除</span>
-          <span class="diff-desc"><strong>從清單移掉</strong>，回答不再用到；刪完可復原。</span>
-        </div>
-      </div>
 
       <button type="button" class="pill danger-outline full" data-act="openDeleteConfirm" data-id="${item.id}" ${APP.offline ? 'disabled' : ''}>刪除這則</button>
     </div>
@@ -1927,6 +1958,16 @@ document.addEventListener('click', e => {
     render();
     return;
   }
+  if (act === 'undoChatSave') {
+    APP.chatSavedUndone = true;
+    render();
+    return;
+  }
+  if (act === 'redoChatSave') {
+    APP.chatSavedUndone = false;
+    render();
+    return;
+  }
   if (act === 'saveEdit') {
     const it = findItem(APP.selectedId);
     if (!it || !APP.editDraft.trim()) return;
@@ -1938,7 +1979,7 @@ document.addEventListener('click', e => {
     }
     it.body = APP.editDraft.trim();
     it.edited = true;
-    it.updatedAt = '剛剛';
+    it.editedAt = '剛剛';
     APP.editError = '';
     APP.view = 'detail';
     APP.state = 'Detail';
@@ -1946,13 +1987,20 @@ document.addEventListener('click', e => {
     render();
     return;
   }
-  if (act === 'confirmReview') {
-    const it = findItem(el.dataset.id || APP.selectedId);
+  if (act === 'pickUncertain') {
+    const it = findItem(APP.selectedId);
     if (!it || APP.offline) return;
-    it.status = 'active';
-    it.updatedAt = '剛剛';
-    APP.state = 'Detail';
-    showSnack('已確認，回答現在會用到');
+    const field = el.dataset.field;
+    const val = el.dataset.val;
+    APP.uncertainPick[field] = val;
+    if (APP.uncertainPick.qty && APP.uncertainPick.days) {
+      it.body = `特殊色溫最小訂量 ${APP.uncertainPick.qty}，交期約 ${APP.uncertainPick.days}。`;
+      it.status = 'active';
+      it.edited = true;
+      it.editedAt = '剛剛';
+      APP.state = 'Detail';
+      showSnack('已確認，回答現在會用到');
+    }
     render();
     return;
   }
@@ -1966,7 +2014,7 @@ document.addEventListener('click', e => {
     } else {
       it.status = 'disabled';
       APP.state = 'Detail_disabled';
-      showSnack('已停用，回答不會用到');
+      showSnack('回答不會用到這則了');
     }
     render();
     return;
