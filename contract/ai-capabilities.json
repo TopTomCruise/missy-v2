@@ -870,6 +870,7 @@
         "android:T1Actions.saveProfile",
         "android:T1Actions.finishProfileRecording",
         "android:ChatController.finishProfileRecording",
+        "android:ProfileController.saveEditor",
         "cloud:POST /v1/profile"
       ]
     },

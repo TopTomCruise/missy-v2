@@ -2335,11 +2335,11 @@ class T1Presenter(
     override fun sendChat(text: String) = chat.send(text)
     override fun retryChat(entryId: String) = chat.retry(entryId)
     override fun undoChatCard(entryId: String) = chat.undo(entryId)
-    override fun openProfileEditor() = profile.openEditor()
-    override fun closeProfileEditor() = profile.closeEditor()
-    override fun saveProfile(values: List<String>) = profile.saveEditor(values)
+    override fun openProfileEditor() = profile.form.openEditor()
+    override fun closeProfileEditor() = profile.form.closeEditor()
+    override fun saveProfile(values: List<String>) = profile.form.saveEditor(values)
     override fun finishProfileRecording() = chat.finishProfileRecording()
-    override fun cancelProfileRecording() = profile.cancelRecording()
+    override fun cancelProfileRecording() = profile.form.cancelRecording()
     override fun discardProfileRecording(entryId: String) = profile.discard(entryId)
     override fun startProfileRecording() {
         val data = repository ?: return

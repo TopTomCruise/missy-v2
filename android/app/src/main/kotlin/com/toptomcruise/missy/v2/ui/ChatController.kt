@@ -72,7 +72,7 @@ internal class ChatController(
         progress = null
         found.reset()
         sources.reset()
-        profile.reset()
+        profile.form.reset()
     }
 
     /** 票 #421：按了一顆出處。 */
@@ -92,8 +92,8 @@ internal class ChatController(
             notice = notice,
             renaming = brandNames.chatPanelView(),
             renamingDeal = deals.renaming(),
-            profileEditor = profile.editorView(),
-            profileRecorder = profile.recorderView(),
+            profileEditor = profile.form.editorView(),
+            profileRecorder = profile.form.recorderView(),
         )
     }
 
@@ -284,7 +284,7 @@ internal class ChatController(
 
     /** 票 #495：「用說的」。麥克風權限已經有了才呼叫。 */
     fun startProfileRecording() {
-        notice = profile.startRecording()
+        notice = profile.form.startRecording()
         rebuild()
     }
 
