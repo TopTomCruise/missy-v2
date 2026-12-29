@@ -64,7 +64,7 @@ open class DraftDeleteScreenshotTest {
                 generation.intValue++
                 compose.waitForIdle()
                 if (id in setOf(T1StateId.D1, T1StateId.D1B)) {
-                    compose.onNodeWithTag("draft-card-delete:${catalogUi(id).home.drafts.first().draftId}")
+                    compose.onNodeWithTag("draft-swipe:${catalogUi(id).home.drafts.first().draftId}")
                         .performScrollTo()
                     compose.waitForIdle()
                 }

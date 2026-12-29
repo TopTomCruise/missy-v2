@@ -180,8 +180,9 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
 
         fun markAlways() {
             presenter.openDraftById("draft_hnd_477_first", DraftTab.Summary)
-            compose.waitUntilAtLeastOneExists(hasTestTag("draft-detail-delete"), 10_000)
-            click(hasTestTag("draft-detail-delete"))
+            compose.waitUntilAtLeastOneExists(hasTestTag("topbar-more"), 10_000)
+            compose.openTopBarMenu()
+            compose.clickCardMenuItem("刪除")
             compose.waitUntilAtLeastOneExists(hasTestTag("always-skip"), 5_000)
             click(hasTestTag("always-skip"))
             click(hasTestTag("draft-delete-confirm"))

@@ -1680,7 +1680,7 @@ class T1Presenter(
         }
     }
 
-    private fun openDraftByIdNow(draftId: String, tab: DraftTab, fromNotification: Boolean = false) {
+    private fun openDraftByIdNow(draftId: String, tab: DraftTab, fromNotification: Boolean = false, openDealPicker: Boolean = false) {
         if (draftId.isBlank()) {
             notice("目前沒有草稿")
             return
@@ -1697,10 +1697,18 @@ class T1Presenter(
             if (draft?.draft?.draftId != draftId) draft = null
             this.draftId.value = draftId
             data.markDraftRead(draftId)
-            _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null)
+            _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null, openDealPickerForDraftId = draftId.takeIf { openDealPicker })
         }
         if (fromNotification) history.clear()
         rebuild()
+    }
+
+    override fun openDraftDealPicker(draftId: String) {
+        if (draftId.isNotBlank()) contactEditor.runAfterGuard { openDraftByIdNow(draftId, DraftTab.Summary, openDealPicker = true) }
+    }
+
+    override fun consumeDraftDealPickerRequest() {
+        if (_ui.value.openDealPickerForDraftId != null) _ui.value = _ui.value.copy(openDealPickerForDraftId = null)
     }
 
     /**
@@ -1709,11 +1717,14 @@ class T1Presenter(
      * 連續點兩則時只有最後一次生效。這一頁只看一件待辦，不算看過整份草稿，所以不標已讀。
      */
     override fun openTodoById(todoId: String) {
-        if (todoId.isBlank()) return
-        contactEditor.runAfterGuard { openTodoByIdNow(todoId) }
+        if (todoId.isNotBlank()) contactEditor.runAfterGuard { openTodoByIdNow(todoId) }
     }
 
-    private fun openTodoByIdNow(todoId: String, fromNotification: Boolean = false) {
+    override fun openDueEditForTodo(todoId: String) {
+        if (todoId.isNotBlank()) contactEditor.runAfterGuard { openTodoByIdNow(todoId, openEditAfter = true) }
+    }
+
+    private fun openTodoByIdNow(todoId: String, fromNotification: Boolean = false, openEditAfter: Boolean = false) {
         clearMailTransient()
         val data = repository ?: run {
             notice("這件待辦暫時打不開")
@@ -1747,7 +1758,7 @@ class T1Presenter(
                 _ui.value = _ui.value.copy(screen = T1Screen.Due, sheet = null, sendStage = null, pagerIndex = null)
             }
             if (fromNotification) history.clear()
-            rebuild()
+            if (openEditAfter) openDueEdit() else rebuild()
         }
     }
 
@@ -3123,6 +3134,7 @@ class T1Presenter(
         val text = due?.takeIf { it.todoId == todoId }?.text
             ?: draft?.todos?.firstOrNull { it.todoId == todoId }?.text
             ?: _ui.value.dealPage?.todos?.firstOrNull { it.todoId == todoId }?.text
+            ?: _ui.value.home.dueTodos.firstOrNull { it.todoId == todoId }?.text
             ?: _ui.value.home.brief.firstOrNull { it.card.todo?.todoId == todoId }?.card?.nextStep
             ?: return "這件待辦"
         if (text.codePointCount(0, text.length) <= NOTICE_TODO_CHARS) return text
@@ -4164,23 +4176,7 @@ class T1Presenter(
             snoozedDrafts = ui.snoozedDrafts.map { card(it) },
             handledToday = ui.handledToday.map { card(it) },
             handledEarlier = ui.handledEarlier.map { card(it) },
-            dueTodos = ui.dueTodos.map { due ->
-                val date = runCatching { LocalDate.parse(due.dueDate) }.getOrNull()
-                HomeDueView(
-                    todoId = due.todoId,
-                    text = due.text,
-                    brandName = due.brandName,
-                    dealName = due.dealName,
-                    dateLabel = when {
-                        date == null -> due.dueDate
-                        date == today -> "今天"
-                        today != null && date == today.minusDays(1) -> "昨天到期"
-                        else -> T1Format.date(date)
-                    },
-                    today = date != null && date == today,
-                    notSent = due.notSent,
-                )
-            },
+            dueTodos = ui.dueTodos.map { it.toHomeDueView(today) },
             nextSnoozeLabel = T1Format.snoozeWake(
                 com.toptomcruise.missy.v2.data.domain.HomeDraftRules.snoozeUntilMs(nowMs),
                 nowMs,

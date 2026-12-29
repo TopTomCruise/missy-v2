@@ -113,7 +113,14 @@ private fun ImportOpportunityCard(
             corner = MissyRadii.card,
             nudge = actions.swipeNudge("brief"),
             tag = "impopp-swipe:${card.opportunityId}",
-            extraActions = if (online) listOf(CustomAccessibilityAction("移除") { onRemove(); true }) else emptyList(),
+            menuItems = listOf(
+                CardMenuItem(
+                    label = "移除",
+                    enabled = online,
+                    disabledHint = offlineDisabledHint(online),
+                    onClick = onRemove,
+                ),
+            ),
         ) {
             Column(
                 Modifier
@@ -155,12 +162,12 @@ private fun ImportOpportunityCard(
                         modifier = Modifier.testTag("impopp-quote:${card.opportunityId}"),
                     )
                 }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    card.failedId?.let { failed ->
+                card.failedId?.let { failed ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         OnlineActionSyncRow(
                             sync = MutationSyncView(
                                 state = MutationSyncStateUi.REJECTED,
@@ -171,12 +178,6 @@ private fun ImportOpportunityCard(
                             onRetry = actions::retryImportOpportunity,
                         )
                     }
-                    SmallPillButton(
-                        "移除",
-                        onClick = onRemove,
-                        enabled = online,
-                        modifier = Modifier.testTag("impopp-remove:${card.opportunityId}"),
-                    )
                 }
             }
         }

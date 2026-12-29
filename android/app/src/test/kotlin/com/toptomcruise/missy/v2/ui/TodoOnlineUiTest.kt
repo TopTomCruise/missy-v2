@@ -158,11 +158,16 @@ class TodoOnlineUiTest {
         // 票 #120：等畫面真的換成離線那一版再斷言；只等旗標會抓到還沒重組的舊畫面。
         compose.awaitCardAction(DUE_CARD, "完成", available = false)
         compose.awaitCardAction(DUE_CARD, "稍後", available = false)
-        compose.awaitDisabled("todo-action:REMOVE:due")
+        compose.awaitCardAction(DUE_CARD, "移除", available = false)
         compose.assertCardActionUnavailable(DUE_CARD, "完成")
         compose.assertCardActionUnavailable(DUE_CARD, "稍後")
-        compose.onNodeWithTag("todo-action:REMOVE:due").assertIsNotEnabled()
-        // 改期限仍可開，只有這三個要連網的動作變灰。
+        compose.assertCardActionUnavailable(DUE_CARD, "移除")
+        compose.openTopBarMenu()
+        compose.onNodeWithTag("card-menu-item:移除").assertIsNotEnabled()
+        compose.onNodeWithTag("card-menu-item:改期限").assertIsNotEnabled()
+        // 收起選單再測手勢。
+        compose.dismissCardMenu()
+        // 改期限列本身仍可開，只有需要連網送出的動作停用。
         compose.onNodeWithTag("due-change").assertIsEnabled()
 
         // 手勢右滑（完成）拉不動：卡片沒有收起、什麼都沒送、本機也沒改。

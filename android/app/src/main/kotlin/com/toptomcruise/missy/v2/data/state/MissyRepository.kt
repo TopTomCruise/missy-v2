@@ -2239,17 +2239,10 @@ class MissyRepository(
                 val date = DueReminder.dueDateOf(shown, zone()) ?: return@mapNotNull null
                 if (date.isAfter(today)) return@mapNotNull null
                 val (brandName, dealName) = branding.of(shown)
-                HomeDueUi(
-                    todoId = shown.todoId,
-                    draftId = shown.draftId,
-                    text = shown.text,
-                    brandName = brandName,
-                    dealName = dealName,
-                    dueDate = date.toString(),
-                    todayIso = today.toString(),
-                    // 走到這裡的 DONE／DISMISSED／稍後中只有被拒絕停住的那一種。
-                    notSent = shown.state != TodoState.TODO_STATE_ADDED || TodoSnooze.isSnoozing(shown, nowMs),
-                )
+                val sync = todoSync(todo.todoId, rows)
+                val notSent = shown.state != TodoState.TODO_STATE_ADDED || TodoSnooze.isSnoozing(shown, nowMs)
+                val actions = editor.todoActionAvailability(todo.todoId, online.value, sync.stopped)
+                HomeDueUi(shown.todoId, shown.draftId, shown.text, brandName, dealName, date.toString(), today.toString(), notSent, actions)
             }
             // ISO 當地日期字串可以直接比大小；遞增就是逾期最久的最前、今天在最後。
             .sortedWith(compareBy<HomeDueUi> { it.dueDate }.thenBy { it.todoId })
