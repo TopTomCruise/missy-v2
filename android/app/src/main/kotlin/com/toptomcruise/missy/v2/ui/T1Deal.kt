@@ -868,6 +868,11 @@ private enum class FactStage { Confirmed, Hope, Snoozed, Failed }
 @Composable
 fun DealScreen(ui: T1Ui, actions: T1Actions) {
     val deal = ui.dealPage ?: return
+    // 票 #538：打開這一頁時就有的事實。要放在下面幾個子畫面的 return 之前，做完「更新狀況」回來才比得出哪些是新的。
+    val factsReady = deal.data == DealDataState.READY
+    val factsAtOpen = rememberSaveable(deal.dealId, factsReady) {
+        ArrayList(if (factsReady) deal.facts.map(::factContentKey) else emptyList())
+    }
     if (ui.statusCompose?.dealId == deal.dealId) {
         StatusUpdateComposeScreen(ui, actions)
         return
@@ -1012,7 +1017,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                 GmailExpiredReminder(deal.dealId, ui, actions)
                 DealTimelineSection(deal, actions)
                 key(deal.dealId) { DealMeddicSection(deal.meddic, actions::openMeddicSource) }
-                DealFactsSection(deal, actions)
+                DealFactsSection(deal, factsAtOpen, actions)
                 DealWatchSection(
                     dealId = deal.dealId,
                     watches = ui.watches,
@@ -1075,14 +1080,17 @@ internal fun DealTodoRow(
 
 private const val DEFAULT_VISIBLE_FACTS = 3
 
+private fun factContentKey(fact: DealFactView) = "${fact.factId}\n${fact.text}"
+
 /**
  * 票 #538：「客戶在意的事」先列 3 件重點，其餘收起；每件點開才看原話與出處。
- * 送出中／失敗待重試的那件不收。每件各自收合，狀態改變時不換位置。
+ * 不收的：送出中／失敗待重試的，以及打開這一頁之後才新增或改過的（更新狀況剛套用、還能復原的那幾件）。
+ * 每件各自收合，狀態改變時不換位置。
  */
 @Composable
-private fun DealFactsSection(deal: DealSummaryView, actions: T1Actions) {
+private fun DealFactsSection(deal: DealSummaryView, atOpen: List<String>, actions: T1Actions) {
     var expanded by rememberSaveable(deal.dealId) { mutableStateOf(false) }
-    val folded = deal.facts.drop(DEFAULT_VISIBLE_FACTS).filter { it.sync == null }
+    val folded = deal.facts.drop(DEFAULT_VISIBLE_FACTS).filter { it.sync == null && factContentKey(it) in atOpen }
     Column(Modifier.fillMaxWidth().testTag("deal-facts")) {
         T1Text(
             "客戶在意的事",

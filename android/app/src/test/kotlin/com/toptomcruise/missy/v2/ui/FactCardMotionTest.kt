@@ -9,6 +9,8 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -78,6 +80,9 @@ class FactCardMotionTest {
         compose.waitForIdle()
         waitTag("fact-swipe:$hopeId")
         waitTag("fact-slot:$hopeId")
+        // 票 #538：原句預設收起；先點開，確認後原句拿掉才看得出高度過場。
+        compose.onNodeWithTag("fact-toggle:$hopeId").performScrollTo().performClick()
+        compose.waitForIdle()
         val start = height("fact-slot:$hopeId")
 
         compose.mainClock.autoAdvance = false
