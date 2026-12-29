@@ -18,6 +18,7 @@ import {
 } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import { ReceiptSchema } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
 import { planCloseAutoApply } from "./dealAutoRules";
+import { projectClose, type CloseProjection } from "./dealAutoFacts";
 import { dealAutoActions } from "./dealAutoActions";
 import type { DealUpdateCloseSnapshot, DealUpdatePlanItem } from "./dealUpdateProtocol";
 import type { SqlExecutor } from "./migrations";
@@ -98,23 +99,63 @@ function loadStored(sql: SqlExecutor, dealId: string): StoredClose {
   };
 }
 
-/** 這一案最新一場的估計。你之後動過手、或那一句略過／清除過就不算，也不退回更早的。 */
-function visibleEstimate(sql: SqlExecutor, dealId: string, setSeq: number, closedAt: string | null): CloseEstimate | null {
+/** 讀這一案的全部估計與決定，交給純函式 projectClose 算目前顯示與擁有者。 */
+function closeProjection(sql: SqlExecutor, dealId: string, stored: StoredClose, closedAt: string | null): CloseProjection {
+  const estimates = sql
+    .exec(
+      `SELECT e.draft_id, e.date, e.quote_hash, e.occurred_at, e.seq, e.created_at, e.closed_deal_id
+         FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
+        WHERE d.deal_id = ?`,
+      dealId,
+    )
+    .toArray()
+    .map((row) => ({
+      draftId: maybeText(row, "draft_id") ?? "",
+      date: maybeText(row, "date") ?? "",
+      quoteHash: maybeText(row, "quote_hash") ?? "",
+      occurredAt: maybeText(row, "occurred_at") ?? "",
+      seq: num(row, "seq"),
+      createdAt: maybeText(row, "created_at") ?? "",
+      closedDealId: maybeText(row, "closed_deal_id"),
+    }));
+  const undoneDraftIds = sql
+    .exec(
+      `SELECT e.draft_id FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
+        WHERE d.deal_id = ? AND e.auto_state = ?`,
+      dealId,
+      DraftAutoState.UNDONE,
+    )
+    .toArray()
+    .map((row) => maybeText(row, "draft_id") ?? "");
+  const dismissed = sql
+    .exec("SELECT quote_hash, dismissed_after_seq FROM deal_close_dismissed WHERE deal_id = ?", dealId)
+    .toArray()
+    .map((row) => ({ quoteHash: maybeText(row, "quote_hash") ?? "", afterSeq: num(row, "dismissed_after_seq") }));
+  return projectClose({
+    dealId,
+    humanDate: stored.date,
+    humanPreviousDate: stored.previous?.date ?? null,
+    setSeq: stored.setSeq,
+    closedAt,
+    estimates,
+    undoneDraftIds,
+    dismissed,
+  });
+}
+
+function visibleEstimate(sql: SqlExecutor, dealId: string, stored: StoredClose, closedAt: string | null): CloseEstimate | null {
+  const projection = closeProjection(sql, dealId, stored, closedAt);
+  if (projection.visibleDraftId === null) return null;
   const row = sql
     .exec(
-      `SELECT e.* FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
-        WHERE d.deal_id = ?1 AND (?2 IS NULL OR e.created_at <= ?2) AND e.closed_deal_id IS NOT ?1
-          AND e.auto_state <> 2
-        ORDER BY e.occurred_at DESC, e.seq DESC LIMIT 1`,
+      `SELECT e.draft_id, e.date, e.quote, e.occurred_at, e.expires_at
+         FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
+        WHERE d.deal_id = ? AND e.draft_id = ?`,
       dealId,
-      closedAt,
+      projection.visibleDraftId,
     )
     .toArray()[0];
-  if (row === undefined || num(row, "seq") <= setSeq) return null;
-  const dismissed = sql
-    .exec("SELECT 1 FROM deal_close_dismissed WHERE deal_id = ? AND quote_hash = ?", dealId, maybeText(row, "quote_hash"))
-    .toArray();
-  if (dismissed.length > 0) return null;
+  if (row === undefined) return null;
   return {
     date: maybeText(row, "date") ?? "",
     basis: {
@@ -223,14 +264,20 @@ export function presentClose(sql: SqlExecutor, dealId: string): PresentClose {
 export function readClose(sql: SqlExecutor, dealId: string): PresentClose {
   const stored = loadStored(sql, dealId);
   const closedAt = closedSince(sql, dealId);
-  const estimate = visibleEstimate(sql, dealId, stored.setSeq, closedAt);
+  const projection = closeProjection(sql, dealId, stored, closedAt);
+  const estimate = visibleEstimate(sql, dealId, stored, closedAt);
   const revision = stored.revision;
   if (stored.date !== null) {
-    const suggestion = closedAt === null && estimate !== null && estimate.date !== stored.date ? estimate : null;
+    const suggestion =
+      projection.suggestion !== null && estimate !== null && estimate.date === projection.suggestion.date
+        ? estimate
+        : null;
     return { date: stored.date, origin: stored.origin, basis: stored.basis, revision, suggestion, stored };
   }
   const shown: CloseValue =
-    estimate === null ? EMPTY : { date: estimate.date, origin: ExpectedCloseOrigin.MISSY, basis: estimate.basis };
+    projection.currentDate === null || estimate === null
+      ? EMPTY
+      : { date: projection.currentDate, origin: ExpectedCloseOrigin.MISSY, basis: estimate.basis };
   return { ...shown, revision, suggestion: null, stored };
 }
 
@@ -298,7 +345,12 @@ function writeByHand(
   for (const quote of dismissQuotes) {
     if (quote === undefined || quote === "") continue;
     const hash = quoteHash(quote);
-    const inserted = sql.exec("INSERT OR IGNORE INTO deal_close_dismissed (deal_id, quote_hash) VALUES (?, ?)", dealId, hash);
+    const inserted = sql.exec(
+      `INSERT INTO deal_close_dismissed (deal_id, quote_hash, dismissed_after_seq) VALUES (?, ?, 0)
+       ON CONFLICT(deal_id, quote_hash) DO UPDATE SET dismissed_after_seq = 0`,
+      dealId,
+      hash,
+    );
     if (inserted.rowsWritten > 0) dismissed.push(hash);
   }
   const { date, origin, basis, setSeq } = stored;
@@ -442,7 +494,7 @@ function promoteCloseOwner(sql: SqlExecutor, dealId: string): void {
     .exec(
       `SELECT e.draft_id, e.quote_hash FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
         WHERE d.deal_id = ? AND e.auto_state IN (?, ?)
-        ORDER BY e.occurred_at DESC, e.seq DESC`,
+        ORDER BY e.occurred_at DESC, e.draft_id DESC, e.seq DESC`,
       dealId,
       DraftAutoState.APPLIED,
       DraftAutoState.SUPERSEDED,
@@ -498,12 +550,15 @@ export function autoApplyDraftClose(sql: SqlExecutor, draftId: string, dealId: s
       const newer = sql
         .exec(
           `SELECT 1 FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
-            WHERE d.deal_id = ? AND e.draft_id <> ? AND e.auto_state <> ? AND e.occurred_at > ?
+            WHERE d.deal_id = ? AND e.draft_id <> ? AND e.auto_state <> ?
+              AND (e.occurred_at > ? OR (e.occurred_at = ? AND e.draft_id > ?))
             LIMIT 1`,
           dealId,
           draftId,
           DraftAutoState.UNDONE,
           estimate.occurredAt,
+          estimate.occurredAt,
+          draftId,
         )
         .toArray();
       if (newer.length > 0) {
@@ -565,7 +620,12 @@ export function undoDraftCloseAuto(sql: SqlExecutor, draftId: string): CloseAuto
   }
   sql.exec("UPDATE draft_close_estimate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?", DraftAutoState.UNDONE, draftId);
   if (estimate.quoteHash !== "") {
-    sql.exec("INSERT OR IGNORE INTO deal_close_dismissed (deal_id, quote_hash) VALUES (?, ?)", dealId, estimate.quoteHash);
+    sql.exec(
+      "INSERT OR IGNORE INTO deal_close_dismissed (deal_id, quote_hash, dismissed_after_seq) VALUES (?, ?, ?)",
+      dealId,
+      estimate.quoteHash,
+      estimate.seq,
+    );
   }
   bumpRevision(sql, dealId);
   promoteCloseOwner(sql, dealId);

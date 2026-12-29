@@ -29,6 +29,8 @@ export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
   draft_close_estimate: "delete", // 這場估的成交日與那句話
   draft_progress_candidate: "delete", // 這場建議勾的推進項目與那句話（你按過寫進清單的值照留）
   draft_stage_candidate: "delete", // 這場講到的階段與那句話
+  draft_stage_decision: "delete", // 使用者對這場階段的決定
+  draft_progress_decision: "delete", // 使用者對這場推進項目的決定
   deal_stage_change: "keep", // 階段紀錄只增不改；自動改的那一列復原時刪，私人刪除只清原句與出處
   transcription_job: "delete", // 票 #486：非同步轉錄工作列記了 draft_id，草稿刪除時一起清
 };

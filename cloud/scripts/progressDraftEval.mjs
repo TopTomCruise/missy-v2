@@ -21,6 +21,7 @@ import { makeEvalBudget, probeDraftCredits } from "./evalBudget.mjs";
 const run = promisify(execFile);
 const draftEval = fileURLToPath(new URL("./draftEval.mjs", import.meta.url));
 const fixture = fileURLToPath(new URL("./fixtures/progress-eval.json", import.meta.url));
+const catalogPath = fileURLToPath(new URL("../../contract/deal-progress-catalog.json", import.meta.url));
 
 const [dir] = process.argv.slice(2);
 if (dir === undefined || dir.startsWith("--")) {
@@ -30,6 +31,10 @@ if (dir === undefined || dir.startsWith("--")) {
 const flag = process.argv.indexOf("--concurrency");
 const concurrency = flag < 0 ? 4 : Number(process.argv[flag + 1]);
 const { context, cases } = JSON.parse(await readFile(fixture, "utf8"));
+const catalog = JSON.parse(await readFile(catalogPath, "utf8"));
+const confirmBeforeApply = new Set(
+  catalog.items.filter((item) => item.confirmBeforeApply === true).map((item) => item.id),
+);
 await mkdir(dir, { recursive: true });
 
 function meeting(text) {
@@ -77,7 +82,9 @@ async function evaluate(item) {
     value: one.valueJson === null ? null : JSON.parse(one.valueJson),
   }));
   const wanted = new Set(want.map(stable));
-  const extra = got.filter((one) => !wanted.has(stable(one)));
+  const direct = got.filter((one) => !confirmBeforeApply.has(one.id));
+  const extra = direct.filter((one) => !wanted.has(stable(one)));
+  const missing = want.filter((one) => !got.some((found) => stable(found) === stable(one)));
   const reached = result.ok || result.failure === "no_usable_content";
   return {
     id: item.id,
@@ -86,7 +93,9 @@ async function evaluate(item) {
     want: describe(want),
     got: describe(got),
     extra: extra.length > 0,
-    pass: reached && extra.length === 0 && got.length === want.length && quoted(item, result),
+    missing: missing.length > 0,
+    askFirst: got.filter((one) => confirmBeforeApply.has(one.id)).map((one) => one.id),
+    pass: reached && extra.length === 0 && missing.length === 0 && quoted(item, result),
     failure: result.ok ? "" : result.failure,
     credits_remaining_micros: result.credits_remaining_micros ?? null,
     tokens: result.usage?.total_tokens ?? 0,

@@ -721,6 +721,16 @@ describe("票 #509：會後直接記預期成交日與復原", () => {
     expect(await read(other.dealId)).toMatchObject({ date: "2030-01-15", origin: MISSY, basis: { draftId: draft.draftId, quote: Q1 } });
   });
 
+  it("同一句原話的兩場會議：復原較新那場回到較舊那場，不被略過紀錄蓋掉", async () => {
+    const { meeting, read, undoAuto } = await setup();
+    const older = await meeting("rec_same_quote_old", "2030-01-15", Q1, "2026-12-11T06:00:00.000Z");
+    const newer = await meeting("rec_same_quote_new", "2030-01-31", Q1, "2026-12-12T06:00:00.000Z");
+    expect(await read()).toMatchObject({ date: "2030-01-31", basis: { draftId: newer.draftId, quote: Q1 } });
+    const undone = await undoAuto(newer.draftId, newer.revision, "EXPECTED_CLOSE");
+    expect(undone.receipt.status).toBe(APPLIED);
+    expect(await read()).toMatchObject({ date: "2030-01-15", basis: { draftId: older.draftId, quote: Q1 } });
+  });
+
   it("復原歸屬時記錯商機的成交日跟著撤，兩邊都不留殘值", async () => {
     const { meeting, read, undoAuto } = await setup();
     const draft = await meeting("rec_direct_close_undo_assign", "2030-01-15", Q1);

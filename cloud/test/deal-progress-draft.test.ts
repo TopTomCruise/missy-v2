@@ -31,6 +31,7 @@ interface CandidateJson {
   quote?: string;
   occurredAt?: string;
   state: string;
+  autoState?: string;
 }
 interface ProgressJson {
   revision?: string;
@@ -188,6 +189,41 @@ async function setup() {
 }
 
 describe("會後草稿建議勾推進清單", () => {
+  it("recheck 刪舊草稿不得覆蓋手填簽約日", async () => {
+    const { meeting, entry, write, markPrivate } = await setup();
+    await meeting("rec_recheck_a", [signingDate]);
+    await meeting("rec_recheck_b", [{ ...signingDate, valueJson: JSON.stringify({ date: "2027-01-18" }) }],
+      undefined, "2026-12-12T06:00:00.000Z");
+    expect((await write("signing_date", { term: { date: "2027-02-01" } }, 2)).receipt.status).toBe(APPLIED);
+    await markPrivate("rec_recheck_a");
+    expect((await entry("signing_date"))?.value?.date).toBe("2027-02-01");
+  });
+
+  it("recheck 舊版復原也回到晚到的上一場", async () => {
+    const { meeting, entry, decide } = await setup();
+    const b = await meeting("rec_recheck_b", [{ ...signingDate, valueJson: JSON.stringify({ date: "2027-01-18" }) }],
+      undefined, "2026-12-12T06:00:00.000Z");
+    await meeting("rec_recheck_a", [signingDate]);
+    expect((await decide(b.draftId, "signing_date", "RESTORE", 1)).receipt.status).toBe(APPLIED);
+    expect((await entry("signing_date"))?.value?.date).toBe("2027-01-08");
+  });
+  it("跨部門提報一律先問、不直接記；其他項目照舊直接記", async () => {
+    const { meeting, entry, candidates, decide } = await setup();
+    const briefing = {
+      itemId: "cross_department_briefing",
+      valueJson: null,
+      quote: "財務跟採購都有到，今天跟各部門做完簡報了",
+    };
+    const draft = await meeting("rec_briefing_pending", [signingDate, briefing]);
+    expect(await entry("cross_department_briefing")).toBeUndefined();
+    expect(await entry("signing_date")).toMatchObject({ value: { date: "2027-01-08" } });
+    const briefingCandidate = (await candidates()).find((one) => one.itemId === "cross_department_briefing");
+    expect(briefingCandidate).toMatchObject({ state: PENDING });
+    expect(briefingCandidate?.autoState).toBeUndefined();
+    expect((await decide(draft.draftId, "cross_department_briefing", "CONFIRM", 0)).receipt.status).toBe(APPLIED);
+    expect(await entry("cross_department_briefing")).toMatchObject({ done: true });
+  });
+
   it("review 留目前後不再提示更舊那場", async () => {
     const { meeting, write, decide, candidates } = await setup();
     await write("signing_date", { term: { date: "2027-02-01" } });

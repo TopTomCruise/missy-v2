@@ -897,6 +897,29 @@ describe("會後草稿自動歸案與加入待辦", () => {
 
 
 describe("票 #509：會後直接記階段、推進與成交日，同一份復原", () => {
+  for (const stage of [DealStage.WON, DealStage.LOST]) {
+    it("recheck 復原不可自動結案 " + stage, async () => {
+      const c = await setup();
+      const id = c.dealA.dealId;
+      const app = appWithPlan(directPlan(id));
+      const newer = await draft(c, app, "rec_recheck_new", { startedAt: "2026-12-12T06:00:00.000Z" });
+      const oldApp = appWithPlan(directPlan(id, {
+        stage: { stage, sourceRef: { startMs: 0, endMs: 1000, excerpt: stage === DealStage.WON ? "已成交" : "確定不做" } },
+      }));
+      await draft(c, oldApp, "rec_recheck_old", { startedAt: "2026-12-11T06:00:00.000Z" });
+      expect((await undoAuto(app, c, newer.draftId, newer.revision, "STAGE")).body.receipt.status).toBe(APPLIED);
+      expect((await snapshot(app, c.token, id)).deal.stage).toBe("DEAL_STAGE_PROSPECT");
+    });
+  }
+
+  it("recheck 最新結案按先不要後不再問舊場", async () => {
+    const { c, id, app, record } = await series();
+    await record(13, DealStage.LOST, "2030-02-01");
+    const last = await record(14, DealStage.WON, "2030-02-02");
+    expect((await undoAuto(app, c, last.draftId, last.revision, "STAGE")).body.receipt.status).toBe(APPLIED);
+    const s = await snapshot(app, c.token, id);
+    expect(s.autoActions?.filter(x => x.kind === "DRAFT_AUTO_ACTION_KIND_STAGE" && x.state === "DRAFT_AUTO_STATE_PENDING")).toEqual([]);
+  });
   it("review 原話到期後重送待辦歸屬不再回傳", async () => {
     const { runDurableObjectAlarm } = await import("cloudflare:test");
     const c = await setup();
@@ -1217,12 +1240,11 @@ describe("票 #509：會後直接記階段、推進與成交日，同一份復�
       const sql = state.storage.sql;
       sql.exec("UPDATE draft SET auto_actions_enabled = 0, auto_assignment_state = 0 WHERE draft_id = ?", created.draftId);
       sql.exec("DELETE FROM deal_progress WHERE deal_id = ?", context.dealA.dealId);
-      sql.exec("UPDATE draft_progress_candidate SET state = 1, auto_state = 0, previous_json = NULL, confirmed_revision = 0 WHERE draft_id = ?", created.draftId);
+      sql.exec("UPDATE draft_progress_candidate SET state = 1, previous_json = NULL, confirmed_revision = 0 WHERE draft_id = ?", created.draftId);
       sql.exec("UPDATE draft_close_estimate SET auto_state = 0, auto_revision = 0 WHERE draft_id = ?", created.draftId);
       sql.exec("DELETE FROM deal_expected_close WHERE deal_id = ?", context.dealA.dealId);
       sql.exec("UPDATE deal SET stage = 1, stage_human = 0, revision = revision + 1 WHERE deal_id = ?", context.dealA.dealId);
       sql.exec("DELETE FROM deal_stage_change WHERE deal_id = ?", context.dealA.dealId);
-      sql.exec("UPDATE draft_stage_candidate SET auto_state = 0, previous_stage = 0, auto_revision = 0 WHERE draft_id = ?", created.draftId);
     });
     const legacy = await readDraft(app, context.token, created.draftId);
     expect(legacy.autoActionsEnabled ?? false).toBe(false);

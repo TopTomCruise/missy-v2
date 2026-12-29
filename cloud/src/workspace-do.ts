@@ -214,7 +214,7 @@ import { nextCandidateExpiryMs } from "./dealProgressCandidates";
 import { dealAutoActions, draftAutoActions } from "./dealAutoActions";
 import { autoUndoExtras } from "./dealAutoUndo";
 import { dealStageHistoryMessages } from "./dealRead";
-import { markStageCandidatesAfterHumanChange, moveDraftStage, nextStageQuoteExpiryMs, purgeExpiredStageQuotes, recordDraftStage } from "./dealStageAuto";
+import { moveDraftStage, nextStageQuoteExpiryMs, purgeExpiredStageQuotes, recordDraftStage, recordHumanStageChange } from "./dealStageAuto";
 import type { DealWriteHost } from "./dealWriteHost";
 import { writeExpectedClose, type CloseEdit, type CloseOperation } from "./dealExpectedCloseWrites";
 import type { Env } from "./env";
@@ -3517,20 +3517,9 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (deal.stage === stage) {
         return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.appliedReceipt(mutation, deal.revision), deal));
       }
-      const updated: DealRow = { ...deal, stage, stageHuman: true, stageRevision: deal.stageRevision + 1, revision: deal.revision + 1, updatedAt: new Date().toISOString() };
-      this.sql().exec(
-        "UPDATE deal SET stage = ?, stage_human = 1, stage_revision = ?, revision = ?, updated_at = ? WHERE deal_id = ?",
-        updated.stage, updated.stageRevision, updated.revision, updated.updatedAt, dealId,
-      );
-      this.sql().exec(
-        "INSERT INTO deal_stage_change (deal_id, from_stage, to_stage, changed_at, actor) VALUES (?, ?, ?, ?, ?)",
-        dealId,
-        deal.stage,
-        updated.stage,
-        updated.updatedAt,
-        DealStageActor.HUMAN,
-      );
-      markStageCandidatesAfterHumanChange(this.sql(), dealId, stage);
+      recordHumanStageChange(this.sql(), dealId, deal.stage, stage, new Date().toISOString());
+      const updated = this.loadDeal(dealId);
+      if (updated === null) throw ApiError.notFound("找不到這個商機");
       return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.appliedReceipt(mutation, updated.revision), updated));
     });
   }
@@ -4314,6 +4303,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       `INSERT INTO deal (deal_id, brand_id, short_name, stage, stage_human, stage_revision, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       deal.dealId, deal.brandId, deal.shortName, deal.stage, stageHuman ? 1 : 0, 0, deal.revision, deal.createdAt, deal.updatedAt,
     );
+    this.sql().exec("INSERT OR IGNORE INTO deal_stage_base (deal_id, stage) VALUES (?, ?)", deal.dealId, deal.stage);
     if (imported) this.sql().exec("INSERT INTO imported_deal (deal_id, imported_at) VALUES (?, ?)", deal.dealId, now);
     return deal;
   }

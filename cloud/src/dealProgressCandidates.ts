@@ -1,42 +1,34 @@
-// 會後草稿建議勾推進清單（票 #413）。一場同一項一筆；屬於哪個商機看草稿現在歸在哪，改選就跟著走。
-// 這裡只管 `draft_progress_candidate` 這張表和回執裡的副本；版本前進與寫值在 `dealProgress.ts`。
-import { create, fromJson, type JsonValue } from "@bufbuild/protobuf";
+// 票 #509：推進的會議事實、人的事實與決定；目前值與待確認由 dealAutoFacts 的 projectProgress 算。
+import { fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
+import catalog from "../../contract/deal-progress-catalog.json";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 
-import { DraftAutoState } from "../../contract/gen/ts/missy/v2/auto_state_pb.js";
-import {
-  DealProgressCandidateSchema,
-  DealProgressCandidateState,
-  DealTermValueSchema,
-  type DealProgressCandidate,
-  type DealTermValue,
-} from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
+import { DealTermValueSchema, type DealTermValue } from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
+import type {
+  ProgressDecision,
+  ProgressDecisionFact,
+  ProgressFacts,
+  ProgressHumanFact,
+  ProgressMeetingFact,
+  ProgressValue,
+} from "./dealAutoFacts";
+import { emptyProgressValue } from "./dealAutoFacts";
 import type { SqlExecutor } from "./migrations";
 import { scrubReceiptQuotesForDrafts } from "./receiptQuotes";
-import { maybeText, num } from "./rows";
+import { maybeNum, maybeText, num } from "./rows";
+
+const CONFIRM_BEFORE_APPLY = new Set(
+  catalog.items.filter((item) => "confirmBeforeApply" in item && item.confirmBeforeApply === true).map((item) => item.id),
+);
 
 const MAX_QUOTE_CHARS = 60;
 const QUOTE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const { PENDING, CONFIRMED, KEPT } = DealProgressCandidateState;
 
-export interface CandidateRow {
-  readonly draftId: string;
-  readonly itemId: string;
-  /** null＝勾完成。 */
-  readonly valueJson: string | null;
-  readonly quote: string;
-  readonly occurredAt: string;
-  readonly expiresAt: string;
-  readonly state: DealProgressCandidateState;
-  /** 確認前那一項的樣子和確認後的版本，給復原用。 */
-  readonly previousJson: string | null;
-  readonly confirmedRevision: number;
-  /** 票 #509：Missy 直接記的狀態與記下當下的那一項版本。 */
-  readonly autoState: DraftAutoState;
-  readonly autoRevision: number;
-}
+export const PROGRESS_DECISION_CONFIRM = 1;
+export const PROGRESS_DECISION_KEEP = 2;
+export const PROGRESS_DECISION_REJECT = 3;
+export const PROGRESS_DECISION_UNDONE = 4;
 
-/** 草稿解析出來的一項建議。 */
 export interface PlannedProgress {
   readonly itemId: string;
   readonly valueJson: string | null;
@@ -49,133 +41,203 @@ export interface DraftProgressInput {
   readonly plan: { readonly progress?: readonly PlannedProgress[] };
 }
 
-const rowOf = (row: unknown): CandidateRow => ({
-  draftId: maybeText(row, "draft_id") ?? "",
-  itemId: maybeText(row, "item_id") ?? "",
-  valueJson: maybeText(row, "value_json"),
-  quote: maybeText(row, "quote") ?? "",
-  occurredAt: maybeText(row, "occurred_at") ?? "",
-  expiresAt: maybeText(row, "expires_at") ?? "",
-  state: num(row, "state") as DealProgressCandidateState,
-  previousJson: maybeText(row, "previous_json"),
-  confirmedRevision: num(row, "confirmed_revision"),
-  autoState: num(row, "auto_state") as DraftAutoState,
-  autoRevision: num(row, "auto_revision"),
-});
-
-/** 重寫這一場的建議：待按的換成新的，你按過的不動、也不重提。回有沒有寫到東西。 */
-export function upsertCandidates(sql: SqlExecutor, draftId: string, input: DraftProgressInput): boolean {
-  const planned = input.plan.progress ?? [];
-  const removed = sql.exec("DELETE FROM draft_progress_candidate WHERE draft_id = ? AND state = ?", draftId, PENDING);
-  const expiresAt = new Date(Date.parse(input.completedAt) + QUOTE_TTL_MS).toISOString();
-  for (const item of planned) {
-    sql.exec(
-      `INSERT OR IGNORE INTO draft_progress_candidate
-         (draft_id, item_id, value_json, quote, occurred_at, expires_at, state, previous_json, confirmed_revision, auto_state, auto_revision)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, 0, 0)`,
-      draftId,
-      item.itemId,
-      item.valueJson,
-      [...item.sourceRef.excerpt.trim()].slice(0, MAX_QUOTE_CHARS).join(""),
-      input.startedAt,
-      expiresAt,
-      PENDING,
-    );
-  }
-  return planned.length > 0 || removed.rowsWritten > 0;
+export interface ProgressFactRow {
+  readonly draftId: string;
+  readonly itemId: string;
+  readonly valueJson: string | null;
+  readonly quote: string;
+  readonly occurredAt: string;
+  readonly expiresAt: string;
+  readonly factSeq: number;
+  readonly autoEnabled: boolean;
 }
 
-export function candidatesOfDeal(sql: SqlExecutor, dealId: string): CandidateRow[] {
-  return sql
-    .exec(
-      `SELECT c.* FROM draft_progress_candidate c JOIN draft d ON d.draft_id = c.draft_id
-        WHERE d.deal_id = ? ORDER BY c.occurred_at, c.rowid`,
-      dealId,
-    )
-    .toArray()
-    .map(rowOf);
+export interface ProgressDecisionRow {
+  readonly draftId: string;
+  readonly itemId: string;
+  readonly decision: ProgressDecision;
+  readonly humanFactSeq: number | null;
 }
 
-export function setCandidateState(
-  sql: SqlExecutor,
-  candidate: CandidateRow,
-  state: DealProgressCandidateState,
-  previousJson: string | null = null,
-  confirmedRevision = 0,
-  autoState: DraftAutoState = candidate.autoState,
-  autoRevision = candidate.autoRevision,
-): void {
-  sql.exec(
-    "UPDATE draft_progress_candidate SET state = ?, previous_json = ?, confirmed_revision = ?, auto_state = ?, auto_revision = ? WHERE draft_id = ? AND item_id = ?",
-    state,
-    previousJson,
-    confirmedRevision,
-    autoState,
-    autoRevision,
-    candidate.draftId,
-    candidate.itemId,
-  );
+export interface ProgressItemData {
+  readonly itemId: string;
+  readonly facts: ProgressFacts;
+  readonly rows: readonly ProgressFactRow[];
 }
-
-export function candidatesOfDraft(sql: SqlExecutor, draftId: string): CandidateRow[] {
-  return sql
-    .exec("SELECT * FROM draft_progress_candidate WHERE draft_id = ? ORDER BY rowid", draftId)
-    .toArray()
-    .map(rowOf);
-}
-
-/** 票 #509：候選列存的自動狀態；使用者之後改過這一項就算 KEPT，不能再一鍵復原。 */
-export function effectiveCandidateAutoState(row: CandidateRow, currentRevision: number): DraftAutoState {
-  if (row.autoState === DraftAutoState.APPLIED && row.confirmedRevision !== currentRevision) return DraftAutoState.KEPT;
-  return row.autoState;
-}
-
-/** 「已記到商機」「留目前」說的是原本那個商機的清單；草稿換了商機就回到待按。寫過的值留在原商機。 */
-export function reopenCandidates(sql: SqlExecutor, draftId: string): void {
-  sql.exec(
-    `UPDATE draft_progress_candidate SET state = ?, previous_json = NULL, confirmed_revision = 0, auto_state = 0, auto_revision = 0
-      WHERE draft_id = ? AND state IN (?, ?) AND auto_state = 0`,
-    PENDING,
-    draftId,
-    CONFIRMED,
-    KEPT,
-  );
-}
-
-export const hasCandidates = (sql: SqlExecutor, draftId: string): boolean =>
-  sql.exec("SELECT 1 FROM draft_progress_candidate WHERE draft_id = ? LIMIT 1", draftId).toArray().length > 0;
 
 /** 讀資料庫裡存的條件值（proto JSON）。 */
 export const storedTermValue = (valueJson: string): DealTermValue =>
   fromJson(DealTermValueSchema, JSON.parse(valueJson) as JsonValue);
 
-/** 到期的原句就算還沒被 alarm 清掉，也不往外送。 */
-export function candidateMessage(
-  row: CandidateRow,
-  nowIso: string,
-  autoState: DraftAutoState = row.autoState,
-): DealProgressCandidate {
-  return create(DealProgressCandidateSchema, {
-    draftId: row.draftId,
-    itemId: row.itemId,
-    ...(row.valueJson === null ? {} : { value: storedTermValue(row.valueJson) }),
+export const canonicalValueJson = (valueJson: string | null): string | null =>
+  valueJson === null ? null : JSON.stringify(toJson(DealTermValueSchema, storedTermValue(valueJson)));
+
+const valueFromRow = (row: unknown): ProgressValue => {
+  const valueJson = maybeText(row, "value_json");
+  return {
+    done: num(row, "done") === 1,
+    note: maybeText(row, "note") ?? "",
+    valueJson: canonicalValueJson(valueJson),
+  };
+};
+
+const decisionName = (raw: number): ProgressDecision | null => {
+  if (raw === PROGRESS_DECISION_CONFIRM) return "confirm";
+  if (raw === PROGRESS_DECISION_KEEP) return "keep";
+  if (raw === PROGRESS_DECISION_REJECT) return "reject";
+  if (raw === PROGRESS_DECISION_UNDONE) return "undone";
+  return null;
+};
+
+export function decisionCode(decision: ProgressDecision): number {
+  switch (decision) {
+    case "confirm":
+      return PROGRESS_DECISION_CONFIRM;
+    case "keep":
+      return PROGRESS_DECISION_KEEP;
+    case "reject":
+      return PROGRESS_DECISION_REJECT;
+    case "undone":
+      return PROGRESS_DECISION_UNDONE;
+  }
+}
+
+/** 把一案的推進事實讀成每個項目一份輸入；值先正規化，投影只比語意不看 JSON 排版。 */
+export function loadProgressItems(sql: SqlExecutor, dealId: string): Map<string, ProgressItemData> {
+  const bases = new Map<string, ProgressValue>();
+  for (const row of sql
+    .exec("SELECT item_id, done, note, value_json FROM deal_progress_base WHERE deal_id = ?", dealId)
+    .toArray()) {
+    bases.set(maybeText(row, "item_id") ?? "", valueFromRow(row));
+  }
+  const humansByItem = new Map<string, ProgressHumanFact[]>();
+  for (const row of sql
+    .exec(
+      "SELECT seq, item_id, done, note, value_json, recorded_at, source FROM deal_progress_human WHERE deal_id = ? ORDER BY seq",
+      dealId,
+    )
+    .toArray()) {
+    const itemId = maybeText(row, "item_id") ?? "";
+    const list = humansByItem.get(itemId) ?? [];
+    list.push({
+      seq: num(row, "seq"),
+      value: valueFromRow(row),
+      recordedAt: maybeText(row, "recorded_at"),
+      source: maybeText(row, "source") === "confirm" ? "confirm" : "manual",
+    });
+    humansByItem.set(itemId, list);
+  }
+  const rowsByItem = new Map<string, ProgressFactRow[]>();
+  for (const row of sql
+    .exec(
+      `SELECT c.draft_id, c.item_id, c.value_json, c.quote, c.occurred_at, c.expires_at, c.fact_seq,
+              d.auto_actions_enabled
+         FROM draft_progress_candidate c JOIN draft d ON d.draft_id = c.draft_id
+        WHERE d.deal_id = ? ORDER BY c.occurred_at, c.fact_seq`,
+      dealId,
+    )
+    .toArray()) {
+    const itemId = maybeText(row, "item_id") ?? "";
+    const list = rowsByItem.get(itemId) ?? [];
+    list.push({
+      draftId: maybeText(row, "draft_id") ?? "",
+      itemId,
+      valueJson: canonicalValueJson(maybeText(row, "value_json")),
+      quote: maybeText(row, "quote") ?? "",
+      occurredAt: maybeText(row, "occurred_at") ?? "",
+      expiresAt: maybeText(row, "expires_at") ?? "",
+      factSeq: num(row, "fact_seq"),
+      autoEnabled: num(row, "auto_actions_enabled") === 1,
+    });
+    rowsByItem.set(itemId, list);
+  }
+  const decisionsByItem = new Map<string, Record<string, ProgressDecisionFact>>();
+  for (const row of sql
+    .exec(
+      `SELECT c.draft_id, c.item_id, c.decision, c.human_fact_seq
+         FROM draft_progress_decision c JOIN draft d ON d.draft_id = c.draft_id
+        WHERE d.deal_id = ?`,
+      dealId,
+    )
+    .toArray()) {
+    const itemId = maybeText(row, "item_id") ?? "";
+    const decision = decisionName(num(row, "decision"));
+    if (decision === null) continue;
+    const map = decisionsByItem.get(itemId) ?? {};
+    const humanSeq = maybeNum(row, "human_fact_seq");
+    map[maybeText(row, "draft_id") ?? ""] =
+      humanSeq === null ? { decision } : { decision, humanFactSeq: humanSeq };
+    decisionsByItem.set(itemId, map);
+  }
+  const itemIds = new Set<string>([
+    ...bases.keys(),
+    ...humansByItem.keys(),
+    ...rowsByItem.keys(),
+    ...decisionsByItem.keys(),
+  ]);
+  const result = new Map<string, ProgressItemData>();
+  for (const itemId of itemIds) {
+    const rows = rowsByItem.get(itemId) ?? [];
+    const meetings: ProgressMeetingFact[] = rows.map((row) => ({
+      draftId: row.draftId,
+      valueJson: row.valueJson,
+      quote: row.quote,
+      occurredAt: row.occurredAt,
+      expiresAt: row.expiresAt,
+      factSeq: row.factSeq,
+      autoEnabled: row.autoEnabled,
+    }));
+    result.set(itemId, {
+      itemId,
+      rows,
+      facts: {
+        base: bases.get(itemId) ?? emptyProgressValue,
+        humans: humansByItem.get(itemId) ?? [],
+        meetings,
+        decisions: decisionsByItem.get(itemId) ?? {},
+        confirmBeforeApply: CONFIRM_BEFORE_APPLY.has(itemId),
+      },
+    });
+  }
+  return result;
+}
+
+export function latestDecisionRow(sql: SqlExecutor, draftId: string, itemId: string): ProgressDecisionRow | null {
+  const row = sql
+    .exec(
+      "SELECT draft_id, item_id, decision, human_fact_seq FROM draft_progress_decision WHERE draft_id = ? AND item_id = ?",
+      draftId,
+      itemId,
+    )
+    .toArray()[0];
+  if (row === undefined) return null;
+  const decision = decisionName(num(row, "decision"));
+  if (decision === null) return null;
+  const humanSeq = maybeNum(row, "human_fact_seq");
+  return {
+    draftId,
+    itemId,
+    decision,
+    humanFactSeq: humanSeq,
+  };
+}
+
+export function candidateMessageFields(row: ProgressFactRow, nowIso: string): {
+  readonly quote: string;
+  readonly occurredAt: Date;
+} {
+  return {
     quote: row.expiresAt <= nowIso ? "" : row.quote,
-    occurredAt: timestampFromDate(new Date(row.occurredAt)),
-    state: row.state,
-    autoState,
-  });
+    occurredAt: new Date(row.occurredAt),
+  };
 }
 
-interface ReceiptCandidateJson {
-  draftId?: string;
-  quote?: string;
+export function occurredAtTimestamp(row: ProgressFactRow) {
+  return timestampFromDate(new Date(row.occurredAt));
 }
 
-/**
- * 推進清單與「更新狀況」套用的回執整包存著建議。回執留著（重送要回同樣的結果），
- * 只把 `rewrite` 回 null 的那幾筆拿掉、其餘照它改。
- */
-function rewriteReceipts(sql: SqlExecutor, rewrite: (candidate: ReceiptCandidateJson) => ReceiptCandidateJson | null): void {
+/** 回執裡這一場的建議整筆拿掉（資料表的列由 DRAFT_ID_TABLES 刪）。 */
+export function dropReceiptCandidates(sql: SqlExecutor, draftId: string): void {
   const rows = sql
     .exec(
       `SELECT client_mutation_id, receipt_json FROM receipt
@@ -186,33 +248,30 @@ function rewriteReceipts(sql: SqlExecutor, rewrite: (candidate: ReceiptCandidate
   for (const row of rows) {
     const json = maybeText(row, "receipt_json") ?? "{}";
     const result = JSON.parse(json) as {
-      progress?: { candidates?: ReceiptCandidateJson[] };
-      draft?: { autoActions?: ReceiptCandidateJson[] };
-      autoActions?: ReceiptCandidateJson[];
+      progress?: { candidates?: { draftId?: string; quote?: string }[] };
+      draft?: { autoActions?: { draftId?: string; quote?: string }[] };
+      autoActions?: { draftId?: string; quote?: string }[];
     };
     let changed = false;
-    const rewriteList = (list: ReceiptCandidateJson[]): ReceiptCandidateJson[] => {
-      const next = list.flatMap((one) => rewrite(one) ?? []);
-      if (JSON.stringify(next) !== JSON.stringify(list)) changed = true;
+    const filter = <T extends { draftId?: string }>(list: T[]): T[] => {
+      const next = list.filter((item) => item.draftId !== draftId);
+      if (next.length !== list.length) changed = true;
       return next;
     };
     if (result.progress?.candidates !== undefined) {
-      result.progress = { ...result.progress, candidates: rewriteList(result.progress.candidates) };
+      result.progress = { ...result.progress, candidates: filter(result.progress.candidates) };
     }
     if (result.draft?.autoActions !== undefined) {
-      result.draft = { ...result.draft, autoActions: rewriteList(result.draft.autoActions) };
+      result.draft = { ...result.draft, autoActions: filter(result.draft.autoActions) };
     }
-    if (result.autoActions !== undefined) result.autoActions = rewriteList(result.autoActions);
+    if (result.autoActions !== undefined) result.autoActions = filter(result.autoActions);
     if (!changed) continue;
-    const next = JSON.stringify(result);
-    if (next === json) continue;
-    sql.exec("UPDATE receipt SET receipt_json = ? WHERE client_mutation_id = ?", next, maybeText(row, "client_mutation_id"));
+    sql.exec(
+      "UPDATE receipt SET receipt_json = ? WHERE client_mutation_id = ?",
+      JSON.stringify(result),
+      maybeText(row, "client_mutation_id"),
+    );
   }
-}
-
-/** 這場標成私人：回執裡這一場的建議整筆拿掉（資料表的列由 `DRAFT_ID_TABLES` 刪）。 */
-export function dropReceiptCandidates(sql: SqlExecutor, draftId: string): void {
-  rewriteReceipts(sql, (one) => (one.draftId === draftId ? null : one));
 }
 
 /** 逐字稿到期：原句清掉，建議本身照留。回受影響的草稿。 */
@@ -233,3 +292,9 @@ export function nextCandidateExpiryMs(sql: SqlExecutor): number | null {
   const next = row === undefined ? null : maybeText(row, "next");
   return next === null ? null : Date.parse(next);
 }
+
+export function quoteExpiryAt(input: { readonly completedAt: string }): string {
+  return new Date(Date.parse(input.completedAt) + QUOTE_TTL_MS).toISOString();
+}
+
+export const clampQuote = (raw: string): string => [...raw.trim()].slice(0, MAX_QUOTE_CHARS).join("");
