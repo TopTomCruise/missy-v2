@@ -81,4 +81,10 @@ export const V39: readonly MigrationStep[] = [
     WHERE NOT EXISTS (
       SELECT 1 FROM deal_progress_human h WHERE h.deal_id = p.deal_id AND h.item_id = p.item_id
     )`,
+  `INSERT OR IGNORE INTO draft_progress_decision (draft_id, item_id, decision, decided_at, human_fact_seq)
+   SELECT draft_id, item_id,
+          CASE state WHEN 2 THEN 1 WHEN 3 THEN 3 WHEN 4 THEN 2 ELSE 0 END,
+          '2026-01-01T00:00:00.000Z', NULL
+     FROM draft_progress_candidate
+    WHERE fact_seq = 0 AND state IN (2, 3, 4)`,
 ];

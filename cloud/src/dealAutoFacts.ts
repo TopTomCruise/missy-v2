@@ -241,6 +241,8 @@ export interface ProgressMeetingFact {
   readonly expiresAt: string;
   readonly factSeq: number;
   readonly autoEnabled: boolean;
+  /** 上線前（V38 以前）的舊候選：只保留待決或已決狀態，不自動補做。 */
+  readonly legacy?: boolean;
 }
 
 export interface ProgressDecisionFact {
@@ -299,123 +301,160 @@ const compareProgressMeetings = (
 export function projectProgress(facts: ProgressFacts): ProgressProjection {
   const humans = facts.humans.slice().sort((left, right) => left.seq - right.seq);
   const latestHuman = humans.at(-1);
-  const sorted = facts.meetings
-    .filter((meeting) => meeting.autoEnabled)
-    .slice()
-    .sort(compareProgressMeetings);
-  const latest = sorted.at(-1);
+  const allSorted = facts.meetings.slice().sort(compareProgressMeetings);
+  const latestOverall = allSorted.at(-1);
   const states = new Map<string, ProgressMeetingProjection>();
+  const decisionState = (draftId: string): ProgressMeetingProjection | null => {
+    const decision = facts.decisions[draftId]?.decision;
+    if (decision === "undone") return { draftId, state: "pending", autoState: "undone" };
+    if (decision === "keep") return { draftId, state: "kept", autoState: "unspecified" };
+    if (decision === "reject") return { draftId, state: "rejected", autoState: "unspecified" };
+    if (decision === "confirm") return { draftId, state: "confirmed", autoState: "unspecified" };
+    return null;
+  };
+  const pendingOf = (): string | null => {
+    if (latestOverall === undefined) return null;
+    const state = states.get(latestOverall.draftId);
+    return state?.state === "pending" && state.autoState === "unspecified" ? latestOverall.draftId : null;
+  };
   if (latestHuman !== undefined) {
     const current = latestHuman.value;
     const earliestHumanSeq = humans[0]!.seq;
     const latestHumanSeq = latestHuman.seq;
-    const preMeetings = sorted.filter((meeting) => meeting.factSeq < earliestHumanSeq);
+    const preMeetings = allSorted.filter(
+      (meeting) => meeting.autoEnabled && meeting.legacy !== true && meeting.factSeq < earliestHumanSeq,
+    );
     const preLatest = preMeetings.at(-1);
-    const postPendingDraftId = (() => {
-      if (latest === undefined) return null;
-      const decision = facts.decisions[latest.draftId];
-      if (decision !== undefined) return null;
-      if (latest.factSeq < earliestHumanSeq) return null;
-      if (latest.factSeq < latestHumanSeq) return null;
-      return sameMeetingValue(latest, current) ? null : latest.draftId;
-    })();
-    for (const meeting of sorted) {
-      const decision = facts.decisions[meeting.draftId]?.decision;
-      if (decision === "undone") {
-        states.set(meeting.draftId, { draftId: meeting.draftId, state: "pending", autoState: "undone" });
-      } else if (decision === "keep") {
-        states.set(meeting.draftId, { draftId: meeting.draftId, state: "kept", autoState: "unspecified" });
-      } else if (decision === "reject") {
-        states.set(meeting.draftId, { draftId: meeting.draftId, state: "rejected", autoState: "unspecified" });
-      } else if (decision === "confirm") {
-        states.set(meeting.draftId, { draftId: meeting.draftId, state: "confirmed", autoState: "unspecified" });
-      } else if (sameMeetingValue(meeting, current)) {
+    for (const meeting of allSorted) {
+      const decided = decisionState(meeting.draftId);
+      if (decided !== null) {
+        states.set(meeting.draftId, decided);
+        continue;
+      }
+      if (!meeting.autoEnabled || meeting.legacy === true) {
+        const pending =
+          latestOverall?.draftId === meeting.draftId && !sameMeetingValue(meeting, current);
+        states.set(meeting.draftId, {
+          draftId: meeting.draftId,
+          state: pending ? "pending" : "confirmed",
+          autoState: pending ? "unspecified" : "superseded",
+        });
+        continue;
+      }
+      if (sameMeetingValue(meeting, current)) {
         states.set(meeting.draftId, { draftId: meeting.draftId, state: "pending", autoState: "unspecified" });
-      } else if (meeting.factSeq < earliestHumanSeq) {
-        const kept = !facts.confirmBeforeApply && preLatest?.draftId === meeting.draftId;
+        continue;
+      }
+      if (meeting.factSeq < earliestHumanSeq) {
+        const kept = facts.confirmBeforeApply !== true && preLatest?.draftId === meeting.draftId;
         states.set(meeting.draftId, {
           draftId: meeting.draftId,
           state: "confirmed",
           autoState: kept ? "kept" : "superseded",
         });
-      } else if (postPendingDraftId === meeting.draftId) {
-        states.set(meeting.draftId, { draftId: meeting.draftId, state: "pending", autoState: "unspecified" });
-      } else {
-        states.set(meeting.draftId, { draftId: meeting.draftId, state: "confirmed", autoState: "superseded" });
+        continue;
       }
+      if (latestOverall?.draftId === meeting.draftId && meeting.factSeq > latestHumanSeq) {
+        states.set(meeting.draftId, { draftId: meeting.draftId, state: "pending", autoState: "unspecified" });
+        continue;
+      }
+      states.set(meeting.draftId, { draftId: meeting.draftId, state: "confirmed", autoState: "superseded" });
     }
+    const pendingDraftId =
+      latestOverall !== undefined &&
+      states.get(latestOverall.draftId)?.state === "pending" &&
+      states.get(latestOverall.draftId)?.autoState === "unspecified" &&
+      !sameMeetingValue(latestOverall, current)
+        ? latestOverall.draftId
+        : null;
     return {
       current,
       ownerDraftId: null,
       previous: humans.length >= 2 ? humans[humans.length - 2]!.value : facts.base,
-      pendingDraftId: postPendingDraftId,
-      meetings: facts.meetings.map((meeting) => {
-        if (!meeting.autoEnabled) {
-          return { draftId: meeting.draftId, state: "pending" as const, autoState: "unspecified" as const };
-        }
-        return (
+      pendingDraftId,
+      meetings: facts.meetings.map(
+        (meeting) =>
           states.get(meeting.draftId) ?? {
             draftId: meeting.draftId,
             state: "confirmed" as const,
             autoState: "superseded" as const,
-          }
-        );
-      }),
+          },
+      ),
     };
   }
-  const eligible = sorted.filter((meeting) => {
-    const decision = facts.decisions[meeting.draftId]?.decision;
-    return decision !== "undone" && decision !== "keep" && decision !== "reject";
-  });
-  const owner = facts.confirmBeforeApply ? undefined : eligible.at(-1);
-  const previousOwner = facts.confirmBeforeApply ? undefined : eligible.length >= 2 ? eligible[eligible.length - 2]! : undefined;
-  const current = owner === undefined ? facts.base : progressValueOfMeeting(owner);
-  const previous = previousOwner === undefined ? facts.base : progressValueOfMeeting(previousOwner);
-  for (const meeting of sorted) {
-    const decision = facts.decisions[meeting.draftId]?.decision;
-    if (decision === "undone") {
-      states.set(meeting.draftId, { draftId: meeting.draftId, state: "pending", autoState: "undone" });
-    } else if (decision === "keep") {
-      states.set(meeting.draftId, { draftId: meeting.draftId, state: "kept", autoState: "unspecified" });
-    } else if (decision === "reject") {
-      states.set(meeting.draftId, { draftId: meeting.draftId, state: "rejected", autoState: "unspecified" });
-    } else if (decision === "confirm") {
-      states.set(meeting.draftId, { draftId: meeting.draftId, state: "confirmed", autoState: "unspecified" });
-    } else if (facts.confirmBeforeApply) {
-      const isLatest = latest?.draftId === meeting.draftId;
+  if (facts.confirmBeforeApply === true) {
+    for (const meeting of allSorted) {
+      const decided = decisionState(meeting.draftId);
+      if (decided !== null) {
+        states.set(meeting.draftId, decided);
+        continue;
+      }
+      const isLatest = latestOverall?.draftId === meeting.draftId;
       states.set(meeting.draftId, {
         draftId: meeting.draftId,
         state: isLatest ? "pending" : "confirmed",
         autoState: isLatest ? "unspecified" : "superseded",
       });
-    } else if (owner?.draftId === meeting.draftId) {
+    }
+    return {
+      current: facts.base,
+      ownerDraftId: null,
+      previous: facts.base,
+      pendingDraftId: pendingOf(),
+      meetings: facts.meetings.map(
+        (meeting) =>
+          states.get(meeting.draftId) ?? {
+            draftId: meeting.draftId,
+            state: "confirmed" as const,
+            autoState: "superseded" as const,
+          },
+      ),
+    };
+  }
+  const eligible = allSorted.filter(
+    (meeting) =>
+      meeting.autoEnabled &&
+      meeting.legacy !== true &&
+      facts.decisions[meeting.draftId] === undefined,
+  );
+  const owner = eligible.at(-1);
+  const previousOwner = eligible.length >= 2 ? eligible[eligible.length - 2]! : undefined;
+  const current = owner === undefined ? facts.base : progressValueOfMeeting(owner);
+  const previous = previousOwner === undefined ? facts.base : progressValueOfMeeting(previousOwner);
+  for (const meeting of allSorted) {
+    const decided = decisionState(meeting.draftId);
+    if (decided !== null) {
+      states.set(meeting.draftId, decided);
+      continue;
+    }
+    if (!meeting.autoEnabled || meeting.legacy === true) {
+      const isLatest = latestOverall?.draftId === meeting.draftId;
+      states.set(meeting.draftId, {
+        draftId: meeting.draftId,
+        state: isLatest ? "pending" : "confirmed",
+        autoState: isLatest ? "unspecified" : "superseded",
+      });
+      continue;
+    }
+    if (owner?.draftId === meeting.draftId) {
       states.set(meeting.draftId, { draftId: meeting.draftId, state: "confirmed", autoState: "applied" });
     } else {
       states.set(meeting.draftId, { draftId: meeting.draftId, state: "confirmed", autoState: "superseded" });
     }
   }
-  const pendingDraftId =
-    facts.confirmBeforeApply && latest !== undefined && states.get(latest.draftId)?.state === "pending" &&
-    states.get(latest.draftId)?.autoState === "unspecified"
-      ? latest.draftId
-      : null;
   return {
     current,
     ownerDraftId: owner?.draftId ?? null,
     previous,
-    pendingDraftId,
-    meetings: facts.meetings.map((meeting) => {
-      if (!meeting.autoEnabled) {
-        return { draftId: meeting.draftId, state: "pending" as const, autoState: "unspecified" as const };
-      }
-      return (
+    pendingDraftId: pendingOf(),
+    meetings: facts.meetings.map(
+      (meeting) =>
         states.get(meeting.draftId) ?? {
           draftId: meeting.draftId,
           state: "confirmed" as const,
           autoState: "superseded" as const,
-        }
-      );
-    }),
+        },
+    ),
   };
 }
 

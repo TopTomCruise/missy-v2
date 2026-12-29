@@ -288,11 +288,11 @@ interface ProgressExpectation {
 function progressReference(facts: ProgressFacts): ProgressExpectation {
   const humans = facts.humans.slice().sort((left, right) => left.seq - right.seq);
   const latestHuman = humans.at(-1);
-  const ordered = facts.meetings
-    .filter((meeting) => meeting.autoEnabled)
+  const allOrdered = facts.meetings
     .slice()
     .sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.draftId.localeCompare(right.draftId));
-  const latest = ordered.at(-1);
+  const ordered = allOrdered.filter((meeting) => meeting.autoEnabled);
+  const latest = allOrdered.at(-1);
   if (latestHuman !== undefined) {
     const earliestHumanSeq = humans[0]!.seq;
     const latestHumanSeq = latestHuman.seq;
@@ -300,12 +300,11 @@ function progressReference(facts: ProgressFacts): ProgressExpectation {
     const pendingDraftId =
       latest !== undefined &&
         facts.decisions[latest.draftId] === undefined &&
-        latest.factSeq >= earliestHumanSeq &&
-        latest.factSeq >= latestHumanSeq &&
         !sameProgressValue(
           { done: latest.valueJson === null, note: "", valueJson: latest.valueJson },
           current,
-        )
+        ) &&
+        (!latest.autoEnabled || (latest.factSeq >= earliestHumanSeq && latest.factSeq >= latestHumanSeq))
         ? latest.draftId
         : null;
     return {
@@ -334,11 +333,18 @@ function progressReference(facts: ProgressFacts): ProgressExpectation {
     note: "",
     valueJson: meeting.valueJson,
   });
+  const latestOverall = latest;
+  const pendingDraftId =
+    latestOverall !== undefined &&
+    !latestOverall.autoEnabled &&
+    facts.decisions[latestOverall.draftId] === undefined
+      ? latestOverall.draftId
+      : null;
   return {
     current: owner === undefined ? facts.base : valueOf(owner),
     ownerDraftId: owner?.draftId ?? null,
     previous: previousOwner === undefined ? facts.base : valueOf(previousOwner),
-    pendingDraftId: null,
+    pendingDraftId,
   };
 }
 

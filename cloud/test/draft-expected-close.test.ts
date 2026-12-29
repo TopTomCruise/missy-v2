@@ -649,6 +649,19 @@ describe("草稿輸出的成交日", () => {
 
 
 describe("票 #509：會後直接記預期成交日與復原", () => {
+  for (const reverse of [false, true]) {
+    it("facts509 同句重述復原後可接續復原，倒序 " + reverse, async () => {
+      const { meeting, read, undoAuto } = await setup();
+      const old = () => meeting("rec_quote_a", "2030-01-15", Q1, "2026-12-11T06:00:00.000Z");
+      const recent = () => meeting("rec_quote_b", "2030-01-15", Q1, "2026-12-12T06:00:00.000Z");
+      const [a, b] = reverse ? [await recent(), await old()].reverse() : [await old(), await recent()];
+      expect((await read()).basis?.draftId).toBe(b!.draftId);
+      expect((await undoAuto(b!.draftId, b!.revision, "EXPECTED_CLOSE")).receipt.status).toBe(APPLIED);
+      expect((await read()).basis?.draftId).toBe(a!.draftId);
+      expect((await undoAuto(a!.draftId, a!.revision, "EXPECTED_CLOSE")).receipt.status).toBe(APPLIED);
+      expect((await read()).date).toBeUndefined();
+    });
+  }
   beforeEach(resetGlobalUsage);
 
   it("會議講到的成交日直接記到商機、附原句；復原回原樣且同一句話不再做回去", async () => {

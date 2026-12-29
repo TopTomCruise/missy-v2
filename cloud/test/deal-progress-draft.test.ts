@@ -189,6 +189,44 @@ async function setup() {
 }
 
 describe("會後草稿建議勾推進清單", () => {
+  it("facts509 舊草稿按不採用後決定必須保留", async () => {
+    const { sqlOf, deal, candidates, decide } = await setup();
+    await sqlOf(sql => {
+      sql.exec(
+        "INSERT INTO draft (draft_id,recording_id,brand_id,deal_id,revision,state,created_at,framework_json,auto_actions_enabled) VALUES ('draft_legacy','rec_legacy',?,?,1,3,'2026-12-01T00:00:00.000Z','{}',0)",
+        BRAND_QINGHE, deal.dealId,
+      );
+      sql.exec(
+        "INSERT INTO draft_progress_candidate (draft_id,item_id,value_json,quote,occurred_at,expires_at,state,previous_json,confirmed_revision) VALUES ('draft_legacy','signing_date',?,?, '2026-12-01T00:00:00.000Z','2026-12-31T00:00:00.000Z',1,NULL,0)",
+        signingDate.valueJson, signingDate.quote,
+      );
+    });
+    expect((await candidates())[0]?.state).toBe(PENDING);
+    expect((await decide("draft_legacy", "signing_date", "REJECT")).receipt.status).toBe(APPLIED);
+    expect((await candidates())[0]?.state).toBe(REJECTED);
+  });
+  for (const state of [1, 3]) {
+    it("facts509 V38 未採用的建議升級後不補做 " + state, async () => {
+      const { sqlOf, deal, entry, write } = await setup();
+      await sqlOf(sql => {
+        sql.exec("DROP TABLE draft_progress_candidate");
+        sql.exec("DELETE FROM schema_migration WHERE version >= 25");
+        migrate(sql, 38);
+        sql.exec(
+          "INSERT INTO draft (draft_id, recording_id, brand_id, deal_id, revision, state, created_at, framework_json, auto_actions_enabled) VALUES ('draft_prior', 'rec_prior', ?, ?, 1, 3, '2026-12-01T00:00:00.000Z', '{}', 1)",
+          BRAND_QINGHE, deal.dealId,
+        );
+        sql.exec(
+          "INSERT INTO draft_progress_candidate (draft_id,item_id,value_json,quote,occurred_at,expires_at,state,previous_json,confirmed_revision) VALUES ('draft_prior','signing_date',?,?, '2026-12-01T00:00:00.000Z','2026-12-31T00:00:00.000Z',?,NULL,0)",
+          signingDate.valueJson, signingDate.quote, state,
+        );
+        migrate(sql);
+      });
+      expect(await entry("signing_date")).toBeUndefined();
+      expect((await write("contract_signed_back", { check: { done: true } })).receipt.status).toBe(APPLIED);
+      expect(await entry("signing_date")).toBeUndefined();
+    });
+  }
   it("recheck 刪舊草稿不得覆蓋手填簽約日", async () => {
     const { meeting, entry, write, markPrivate } = await setup();
     await meeting("rec_recheck_a", [signingDate]);

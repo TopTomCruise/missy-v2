@@ -50,6 +50,7 @@ export interface ProgressFactRow {
   readonly expiresAt: string;
   readonly factSeq: number;
   readonly autoEnabled: boolean;
+  readonly legacy: boolean;
 }
 
 export interface ProgressDecisionRow {
@@ -148,6 +149,7 @@ export function loadProgressItems(sql: SqlExecutor, dealId: string): Map<string,
       expiresAt: maybeText(row, "expires_at") ?? "",
       factSeq: num(row, "fact_seq"),
       autoEnabled: num(row, "auto_actions_enabled") === 1,
+      legacy: num(row, "fact_seq") <= 0,
     });
     rowsByItem.set(itemId, list);
   }
@@ -186,6 +188,7 @@ export function loadProgressItems(sql: SqlExecutor, dealId: string): Map<string,
       expiresAt: row.expiresAt,
       factSeq: row.factSeq,
       autoEnabled: row.autoEnabled,
+      legacy: row.factSeq <= 0,
     }));
     result.set(itemId, {
       itemId,

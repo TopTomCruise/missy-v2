@@ -143,6 +143,17 @@ function closeProjection(sql: SqlExecutor, dealId: string, stored: StoredClose, 
   });
 }
 
+/** 給自動項目判斷用：目前可見的擁有者與是否已有人手日期。 */
+export function closeVisibility(
+  sql: SqlExecutor,
+  dealId: string,
+): { readonly currentDate: string | null; readonly ownerDraftId: string | null; readonly humanDateSet: boolean } {
+  const stored = loadStored(sql, dealId);
+  const closedAt = closedSince(sql, dealId);
+  const projection = closeProjection(sql, dealId, stored, closedAt);
+  return { currentDate: projection.currentDate, ownerDraftId: projection.ownerDraftId, humanDateSet: stored.date !== null };
+}
+
 function visibleEstimate(sql: SqlExecutor, dealId: string, stored: StoredClose, closedAt: string | null): CloseEstimate | null {
   const projection = closeProjection(sql, dealId, stored, closedAt);
   if (projection.visibleDraftId === null) return null;
@@ -492,7 +503,7 @@ function loadEstimate(sql: SqlExecutor, draftId: string): DraftEstimateRow | nul
 function promoteCloseOwner(sql: SqlExecutor, dealId: string): void {
   const rows = sql
     .exec(
-      `SELECT e.draft_id, e.quote_hash FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
+      `SELECT e.draft_id, e.quote_hash, e.seq FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
         WHERE d.deal_id = ? AND e.auto_state IN (?, ?)
         ORDER BY e.occurred_at DESC, e.draft_id DESC, e.seq DESC`,
       dealId,
@@ -506,9 +517,18 @@ function promoteCloseOwner(sql: SqlExecutor, dealId: string): void {
     const id = maybeText(row, "draft_id") ?? "";
     if (ownerId === null) {
       const hash = maybeText(row, "quote_hash") ?? "";
+      const seq = num(row, "seq");
       const dismissed =
         hash !== "" &&
-        sql.exec("SELECT 1 FROM deal_close_dismissed WHERE deal_id = ? AND quote_hash = ?", dealId, hash).toArray().length > 0;
+        sql
+          .exec(
+            `SELECT 1 FROM deal_close_dismissed
+              WHERE deal_id = ? AND quote_hash = ? AND (dismissed_after_seq = 0 OR ? > dismissed_after_seq)`,
+            dealId,
+            hash,
+            seq,
+          )
+          .toArray().length > 0;
       if (!dismissed) ownerId = id;
     }
     const state = id === ownerId ? DraftAutoState.APPLIED : DraftAutoState.SUPERSEDED;
@@ -620,11 +640,18 @@ export function undoDraftCloseAuto(sql: SqlExecutor, draftId: string): CloseAuto
   }
   sql.exec("UPDATE draft_close_estimate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?", DraftAutoState.UNDONE, draftId);
   if (estimate.quoteHash !== "") {
+    const maxSeqRow = sql
+      .exec(
+        `SELECT COALESCE(MAX(e.seq), 0) AS n FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
+          WHERE d.deal_id = ?`,
+        dealId,
+      )
+      .one();
     sql.exec(
       "INSERT OR IGNORE INTO deal_close_dismissed (deal_id, quote_hash, dismissed_after_seq) VALUES (?, ?, ?)",
       dealId,
       estimate.quoteHash,
-      estimate.seq,
+      num(maxSeqRow, "n"),
     );
   }
   bumpRevision(sql, dealId);
