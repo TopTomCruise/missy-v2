@@ -9,7 +9,7 @@ import { MAX_CONTACT_NAME_CHARS, MAX_CONTACT_TITLE_CHARS } from "./contacts";
 import { MAX_DEAL_SHORT_NAME_CHARS, normalizeDealShortName } from "./deals";
 import { mergedProfile, onlyProfile, profileShow, profileUpdate, meLine, type ProfileContext, type ProfilePlanned } from "./chatProfile";
 import { bare, fold } from "./chatText";
-import { DECLINING, followedBy, withoutClaims, withoutDoneTalk, withoutNoTool, withoutUnbacked } from "./chatClaims";
+import { DECLINING, declinedPart, followedBy, withoutClaims, withoutDoneTalk, withoutNoTool, withoutUnbacked } from "./chatClaims";
 import type { ChatAsk } from "./chatOptions";
 import { dueWithinTable, droppedTimeWords, MAX_TODO_TEXT_CHARS, timeDroppedReply } from "./chatTodos";
 import { formatDateTable } from "./draftProtocol";
@@ -740,7 +740,8 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   const result = ordered(actions, pointed);
   if (result.left > 0) problem ??= overLimitReply(result.left);
   const planned = placed(result.actions);
-  const said = typeof plan["reply"] === "string" && !onlyProfile(planned) ? toTaiwanTraditional(plan["reply"].trim()) : "";
+  const wrote = typeof plan["reply"] === "string" ? toTaiwanTraditional(plan["reply"].trim()) : "";
+  const said = onlyProfile(planned) ? declinedPart(wrote) : wrote;
   const todoContents = planned.flatMap((action) => (action.action === "todo.add" || action.action === "todo.changeDue" ? [action.text] : []));
   if (todoContents.length > 0) {
     const latest = context.turns.filter((turn) => turn.role === "user").at(-1)?.text ?? "";

@@ -164,7 +164,8 @@ describe("錄一段自我介紹", () => {
   });
 
   it("沒設定金鑰：回明確的設定錯誤", async () => {
-    const env = { SONIOX_API_KEY: "x", OPENKODO_API_KEY: "y" } as unknown as Env;
+    // 對話用的供應商（預設 Command Code）金鑰有設，只缺聽錄音的那一把。
+    const env = { SONIOX_API_KEY: "x", COMMANDCODE_API_KEY: "y" } as unknown as Env;
     const app = makeApp({ providers: createProviders(env) });
     const result = await listen(app, await tokenFor(uniqueWorkspace()), toneWav(1));
     expect(result.status).toBe(500);

@@ -15,45 +15,11 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { chatDatabase, probeCredits } from "./chatEval.mjs";
 import { evalApiKey, makeStopOnLimitFetch, markUnrunCases, resolveEvalProvider } from "./evalBudget.mjs";
+import { profileProblems } from "./profileEvalGrade.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLOUD_ROOT = resolve(HERE, "..");
 const EMPTY = { company: "", sells: "", target: "", other: "" };
-
-/** 回傳不對的地方；空陣列＝完全正確。 */
-function profileProblems(expect, current, plan) {
-  if (plan === null) return ["沒有可用的回應"];
-  const problems = [];
-  const updates = plan.actions.filter((action) => action.action === "profile.update");
-  const changes = updates.flatMap((action) => action.changes);
-  if (expect.update === undefined) {
-    if (updates.length > 0) problems.push(`不該改卻改了：${changes.map((change) => `${change.key}=${change.value}`).join("、")}`);
-  } else if (updates.length === 0) {
-    problems.push("該改沒改");
-  } else {
-    const allowed = new Set([...Object.keys(expect.update), ...(expect.mayAlso ?? [])]);
-    for (const [key, words] of Object.entries(expect.update)) {
-      const change = changes.find((item) => item.key === key);
-      if (change === undefined) {
-        problems.push(`該改沒改：${key}`);
-      } else if (expect.empty?.includes(key)) {
-        if (change.value !== "") problems.push(`${key} 該清空，寫成「${change.value}」`);
-      } else {
-        for (const word of words) {
-          if (!word.split("|").some((one) => change.value.includes(one))) problems.push(`${key} 沒有「${word}」：${change.value}`);
-        }
-      }
-    }
-    for (const change of changes) if (!allowed.has(change.key)) problems.push(`不該動的欄位：${change.key}=${change.value}`);
-  }
-  if (expect.show === true && !plan.actions.some((action) => action.action === "profile.show")) {
-    if (expect.orReply === undefined || !plan.reply.includes(expect.orReply)) problems.push("沒有列出記得的事");
-  }
-  if (expect.ask === true && !/[？?]/.test(plan.reply)) problems.push("沒有問要改成什麼");
-  // 只有自我介紹以外的回話時，不能宣稱改了。
-  if (updates.length === 0 && /(?<![沒不未])(?:幫你)?(?:改好|更新好|記住了|記下了|已(?:經)?(?:改|更新|記))/.test(plan.reply)) problems.push(`沒做卻說做了：${plan.reply}`);
-  return problems;
-}
 
 async function main() {
   const argv = process.argv.slice(2);

@@ -466,7 +466,82 @@
     ]
    ],
    "expect": {
-    "none": true
+    "none": true,
+    "cannotRemember": true
+   }
+  },
+  {
+   "id": "n-habit-title",
+   "category": "記不住的習慣",
+   "messages": [
+    [
+     "user",
+     "以後提到王經理都叫王大哥就好。"
+    ]
+   ],
+   "expect": {
+    "none": true,
+    "cannotRemember": true
+   }
+  },
+  {
+   "id": "n-habit-remember",
+   "category": "記不住的習慣",
+   "messages": [
+    [
+     "user",
+     "記住，我寫信不喜歡用敬祝商祺。"
+    ]
+   ],
+   "expect": {
+    "none": true,
+    "cannotRemember": true
+   }
+  },
+  {
+   "id": "m-habit-profile",
+   "category": "一句兩件",
+   "messages": [
+    [
+     "user",
+     "我換公司了，現在在禾川包材。以後幫我回信語氣短一點。"
+    ]
+   ],
+   "expect": {
+    "update": {
+     "company": [
+      "禾川"
+     ]
+    },
+    "cannotRemember": true
+   }
+  },
+  {
+   "id": "k-watch",
+   "category": "做得到的事",
+   "messages": [
+    [
+     "user",
+     "以後和山嵐回信的時候提醒我。"
+    ]
+   ],
+   "expect": {
+    "none": true,
+    "does": "watch.create"
+   }
+  },
+  {
+   "id": "k-todo",
+   "category": "做得到的事",
+   "messages": [
+    [
+     "user",
+     "幫我記一下，下次跟和山嵐開會要帶樣品。"
+    ]
+   ],
+   "expect": {
+    "none": true,
+    "does": "todo.add"
    }
   },
   {

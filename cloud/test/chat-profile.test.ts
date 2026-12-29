@@ -149,3 +149,26 @@ describe("對話記住自我介紹", () => {
     expect(refused.body.reply).toBe("要記自我介紹，請先更新 App。");
   });
 });
+
+/** 票 #495：習慣、語氣現在沒地方存。模型判斷後直說記不住，程式不能把這句當成「說做了」濾掉。 */
+describe("記不住的事照實說", () => {
+  it.each(["回信語氣這類習慣，我目前還記不住。", "這個我目前沒有地方存。"])("沒有要做的事：「%s」原樣給他", async (honest) => {
+    const { send } = await chat(() => ({ reply: honest, actions: [] }));
+
+    const result = await send([user("以後回他信的時候語氣不要太客氣")]);
+
+    expect(result.body.reply).toBe(honest);
+  });
+
+  it("同一句還改了自我介紹：卡片之外，記不住的那一段照樣講，其他話不留", async () => {
+    const { send } = await chat(() => ({
+      reply: "公司我記好了，回信語氣我目前還記不住。",
+      actions: [update({ company: "禾川包材" })],
+    }));
+
+    const result = await send([user("我換到禾川包材了，以後回信短一點")]);
+
+    expect(result.body.actions?.map((item) => item.action)).toEqual(["profile.update"]);
+    expect(result.body.reply).toBe("回信語氣我目前還記不住。");
+  });
+});
