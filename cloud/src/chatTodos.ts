@@ -42,73 +42,60 @@ export function resolvedTodoDue(action: TodoAction): {
   return { due: { dueAt: toJson(TimestampSchema, action.dueAt) }, dueState: TodoDueState.FIXED };
 }
 
-const PERIODS = "上午|早上|清晨|凌晨|中午|下午|傍晚|晚上|夜間|半夜";
-const TIME_WORD = new RegExp(
-  String.raw`(?<period>${PERIODS})?\s*(?<hour>\d{1,2}|[零一二兩三四五六七八九十]{1,3})\s*(?<sep>點|時|:|：)(?:(?<minute>半|一刻|三刻|(?:\d{1,2}|[零一二兩三四五六七八九十]{1,3})\s*分?))?`,
+/**
+ * 一個時刻的完整寫法；抓字與換算都只用這一條（票 #521）。
+ * 「週二三點」的二是星期、「三點五家」的五是數量、「3點 12/31」的 12 是日期，都不算進時刻；
+ * 「早一點」「一點點」是程度，不是一點鐘。
+ */
+const TIME = new RegExp(
+  [
+    "(?:(上午|早上|清晨|凌晨|中午|下午|傍晚|晚上|夜間|半夜)\\s*)?",
+    "(?<!週|周|星期|禮拜)(?!(?<=[早晚快慢有多少好大小高低近遠差這那])一點|一點點)((?<!\\d)(?:2[0-3]|[01]?\\d)|二十[一二三]?|十[一二三四五六七八九]?|[零一二兩三四五六七八九])\\s*",
+    "(?::\\s*([0-5]\\d)(?!\\d)",
+    "|[點時](?:\\s*(?:(半)|([一三])刻|([0-5]?\\d|[二三四五]?十[一二三四五六七八九]?|零?[一二三四五六七八九])\\s*分",
+    "|([0-5]\\d|[二三四五]?十[一二三四五六七八九]?|零[一二三四五六七八九])(?![\\d一二三四五六七八九十/月日號])))?)",
+  ].join(""),
+  "g",
 );
-const TIME_PERIOD = new RegExp(PERIODS);
-const CN_DIGITS: Readonly<Record<string, number>> = { 零: 0, 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+const PERIOD = /上午|早上|清晨|凌晨|中午|下午|傍晚|晚上|夜間|半夜/g;
+const CN_DIGITS = "零一二三四五六七八九";
+const halfWidth = (text: string): string => text.normalize("NFKC");
 
 function numberOf(raw: string): number {
   if (/^\d+$/.test(raw)) return Number(raw);
-  if (raw === "") return Number.NaN;
-  if (raw.includes("十")) {
-    const [tens = "", ones = ""] = raw.split("十");
-    return (tens === "" ? 1 : (CN_DIGITS[tens] ?? 0)) * 10 + (ones === "" ? 0 : (CN_DIGITS[ones] ?? 0));
-  }
-  if (raw.startsWith("零")) return CN_DIGITS[raw.slice(1)] ?? 0;
-  return CN_DIGITS[raw] ?? Number.NaN;
+  const digits = raw.replace("兩", "二");
+  if (!digits.includes("十")) return CN_DIGITS.indexOf(digits.slice(-1));
+  const [tens = "", ones = ""] = digits.split("十");
+  return (tens === "" ? 1 : CN_DIGITS.indexOf(tens)) * 10 + (ones === "" ? 0 : CN_DIGITS.indexOf(ones));
 }
 
-/** 從句子抓時刻與換算分鐘共用同一個 TIME_WORD；抓到的一定是完整時刻。 */
-export function timeMinutes(word: string): number | null {
-  const match = TIME_WORD.exec(word.trim());
-  if (match === null) return null;
-  const groups = match.groups ?? {};
-  const period = groups["period"] ?? "";
-  const hour = numberOf(groups["hour"] ?? "");
-  if (!Number.isFinite(hour)) return null;
-  let h = hour;
-  if (/^(下午|傍晚|晚上|夜間)$/.test(period) && h < 12) h += 12;
-  else if (period === "中午" && h < 11) h += 12;
-  else if (/^(半夜|凌晨)$/.test(period) && h === 12) h = 0;
-  if (h > 23) return null;
-  const rawMinute = (groups["minute"] ?? "").trim();
-  let minute = 0;
-  if (rawMinute === "半") minute = 30;
-  else if (rawMinute === "一刻") minute = 15;
-  else if (rawMinute === "三刻") minute = 45;
-  else if (rawMinute !== "") minute = numberOf(rawMinute.replace(/\s*分$/u, "").trim());
-  if (!Number.isFinite(minute) || minute < 0 || minute >= 60) return null;
-  return h * 60 + minute;
+/** 這個時刻可能是一天的第幾分鐘：沒講上下午的「三點」有兩個；不是時刻就是空的。 */
+function timeMinutes(word: string): readonly number[] {
+  const match = [...halfWidth(word).matchAll(TIME)][0];
+  if (match === undefined) return [];
+  const [, period = "", rawHour = "", clock, half, quarter, minuted, bare] = match;
+  const hour = numberOf(rawHour);
+  const minute = half !== undefined ? 30 : quarter !== undefined ? numberOf(quarter) * 15 : numberOf(clock ?? minuted ?? bare ?? "0");
+  const at = (h: number): number => h * 60 + minute;
+  if (period === "") return hour >= 1 && hour <= 12 ? [at(hour % 12), at((hour % 12) + 12)] : [at(hour)];
+  if (/下午|傍晚/.test(period)) return [at(hour < 12 ? hour + 12 : hour)];
+  if (/晚上|夜間/.test(period)) return [at(hour === 12 ? 0 : hour < 12 ? hour + 12 : hour)];
+  if (period === "中午") return [at(hour < 11 ? hour + 12 : hour)];
+  return [at(hour === 12 ? 0 : hour)];
 }
 
-function timeSpans(text: string): { word: string; start: number; end: number }[] {
-  const found: { word: string; start: number; end: number }[] = [];
-  const matcher = new RegExp(TIME_WORD.source, "g");
-  for (const match of text.matchAll(matcher)) {
-    const word = match[0].trim();
-    const start = match.index ?? 0;
-    if (word !== "") found.push({ word, start, end: start + match[0].length });
-  }
-  const periods = new RegExp(TIME_PERIOD.source, "g");
-  for (const match of text.matchAll(periods)) {
-    const start = match.index ?? 0;
-    const end = start + match[0].length;
-    if (found.some((entry) => start < entry.end && end > entry.start)) continue;
-    found.push({ word: match[0].trim(), start, end });
-  }
-  found.sort((a, b) => a.start - b.start);
-  return found;
-}
-
-export function scanTimeWords(text: string): string[] {
-  return timeSpans(text).map((entry) => entry.word);
+/** 句子裡的時刻，照出現順序；只講時段（「下午」）的也算。 */
+function scanTimeWords(text: string): string[] {
+  const said = halfWidth(text);
+  const found = [...said.matchAll(TIME)].map((match) => ({ word: match[0], start: match.index }));
+  const inTime = (start: number): boolean => found.some((entry) => start >= entry.start && start < entry.start + entry.word.length);
+  const periods = [...said.matchAll(PERIOD)].map((match) => ({ word: match[0], start: match.index })).filter((entry) => !inTime(entry.start));
+  return [...found, ...periods].sort((a, b) => a.start - b.start).map((entry) => entry.word);
 }
 
 /**
  * 票 #521：這一則有新增或改期待辦時，收集整句的時刻＋模型 dueTimeWords（使用者打過的），
- * 去重、扣掉已寫進待辦內容與「幫我盯著」真的用掉的，都用同一時刻（分鐘）比；時段字維持字串比。
+ * 去重、扣掉已寫進待辦內容與「幫我盯著」真的用掉的，都用同一時刻比；時段字維持字串比。
  */
 export function droppedTimeWords(
   said: string,
@@ -116,33 +103,21 @@ export function droppedTimeWords(
   todoContents: readonly string[],
   watchTimes: readonly string[],
 ): string[] {
-  const words = [...scanTimeWords(said), ...modelTimes.map((word) => word.trim()).filter((word) => word !== "")];
-  const contentMinutes = new Set<number>();
-  for (const content of todoContents) {
-    for (const word of scanTimeWords(content)) {
-      const minutes = timeMinutes(word);
-      if (minutes !== null) contentMinutes.add(minutes);
-    }
-  }
-  const contents = todoContents.map((content) => fold(content));
-  const watch = new Set<number>();
-  for (const time of watchTimes) {
-    const minutes = timeMinutes(time);
-    if (minutes !== null) watch.add(minutes);
-  }
-  const seenMinutes = new Set<number>();
-  const seenPeriods = new Set<string>();
-  return words.filter((word) => {
-    const minutes = timeMinutes(word);
-    if (minutes !== null) {
-      if (seenMinutes.has(minutes) || contentMinutes.has(minutes) || watch.has(minutes)) return false;
-      seenMinutes.add(minutes);
-      return true;
-    }
+  const scanned = scanTimeWords(said);
+  // 模型只抄到半截（「下午三點半」抄成「三點」）時，以句子裡完整的那個為準。
+  const extra = modelTimes.filter((word) => !scanned.some((full) => fold(full).includes(fold(word))));
+  const contents = todoContents.map(fold);
+  // 提醒存的是 24 小時制 HH:MM，沒有上下午的疑問。
+  const used = new Set(watchTimes.map((time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))));
+  for (const minutes of todoContents.flatMap(scanTimeWords).flatMap(timeMinutes)) used.add(minutes);
+  const seen = new Set<string>();
+  return [...scanned, ...extra].filter((word) => {
     const key = fold(word);
-    if (key === "" || seenPeriods.has(key)) return false;
-    seenPeriods.add(key);
-    return !contents.some((content) => content.includes(key));
+    const minutes = timeMinutes(word);
+    if (key === "" || seen.has(key) || minutes.some((minute) => used.has(minute))) return false;
+    seen.add(key);
+    for (const minute of minutes) used.add(minute);
+    return minutes.length > 0 || !contents.some((content) => content.includes(key));
   });
 }
 

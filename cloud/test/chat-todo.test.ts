@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createFakeProviders } from "../src/providers/index";
 import { buildChatUserMessage } from "../src/chatProtocol";
-import { scanTimeWords, timeMinutes } from "../src/chatTodos";
+import { droppedTimeWords } from "../src/chatTodos";
 import { callTool, finish, scriptedModel, type Seen } from "./chat-model";
 import { call, createDeal, makeApp, tokenFor, uniqueWorkspace } from "./support";
 
@@ -822,41 +822,78 @@ describe("對話改待辦期限（票 #521）", () => {
     expect(r.body.doneReply || r.body.reply).toContain("下午三點");
   });
 
-  it("時刻擷取與分鐘換算涵蓋所有時段、鐘點與分鐘寫法", () => {
-    const periods = ["", "上午", "早上", "清晨", "凌晨", "中午", "下午", "傍晚", "晚上", "夜間", "半夜"];
-    const hours = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十", "二十一", "二十二", "二十三"];
-    const minuteForms: readonly (readonly [string, number])[] = [
-      ["", 0], ["半", 30], ["一刻", 15], ["三刻", 45],
-      ["五分", 5], ["十五分", 15], ["四十分", 40], ["五十九分", 59],
-      ["5分", 5], ["15分", 15], ["40分", 40], ["59分", 59],
-      ["十五", 15], ["四十", 40], ["5", 5], ["40", 40],
-    ];
-    const expected = (period: string, hour: number, minute: number): number => {
-      let h = hour;
-      if (/^(下午|傍晚|晚上|夜間)$/.test(period) && h < 12) h += 12;
-      else if (period === "中午" && h < 11) h += 12;
-      else if (/^(半夜|凌晨)$/.test(period) && h === 12) h = 0;
-      return h * 60 + minute;
+  it("整點提醒不能扣掉有空格的數字分鐘", async () => {
+    const model = scriptedModel(() => [finish("", {actions:[
+      {action:"watch.create",fields:{brandName:"晴禾選品",kind:"at_time",targetDate:taipeiDue(1),timeOfDay:"15:00",reminderText:"回電"}},
+      {action:"todo.add",fields:{brandName:"晴禾選品",text:"寄合約",dueWords:"明天",dueTimeWords:"下午 3 點 30 分",dueDate:taipeiDue(1)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品");
+    const r = await askDue(model.app,who,"明天下午三點提醒我回電，另外幫晴禾選品記明天下午 3 點 30 分寄合約");
+    expect(r.body.actions).toHaveLength(2);
+    expect(r.body.doneReply || r.body.reply || "").toContain("「下午 3 點 30 分」的時刻沒有記到");
+  });
+
+  it("沒講上下午的三點已用於提醒，不應說三點沒記到", async () => {
+    const model = scriptedModel(() => [finish("", {actions:[
+      {action:"watch.create",fields:{brandName:"晴禾選品",kind:"at_time",targetDate:taipeiDue(1),timeOfDay:"15:00",reminderText:"回電"}},
+      {action:"todo.add",fields:{brandName:"晴禾選品",text:"寄合約",dueWords:"後天",dueDate:taipeiDue(2)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品");
+    const r = await askDue(model.app,who,"明天三點提醒我回電，另外幫晴禾選品記後天寄合約");
+    expect(r.body.actions).toHaveLength(2);
+    expect(r.body.doneReply || r.body.reply || "").not.toContain("沒有記到");
+  });
+
+  it.each<[string, string, string[], string[], string[]]>([
+    ["星期不算進鐘點", "下週二三點寄合約", [], [], ["三點"]],
+    ["週二十點是十點", "週二十點寄合約", [], [], ["十點"]],
+    ["後面的數量不是分鐘", "下午三點五家門市要寄", [], [], ["下午三點"]],
+    ["後面的日期不是分鐘", "下午3點 12/31 前寄", [], [], ["下午3點"]],
+    ["前面的日期不是鐘點", "12/1 3點寄", [], [], ["3點"]],
+    ["全形數字", "下午１５：３０寄", [], [], ["下午15:30"]],
+    ["模型只抄到半截", "下午三點半寄", ["三點"], [], ["下午三點半"]],
+    ["晚上十二點是半夜零點", "晚上十二點提醒我，後天寄", [], ["00:00"], []],
+    ["早上十點的提醒不扣晚上十點", "早上十點提醒，晚上十點寄", [], ["10:00"], ["晚上十點"]],
+    ["早一點不是一點鐘", "明天早一點寄，有一點急", [], [], []],
+    ["下午一點是一點鐘", "明天下午一點寄", [], [], ["下午一點"]],
+    ["只講時段", "明天下午寄", [], [], ["下午"]],
+  ])("沒記到的時刻：%s", (_name, said, modelTimes, watchTimes, expected) => {
+    expect(droppedTimeWords(said, modelTimes, ["寄合約"], watchTimes)).toEqual(expected);
+  });
+
+  it("所有時段、鐘點、分鐘與空白寫法：整個時刻都抓到，只被同一分鐘的提醒扣掉", () => {
+    const cn = (n: number): string => {
+      const ones = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+      return n < 10 ? (ones[n] ?? "") : `${n < 20 ? "" : (ones[Math.floor(n / 10)] ?? "")}十${ones[n % 10] ?? ""}`;
     };
-    for (const period of periods) {
-      for (const [index, hourText] of hours.entries()) {
-        for (const [minuteText, minute] of minuteForms) {
-          const word = `${period}${hourText}點${minuteText}`;
-          expect(scanTimeWords(`明天${word}寄合約`), word).toEqual([word]);
-          expect(timeMinutes(word), word).toBe(expected(period, index + 1, minute));
-        }
-      }
-      for (let hour = 1; hour <= 23; hour += 1) {
-        for (const minute of ["00", "05", "15", "30", "45", "59"]) {
-          const word = `${period}${hour}:${minute}`;
-          expect(scanTimeWords(`明天${word}寄合約`), word).toEqual([word]);
-          expect(timeMinutes(word), word).toBe(expected(period, hour, Number(minute)));
+    const clock = (minutes: number): string => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+    // 每個時段只放平常會說的鐘點；第三欄是 24 小時制要加的時數。
+    const periods: readonly (readonly [string, readonly number[], number])[] = [
+      ["早上", [6, 7, 8, 9, 10, 11], 0], ["上午", [8, 9, 10, 11], 0], ["清晨", [4, 5, 6], 0], ["凌晨", [1, 2, 3, 4, 5], 0],
+      ["中午", [11, 12], 0], ["中午", [1], 12], ["下午", [1, 2, 3, 4, 5, 6], 12], ["傍晚", [5, 6], 12],
+      ["晚上", [6, 7, 8, 9, 10, 11], 12], ["夜間", [8, 9, 10, 11], 12], ["凌晨", [12], -12], ["半夜", [12], -12], ["", [13, 18, 20, 21, 23], 0],
+    ];
+    const minutes: readonly (readonly [readonly string[], number])[] = [
+      [["點"], 0], [["點", "半"], 30], [["點", "一刻"], 15], [["點", "三刻"], 45], [["點", "零五", "分"], 5], [["點", "05", "分"], 5],
+      ...[5, 10, 15, 20, 30, 45, 59].flatMap((n): (readonly [readonly string[], number])[] => [[["點", cn(n), "分"], n], [["點", String(n), "分"], n]]),
+      ...[10, 15, 20, 30, 45, 59].flatMap((n): (readonly [readonly string[], number])[] => [[["點", cn(n)], n], [["點", String(n)], n], [[":", String(n)], n], [["：", String(n)], n]]),
+    ];
+    for (const [period, hours, shift] of periods) {
+      for (const hour of hours) {
+        for (const [tail, minute] of minutes) {
+          for (const hourText of [String(hour), cn(hour)]) {
+            for (const gap of ["", " "]) {
+              const word = [period, hourText, ...tail].filter((part) => part !== "").join(gap);
+              const at = (hour + shift) * 60 + minute;
+              const left = (watch: number): string[] => droppedTimeWords(`明天${word}寄合約`, [word], ["寄合約"], [clock(watch)]);
+              expect(left(at), word).toEqual([]);
+              expect(left((at + 1) % 1440), word).toEqual([word.replace("：", ":")]);
+              expect(left((at + 720) % 1440), word).toEqual([word.replace("：", ":")]);
+              expect(left(at - minute === at ? (at + 30) % 1440 : at - minute), word).toEqual([word.replace("：", ":")]);
+            }
+          }
         }
       }
     }
-    expect(timeMinutes("下午三點半")).toBe(15 * 60 + 30);
-    expect(timeMinutes("下午三點十五分")).toBe(15 * 60 + 15);
-    expect(timeMinutes("三點一刻")).toBe(3 * 60 + 15);
-    expect(timeMinutes("晚上十點三刻")).toBe(22 * 60 + 45);
   });
 });
