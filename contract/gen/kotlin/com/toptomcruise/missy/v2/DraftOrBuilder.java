@@ -696,4 +696,31 @@ public interface DraftOrBuilder extends
    */
   com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder getSimilarDealsOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+   * </pre>
+   *
+   * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
+   * @return Whether the suggestedCounterpart field is set.
+   */
+  boolean hasSuggestedCounterpart();
+  /**
+   * <pre>
+   * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+   * </pre>
+   *
+   * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
+   * @return The suggestedCounterpart.
+   */
+  com.toptomcruise.missy.v2.SuggestedCounterpart getSuggestedCounterpart();
+  /**
+   * <pre>
+   * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+   * </pre>
+   *
+   * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
+   */
+  com.toptomcruise.missy.v2.SuggestedCounterpartOrBuilder getSuggestedCounterpartOrBuilder();
 }

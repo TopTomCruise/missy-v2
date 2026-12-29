@@ -76,6 +76,10 @@ data class UploadDraftContext(
     val segmentCount: Int,
     val brandId: String,
     val dealId: String,
+    /** 票 #541：通話來源（phone_call / line_call）；空字串＝會議／未指定。 */
+    val source: String = "",
+    /** 票 #541：僅在 line_call、非私人且本機比對不到聯絡人時暫時帶上；電話號碼永不放在這裡。 */
+    val counterpartLineName: String = "",
 )
 
 interface CloudApi : DealPlanningApi, MorningBriefApi, WaitingMailApi, PendingMailApi, WatchApi, DealNoteApi, MeetingPrepApi, com.toptomcruise.missy.v2.data.brandimport.BrandImportApi {
@@ -116,6 +120,10 @@ interface CloudApi : DealPlanningApi, MorningBriefApi, WaitingMailApi, PendingMa
         revokePrivateDeletionId: String = "",
         /** 票 #435：會議已確認對應的商機；沒有就空字串。 */
         dealId: String = "",
+        /** 票 #541：通話來源（phone_call / line_call）；空字串＝會議／未指定。 */
+        source: String = "",
+        /** 票 #541：僅在 line_call、非私人且本機比對不到聯絡人時帶給模型判斷一次；電話號碼永不放在這裡。 */
+        counterpartLineName: String = "",
     ): Draft
     /** 票 #415：刪掉雲端這場錄音的草稿與整理出的內容；同一個編號重送結果一樣。 */
     suspend fun deletePrivateDraft(recordingId: String, bodyJson: String): Receipt =

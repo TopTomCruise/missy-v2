@@ -58,6 +58,7 @@ import com.toptomcruise.missy.v2.data.contact.ContactOrigin
 import com.toptomcruise.missy.v2.data.contact.CallMatchRules
 import com.toptomcruise.missy.v2.data.contact.CallSource
 import com.toptomcruise.missy.v2.data.contact.CallMatchedBy
+import com.toptomcruise.missy.v2.data.contact.CallPrefillState
 import com.toptomcruise.missy.v2.data.contact.LocalCallMatchRecord
 import com.toptomcruise.missy.v2.data.contact.allowsBlankName
 import com.toptomcruise.missy.v2.data.contact.requiresContactMethod
@@ -342,38 +343,29 @@ class Vault(
     /** 同一通只寫第一次：重送、重開都不覆寫配對結果。 */
     fun insertLocalCallMatchIfAbsent(record: LocalCallMatchRecord) {
         if (blockedRecording(record.recordingId)) return
-        q.insertLocalCallMatchIfAbsent(
-            recording_id = record.recordingId, source = record.source.name, matched_contact_id = record.matchedContactId,
-            matched_by = record.matchedBy?.name, phone_norm = record.phoneNorm, line_name_norm = record.lineNameNorm,
-            candidate_brand_ids = record.candidateBrandIds.joinToString(","), chosen_brand_id = record.chosenBrandId,
-            remember_prompted = if (record.rememberPrompted) 1L else 0L,
-            remembered_contact_id = record.rememberedContactId, brand_override_from = record.brandOverrideFrom)
+        q.insertLocalCallMatchIfAbsent(record.recordingId, record.source.name, record.matchedContactId, record.matchedBy?.name,
+            record.phoneNorm, record.lineNameNorm, record.candidateBrandIds.joinToString(","), record.chosenBrandId,
+            if (record.rememberPrompted) 1L else 0L, record.rememberedContactId, record.brandOverrideFrom,
+            record.prefillState.takeUnless { it == CallPrefillState.NONE }?.name.orEmpty(), if (record.brandAutoPrefilled) 1L else 0L,
+            record.suggestedName, record.suggestedOptions.joinToString("\n"), record.candidateContactIds.joinToString(","),
+            record.contactInitialName, record.contactInitialHash)
     }
-
     fun updateLocalCallMatch(record: LocalCallMatchRecord) {
         if (blockedRecording(record.recordingId)) return
-        q.updateLocalCallMatch(
-            matched_contact_id = record.matchedContactId, matched_by = record.matchedBy?.name, phone_norm = record.phoneNorm,
-            line_name_norm = record.lineNameNorm, candidate_brand_ids = record.candidateBrandIds.joinToString(","),
-            chosen_brand_id = record.chosenBrandId, remember_prompted = if (record.rememberPrompted) 1L else 0L,
-            remembered_contact_id = record.rememberedContactId, brand_override_from = record.brandOverrideFrom,
-            recording_id = record.recordingId)
+        q.updateLocalCallMatch(record.matchedContactId, record.matchedBy?.name, record.phoneNorm, record.lineNameNorm,
+            record.candidateBrandIds.joinToString(","), record.chosenBrandId, if (record.rememberPrompted) 1L else 0L,
+            record.rememberedContactId, record.brandOverrideFrom, record.prefillState.takeUnless { it == CallPrefillState.NONE }?.name.orEmpty(),
+            if (record.brandAutoPrefilled) 1L else 0L, record.suggestedName, record.suggestedOptions.joinToString("\n"),
+            record.candidateContactIds.joinToString(","), record.contactInitialName, record.contactInitialHash, record.recordingId)
     }
-
-    /** 原音 7 天到期：待記住的號碼與 LINE 名稱一起清掉。 */
     fun clearExpiredLocalCallMatchPending(nowMs: Long) { q.clearExpiredLocalCallMatchPending(nowMs) }
-
     private fun Local_call_match.toLocalCallMatch(): LocalCallMatchRecord = LocalCallMatchRecord(
-        recordingId = recording_id,
-        source = CallSource.entries.firstOrNull { it.name == source } ?: CallSource.PHONE_CALL,
-        matchedContactId = matched_contact_id,
-        matchedBy = matched_by?.let { raw -> CallMatchedBy.entries.firstOrNull { it.name == raw } },
-        phoneNorm = phone_norm, lineNameNorm = line_name_norm,
-        candidateBrandIds = candidate_brand_ids.split(',').filter { it.isNotBlank() },
-        chosenBrandId = chosen_brand_id?.takeIf { it.isNotBlank() },
-        rememberPrompted = remember_prompted == 1L, rememberedContactId = remembered_contact_id,
-        brandOverrideFrom = brand_override_from,
-    )
+        recording_id, CallSource.entries.firstOrNull { it.name == source } ?: CallSource.PHONE_CALL, matched_contact_id,
+        matched_by?.let { raw -> CallMatchedBy.entries.firstOrNull { it.name == raw } }, phone_norm, line_name_norm,
+        candidate_brand_ids.split(',').filter(String::isNotBlank), chosen_brand_id?.takeIf(String::isNotBlank),
+        remember_prompted == 1L, remembered_contact_id, brand_override_from, CallPrefillState.fromStored(prefill_state),
+        brand_auto_prefilled == 1L, suggested_name?.takeIf(String::isNotBlank), suggested_options.split('\n').filter(String::isNotBlank),
+        candidate_contact_ids.split(',').filter(String::isNotBlank), contact_initial_name?.takeIf(String::isNotBlank), contact_initial_hash?.takeIf(String::isNotBlank))
 
     /** 可選品牌清單唯一來源：案子、已命名或已確認的草稿品牌、雲端目錄；排除未確認的「未命名品牌」。 */
     fun selectableBrandNames(): LinkedHashMap<String, String> {
@@ -860,7 +852,8 @@ class Vault(
             snapshot.localCallMatch?.let {
                 q.insertLocalCallMatchIfAbsent(it.recording_id, it.source, it.matched_contact_id, it.matched_by, it.phone_norm,
                     it.line_name_norm, it.candidate_brand_ids, it.chosen_brand_id, it.remember_prompted, it.remembered_contact_id,
-                    it.brand_override_from)
+                    it.brand_override_from, it.prefill_state, it.brand_auto_prefilled, it.suggested_name, it.suggested_options,
+                    it.candidate_contact_ids, it.contact_initial_name, it.contact_initial_hash)
             }
             snapshot.meetingLabel?.let { q.insertMeetingLabelIfAbsent(it.recording_id, it.title, it.start_ms, it.end_ms) }
             snapshot.processing?.let { q.putProcessingState(it.recording_id, it.phase, it.detail, it.updated_at) }

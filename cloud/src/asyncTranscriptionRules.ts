@@ -4,6 +4,9 @@
  */
 import type { DraftSourceKind } from "./draftProtocol";
 
+export const MAX_LINE_NAME_CHARS = 64;
+export const MAX_LINE_NAME_HEADER_BYTES = 256;
+
 export interface AsyncDraftContext {
   readonly brandId: string;
   readonly dealId: string;
@@ -12,6 +15,8 @@ export interface AsyncDraftContext {
   readonly durationMs: number;
   readonly segmentCount: number;
   readonly source: DraftSourceKind;
+  /** 票 #541：僅在 line_call 排隊期間暫存，這份整理結束（成功或放棄）就清掉。 */
+  readonly counterpartLineName?: string;
 }
 
 export type AsyncJobStateName = "ACTIVE" | "COMPLETED" | "PARTIAL" | "WAITING_PULL" | "FAILED" | "EXPIRED";

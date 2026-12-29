@@ -268,7 +268,7 @@ class CallMatchRepositoryTest {
         assertEquals(listOf(brandA), contact.brandIds)
         assertNull(vault.localCallMatch(stored.recordingId)?.lineNameNorm)
         assertTrue(api.brandAssignCalls.none { it.bodyJson.contains(secretLine) })
-        assertTrue(api.draftCalls.none { it.toString().contains(secretLine) })
+        assertTrue(api.draftCalls.all { it.source == "line_call" && it.counterpartLineName == secretLine })
     }
 
 
@@ -530,11 +530,10 @@ class CallMatchRepositoryTest {
         val stored = acceptPhone("hnd_232_suggest", "0900-000-654")
         runBlocking { processing.process(stored.recordingId) }
         val draftId = "draft_suggest"
+        // 票 #541：對不到但模型有把握是既有品牌時，自動歸好並標明 Missy 填的，不需使用者按確認。
         val ui = runBlocking { firstNotNullOfDraft(draftId) }
-        assertEquals("晴禾選品", ui.callMatch?.suggestedBrandName)
-        assertEquals(null, ui.callMatch?.chosenBrandId)
-        assertNotNull(repository.confirmSuggestedCallBrand(draftId))
-        assertNull("確認也要等雲端回覆才寫 chosenBrandId", vault.localCallMatch(stored.recordingId)?.chosenBrandId)
+        assertEquals(brandA, ui.callMatch?.chosenBrandId)
+        assertTrue(ui.callMatch?.brandAutoPrefilled == true)
         clock.now += 4_000
         runBlocking { repository.flushCrossBrandAssignments() }
         val after = runBlocking { firstNotNullOfDraft(draftId) }

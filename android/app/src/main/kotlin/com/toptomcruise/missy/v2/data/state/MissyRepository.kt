@@ -52,6 +52,8 @@ import com.toptomcruise.missy.v2.data.contact.Contact
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
 import com.toptomcruise.missy.v2.data.contact.ContactOrigin
 import com.toptomcruise.missy.v2.data.contact.CallMatchRules
+import com.toptomcruise.missy.v2.data.contact.CallPrefillRules
+import com.toptomcruise.missy.v2.data.contact.CallPrefillState
 import com.toptomcruise.missy.v2.data.contact.CallSource
 import com.toptomcruise.missy.v2.data.contact.LocalCallMatchRecord
 import com.toptomcruise.missy.v2.data.contact.ContactStore
@@ -417,6 +419,7 @@ class MissyRepository(
     /** 票 #232：本機通話配對、記住狀態變了要讓草稿畫面重畫。 */
     private val callMatchRevision = MutableStateFlow(0L)
     private fun bumpCallMatch() { callMatchRevision.bumpRevision() }
+    internal fun notifyCallPrefillChanged() { bumpCallMatch(); contactCloud.sync.changed() }
     /** 事實動作（改成已確認、稍後）只在記憶體：開始、送出、成功或被拒都要讓品牌頁重畫。 */
     internal val factRevision = deals?.factRevision ?: MutableStateFlow(0L)
     /** 更新狀況（建議清單、送出中、套用）只在記憶體：變了就要讓案子頁重畫。 */
@@ -981,17 +984,22 @@ class MissyRepository(
 
     fun localCallMatch(recordingId: String): LocalCallMatchRecord? = vault.localCallMatch(recordingId)
 
-    /** 草稿已在本機：把單一品牌配對或已選好的品牌收斂成一次 AssignDraftBrand；已在路上不重送。 */
+    /** 草稿已在本機：先依 #541 套用自動預填（單一交易、冪等），再把單一品牌配對或已選好的品牌收斂成一次 AssignDraftBrand；已在路上不重送。 */
     fun ensureCallMatch(draftId: String) {
         reconcileCallMatch(draftId)
         val row = vault.draftRow(draftId) ?: return
-        val match = vault.localCallMatch(row.recording_id) ?: return
         val draft = vault.draft(draftId) ?: return
+        val match = applyCallPrefillAtomically(row.recording_id, draft, isPersonalCall(row.recording_id))
+            ?: vault.localCallMatch(row.recording_id) ?: return
         val chosen = match.chosenBrandId ?: return
         if (draft.brandId == chosen && draft.brandAssignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED) return
         val coordinator = deals ?: return
         if (coordinator.crossBrandAction(draftId) != null || coordinator.onlineAssignment(draftId) != null) return
-        coordinator.startCrossBrand(draftId, chosen, "", allowSameBrand = true)
+        val dealIdToKeep = dealIdToKeepForPrefill(match, draft, chosen)
+        coordinator.startCrossBrand(
+            draftId, chosen, dealIdToKeep, allowSameBrand = true,
+            allowUncachedDeal = dealIdToKeep.isNotBlank(), dealShortName = draft.dealShortName,
+        )
     }
 
     private fun confirmedBrandOf(draft: com.toptomcruise.missy.v2.Draft): String? = draft.brandId.takeIf {
@@ -1019,10 +1027,15 @@ class MissyRepository(
         val drafts = vault.allDrafts().mapNotNull { runCatching { vault.draft(it.draft_id) }.getOrNull() }
         var changed = false
         for (match in vault.allLocalCallMatches()) {
-            val brandId = drafts.firstOrNull { it.recordingId == match.recordingId }?.let(::confirmedBrandOf) ?: continue
-            if (brandId == match.chosenBrandId) continue
-            vault.updateLocalCallMatch(reconciled(match, brandId))
-            changed = true
+            val draft = drafts.firstOrNull { it.recordingId == match.recordingId } ?: continue
+            val brandId = confirmedBrandOf(draft) ?: continue
+            if (brandId != match.chosenBrandId) {
+                vault.updateLocalCallMatch(reconciled(match, brandId))
+                changed = true
+            }
+            if (match.suggestedName != null && match.prefillState == CallPrefillState.NONE) {
+                applyCallPrefillAtomically(match.recordingId, draft, isPersonalCall(match.recordingId))
+            }
         }
         if (changed) bumpCallMatch()
     }
@@ -1034,9 +1047,18 @@ class MissyRepository(
         if (brandId.isBlank() || !connectivity.isOnlineNow()) return null
         if (override && brandId == match.chosenBrandId) return null
         val id = deals?.startCrossBrand(draftId, brandId, "", allowSameBrand = true) ?: return null
-        if (override && match.chosenBrandId != null && match.chosenBrandId != brandId) {
-            vault.updateLocalCallMatch(match.copy(brandOverrideFrom = match.chosenBrandId))
+        if (override) {
+            vault.updateLocalCallMatch(
+                match.copy(
+                    brandOverrideFrom = if (match.chosenBrandId != null && match.chosenBrandId != brandId) match.chosenBrandId else match.brandOverrideFrom,
+                    brandAutoPrefilled = false,
+                    prefillState = if (match.brandAutoPrefilled || match.prefillState == CallPrefillState.AUTO_CREATED) CallPrefillState.USER_OVERRIDDEN else match.prefillState,
+                ),
+            )
             bumpCallMatch()
+        } else if (match.suggestedName != null && match.prefillState == CallPrefillState.NONE) {
+            vault.updateLocalCallMatch(match.copy(chosenBrandId = brandId, brandAutoPrefilled = false))
+            vault.draft(draftId)?.let { applyCallPrefillAtomically(row.recording_id, it, isPersonal = false) } ?: bumpCallMatch()
         }
         return id
     }
@@ -1057,7 +1079,10 @@ class MissyRepository(
     fun declineRememberCall(draftId: String): Boolean {
         val match = vault.draftRow(draftId)?.let { vault.localCallMatch(it.recording_id) } ?: return false
         if (match.rememberPrompted || match.candidateBrandIds.isNotEmpty()) return false
-        vault.updateLocalCallMatch(match.copy(rememberPrompted = true, phoneNorm = null, lineNameNorm = null))
+        vault.updateLocalCallMatch(
+            match.copy(rememberPrompted = true, phoneNorm = null, lineNameNorm = null, prefillState = CallPrefillState.USER_DECLINED,
+                suggestedName = null, suggestedOptions = emptyList(), candidateContactIds = emptyList()),
+        )
         bumpCallMatch()
         return true
     }
@@ -1080,7 +1105,7 @@ class MissyRepository(
         return contact
     }
 
-    /** 補姓名只更新已記住建立的那一位，其他欄位、品牌與來源保留；有了姓名就照聯絡人上雲的規則走。 */
+    /** 補姓名／改名字只更新已記住建立的那一位，其他欄位、品牌與來源保留；有了姓名就照聯絡人上雲的規則走。 */
     suspend fun saveCallContactName(draftId: String, rawName: String): ContactEditResult {
         val match = vault.draftRow(draftId)?.let { vault.localCallMatch(it.recording_id) }
         val contact = match?.rememberedContactId?.let(vault::contact)
@@ -1089,7 +1114,12 @@ class MissyRepository(
         val updated = ContactDraft(name, contact.brandIds, contact.phone, contact.companyPhone, contact.phoneExtension,
             contact.lineName, contact.email, contact.company, contact.title, contact.taxId, contact.origin)
         val result = contactCloud.edits.save(contact.id, null, updated, vault::updateContact)
-        if (result is ContactEditResult.Written && result.result is ContactWriteResult.Saved) bumpCallMatch()
+        if (result is ContactEditResult.Written && result.result is ContactWriteResult.Saved) {
+            if (match.prefillState == CallPrefillState.AUTO_CREATED) {
+                vault.updateLocalCallMatch(match.copy(prefillState = CallPrefillState.USER_OVERRIDDEN))
+            }
+            bumpCallMatch()
+        }
         return result
     }
 
@@ -2521,36 +2551,8 @@ class MissyRepository(
         )
     }
 
-    private fun callMatchUi(recordingId: String, draftId: String): CallMatchUi? {
-        val match = runCatching { vault.localCallMatch(recordingId) }.getOrNull() ?: return null
-        val draft = vault.draft(draftId) ?: return null
-        val cross = deals?.crossBrandAction(draftId)
-        val remembered = match.rememberedContactId != null
-        val contact = (match.rememberedContactId ?: match.matchedContactId)?.let { id -> runCatching { vault.contact(id) }.getOrNull() }
-        val lineName = if (match.source == CallSource.LINE_CALL) contact?.lineName?.takeIf { it.isNotBlank() } ?: match.lineNameNorm else null
-        val candidates = match.candidateBrandIds.map { id -> CallBrandUi(id, vault.brandNameOf(id).orEmpty()) }
-        val awaitingRemember = match.candidateBrandIds.isEmpty() && match.chosenBrandId != null &&
-            !match.rememberPrompted && (match.phoneNorm != null || match.lineNameNorm != null)
-        val pendingChoice = cross?.phase == CrossBrandPhase.WAITING_UNDO || cross?.phase == CrossBrandPhase.SENDING
-        val suggested = draft.brandAssignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED
-        return CallMatchUi(
-            source = match.source, lineName = lineName,
-            contactName = when { contact != null -> contact.name; remembered -> ""; else -> null },
-            contactTitle = contact?.title, remembered = remembered, awaitingRemember = awaitingRemember,
-            showCandidates = candidates.size > 1 && match.chosenBrandId == null && !pendingChoice && cross?.phase != CrossBrandPhase.FAILED,
-            matched = match.candidateBrandIds.isNotEmpty(),
-            suggestedBrandName = draft.brandDisplayName.takeIf { suggested && it.isNotBlank() && it != "未命名品牌" },
-            candidateBrands = candidates,
-            chosenBrandId = match.chosenBrandId, chosenBrandName = match.chosenBrandId?.let(vault::brandNameOf),
-            canChangeBrand = match.chosenBrandId != null && !awaitingRemember,
-            allBrands = knownBrands().map { CallBrandUi(it.id, it.name) },
-            brandSending = cross?.phase == CrossBrandPhase.SENDING,
-            brandRetryId = cross?.takeIf { it.phase == CrossBrandPhase.FAILED }?.clientMutationId,
-            brandRejection = cross?.takeIf { it.phase == CrossBrandPhase.FAILED }?.rejection,
-            brandError = cross?.takeIf { it.newBrand && it.phase == CrossBrandPhase.FAILED }?.failureMessage,
-            pendingBrandId = cross?.takeIf { !it.newBrand && it.phase != CrossBrandPhase.APPLIED }?.targetBrandId, pendingBrandName = cross?.takeIf { it.phase != CrossBrandPhase.APPLIED }?.targetBrandDisplayName?.takeIf { it.isNotBlank() },
-        )
-    }
+    private fun callMatchUi(recordingId: String, draftId: String): CallMatchUi? =
+        buildCallMatchUi(recordingId, draftId, deals?.crossBrandAction(draftId), knownBrands().map { CallBrandUi(it.id, it.name) })
 
     /**
      * 一張待辦的同步狀態：連網送出中／被拒的優先於佇列；

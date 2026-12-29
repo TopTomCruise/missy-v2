@@ -34,6 +34,7 @@ export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
   draft_auto_brand: "delete", // 票 #510：這場自動新建品牌的事實紀錄
   draft_auto_deal: "delete", // 票 #510：這場自動新建商機的事實紀錄
   draft_similar_candidate: "delete", // 票 #510：這場名稱相近的既有品牌／商機候選
+  draft_suggested_counterpart: "delete", // 票 #541：這場模型聽出的對方聯絡人建議（不含電話或 LINE 名稱）
   deal_stage_change: "keep", // 階段紀錄只增不改；自動改的那一列復原時刪，私人刪除只清原句與出處
   transcription_job: "delete", // 票 #486：非同步轉錄工作列記了 draft_id，草稿刪除時一起清
 };

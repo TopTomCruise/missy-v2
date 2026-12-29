@@ -682,6 +682,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
         source,
         rememberedTerms,
         request.contacts ?? [],
+        request.counterpartLineName,
       );
       const { result, run } = await complete(
         jsonCall(draftSystemPrompt(source), user, (raw) => materializeDraftPlan(raw, lines, request.timezone, rememberedTerms)),

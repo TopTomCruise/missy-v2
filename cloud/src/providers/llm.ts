@@ -103,6 +103,8 @@ export interface DraftRequest {
   readonly contacts?: readonly PlanContact[];
   /** 手機目前已記住的詞（只帶正確寫法，最多 200 個）：只用於這次 prompt 與過濾重複建議，不落地。 */
   readonly rememberedTerms?: readonly string[];
+  /** 票 #541：僅在 source = line_call、非私人且比對不到聯絡人時帶給模型判斷一次，不落地、不進日誌。 */
+  readonly counterpartLineName?: string;
 }
 
 export interface RewriteRequest {

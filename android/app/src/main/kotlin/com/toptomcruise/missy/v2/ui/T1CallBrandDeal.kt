@@ -309,7 +309,7 @@ fun CallBrandDealCard(
                         if (state.brandName.isNotBlank()) {
                             T1Text(state.brandName, MissyType.titleRow, modifier = Modifier.testTag("deal-brand-name"))
                         }
-                        T1Text("已先幫你填好", MissyType.label, MissyColors.textSecondary)
+                        T1Text(if (match.brandAutoPrefilled) "Missy 填的" else "已先幫你填好", MissyType.label, MissyColors.textSecondary)
                     }
                 }
                 Column(
@@ -317,7 +317,7 @@ fun CallBrandDealCard(
                         .background(MissyColors.sunken).padding(MissySpacing.x12),
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                 ) {
-                    T1Text("Missy 建議", MissyType.micro, MissyColors.textSecondary)
+                    T1Text(if (match.brandAutoPrefilled) "Missy 填的" else "Missy 建議", MissyType.micro, MissyColors.textSecondary)
                     T1Text(deal.shortName, MissyType.titleRow)
                 }
                 Row(
@@ -330,25 +330,35 @@ fun CallBrandDealCard(
                         onClick = onChangeBrandPicker,
                         modifier = Modifier.weight(1f).testTag("call-change-brand"),
                     )
-                    SmallPillButton(
-                        text = "確認",
-                        onClick = {
-                            if (state.brandConfirmed) actions.confirmDeal(draftId)
-                            else actions.confirmSuggestedCallBrand(draftId)
-                        },
-                        filled = true,
-                        enabled = if (state.brandConfirmed) deal.actions.confirm else online,
-                        fill = true,
-                        modifier = Modifier.weight(1f).testTag(
-                            if (state.brandConfirmed) "deal-action:CONFIRM:$draftId" else "call-confirm-brand",
-                        ),
-                    )
+                    if (match.brandAutoPrefilled) {
+                        SmallPillButton(
+                            text = "復原",
+                            onClick = { actions.undoCallPrefill(draftId) },
+                            enabled = !autoBusy,
+                            modifier = Modifier.weight(1f).testTag("call-prefill-undo"),
+                        )
+                    } else {
+                        SmallPillButton(
+                            text = "確認",
+                            onClick = {
+                                if (state.brandConfirmed) actions.confirmDeal(draftId)
+                                else actions.confirmSuggestedCallBrand(draftId)
+                            },
+                            filled = true,
+                            enabled = if (state.brandConfirmed) deal.actions.confirm else online,
+                            fill = true,
+                            modifier = Modifier.weight(1f).testTag(
+                                if (state.brandConfirmed) "deal-action:CONFIRM:$draftId" else "call-confirm-brand",
+                            ),
+                        )
+                    }
                 }
                 CallBrandDealSync(match, deal, actions, online)
             }
         }
 
         CallBrandDealStep.Confirmed -> {
+            val isAuto = deal.autoAssigned || match.canUndoPrefill
             Column(
                 Modifier.fillMaxWidth().padding(bottom = MissySpacing.x12).testTag("call-brand-deal-settled"),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
@@ -360,7 +370,7 @@ fun CallBrandDealCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
-                    Chip("已歸到", MissyColors.doneTint, MissyColors.done)
+                    Chip(if (match.canUndoPrefill) "Missy 填的" else "已歸到", if (match.canUndoPrefill) MissyColors.sunken else MissyColors.doneTint, if (match.canUndoPrefill) MissyColors.textPrimary else MissyColors.done)
                     T1Text(
                         listOf(state.brandName, deal.shortName).filter { it.isNotBlank() }.joinToString("・"),
                         MissyType.titleRow,
@@ -380,12 +390,15 @@ fun CallBrandDealCard(
                         onClick = onChangeBrandPicker,
                         modifier = Modifier.testTag("call-change-brand"),
                     )
-                    if (deal.autoAssigned) {
+                    if (isAuto) {
                         SmallPillButton(
-                            text = "復原歸屬",
-                            onClick = { actions.undoDraftAssignment(draftId) },
-                            enabled = online && !autoBusy,
-                            modifier = Modifier.testTag("deal-auto-undo"),
+                            text = if (match.canUndoPrefill) "復原" else "復原歸屬",
+                            onClick = {
+                                if (match.canUndoPrefill) actions.undoCallPrefill(draftId)
+                                else actions.undoDraftAssignment(draftId)
+                            },
+                            enabled = (match.canUndoPrefill || online) && !autoBusy,
+                            modifier = Modifier.testTag(if (match.canUndoPrefill) "call-prefill-undo" else "deal-auto-undo"),
                         )
                     }
                 }

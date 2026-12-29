@@ -68,6 +68,7 @@ import { MorningBriefActionSchema, PendingMailActionSchema } from "../../contrac
 import { DEAL_UPDATE_RETENTION_MS, MAX_UPDATE_INPUT_CHARS, estimateDealUpdateTokens, validateDealUpdateText } from "./dealUpdateProtocol";
 import { compileDraftLines, estimateDraftTokens, estimateTextTokens } from "./draftProtocol";
 import { draftRememberedTerms, draftSourceKind } from "./draftRouteInput";
+import { cleanCounterpartLineName } from "./transcriptionRequest";
 import { Ephemeral } from "./ephemeral";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
 import { ApiError, errorBody, toApiError, type ErrorClass } from "./errors";
@@ -1037,6 +1038,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const source = draftSourceKind(request.source);
     if (source === null) throw ApiError.badRequest("草稿來源不認得");
     const rememberedTerms = draftRememberedTerms(request.rememberedTerms);
+    // 票 #541：LINE 顯示名稱只在 line_call 送給模型判斷一次；不存 DB、不進日誌或錯誤訊息。
+    const counterpartLineName = source === "line_call" ? cleanCounterpartLineName(request.counterpartLineName) : undefined;
     const lines = compileDraftLines(
       request.transcript.map((segment) => ({
         speakerLabel: segment.speakerLabel,
@@ -1077,7 +1080,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       const contacts = await stub.contactCandidates(ctx, requestedBrandId);
       const meeting = { startedAt, timezone: request.timezone };
       // 配額預留要和實際送出的 prompt 同一份（含品牌、案子與聯絡人清單），不然會少扣。
-      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms, contacts);
+      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms, contacts, counterpartLineName);
       reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
 
       const draftingAt = deps.now();
@@ -1093,6 +1096,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         deals,
         contacts,
         rememberedTerms,
+        ...(counterpartLineName === undefined ? {} : { counterpartLineName }),
       });
       if (drafted.run !== undefined) {
         logDraft({

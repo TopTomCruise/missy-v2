@@ -301,8 +301,11 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
     var callNewDealKey by remember(draft.draftId) { mutableIntStateOf(0) }
     val autoAssigned = draft.deal?.autoAssigned == true
     val useUnifiedCard = callMatch != null && draft.deal != null && !autoAssigned
-    // 「改選」面板的「新增商機」與輸入框共用這一個條件：品牌已確認且合併卡在畫面上才出現。
-    val onCallNewDeal: (() -> Unit)? = if (useUnifiedCard && !callMatch?.chosenBrandId.isNullOrBlank()) ({ callNewDealKey++ }) else null
+    // 「改選」面板的「新增商機」與輸入框共用這一個條件：品牌已確認（非僅自動預填或送出中）且合併卡在畫面上才出現。
+    val onCallNewDeal: (() -> Unit)? = if (
+        useUnifiedCard && !callMatch?.chosenBrandId.isNullOrBlank() &&
+        callMatch?.brandAutoPrefilled != true && callMatch?.brandSync == null
+    ) ({ callNewDealKey++ }) else null
     var callSheet by remember(draft.draftId) {
         mutableStateOf<CallSheetKind?>(
             if (brandPickerSeed != null && callMatch?.chosenBrandId == null) CallSheetKind.Brand else null,
@@ -405,10 +408,17 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                     .padding(bottom = 112.dp),
             ) {
                 if (callMatch != null) {
+                    val cardState = if (useUnifiedCard && draft.deal != null) resolveCallBrandDealState(callMatch, draft.deal) else null
+                    val dealCardShowsUndo = cardState != null && (
+                        (cardState.step == CallBrandDealStep.Suggested && callMatch.brandAutoPrefilled) ||
+                            (cardState.step == CallBrandDealStep.Confirmed && (draft.deal?.autoAssigned == true || callMatch.canUndoPrefill))
+                        )
                     CallMatchCard(
                         draft, callMatch, onOpenName = { callSheet = CallSheetKind.Name },
                         onChangeBrand = { callSheet = CallSheetKind.ChangeBrand }, onOpenPager = { actions.openPagerById(draft.draftId) },
                         showChangeBrand = !useUnifiedCard,
+                        showUndoPrefill = !dealCardShowsUndo,
+                        actions = actions,
                     )
                     Spacer(Modifier.height(MissySpacing.x12))
                     if (useUnifiedCard && draft.deal != null) {

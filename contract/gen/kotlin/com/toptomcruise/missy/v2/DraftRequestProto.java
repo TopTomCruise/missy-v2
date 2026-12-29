@@ -48,7 +48,7 @@ public final class DraftRequestProto {
       "\n\034missy/v2/draft_request.proto\022\010missy.v2" +
       "\032\037google/protobuf/timestamp.proto\032\027missy" +
       "/v2/mutation.proto\032\031missy/v2/transcript." +
-      "proto\032\034missy/v2/transcription.proto\"\365\003\n\022" +
+      "proto\032\034missy/v2/transcription.proto\"\251\004\n\022" +
       "CreateDraftRequest\022\031\n\010brand_id\030\001 \001(\tR\007br" +
       "andId\022;\n\ntranscript\030\002 \003(\0132\033.missy.v2.Tra" +
       "nscriptSegmentR\ntranscript\0229\n\nstarted_at" +
@@ -61,20 +61,21 @@ public final class DraftRequestProto {
       "ceR\006source\022)\n\020remembered_terms\030\t \003(\tR\017re" +
       "memberedTerms\022;\n\032revoke_private_deletion" +
       "_id\030\n \001(\tR\027revokePrivateDeletionId\022\027\n\007de" +
-      "al_id\030\013 \001(\tR\006dealId\"{\n\022DeletePrivateDraf" +
-      "t\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.MutationR" +
-      "efR\010mutation\0222\n\005scope\030\002 \001(\0162\034.missy.v2.D" +
-      "raftDeletionScopeR\005scope*\237\001\n\013DraftSource" +
-      "\022\034\n\030DRAFT_SOURCE_UNSPECIFIED\020\000\022\030\n\024DRAFT_" +
-      "SOURCE_MEETING\020\001\022\033\n\027DRAFT_SOURCE_PHONE_C" +
-      "ALL\020\002\022\032\n\026DRAFT_SOURCE_LINE_CALL\020\003\022\037\n\033DRA" +
-      "FT_SOURCE_IMPORTED_AUDIO\020\004*_\n\022DraftDelet" +
-      "ionScope\022$\n DRAFT_DELETION_SCOPE_UNSPECI" +
-      "FIED\020\000\022#\n\037DRAFT_DELETION_SCOPE_DRAFT_ONL" +
-      "Y\020\001Bo\n\031com.toptomcruise.missy.v2B\021DraftR" +
-      "equestProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V" +
-      "2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006pr" +
-      "oto3"
+      "al_id\030\013 \001(\tR\006dealId\0222\n\025counterpart_line_" +
+      "name\030\014 \001(\tR\023counterpartLineName\"{\n\022Delet" +
+      "ePrivateDraft\0221\n\010mutation\030\001 \001(\0132\025.missy." +
+      "v2.MutationRefR\010mutation\0222\n\005scope\030\002 \001(\0162" +
+      "\034.missy.v2.DraftDeletionScopeR\005scope*\237\001\n" +
+      "\013DraftSource\022\034\n\030DRAFT_SOURCE_UNSPECIFIED" +
+      "\020\000\022\030\n\024DRAFT_SOURCE_MEETING\020\001\022\033\n\027DRAFT_SO" +
+      "URCE_PHONE_CALL\020\002\022\032\n\026DRAFT_SOURCE_LINE_C" +
+      "ALL\020\003\022\037\n\033DRAFT_SOURCE_IMPORTED_AUDIO\020\004*_" +
+      "\n\022DraftDeletionScope\022$\n DRAFT_DELETION_S" +
+      "COPE_UNSPECIFIED\020\000\022#\n\037DRAFT_DELETION_SCO" +
+      "PE_DRAFT_ONLY\020\001Bo\n\031com.toptomcruise.miss" +
+      "y.v2B\021DraftRequestProtoP\001\242\002\003MXX\252\002\010Missy." +
+      "V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tM" +
+      "issy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -89,7 +90,7 @@ public final class DraftRequestProto {
     internal_static_missy_v2_CreateDraftRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CreateDraftRequest_descriptor,
-        new java.lang.String[] { "BrandId", "Transcript", "StartedAt", "Timezone", "DurationMs", "SegmentCount", "MissingRanges", "Source", "RememberedTerms", "RevokePrivateDeletionId", "DealId", });
+        new java.lang.String[] { "BrandId", "Transcript", "StartedAt", "Timezone", "DurationMs", "SegmentCount", "MissingRanges", "Source", "RememberedTerms", "RevokePrivateDeletionId", "DealId", "CounterpartLineName", });
     internal_static_missy_v2_DeletePrivateDraft_descriptor =
       getDescriptor().getMessageTypes().get(1);
     internal_static_missy_v2_DeletePrivateDraft_fieldAccessorTable = new
