@@ -105,7 +105,11 @@ await Promise.all(
   Array.from({ length: concurrency }, async () => {
     while (next < cases.length) {
       if (budget.status().stopReason !== null) return;
+      const before = await probeDraftCredits(draftEval);
+      budget.observe({ failure: before.failure, credits_remaining_micros: before.creditsRemaining });
+      if (budget.status().stopReason !== null) return;
       const index = next++;
+      if (index >= cases.length) return;
       if (rows[index] !== undefined) continue;
       const row = await evaluate(cases[index]);
       rows[index] = row;

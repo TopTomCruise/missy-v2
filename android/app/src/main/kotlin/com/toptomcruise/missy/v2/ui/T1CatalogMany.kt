@@ -30,7 +30,7 @@ internal val catalogManyMeetingsDeal = catalogProgressDeal.copy(
             "executive_value_restatement" to com.toptomcruise.missy.v2.DealProgressEntry.newBuilder()
                 .setItemId("executive_value_restatement").setDone(true).setRevision(1).build(),
             "negotiation_outcome" to com.toptomcruise.missy.v2.DealProgressEntry.newBuilder()
-                .setItemId("negotiation_outcome").setDone(true).setNote("48 萬談定").setRevision(1).build(),
+                .setItemId("negotiation_outcome").setDone(true).setNote("48萬談定").setRevision(1).build(),
             "payment_terms" to com.toptomcruise.missy.v2.DealProgressEntry.newBuilder()
                 .setItemId("payment_terms").setRevision(1).setValue(
                     com.toptomcruise.missy.v2.DealTermValue.newBuilder().setPaymentTerms(
@@ -45,7 +45,7 @@ internal val catalogManyMeetingsDeal = catalogProgressDeal.copy(
                 ).build(),
             "cooperation_and_launch_timeline" to com.toptomcruise.missy.v2.DealProgressEntry.newBuilder()
                 .setItemId("cooperation_and_launch_timeline").setRevision(1).setValue(
-                    com.toptomcruise.missy.v2.DealTermValue.newBuilder().setText("3 月開始導入"),
+                    com.toptomcruise.missy.v2.DealTermValue.newBuilder().setText("3月開始導入"),
                 ).build(),
             "seal_process_timeline" to com.toptomcruise.missy.v2.DealProgressEntry.newBuilder()
                 .setItemId("seal_process_timeline").setRevision(1).setValue(
@@ -73,7 +73,7 @@ internal val catalogManyMeetingsDeal = catalogProgressDeal.copy(
         catalogAuto("draft_m2", "payment_method", "付款方式講好用匯款"),
         catalogAuto("draft_m2", "stage", "今天正式進入議價階段"),
         catalogAuto("draft_m3", "negotiation_outcome", "價格今天談定了"),
-        catalogAuto("draft_m3", "cooperation_and_launch_timeline", "雙方講定 3 月開始導入"),
+        catalogAuto("draft_m3", "cooperation_and_launch_timeline", "雙方講定 3月開始導入"),
         catalogAuto("draft_m3", "seal_process_timeline", "用印大概一週"),
         catalogAuto("draft_m3", "stage-won", "合約今天簽回來了", com.toptomcruise.missy.v2.DraftAutoState.DRAFT_AUTO_STATE_PENDING),
     ),
@@ -103,7 +103,7 @@ private fun catalogAuto(
                 .setPaymentMethod(com.toptomcruise.missy.v2.DealPaymentMethodOption.DEAL_PAYMENT_METHOD_OPTION_BANK_TRANSFER),
         ).build()
         key == "cooperation_and_launch_timeline" -> b.setKind(com.toptomcruise.missy.v2.DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS).setItemId(key).setTerm(
-            com.toptomcruise.missy.v2.DealTermValue.newBuilder().setText("3 月開始導入"),
+            com.toptomcruise.missy.v2.DealTermValue.newBuilder().setText("3月開始導入"),
         ).build()
         key == "seal_process_timeline" -> b.setKind(com.toptomcruise.missy.v2.DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS).setItemId(key).setTerm(
             com.toptomcruise.missy.v2.DealTermValue.newBuilder().setText("客戶內部用印一週"),

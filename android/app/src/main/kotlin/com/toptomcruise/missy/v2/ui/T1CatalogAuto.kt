@@ -12,7 +12,7 @@ internal val catalogAutoActions: List<DraftAutoAction> = listOf(
         .setKind(DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS)
         .setDraftId("draft_1")
         .setItemId("signing_date")
-        .setQuote("講定 1 月 8 日簽約")
+        .setQuote("講定1月8日簽約")
         .setOccurredAt(Timestamp.newBuilder().setSeconds(1_797_465_600L))
         .setState(DraftAutoState.DRAFT_AUTO_STATE_APPLIED)
         .setDealId("deal_wudian")

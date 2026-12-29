@@ -16,7 +16,7 @@ export async function probeDraftCredits(draftEval) {
 }
 
 export function makeEvalBudget(initialMicrosRaw) {
-  const initial = initialMicrosRaw === null || initialMicrosRaw === undefined ? null : BigInt(initialMicrosRaw);
+  let initial = initialMicrosRaw === null || initialMicrosRaw === undefined ? null : BigInt(initialMicrosRaw);
   let last = initial;
   let stopReason = null;
   return {
@@ -27,7 +27,9 @@ export function makeEvalBudget(initialMicrosRaw) {
         const value = BigInt(String(raw));
         if (initial === null) {
           // 第一次看到額度就當起點（僅在探測沒讀到時後備）。
-          return;
+          initial = value;
+          last = value;
+          return stopReason;
         }
         last = value;
         if (initial > 0n && initial - value >= initial / 4n) stopReason = stopReason ?? "credit_quarter_limit";
