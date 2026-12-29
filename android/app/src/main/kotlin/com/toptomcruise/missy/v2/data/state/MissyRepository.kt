@@ -519,6 +519,7 @@ class MissyRepository(
                 briefRevision, deals?.opportunities?.revision ?: MutableStateFlow(0L),
                 vault.dealRowsFlow(), // 票 #431：商機結案、有新紀錄或成交日，「今天先追」要跟著收
                 vault.dealSnapshotsFlow(),
+                vault.brandCacheFlow(),
                 vault.callSkips.skippedFlow(),
                 calendarCoordinator.changes,
                 armedRecording.revision,
@@ -2191,10 +2192,11 @@ class MissyRepository(
      * - 草稿列已經不在的不列（跟單件頁 dueTarget 打不開同一個條件）；本來就沒有草稿的照列。
      * - 期限只認 [DueReminder.dueDateOf]（只有 due_at 的也一樣），跟提醒、單件頁同一套。
      * - 換帳號不會混到別人：只讀這一組自己的 Vault。
-     * 今天的在前，過期的由近到遠。畫面只照這一份排。
+     * 逾期最久的在前，今天的在最後。畫面只照這一份排。
      */
     private fun dueTodos(today: java.time.LocalDate, nowMs: Long): List<HomeDueUi> {
         val draftIds = vault.allDrafts().map { it.draft_id }.toSet()
+        val branding = HomeDueBrandingIndex(vault)
         // 佇列一次分組，不替每一件待辦各查一次。
         val byEntity = vault.legacyWrites().groupBy { vault.syncEntityId(it) }
         return vault.allTodos()
@@ -2229,18 +2231,21 @@ class MissyRepository(
                 if (!listed) return@mapNotNull null
                 val date = DueReminder.dueDateOf(shown, zone()) ?: return@mapNotNull null
                 if (date.isAfter(today)) return@mapNotNull null
+                val (brandName, dealName) = branding.of(shown)
                 HomeDueUi(
                     todoId = shown.todoId,
                     draftId = shown.draftId,
                     text = shown.text,
+                    brandName = brandName,
+                    dealName = dealName,
                     dueDate = date.toString(),
                     todayIso = today.toString(),
                     // 走到這裡的 DONE／DISMISSED／稍後中只有被拒絕停住的那一種。
                     notSent = shown.state != TodoState.TODO_STATE_ADDED || TodoSnooze.isSnoozing(shown, nowMs),
                 )
             }
-            // ISO 當地日期字串可以直接比大小；遞減就是今天最前、過期由近到遠。
-            .sortedWith(compareByDescending<HomeDueUi> { it.dueDate }.thenBy { it.todoId })
+            // ISO 當地日期字串可以直接比大小；遞增就是逾期最久的最前、今天在最後。
+            .sortedWith(compareBy<HomeDueUi> { it.dueDate }.thenBy { it.todoId })
     }
 
     private fun card(row: DraftRow, startedAtMs: Long?, settings: Map<String, String>, nowMs: Long): DraftCardUi? {

@@ -4153,6 +4153,8 @@ class T1Presenter(
                 HomeDueView(
                     todoId = due.todoId,
                     text = due.text,
+                    brandName = due.brandName,
+                    dealName = due.dealName,
                     dateLabel = when {
                         date == null -> due.dueDate
                         date == today -> "今天"

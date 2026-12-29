@@ -309,7 +309,7 @@ data class HomeView(
     val snoozedDrafts: List<DraftCardView> = emptyList(),
     val handledToday: List<DraftCardView> = emptyList(),
     val handledEarlier: List<DraftCardView> = emptyList(),
-    /** 今天或更早到期、已加入的待辦；今天的在前，過期的由近到遠。 */
+    /** 今天或更早到期、已加入的待辦；逾期最久的在前，今天的在最後。 */
     val dueTodos: List<HomeDueView> = emptyList(),
     /** 手機沒有通知權限；清單裡有東西時，清單上面才提示。 */
     val notificationDenied: Boolean = false,
@@ -330,6 +330,10 @@ data class HomeDueView(
     val dateLabel: String,
     val today: Boolean,
     val notSent: Boolean = false,
+    /** 空字串＝還沒歸品牌。 */
+    val brandName: String = "",
+    /** 沒有歸商機時空字串。 */
+    val dealName: String = "",
 )
 
 data class InterruptedView(

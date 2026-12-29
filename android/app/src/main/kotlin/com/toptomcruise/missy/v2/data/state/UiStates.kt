@@ -65,7 +65,7 @@ data class HomeUi(
     val handledToday: List<DraftCardUi>,
     /** 已處理收據：更早的場次，首頁收成一列。 */
     val handledEarlier: List<DraftCardUi>,
-    /** 今天或更早到期、已加入的待辦；今天的在前，過期的由近到遠。 */
+    /** 今天或更早到期、已加入的待辦；逾期最久的在前，今天的在最後。 */
     val dueTodos: List<HomeDueUi> = emptyList(),
     /** 票 #431：首頁最上面的「今天先追」。 */
     val brief: HomeBriefUi = HomeBriefUi(),
@@ -91,6 +91,10 @@ data class HomeDueUi(
     val todoId: String,
     val draftId: String,
     val text: String,
+    /** 這件待辦現在歸的品牌；空字串＝還沒歸品牌。 */
+    val brandName: String = "",
+    /** 這件待辦現在歸的商機短名稱；沒有歸商機時空字串。 */
+    val dealName: String = "",
     val dueDate: String,
     val todayIso: String,
     /** 完成被雲端拒絕、還停在沒送出：列留在首頁，點進去可以再送一次。 */
