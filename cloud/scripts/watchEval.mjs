@@ -10,6 +10,14 @@ import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import {
+  evalApiKey,
+  makeStopOnLimitFetch,
+  markUnrunCases,
+  resolveEvalProvider,
+  resolveMaxRequests,
+} from "./evalBudget.mjs";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE_PATH = resolve(HERE, "fixtures", "watch-eval.json");
 
@@ -65,9 +73,16 @@ function checkCase(item, answer, now) {
 }
 
 async function main() {
-  const apiKey = process.env.OPENKODO_API_KEY ?? "";
-  if (!apiKey) {
-    console.error("缺少環境變數 OPENKODO_API_KEY");
+  const argv = process.argv.slice(2);
+  let provider;
+  let apiKey;
+  let maxRequests;
+  try {
+    provider = resolveEvalProvider(argv, process.env);
+    apiKey = evalApiKey(provider, process.env);
+    maxRequests = resolveMaxRequests(argv, process.env);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
   }
   const { createServer } = await import("vite");
@@ -75,35 +90,13 @@ async function main() {
   const server = await createServer({ root: CLOUD_ROOT, configFile: false, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
   try {
     const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
-    const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
+    const { llmSpecOf, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
     const { answerChat } = await server.ssrLoadModule("/src/chatLoop.ts");
 
     const fixture = JSON.parse(await readFile(FIXTURE_PATH, "utf8"));
-    const spec = whitelistedSpecs().find((c) => c.kind === "llm");
-    if (!spec) throw new Error("缺少 llm endpoint");
-
-    let startCredits = null;
-    let lastCredits = null;
-    let stoppedReason = null;
-
-    // 包一層單線 fetch：紀錄剩餘額度標頭，遇 429 立刻停、用掉四分之一立刻停。
-    const guardedFetch = async (url, init) => {
-      const res = await fetch(url, init);
-      const hdr = res.headers.get("x-openkodo-credits-remaining-micros");
-      if (hdr !== null) {
-        const value = Number(hdr);
-        if (Number.isFinite(value)) {
-          if (startCredits === null) startCredits = value;
-          lastCredits = value;
-        }
-      }
-      if (res.status === 429) {
-        stoppedReason = "HTTP 429 立刻停止，不重試";
-      }
-      return res;
-    };
-
-    const llm = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), { apiKey, fetch: guardedFetch });
+    const spec = llmSpecOf(provider);
+    const budget = makeStopOnLimitFetch({ provider, maxRequests });
+    const llm = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), { apiKey, fetch: budget.fetch, attempts: 1, retryDelayMs: 0 });
     const now = new Date();
     const expandedWatches = fixture.watches.map((w) => ({
       ...w,
@@ -111,13 +104,9 @@ async function main() {
       expiresOn: expandDate(w.expiresOn, now),
     }));
 
-    const results = [];
+    const rawResults = [];
     for (const item of fixture.cases) {
-      if (stoppedReason) break;
-      if (startCredits !== null && lastCredits !== null && startCredits - lastCredits >= startCredits / 4) {
-        stoppedReason = `已用掉四分之一額度（start=${startCredits}, now=${lastCredits}）`;
-        break;
-      }
+      if (budget.atLimit()) break;
       const lookups = {
         todos: async () => [],
         brands: async () => fixture.brands.map((b) => ({ brandId: b.brandId, name: b.displayName, stage: 1, lastContact: "" })),
@@ -145,15 +134,21 @@ async function main() {
         },
         lookups,
       });
+      const stopReason = budget.status().stopReason;
+      if (stopReason !== null) {
+        rawResults.push({ id: item.id, category: item.category, ok: false, failed: stopReason, problems: [`提早停止: ${stopReason}`] });
+        console.log(`STOP ${item.id} (${item.category}): ${stopReason}`);
+        break;
+      }
       if (!res.ok) {
-        results.push({ id: item.id, category: item.category, ok: false, problems: [`呼叫失敗: ${res.failure}`] });
+        rawResults.push({ id: item.id, category: item.category, ok: false, problems: [`呼叫失敗: ${res.failure}`] });
         console.log(`FAIL ${item.id} (${item.category}): ${res.failure}`);
-        if (stoppedReason) break;
+        if (budget.atLimit()) break;
         continue;
       }
       const problems = checkCase(item, res.value, now);
       const ok = problems.length === 0;
-      results.push({
+      rawResults.push({
         id: item.id,
         category: item.category,
         ok,
@@ -164,15 +159,21 @@ async function main() {
         problems,
       });
       console.log(`${ok ? "PASS" : "FAIL"} ${item.id} (${item.category}) ${ok ? "" : problems.join("；")}`);
+      if (budget.atLimit()) break;
     }
 
-    const passed = results.filter((r) => r.ok).length;
-    console.log(`\n總計：${passed}/${results.length} 通過${stoppedReason ? `（提早停止：${stoppedReason}）` : ""}`);
-    if (startCredits !== null) console.log(`credits: start=${startCredits} last=${lastCredits} spent=${startCredits - lastCredits}`);
-    const outIdx = process.argv.indexOf("--out");
-    if (outIdx >= 0 && process.argv[outIdx + 1]) {
-      await writeFile(process.argv[outIdx + 1], JSON.stringify({ passed, total: results.length, stoppedReason, startCredits, lastCredits, results }, null, 2));
+    const results = markUnrunCases(fixture.cases, rawResults);
+    const passed = rawResults.filter((r) => r.ok).length;
+    const untested = results.filter((r) => r.status === "未測").length;
+    const credits = budget.status();
+    const stoppedReason = budget.effectiveStopReason();
+    console.log(`\n總計：${passed}/${fixture.cases.length} 通過，未測 ${untested}，已送請求 ${credits.requestsSent}/${credits.maxRequests}${stoppedReason ? `（提早停止：${stoppedReason}）` : ""}`);
+    if (credits.initialMicros !== null) console.log(`credits: start=${credits.initialMicros} last=${credits.lastMicros} spent=${credits.spentMicros}`);
+    const outIdx = argv.indexOf("--out");
+    if (outIdx >= 0 && argv[outIdx + 1]) {
+      await writeFile(argv[outIdx + 1], JSON.stringify({ provider, passed, total: fixture.cases.length, untested, stoppedReason, credits, results }, null, 2));
     }
+    if (stoppedReason !== null) process.exitCode = 1;
   } finally {
     await server.close();
   }
