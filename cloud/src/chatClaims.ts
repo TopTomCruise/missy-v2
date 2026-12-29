@@ -11,7 +11,7 @@ const ACTION_WORD = /新增|建|加|開始|開啟|開好|打開|錄|收音|更�
 /** 出現這些就是在講結果，「想、要、可以」之類的字救不回來。 */
 const RESULT_WORD = /已|了(?!解)|完成|成功|搞定|好了|正在/;
 const INVITING = /想|要|請|可以|能|如果|還是|需要|是否/;
-export const DECLINING = /不能|不會|不行|不了|不到|不在|不支援|還不|記不住|沒有?地方|無法|沒辦法|沒有辦法|自己/;
+export const DECLINING = /不能|不會|不行|不了|不到|不在|不支援|還不|無法|沒辦法|沒有辦法|自己/;
 /** 「先幫你記成待辦」：這一則真的要記待辦時是實話，手機接著就寫。 */
 const NOTED_TODO = /記(?:成|為|進|到|下)?待辦/;
 /** 「新增品牌」後面不接名字＝在介紹能做什麼，不是在說某一家。 */
@@ -138,8 +138,9 @@ export function withoutNoTool(reply: string, brandNames: readonly string[], acti
   return kept.length === clauses.length ? reply : tidy(kept);
 }
 
-/** 只留做不到的那幾段：卡片就是回答時，模型自己的話裡只有這些還得讓他看到。 */
-export const declinedPart = (reply: string): string => tidy(clausesOf(reply).filter((clause) => DECLINING.test(clause)));
+/** 只留提問和做不到的那幾段：陳述句裡的「好、我會注意」這類答應都不留。 */
+export const askedOrDeclined = (reply: string): string =>
+  tidy(clausesOf(reply).filter((clause) => /[？?]|嗎/.test(clause) || DECLINING.test(clause)));
 
 /** 查到的答案接上手機要補的那句；要補的是提問時，原句裡的提問拿掉（整段只問一個）。 */
 export function followedBy(spoken: string, added: string): string {

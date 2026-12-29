@@ -5,7 +5,7 @@ import { createGeminiProfileAudioClient } from "../src/providers/profileAudio";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import type { Env } from "../src/env";
 import { silentWav, toneWav } from "./profile-wav";
-import { call, makeApp, tokenFor, uniqueWorkspace } from "./support";
+import { call, makeApp, quotaUsage, tokenFor, uniqueWorkspace } from "./support";
 
 /**
  * 票 #495：錄一段自我介紹。整段音檔交給 Gemini Helium 聽（不另轉文字稿），
@@ -176,5 +176,31 @@ describe("錄一段自我介紹", () => {
     const { app, requests } = appHearing({ heard: true, changes: [] });
     expect((await call(app, "POST", "/v1/profile/audio", { raw: toneWav(1) })).status).toBe(401);
     expect(requests).toHaveLength(0);
+  });
+
+  it("自我介紹超過全域每日音訊分鐘上限不外呼", async () => {
+    const { app, requests } = appHearing({ heard: true, changes: [], question: "" });
+    const result = await call(app, "POST", "/v1/profile/audio", {
+      token: await tokenFor(uniqueWorkspace()), raw: toneWav(61),
+      headers: { "content-type": "audio/wav" },
+      bindings: { AUDIO_MINUTES_PER_DAY: "1" },
+    });
+    expect.soft(result.status).toBe(429);
+    expect(requests.length).toBe(0);
+  });
+
+  it("聽成了才算音訊分鐘數；上游失敗或沒聲音把預扣的退回", async () => {
+    const token = await tokenFor(uniqueWorkspace());
+    const used = async () => (await quotaUsage()).audioMs;
+    const before = await used();
+
+    const heard = appHearing({ heard: true, changes: [], question: "" });
+    expect((await listen(heard.app, token, toneWav(3))).status).toBe(200);
+    expect(await used()).toBe(before + 3000);
+
+    const broken = appHearing({ heard: true, changes: [] }, "failed");
+    expect((await listen(broken.app, token, toneWav(3))).status).toBe(502);
+    expect((await listen(heard.app, token, silentWav(3))).status).toBe(200);
+    expect(await used()).toBe(before + 3000);
   });
 });

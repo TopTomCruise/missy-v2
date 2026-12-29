@@ -150,25 +150,77 @@ describe("對話記住自我介紹", () => {
   });
 });
 
-/** 票 #495：習慣、語氣現在沒地方存。模型判斷後直說記不住，程式不能把這句當成「說做了」濾掉。 */
+/** 票 #495：習慣、語氣現在沒地方存。模型判斷後給 `unkept`，那句由程式講，不靠回話怎麼措辭。 */
 describe("記不住的事照實說", () => {
-  it.each(["回信語氣這類習慣，我目前還記不住。", "這個我目前沒有地方存。"])("沒有要做的事：「%s」原樣給他", async (honest) => {
-    const { send } = await chat(() => ({ reply: honest, actions: [] }));
+  const UNKEPT = "習慣和語氣這類做法我目前還記不住，之後不會照著做。";
 
-    const result = await send([user("以後回他信的時候語氣不要太客氣")]);
+  it.each(["", "好，之後幫你回信會短一點。", "回信語氣這種偏好，我目前記不起來。"])(
+    "沒有要做的事，模型寫「%s」：只講固定那句，不答應",
+    async (wrote) => {
+      const { send } = await chat(() => ({ reply: wrote, actions: [], unkept: true }));
 
-    expect(result.body.reply).toBe(honest);
-  });
+      const result = await send([user("以後回他信的時候語氣不要太客氣")]);
 
-  it("同一句還改了自我介紹：卡片之外，記不住的那一段照樣講，其他話不留", async () => {
+      expect(result.body.reply).toBe(UNKEPT);
+    },
+  );
+
+  it("同一句還改了自我介紹：卡片之外照樣講記不住", async () => {
     const { send } = await chat(() => ({
-      reply: "公司我記好了，回信語氣我目前還記不住。",
+      reply: "回信語氣這種偏好，我目前記不起來。",
       actions: [update({ company: "禾川包材" })],
+      unkept: true,
     }));
 
     const result = await send([user("我換到禾川包材了，以後回信短一點")]);
 
     expect(result.body.actions?.map((item) => item.action)).toEqual(["profile.update"]);
-    expect(result.body.reply).toBe("回信語氣我目前還記不住。");
+    expect(result.body.doneReply || result.body.reply).toBe(UNKEPT);
+  });
+
+  it("同一句還要新增品牌：寫成了和沒寫成時都看得到", async () => {
+    const { send } = await chat(() => ({
+      reply: "",
+      actions: [{ action: "brand.create", fields: { displayName: "青川木作" } }],
+      unkept: true,
+    }));
+
+    const result = await send([user("新增品牌青川木作，以後回信短一點")]);
+
+    expect(result.body.reply).toBe(UNKEPT);
+    expect((result.body as { notes?: string }).notes).toBe(UNKEPT);
+  });
+
+  it("同一句還得問他一件事：問題留著", async () => {
+    const { send } = await chat(() => ({ reply: "好的，我會注意。要改成什麼公司名？", actions: [], unkept: true }));
+
+    const result = await send([user("我換公司了，以後回信短一點")]);
+
+    expect(result.body.reply).toBe(`要改成什麼公司名？${UNKEPT}`);
+  });
+});
+
+/** 票 #495 審查退修：同一句改完又要列出；改自我介紹時順帶講的習慣。 */
+describe("同一句改完還要做別的", () => {
+  it("改完再列出時，後面的卡不能把剛存的公司換回舊名", async () => {
+    const { send } = await chat(() => ({ reply: "", actions: [update({ company: "禾川包材" }), show] }), { company: "霽雲算力" });
+
+    const result = await send([user("我換到禾川包材了，改完列給我看")]);
+
+    const actions = result.body.actions ?? [];
+    const index = actions.findIndex((item) => item.action === "profile.update");
+    expect(index).toBeGreaterThanOrEqual(0);
+    expect(actions.slice(index + 1).some((item) => item.profileShow?.profile?.company === "霽雲算力")).toBe(false);
+  });
+});
+
+describe("查自我介紹", () => {
+  it("不加上模型編的否定句", async () => {
+    const { send } = await chat(() => ({ reply: "你不在台北上班。", actions: [show] }), { company: "霽雲算力" });
+
+    const result = await send([user("你記得我什麼")]);
+
+    expect(result.body.actions?.[0]?.profileShow?.profile).toEqual({ company: "霽雲算力" });
+    expect(result.body.reply ?? "").toBe("");
   });
 });

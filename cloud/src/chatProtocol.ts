@@ -7,9 +7,19 @@ import capabilities from "../../contract/ai-capabilities.json";
 import { MAX_BRAND_DISPLAY_NAME_CHARS, normalizeBrandDisplayName } from "./brands";
 import { MAX_CONTACT_NAME_CHARS, MAX_CONTACT_TITLE_CHARS } from "./contacts";
 import { MAX_DEAL_SHORT_NAME_CHARS, normalizeDealShortName } from "./deals";
-import { mergedProfile, onlyProfile, profileShow, profileUpdate, meLine, type ProfileContext, type ProfilePlanned } from "./chatProfile";
+import {
+  meLine,
+  mergedProfile,
+  onlyProfile,
+  profileShow,
+  profileUpdate,
+  UNKEPT_REPLY,
+  withoutRepeatedShow,
+  type ProfileContext,
+  type ProfilePlanned,
+} from "./chatProfile";
 import { bare, fold } from "./chatText";
-import { DECLINING, declinedPart, followedBy, withoutClaims, withoutDoneTalk, withoutNoTool, withoutUnbacked } from "./chatClaims";
+import { askedOrDeclined, DECLINING, followedBy, withoutClaims, withoutDoneTalk, withoutNoTool, withoutUnbacked } from "./chatClaims";
 import type { ChatAsk } from "./chatOptions";
 import { dueWithinTable, droppedTimeWords, MAX_TODO_TEXT_CHARS, timeDroppedReply } from "./chatTodos";
 import { formatDateTable } from "./draftProtocol";
@@ -737,11 +747,10 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
       } else if (result.reply !== "") problem = `${problem}${result.reply}`;
     }
   }
-  const result = ordered(actions, pointed);
+  const result = ordered(withoutRepeatedShow(actions), pointed);
   if (result.left > 0) problem ??= overLimitReply(result.left);
   const planned = placed(result.actions);
-  const wrote = typeof plan["reply"] === "string" ? toTaiwanTraditional(plan["reply"].trim()) : "";
-  const said = onlyProfile(planned) ? declinedPart(wrote) : wrote;
+  const said = typeof plan["reply"] === "string" && !onlyProfile(planned) ? toTaiwanTraditional(plan["reply"].trim()) : "";
   const todoContents = planned.flatMap((action) => (action.action === "todo.add" || action.action === "todo.changeDue" ? [action.text] : []));
   if (todoContents.length > 0) {
     const latest = context.turns.filter((turn) => turn.role === "user").at(-1)?.text ?? "";
@@ -763,23 +772,28 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   const known = [...names, ...(sentence.records ?? []).map((record) => record.text)];
   const filtered = sentence.queried ? withoutDoneTalk(said, known, planned) : withoutClaims(said, known, notesTodo);
   // 沒有動作就是在回答：答案裡的「寄」多半是資料（待辦原文），照原本的過濾就好。
-  const spoken = planned.length === 0 ? filtered : withoutNoTool(filtered, names, planned, sentence.queried);
+  const checked = planned.length === 0 ? filtered : withoutNoTool(filtered, names, planned, sentence.queried);
+  // 他講了記不住的習慣（模型判斷）：沒有要做的事時，模型的陳述句不留，免得一邊答應一邊說記不住。
+  const unkept = plan["unkept"] === true;
+  const spoken = unkept && planned.length === 0 && !sentence.queried ? askedOrDeclined(checked) : checked;
+  const tell = (line: string): string => (unkept ? followedBy(line, UNKEPT_REPLY) : line);
   // 期限沒填要說，但他叫你做、你做不到的那句也不能被蓋掉。
   const noted = note === null ? spoken : `${DECLINING.test(spoken) ? spoken.replace(/[。！!]?$/, "。") : ""}${note}`;
   // 查過資料的那一句，事實不能被「要問哪一家」「期限沒填」蓋掉。
   const added = problem === null && note === null ? null : `${problem ?? ""}${note ?? ""}`;
-  const reply = sentence.queried && added !== null ? followedBy(spoken, added) : (problem === null ? noted : `${problem}${note ?? ""}`);
+  const reply = tell(sentence.queried && added !== null ? followedBy(spoken, added) : (problem === null ? noted : `${problem}${note ?? ""}`));
   const silent = reply === "" && planned.length === 0 && sentence.cards === 0;
   // 有東西沒照做就沒有「做完那句」：模型以為全做了。
   const backed = planned.length === 0 || problem !== null ? "" : withoutUnbacked(said, known, planned, sentence.queried);
-  const done = withoutNoTool(backed, names, planned, sentence.queried);
+  const acted = withoutNoTool(backed, names, planned, sentence.queried);
+  const done = acted === "" || note === null ? acted : followedBy(acted, note);
   const asker = planned.length > 0 || silent ? null : added === null ? "model" : asking;
   return {
     ...(asker === null ? {} : { ask: asker }),
     reply: silent ? (sentence.queried ? NOT_FOUND_REPLY : NOTHING_REPLY) : reply,
-    doneReply: note === null || done === "" ? done : followedBy(done, note),
-    notes: planned.length === 0 ? "" : (added ?? ""),
-    ...(added === null ? {} : { program: added }),
+    doneReply: done === "" ? "" : tell(done),
+    notes: planned.length === 0 ? "" : tell(added ?? ""),
+    ...(added === null && !unkept ? {} : { program: tell(added ?? "") }),
     actions: planned,
   };
 }

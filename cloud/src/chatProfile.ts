@@ -67,7 +67,16 @@ export function mergedProfile(entries: readonly (Record<string, unknown> | null)
   return entries.flatMap((item) => (item === updates[0] ? [{ action: "profile.update", fields }] : updates.includes(item) ? [] : [item]));
 }
 
-/** 只有自我介紹的動作時，卡片就是回答：模型自己寫的話只留做不到的那幾段（其他的可能漏講或多講）。 */
+/** 習慣和語氣還沒有地方存（#460 之前）：模型判斷他講的是這一類時，由程式講這一句。 */
+export const UNKEPT_REPLY = "習慣和語氣這類做法我目前還記不住，之後不會照著做。";
+
+/**
+ * 同一句有改動又要列出：改好那張卡本來就列整份。另外再列會拿改之前讀到的舊內容，手機接著把它當成最新的記下來。
+ */
+export const withoutRepeatedShow = <T extends { readonly action: string }>(actions: readonly T[]): readonly T[] =>
+  actions.some((item) => item.action === "profile.update") ? actions.filter((item) => item.action !== "profile.show") : actions;
+
+/** 只有自我介紹的動作時，卡片就是回答：模型自己寫的話不顯示（它可能漏講或多講）。 */
 export const onlyProfile = (actions: readonly { readonly action: string }[]): boolean =>
   actions.length > 0 && actions.every((item) => item.action.startsWith("profile."));
 

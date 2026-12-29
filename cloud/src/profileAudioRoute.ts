@@ -66,8 +66,9 @@ export async function handleProfileAudio(input: {
 
   const directory = input.env.DIRECTORY.get(input.env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
   const reserved = estimateProfileAudioTokens(wav.durationMs);
+  const audioMs = Math.ceil(wav.durationMs);
   const spent = await directory.spend({
-    audioMs: 0,
+    audioMs,
     tokens: reserved,
     audioLimitMs: positiveInt(input.env.AUDIO_MINUTES_PER_DAY, DEFAULT_AUDIO_MINUTES_PER_DAY) * 60_000,
     tokenLimit: positiveInt(input.env.LLM_TOKENS_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY),
@@ -75,6 +76,7 @@ export async function handleProfileAudio(input: {
   });
   if (!spent.ok) throw ApiError.quota(spent.details);
   let used = 0;
+  let listened = false;
   try {
     const result = await client.listen({
       workspaceId: input.ctx.workspaceId,
@@ -91,9 +93,12 @@ export async function handleProfileAudio(input: {
     }
     const heard = materializeHeard(result.value, current);
     if (heard === null) throw new ApiError("upstream_unavailable", UNAVAILABLE);
+    listened = true;
     return reply(heard);
   } finally {
-    if (used !== reserved) await directory.settle({ day: spent.day, audioMsDelta: 0, tokensDelta: used - reserved });
+    // 沒聽成就不收分鐘數（同分段上傳失敗）；token 照上游回報的結算。
+    const audioMsDelta = listened ? 0 : -audioMs;
+    if (used !== reserved || audioMsDelta !== 0) await directory.settle({ day: spent.day, audioMsDelta, tokensDelta: used - reserved });
   }
 }
 
