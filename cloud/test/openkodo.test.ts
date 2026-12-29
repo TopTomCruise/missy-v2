@@ -406,6 +406,27 @@ describe("沒讀到使用者內容的回應不會被收下（票 #398）", () =>
   });
 
   // 真模型實測：必填清單沒送到，查完收尾常常只寫 reply，卡片和要新增的事都沒了。
+  it("對話：唯讀查詢漏帶 ack 仍可先查，finish 漏帶 ack 仍不收", async () => {
+    const input = {
+      ...chatInput(),
+      ackOptional: ["search_todos"],
+      tools: [
+        { name: "search_todos", description: "查待辦", parameters: { type: "object", properties: { keyword: { type: "string" } } } },
+        ...chatInput().tools,
+      ],
+    };
+    const query = { name: "search_todos", args: { keyword: "合約" } };
+    const accepted = await client(fakeUpstream(() => toolReply([query], null)).fetch).chat(input);
+    expect(accepted.ok).toBe(true);
+    if (accepted.ok) expect(accepted.value.toolCalls[0]).toMatchObject({ name: "search_todos", arguments: { keyword: "合約" } });
+
+    const wrongAck = await client(fakeUpstream(() => toolReply([query], "00000000")).fetch).chat(input);
+    expect(wrongAck.ok).toBe(false);
+
+    const rejected = await client(fakeUpstream(() => toolReply([finish("好的")], null)).fetch).chat(input);
+    expect(rejected.ok).toBe(false);
+  });
+
   it("對話：工具自己的必填欄位照樣送給模型，再加上核對碼", async () => {
     const upstream = fakeUpstream((request) => toolReply([finish("好的")], checkCodeOf(request)));
     const input = chatInput();

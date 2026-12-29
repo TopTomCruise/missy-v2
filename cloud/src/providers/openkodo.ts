@@ -128,6 +128,7 @@ function acknowledgedCalls(
   calls: readonly WireToolCall[],
   code: string,
   done: boolean,
+  ackOptional: readonly string[] = [],
 ): { readonly ok: true; readonly value: ChatToolCall[] } | { readonly ok: false; readonly code: DraftCallFailure } {
   const parsed: ChatToolCall[] = [];
   let acknowledgedCount = 0;
@@ -145,7 +146,8 @@ function acknowledgedCalls(
     if (JSON.stringify(args).includes(code)) return { ok: false, code: "no_ack" };
     parsed.push({ id: call.id, name: call.name, arguments: args });
   }
-  return acknowledgedCount > 0 ? { ok: true, value: parsed } : { ok: false, code: "no_ack" };
+  // 唯讀查詢漏帶 ack 仍可先執行；最後的 finish 一定要 ack，確保模型讀到這次的使用者訊息。
+  return acknowledgedCount > 0 || calls.every((call) => ackOptional.includes(call.name)) ? { ok: true, value: parsed } : { ok: false, code: "no_ack" };
 }
 
 function randomHex(): string {
@@ -634,7 +636,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
           },
           judge(streamed) {
             if (streamed.toolCalls.length === 0) return { ok: false, code: "unusable" };
-            const calls = acknowledgedCalls(streamed.toolCalls, code, streamed.done);
+            const calls = acknowledgedCalls(streamed.toolCalls, code, streamed.done, request.ackOptional);
             return calls.ok ? { ok: true, value: { toolCalls: calls.value, reasoning: streamed.reasoning } } : calls;
           },
         };

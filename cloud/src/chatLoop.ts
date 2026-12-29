@@ -253,7 +253,8 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
       const messages = stepMessages(llmContext.messages);
       const last = messages.at(-1);
       if (exhausted && last?.role === "tool") messages[messages.length - 1] = { ...last, content: `${last.content}\n${ROUNDS_USED_NOTE}` };
-      const step = await llm.chat({ workspaceId, traceId, context, system, messages, tools, deadlineAt });
+      const ackOptional = session.tools.map((tool) => tool.spec.name);
+      const step = await llm.chat({ workspaceId, traceId, context, system, messages, tools, ackOptional, deadlineAt });
       if (step.usage !== undefined) {
         reported = true;
         spent.promptTokens += step.usage.promptTokens;
