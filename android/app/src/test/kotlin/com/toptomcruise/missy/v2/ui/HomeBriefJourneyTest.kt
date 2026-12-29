@@ -6,7 +6,9 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -156,19 +158,31 @@ class HomeBriefJourneyTest {
     }
 
     @Test
-    fun 首頁最上面列出三家品牌商機理由與下一步() {
+    fun 首頁最上面列出三家品牌商機與下一步_收合不超半螢幕且不露出理由() {
         show()
         awaitCard("brief_c")
 
         waitForText("今天先追")
         waitForText("3 家")
         waitForText("山霧美業・會員系統")
-        waitForText("報價 12/19 寄出，6 天沒有新往來")
         waitForText("打給林經理，問報價看得怎麼樣")
+        compose.onAllNodes(textContains("報價 12/19 寄出，6 天沒有新往來")).assertCountEquals(0)
+        compose.onAllNodes(textContains("看這個商機")).assertCountEquals(0)
+        assertEquals(
+            "已收合",
+            compose.onNodeWithTag("brief-card:brief_a").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
         val tops = listOf("brief_a", "brief_b", "brief_c").map {
             compose.onNodeWithTag("brief-card:$it").fetchSemanticsNode().positionInRoot.y
         }
         assertEquals("照雲端給的先後", tops.sorted(), tops)
+        val firstTop = compose.onNodeWithTag("brief-card:brief_a").getUnclippedBoundsInRoot().top
+        val lastBottom = compose.onNodeWithTag("brief-card:brief_c").getUnclippedBoundsInRoot().bottom
+        val totalHeightDp = (lastBottom - firstTop).value
+        assertTrue(
+            "三張收合在 Pixel 7 100% 不超過半個螢幕 (457.5dp)，實測 ${totalHeightDp}dp",
+            totalHeightDp <= 457.5f,
+        )
     }
 
     private fun strangerMail() {
@@ -489,11 +503,98 @@ class HomeBriefJourneyTest {
     }
 
     @Test
-    fun 點卡片打開那個商機() {
+    fun 點卡片原地展開看完整下一步理由與看這個商機_再點收回() {
+        val longNextStep = "打給林經理確認報價單有沒有收到，順便問下週二方便約主管一起看導入時程嗎"
+        api.brief = brief(
+            item("a", "山霧美業", "會員系統", "報價 12/19 寄出，6 天沒有新往來", longNextStep),
+            api.brief.getItems(1),
+            api.brief.getItems(2),
+        )
+        show()
+        awaitCard("brief_a")
+        assertCardState("brief_a", "已收合")
+
+        compose.onNodeWithTag("brief-card:brief_a").performScrollTo().performClick()
+        compose.waitUntil(5_000) { cardState("brief_a") == "已展開" }
+        waitForText("報價 12/19 寄出，6 天沒有新往來")
+        compose.onNodeWithTag("brief-open-deal:brief_a").performScrollTo().assertIsDisplayed()
+        assertEquals(
+            "完整下一步只出現一次，不重複",
+            1,
+            compose.onNodeWithTag("brief-card:brief_a").fetchSemanticsNode().config
+                .getOrNull(SemanticsProperties.Text).orEmpty()
+                .count { it.text.replace('\u00A0', ' ').replace("\u2060", "") == longNextStep },
+        )
+        assertCardState("brief_b", "已收合")
+        assertEquals(null, presenter.ui.value.dealPage)
+        assertTrue(api.createdTodos.isEmpty())
+        assertTrue(api.briefActions.isEmpty())
+
+        compose.onNodeWithTag("brief-card:brief_a").performScrollTo().performClick()
+        compose.waitUntil(5_000) {
+            cardState("brief_a") == "已收合" &&
+                compose.onAllNodes(textContains("報價 12/19 寄出，6 天沒有新往來")).fetchSemanticsNodes().isEmpty() &&
+                compose.onAllNodes(hasTestTag("brief-open-deal:brief_a")).fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(null, presenter.ui.value.dealPage)
+        assertTrue(api.createdTodos.isEmpty())
+        assertTrue(api.briefActions.isEmpty())
+    }
+
+    @Test
+    fun 展開狀態下仍可左右滑復原與長按移除() {
+        show()
+        awaitCard("brief_a")
+
+        compose.onNodeWithTag("brief-card:brief_a").performScrollTo().performClick()
+        compose.waitUntil(5_000) { cardState("brief_a") == "已展開" }
+        compose.onNodeWithTag(swipe("brief_a")).performScrollTo().performTouchInput {
+            down(center)
+            repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(width * 0.025f, 0f), delayMillis = 60) }
+            up()
+        }
+        compose.waitForIdle()
+        assertCardState("brief_a", "已展開")
+        assertTrue(api.createdTodos.isEmpty())
+        assertTrue(api.briefActions.isEmpty())
+
+        compose.swipeCard(swipe("brief_a"), right = true)
+        cardGone("brief_a")
+        waitForText("已加入今天的待辦")
+        undo()
+        awaitCard("brief_a")
+
+        compose.onNodeWithTag("brief-card:brief_a").performScrollTo().performClick()
+        compose.waitUntil(5_000) { cardState("brief_a") == "已展開" }
+        compose.swipeCard(swipe("brief_a"), right = false)
+        cardGone("brief_a")
+        waitForText("明天早上再提")
+        undo()
+        awaitCard("brief_a")
+
+        compose.onNodeWithTag("brief-card:brief_b").performScrollTo().performClick()
+        compose.waitUntil(5_000) { cardState("brief_b") == "已展開" }
+        remove("brief_b")
+        cardGone("brief_b")
+        send()
+        awaitPresenter { vault.todo("todo_case")?.state == TodoState.TODO_STATE_DISMISSED }
+    }
+
+    @Test
+    fun 點看這個商機打開那個商機_返回首頁保留展開狀態() {
         show()
         awaitCard("brief_c")
         compose.onNodeWithTag("brief-card:brief_c").performScrollTo().performClick()
+        compose.waitUntil(5_000) { cardState("brief_c") == "已展開" }
+        assertEquals(null, presenter.ui.value.dealPage)
+
+        compose.onNodeWithTag("brief-open-deal:brief_c").performScrollTo().performClick()
         awaitPresenter { presenter.ui.value.dealPage?.dealId == "deal_c" }
+
+        presenter.goBack()
+        awaitCard("brief_c")
+        assertCardState("brief_c", "已展開")
+        assertCardState("brief_a", "已收合")
     }
 
     @Test
@@ -505,10 +606,11 @@ class HomeBriefJourneyTest {
         cardGone("brief_a")
         send()
         awaitCard("brief_a")
+        assertCardState("brief_a", "已收合")
 
         api.briefActionFailure = null
         compose.waitUntilAtLeastOneExists(hasContentDescription("重試"), 5_000)
-        compose.onNode(hasContentDescription("重試")).performScrollTo().performClick()
+        compose.onNode(hasContentDescription("重試")).performScrollTo().assertIsDisplayed().performClick()
         cardGone("brief_a")
         assertEquals("同一筆重送", 1, api.briefActions.map { it.mutation.clientMutationId }.distinct().size)
     }
@@ -615,6 +717,14 @@ class HomeBriefJourneyTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    private fun cardState(itemId: String): String? =
+        compose.onAllNodes(hasTestTag("brief-card:$itemId")).fetchSemanticsNodes().firstOrNull()
+            ?.config?.getOrNull(SemanticsProperties.StateDescription)
+
+    private fun assertCardState(itemId: String, expected: String) {
+        assertEquals(expected, cardState(itemId))
     }
 
     private fun awaitCard(itemId: String) {
