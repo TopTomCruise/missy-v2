@@ -386,16 +386,26 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                         onPartial = { session.sheet = SheetKind.Partial },
                     )
                 }
-                draft.deal?.let { deal ->
+                val autoAssigned = draft.deal?.autoAssigned == true
+                if (draft.deal != null && !autoAssigned) {
                     DealAssignmentCard(
-                        deal,
+                        draft.deal,
                         draft.draftId,
                         actions,
                         online = ui.sync.online,
+                        autoBusy = draft.autoBusy,
                         brandPickerSeed = if (callMatch == null) brandPickerSeed else null,
                         showCrossBrandSync = callMatch == null,
                     )
                 }
+                DraftMissyAutoSection(
+                    draft,
+                    online = ui.sync.online,
+                    busy = draft.autoBusy,
+                    includeAssignmentCard = autoAssigned,
+                    brandPickerSeed = if (callMatch == null) brandPickerSeed else null,
+                    actions = actions,
+                )
                 if (draft.terminologySuggestions.isNotEmpty()) {
                     Column(
                         Modifier.fillMaxWidth(),

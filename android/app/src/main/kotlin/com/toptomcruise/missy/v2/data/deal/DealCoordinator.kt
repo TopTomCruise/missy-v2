@@ -484,8 +484,7 @@ class DealCoordinator(
             draft = draft,
             availability = DealAssignmentAvailability(
                 // 確認只給系統先猜、而且猜得到案子的那一張卡。
-                confirm = draft.assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED &&
-                    draft.dealId.isNotBlank(),
+                confirm = draft.assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED && draft.dealId.isNotBlank() && draft.autoAssignmentState != com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED,
                 pick = true,
                 // 開新案要有品牌：新案一定掛在這個品牌底下。
                 create = draft.brandId.isNotBlank(),
@@ -1273,6 +1272,7 @@ class DealCoordinator(
                     brandDisplayName = server.brandDisplayName,
                     brandAssignmentStatus = server.brandAssignmentStatus,
                     brandAssignmentSource = server.brandAssignmentSource,
+                    autoAssignmentState = server.autoAssignmentState,
                 )
                 vault.clearSetting("deal_last:${action.draftId}")
             }
@@ -1464,6 +1464,7 @@ class DealCoordinator(
             suggestedShortName = serverDraft.suggestedDealShortName,
             brandId = serverDraft.brandId,
             brandDisplayName = serverDraft.brandDisplayName,
+            autoAssignmentState = serverDraft.autoAssignmentState,
         )
         val deal = result?.takeIf { it.hasDeal() }?.deal
         if (deal != null) {
@@ -1472,7 +1473,6 @@ class DealCoordinator(
         }
         vault.clearSetting("deal_last:$draftId")
     }
-
     /**
      * 雲端明確拒絕（404／409／400）：先補拉雲端草稿還原正確歸屬；補拉失敗就回滾這批 pending
      * 歸案列的 preimage、清掉本機暫存案與 deal_last，且不留下無人能處理的 REJECTED 列。
@@ -1499,6 +1499,7 @@ class DealCoordinator(
                     suggestedShortName = serverDraft.suggestedDealShortName,
                     brandId = serverDraft.brandId,
                     brandDisplayName = serverDraft.brandDisplayName,
+                    autoAssignmentState = serverDraft.autoAssignmentState,
                 )
                 vault.clearSetting("deal_last:$draftId")
             }

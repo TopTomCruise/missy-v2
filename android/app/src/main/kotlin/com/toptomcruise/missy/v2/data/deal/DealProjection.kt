@@ -16,6 +16,7 @@ import com.toptomcruise.missy.v2.ExpectedCloseBasis
 import com.toptomcruise.missy.v2.ExpectedCloseOrigin
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.DraftAutoAssignmentState
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
@@ -190,6 +191,8 @@ object DealProjection {
         val brandDisplayName = crossTarget?.targetBrandDisplayName?.takeIf { it.isNotBlank() } ?: draft.brandDisplayName
         val dealId = crossTarget?.targetDealId ?: pendingTarget?.displayDealId ?: draft.dealId
         val shortName = crossTarget?.targetDealShortName ?: pendingTarget?.displayShortName ?: draft.dealShortName
+        val autoAssigned = crossTarget == null && pendingTarget == null &&
+            draft.autoAssignmentState == DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED
         // 等復原／送出中先照使用者的動作顯示；新品牌沒有案子、或復原到原本未歸，都是未歸案。
         val status = when {
             crossTarget != null -> if (crossTarget.newBrand) {
@@ -198,6 +201,7 @@ object DealProjection {
                 crossTarget.placement.status
             }
             pendingTarget != null -> DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+            autoAssigned -> DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
             else -> draft.assignmentStatus
         }
         val selectable = selectableSummaries(vault, brandId, nowMs, displayFact)
@@ -236,6 +240,7 @@ object DealProjection {
             dealId = dealId,
             shortName = shortName,
             status = status,
+            autoAssigned = autoAssigned,
             suggestedShortName = draft.suggestedDealShortName,
             choices = choices,
             allChoices = allChoices,
@@ -368,8 +373,17 @@ object DealProjection {
         val localTodoCards = LinkedHashMap<String, TodoCard>()
         val localTodos = LinkedHashMap<String, DealTodoUi>()
         for ((draftId, draft) in drafts) {
-            if (draft.dealId != dealId) continue
             for (todo in vault.todos(draftId)) {
+                val undoneSuggestion = todo.state == com.toptomcruise.missy.v2.TodoState.TODO_STATE_SUGGESTED &&
+                    todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNDONE
+                val belongs = if (todo.dealId.isNotBlank()) {
+                    todo.dealId == dealId && !undoneSuggestion
+                } else {
+                    draft.dealId == dealId &&
+                        todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED &&
+                        draft.autoAssignmentState == com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNSPECIFIED
+                }
+                if (!belongs) continue
                 localTodoCards[todo.todoId] = todo
                 // 跟草稿頁、首頁共用同一個稍後喚回規則；被更新狀況收掉的那張留成收據。
                 val shown = dealVisibleTodo(displayTodo(todo), nowMs) ?: continue
@@ -401,7 +415,6 @@ object DealProjection {
             }
             for (todo in snapshot.todosList) {
                 val assigned = localDraftDeals[todo.draftId]
-                if (assigned != null && assigned != dealId) continue
                 val localCard = localTodoCards[todo.todoId]
                 if (localCard != null) {
                     // 快照與本機列恰好在同一個套用交易的提交前後被讀到（票 #297）：

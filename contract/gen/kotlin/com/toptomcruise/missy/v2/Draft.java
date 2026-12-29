@@ -49,6 +49,7 @@ private static final long serialVersionUID = 0L;
     brandAssignmentSource_ = 0;
     suggestedBrandName_ = "";
     terminologySuggestions_ = java.util.Collections.emptyList();
+    autoAssignmentState_ = 0;
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -1048,6 +1049,47 @@ private static final long serialVersionUID = 0L;
     return occurredAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : occurredAt_;
   }
 
+  public static final int AUTO_ASSIGNMENT_STATE_FIELD_NUMBER = 28;
+  private int autoAssignmentState_ = 0;
+  /**
+   * <pre>
+   * 票 #508：Missy 直接歸到商機的狀態；assignment_status 仍是 SUGGESTED 讓舊版 App 仍能改選。
+   * </pre>
+   *
+   * <code>.missy.v2.DraftAutoAssignmentState auto_assignment_state = 28 [json_name = "autoAssignmentState"];</code>
+   * @return The enum numeric value on the wire for autoAssignmentState.
+   */
+  @java.lang.Override public int getAutoAssignmentStateValue() {
+    return autoAssignmentState_;
+  }
+  /**
+   * <pre>
+   * 票 #508：Missy 直接歸到商機的狀態；assignment_status 仍是 SUGGESTED 讓舊版 App 仍能改選。
+   * </pre>
+   *
+   * <code>.missy.v2.DraftAutoAssignmentState auto_assignment_state = 28 [json_name = "autoAssignmentState"];</code>
+   * @return The autoAssignmentState.
+   */
+  @java.lang.Override public com.toptomcruise.missy.v2.DraftAutoAssignmentState getAutoAssignmentState() {
+    com.toptomcruise.missy.v2.DraftAutoAssignmentState result = com.toptomcruise.missy.v2.DraftAutoAssignmentState.forNumber(autoAssignmentState_);
+    return result == null ? com.toptomcruise.missy.v2.DraftAutoAssignmentState.UNRECOGNIZED : result;
+  }
+
+  public static final int AUTO_ACTIONS_ENABLED_FIELD_NUMBER = 29;
+  private boolean autoActionsEnabled_ = false;
+  /**
+   * <pre>
+   * 票 #508：這份草稿建立時啟用自動歸案與待辦（上線前舊草稿為 false，不補做）。
+   * </pre>
+   *
+   * <code>bool auto_actions_enabled = 29 [json_name = "autoActionsEnabled"];</code>
+   * @return The autoActionsEnabled.
+   */
+  @java.lang.Override
+  public boolean getAutoActionsEnabled() {
+    return autoActionsEnabled_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -1142,6 +1184,12 @@ private static final long serialVersionUID = 0L;
     }
     if (((bitField0_ & 0x00000010) != 0)) {
       output.writeMessage(27, getOccurredAt());
+    }
+    if (autoAssignmentState_ != com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNSPECIFIED.getNumber()) {
+      output.writeEnum(28, autoAssignmentState_);
+    }
+    if (autoActionsEnabled_ != false) {
+      output.writeBool(29, autoActionsEnabled_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -1251,6 +1299,14 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(27, getOccurredAt());
     }
+    if (autoAssignmentState_ != com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNSPECIFIED.getNumber()) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(28, autoAssignmentState_);
+    }
+    if (autoActionsEnabled_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(29, autoActionsEnabled_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -1330,6 +1386,9 @@ private static final long serialVersionUID = 0L;
       if (!getOccurredAt()
           .equals(other.getOccurredAt())) return false;
     }
+    if (autoAssignmentState_ != other.autoAssignmentState_) return false;
+    if (getAutoActionsEnabled()
+        != other.getAutoActionsEnabled()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -1420,6 +1479,11 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + OCCURRED_AT_FIELD_NUMBER;
       hash = (53 * hash) + getOccurredAt().hashCode();
     }
+    hash = (37 * hash) + AUTO_ASSIGNMENT_STATE_FIELD_NUMBER;
+    hash = (53 * hash) + autoAssignmentState_;
+    hash = (37 * hash) + AUTO_ACTIONS_ENABLED_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getAutoActionsEnabled());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -1657,6 +1721,8 @@ private static final long serialVersionUID = 0L;
         occurredAtBuilder_.dispose();
         occurredAtBuilder_ = null;
       }
+      autoAssignmentState_ = 0;
+      autoActionsEnabled_ = false;
       return this;
     }
 
@@ -1832,6 +1898,12 @@ private static final long serialVersionUID = 0L;
             ? occurredAt_
             : occurredAtBuilder_.build();
         to_bitField0_ |= 0x00000010;
+      }
+      if (((from_bitField0_ & 0x08000000) != 0)) {
+        result.autoAssignmentState_ = autoAssignmentState_;
+      }
+      if (((from_bitField0_ & 0x10000000) != 0)) {
+        result.autoActionsEnabled_ = autoActionsEnabled_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -2108,6 +2180,12 @@ private static final long serialVersionUID = 0L;
       if (other.hasOccurredAt()) {
         mergeOccurredAt(other.getOccurredAt());
       }
+      if (other.autoAssignmentState_ != 0) {
+        setAutoAssignmentStateValue(other.getAutoAssignmentStateValue());
+      }
+      if (other.getAutoActionsEnabled() != false) {
+        setAutoActionsEnabled(other.getAutoActionsEnabled());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -2335,6 +2413,16 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x04000000;
               break;
             } // case 218
+            case 224: {
+              autoAssignmentState_ = input.readEnum();
+              bitField0_ |= 0x08000000;
+              break;
+            } // case 224
+            case 232: {
+              autoActionsEnabled_ = input.readBool();
+              bitField0_ |= 0x10000000;
+              break;
+            } // case 232
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -5911,6 +5999,121 @@ private static final long serialVersionUID = 0L;
         occurredAt_ = null;
       }
       return occurredAtBuilder_;
+    }
+
+    private int autoAssignmentState_ = 0;
+    /**
+     * <pre>
+     * 票 #508：Missy 直接歸到商機的狀態；assignment_status 仍是 SUGGESTED 讓舊版 App 仍能改選。
+     * </pre>
+     *
+     * <code>.missy.v2.DraftAutoAssignmentState auto_assignment_state = 28 [json_name = "autoAssignmentState"];</code>
+     * @return The enum numeric value on the wire for autoAssignmentState.
+     */
+    @java.lang.Override public int getAutoAssignmentStateValue() {
+      return autoAssignmentState_;
+    }
+    /**
+     * <pre>
+     * 票 #508：Missy 直接歸到商機的狀態；assignment_status 仍是 SUGGESTED 讓舊版 App 仍能改選。
+     * </pre>
+     *
+     * <code>.missy.v2.DraftAutoAssignmentState auto_assignment_state = 28 [json_name = "autoAssignmentState"];</code>
+     * @param value The enum numeric value on the wire for autoAssignmentState to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAutoAssignmentStateValue(int value) {
+      autoAssignmentState_ = value;
+      bitField0_ |= 0x08000000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #508：Missy 直接歸到商機的狀態；assignment_status 仍是 SUGGESTED 讓舊版 App 仍能改選。
+     * </pre>
+     *
+     * <code>.missy.v2.DraftAutoAssignmentState auto_assignment_state = 28 [json_name = "autoAssignmentState"];</code>
+     * @return The autoAssignmentState.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DraftAutoAssignmentState getAutoAssignmentState() {
+      com.toptomcruise.missy.v2.DraftAutoAssignmentState result = com.toptomcruise.missy.v2.DraftAutoAssignmentState.forNumber(autoAssignmentState_);
+      return result == null ? com.toptomcruise.missy.v2.DraftAutoAssignmentState.UNRECOGNIZED : result;
+    }
+    /**
+     * <pre>
+     * 票 #508：Missy 直接歸到商機的狀態；assignment_status 仍是 SUGGESTED 讓舊版 App 仍能改選。
+     * </pre>
+     *
+     * <code>.missy.v2.DraftAutoAssignmentState auto_assignment_state = 28 [json_name = "autoAssignmentState"];</code>
+     * @param value The autoAssignmentState to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAutoAssignmentState(com.toptomcruise.missy.v2.DraftAutoAssignmentState value) {
+      if (value == null) { throw new NullPointerException(); }
+      bitField0_ |= 0x08000000;
+      autoAssignmentState_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #508：Missy 直接歸到商機的狀態；assignment_status 仍是 SUGGESTED 讓舊版 App 仍能改選。
+     * </pre>
+     *
+     * <code>.missy.v2.DraftAutoAssignmentState auto_assignment_state = 28 [json_name = "autoAssignmentState"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAutoAssignmentState() {
+      bitField0_ = (bitField0_ & ~0x08000000);
+      autoAssignmentState_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private boolean autoActionsEnabled_ ;
+    /**
+     * <pre>
+     * 票 #508：這份草稿建立時啟用自動歸案與待辦（上線前舊草稿為 false，不補做）。
+     * </pre>
+     *
+     * <code>bool auto_actions_enabled = 29 [json_name = "autoActionsEnabled"];</code>
+     * @return The autoActionsEnabled.
+     */
+    @java.lang.Override
+    public boolean getAutoActionsEnabled() {
+      return autoActionsEnabled_;
+    }
+    /**
+     * <pre>
+     * 票 #508：這份草稿建立時啟用自動歸案與待辦（上線前舊草稿為 false，不補做）。
+     * </pre>
+     *
+     * <code>bool auto_actions_enabled = 29 [json_name = "autoActionsEnabled"];</code>
+     * @param value The autoActionsEnabled to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAutoActionsEnabled(boolean value) {
+
+      autoActionsEnabled_ = value;
+      bitField0_ |= 0x10000000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #508：這份草稿建立時啟用自動歸案與待辦（上線前舊草稿為 false，不補做）。
+     * </pre>
+     *
+     * <code>bool auto_actions_enabled = 29 [json_name = "autoActionsEnabled"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAutoActionsEnabled() {
+      bitField0_ = (bitField0_ & ~0x10000000);
+      autoActionsEnabled_ = false;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.Draft)

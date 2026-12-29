@@ -208,9 +208,9 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         home = home,
         recording = recording,
         processing = processing,
-        draft = if (id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3) || id in BRAND_PICKER_STATES) {
+        draft = if (id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3, T1StateId.S5) || id in BRAND_PICKER_STATES) {
             when (id) {
-                T1StateId.S1 -> draft?.copy(
+                T1StateId.S1, T1StateId.S5 -> draft?.copy(
                     title = "門市導入訪談",
                     brand = null,
                     brandMonogram = "會",
@@ -916,6 +916,19 @@ private fun dealFixture(id: T1StateId): DraftDealView? {
             // 示意狀態的按鈕都要真的按得下去（T1AllActionsTest 逐顆按）。
             actions = DealAssignmentAvailability(confirm = true, pick = true, create = true),
         )
+        T1StateId.S5 -> DraftDealView(
+            brandId = "brand_qinghe",
+            brandDisplayName = "晴禾選品",
+            dealId = "deal_wudian",
+            shortName = "五店擴點",
+            status = DealAssignmentStateUi.CONFIRMED,
+            autoAssigned = true,
+            suggestedShortName = "門市導入",
+            choices = listOf(webChoice),
+            brandGroups = catalogBrandGroups,
+            allChoices = all,
+            actions = DealAssignmentAvailability(confirm = false, pick = true, create = true),
+        )
         T1StateId.S2 -> DraftDealView(
             brandId = "brand_qinghe",
             brandDisplayName = "晴禾選品",
@@ -1407,22 +1420,22 @@ private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
 
 private fun draftFixture(id: T1StateId): DraftView? {
     val isDraftState = id.name.startsWith("D") || id.name.startsWith("E") || id.name.startsWith("CALL_") || id == T1StateId.FP ||
-        id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3) || id in CONTACT_MAIL_STATES || id in BRAND_PICKER_STATES
+        id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3, T1StateId.S5) || id in CONTACT_MAIL_STATES || id in BRAND_PICKER_STATES
     if (!isDraftState) return null
     val answeredQ1 = id == T1StateId.D3S || id == T1StateId.D3E || id == T1StateId.D12 || id == T1StateId.D2W
     val answeredBoth = id == T1StateId.D12
     val q1Statement = if (answeredQ1) "預算由總部營運長核准" else "預算由總部財務長核准"
     val t1State = when (id) {
-        T1StateId.D12, T1StateId.D12A, T1StateId.D5A -> TodoState.TODO_STATE_ADDED
+        T1StateId.D12, T1StateId.D12A, T1StateId.D5A, T1StateId.S5 -> TodoState.TODO_STATE_ADDED
         T1StateId.D5L -> TodoState.TODO_STATE_SNOOZED
         else -> TodoState.TODO_STATE_SUGGESTED
     }
     val t2State = when (id) {
-        T1StateId.D12, T1StateId.D12A -> TodoState.TODO_STATE_ADDED
+        T1StateId.D12, T1StateId.D12A, T1StateId.S5 -> TodoState.TODO_STATE_ADDED
         T1StateId.D6 -> TodoState.TODO_STATE_DISMISSED
         else -> TodoState.TODO_STATE_SUGGESTED
     }
-    val t3State = if (id == T1StateId.D12 || id == T1StateId.D12A) TodoState.TODO_STATE_ADDED else TodoState.TODO_STATE_SUGGESTED
+    val t3State = if (id == T1StateId.D12 || id == T1StateId.D12A || id == T1StateId.S5) TodoState.TODO_STATE_ADDED else TodoState.TODO_STATE_SUGGESTED
     val todos = listOf(
         TodoView(
             id = "t1",
@@ -1432,6 +1445,8 @@ private fun draftFixture(id: T1StateId): DraftView? {
             timecode = "11:05",
             quote = "週一我請資訊部把現在 POS 匯出的欄位範例整理一份給你。",
             state = t1State,
+            autoState = if (id == T1StateId.S5) com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_APPLIED else com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED,
+            dealLabel = if (id == T1StateId.S5) "五店擴點" else "",
             snoozedUntil = if (id == T1StateId.D5L) 1_766_000_000_000L else null,
             acceptsInput = false,
             quickReplies = emptyList(),
@@ -1446,6 +1461,8 @@ private fun draftFixture(id: T1StateId): DraftView? {
             timecode = "09:42",
             quote = "導入第一週如果能遠端先幫我們把商品主檔對好，推廣會順利很多。",
             state = t2State,
+            autoState = if (id == T1StateId.S5) com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_MODIFIED else com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED,
+            dealLabel = if (id == T1StateId.S5) "品牌官網改版" else "",
             snoozedUntil = null,
             acceptsInput = true,
             quickReplies = listOf("這週五前", "下週一前"),
@@ -1459,12 +1476,43 @@ private fun draftFixture(id: T1StateId): DraftView? {
             timecode = "13:20",
             quote = "下週三下午兩點我這邊空著，我們直接對欄位跟導入起始日。",
             state = t3State,
+            autoState = if (id == T1StateId.S5) com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_APPLIED else com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED,
+            dealLabel = if (id == T1StateId.S5) "五店擴點" else "",
             snoozedUntil = null,
             acceptsInput = false,
             quickReplies = emptyList(),
             actions = catalogActions(t3State),
         ),
-    )
+    ) + if (id == T1StateId.S5) listOf(
+        TodoView(
+            id = "t4",
+            text = "寄送官網改版報價給林經理",
+            dueLabel = "12月15日（二）",
+            dueState = TodoDueState.TODO_DUE_STATE_FIXED,
+            timecode = "14:10",
+            quote = "下週二前我把官網改版報價寄給你。",
+            state = TodoState.TODO_STATE_ADDED,
+            autoState = com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_APPLIED,
+            dealLabel = "品牌官網改版",
+            snoozedUntil = null,
+            acceptsInput = false,
+            quickReplies = emptyList(),
+            actions = catalogActions(TodoState.TODO_STATE_ADDED),
+        ),
+        TodoView(
+            id = "t5",
+            text = "約林經理確認第二家門市上線時間",
+            dueLabel = "期限待確認",
+            dueState = TodoDueState.TODO_DUE_STATE_PENDING,
+            timecode = "15:10",
+            quote = "第二家門市的時間我再跟同事確認。",
+            state = TodoState.TODO_STATE_SUGGESTED,
+            snoozedUntil = null,
+            acceptsInput = false,
+            quickReplies = emptyList(),
+            actions = catalogActions(TodoState.TODO_STATE_SUGGESTED),
+        ),
+    ) else emptyList()
     val attachment = AttachmentView("att_1", "POS欄位對照表.xlsx", "48${NO_BREAK_SPACE}KB")
     val withAttachment = id == T1StateId.D7A
     val emailParagraphs = listOf(
@@ -1609,6 +1657,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
         framework = framework,
         pending = pending,
         todos = todos,
+        autoActionsEnabled = id == T1StateId.S5,
         letters = listOf(email, line),
         suggestions = if (id in setOf(T1StateId.D7R, T1StateId.D10)) listOf(suggestion) else emptyList(),
         transcript = null,

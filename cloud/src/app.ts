@@ -18,6 +18,7 @@ import {
 import { ChatRole, ChatTurnRequestSchema, ChatTurnResponseSchema, type ChatTurnRequest, type ChatTurnResponse } from "../../contract/gen/ts/missy/v2/chat_pb.js";
 import { CreateDealUpdateRequestSchema, ApplyDealUpdateRequestSchema } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { CreateDraftRequestSchema, DraftSource, type CreateDraftRequest } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
+import { AssignDraftTodoDealSchema, UndoDraftAutoActionsSchema } from "../../contract/gen/ts/missy/v2/draft_auto_pb.js";
 import {
   ConnectGmailRequestSchema,
   GmailConnectionState,
@@ -65,13 +66,8 @@ import { DIRECTORY_OBJECT_NAME } from "./directory-do";
 import { MailDoorbellRequestSchema } from "../../contract/gen/ts/missy/v2/mail_pb.js";
 import { MorningBriefActionSchema, PendingMailActionSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { DEAL_UPDATE_RETENTION_MS, MAX_UPDATE_INPUT_CHARS, estimateDealUpdateTokens, validateDealUpdateText } from "./dealUpdateProtocol";
-import {
-  MAX_REMEMBERED_TERMS_IN_DRAFT,
-  compileDraftLines,
-  estimateDraftTokens,
-  estimateTextTokens,
-  type DraftSourceKind,
-} from "./draftProtocol";
+import { compileDraftLines, estimateDraftTokens, estimateTextTokens } from "./draftProtocol";
+import { draftRememberedTerms, draftSourceKind } from "./draftRouteInput";
 import { Ephemeral } from "./ephemeral";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
 import { ApiError, errorBody, toApiError, type ErrorClass } from "./errors";
@@ -233,37 +229,6 @@ function mapSummarizeFailure(failure: LlmFailure): ApiError {
   return failure === SummarizeFailure.INPUT_REJECTED
     ? new ApiError("bad_request", "上游拒絕了這份輸入")
     : new ApiError("upstream_unavailable", "摘要服務暫時不可用");
-}
-
-/** 契約的來源 → prompt 名詞（票 #184）。草稿的結構與其他欄位都不看這一欄。 */
-const DRAFT_SOURCE_KINDS: Readonly<Record<DraftSource, DraftSourceKind>> = {
-  [DraftSource.UNSPECIFIED]: "unspecified",
-  [DraftSource.MEETING]: "meeting",
-  [DraftSource.PHONE_CALL]: "phone_call",
-  [DraftSource.LINE_CALL]: "line_call",
-  [DraftSource.IMPORTED_AUDIO]: "imported_audio",
-};
-
-/**
- * 列舉在線路上是開放集合，但值只認契約裡的那五個：不認得的數值回 null（路由在查草稿與扣額度之前就 400）。
- * 缺欄位或 0 才是「未指定」，照今天的「會議」措詞。
- */
-function draftSourceKind(source: DraftSource): DraftSourceKind | null {
-  return DRAFT_SOURCE_KINDS[source] ?? null;
-}
-
-/** 手機帶來的已記住詞只是這次請求的輸入：去掉空白、重複與超長，最多 200 個；不進 DB、不進日誌。 */
-function draftRememberedTerms(raw: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const terms: string[] = [];
-  for (const value of raw) {
-    const term = [...value.trim()].slice(0, 80).join("");
-    if (term.length === 0 || seen.has(term)) continue;
-    seen.add(term);
-    terms.push(term);
-    if (terms.length >= MAX_REMEMBERED_TERMS_IN_DRAFT) break;
-  }
-  return terms;
 }
 
 function callJudgementEnum(outcome: CallJudgementOutcome): CallJudgementResult {
@@ -1595,6 +1560,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const result = await durableObject(c).assignDraft(workspace(c), c.req.param("draftId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
+  registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/auto-actions/undo", name: "draft_auto_undo" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).undoDraftAutoActions(workspace(c), c.req.param("draftId"), await checkedBody(c, UndoDraftAutoActionsSchema))), 200));
+  registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/auto-actions/assign", name: "draft_todo_assign" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).assignDraftTodoDeal(workspace(c), c.req.param("draftId"), await checkedBody(c, AssignDraftTodoDealSchema))), 200));
 
   // ---------------------------------------------------------------- 變更（版本鎖＋冪等）
 

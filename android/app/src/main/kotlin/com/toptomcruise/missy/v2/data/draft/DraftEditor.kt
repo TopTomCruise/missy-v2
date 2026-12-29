@@ -2868,6 +2868,7 @@ class DraftEditor(
             merged.setDealShortName(localDraft.dealShortName)
             merged.setAssignmentStatus(localDraft.assignmentStatus)
             merged.setAssignmentSource(localDraft.assignmentSource)
+            merged.setAutoAssignmentState(localDraft.autoAssignmentState)
             merged.setSuggestedDealShortName(localDraft.suggestedDealShortName)
             merged.setRevision(localDraft.revision)
             // 送出中：補拉記號要留著，程序被殺重開才知道雲端可能已套用（與待辦、待查同一條）。
@@ -2876,6 +2877,7 @@ class DraftEditor(
             val assignmentDiffers = localDraft.dealId != server.dealId ||
                 localDraft.dealShortName != server.dealShortName ||
                 localDraft.assignmentStatus != server.assignmentStatus ||
+                localDraft.autoAssignmentState != server.autoAssignmentState ||
                 localDraft.revision != server.revision
             // 等待重試的歸案跟雲端那一版不同：記號留到真的對過帳，重開才換得到雲端那一版。
             if (assignmentInFlight(draftId) || (assignmentWaitingRetry(draftId) && assignmentDiffers)) held = true

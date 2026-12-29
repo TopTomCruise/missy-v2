@@ -158,7 +158,7 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: Dele
   for (const row of rows(
     sql,
     `SELECT client_mutation_id, receipt_json FROM receipt
-      WHERE operation IN ('brand_fact_action', 'deal_update_apply')`,
+      WHERE operation IN ('brand_fact_action', 'deal_update_apply', 'draft_auto_undo', 'draft_todo_assign')`,
   )) {
     if (mentionsDeleted(String(row["receipt_json"]))) {
       sql.exec("DELETE FROM receipt WHERE client_mutation_id = ?", row["client_mutation_id"] as string);

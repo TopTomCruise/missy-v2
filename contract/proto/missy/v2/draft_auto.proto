@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "missy/v2/draft.proto";
+import "missy/v2/mutation.proto";
+
+// 票 #508：復原 Missy 在會後草稿直接做的事。只反轉 Missy 做的，使用者改過的一律留下。
+enum DraftAutoUndoScope {
+  DRAFT_AUTO_UNDO_SCOPE_UNSPECIFIED = 0;
+  DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT = 1; // 只復原 Missy 的歸案
+  DRAFT_AUTO_UNDO_SCOPE_TODO = 2; // 只復原 todo_id 這一件自動加入的待辦
+  DRAFT_AUTO_UNDO_SCOPE_ALL = 3; // 復原全部可復原的；使用者動過的待辦留下並回報件數
+}
+
+// POST /v1/drafts/:draftId/auto-actions/undo
+// entity_id 是 draft_id；base_revision 是 Draft.revision。同一個 client_mutation_id 重送回同一份結果。
+message UndoDraftAutoActions {
+  MutationRef mutation = 1;
+  DraftAutoUndoScope scope = 2;
+  string todo_id = 3; // TODO 用
+}
+
+message UndoDraftAutoActionsResult {
+  Receipt receipt = 1;
+  Draft draft = 2; // 復原後（或衝突時最新）的完整草稿
+  int32 kept_todo_count = 3; // 因使用者改過而留下的自動待辦件數
+}
+
+// POST /v1/drafts/:draftId/auto-actions/assign
+// 使用者在草稿回答某件分不出商機的待辦要歸哪個商機，並直接加入。
+// entity_id 是 draft_id；base_revision 是 Draft.revision。同一個 client_mutation_id 重送回同一份結果。
+message AssignDraftTodoDeal {
+  MutationRef mutation = 1;
+  string todo_id = 2;
+  string deal_id = 3;
+}
+
+message AssignDraftTodoDealResult {
+  Receipt receipt = 1;
+  Draft draft = 2; // 歸入後（或衝突時最新）的完整草稿
+}

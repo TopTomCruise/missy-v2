@@ -156,6 +156,8 @@ export interface DraftJson {
   assignmentStatus?: string;
   assignmentSource?: string;
   suggestedDealShortName?: string;
+  autoAssignmentState?: string;
+  autoActionsEnabled?: boolean;
   /** 品牌（#83）：未歸或只有名稱建議時，顯示名稱缺欄位。 */
   brandId?: string;
   brandDisplayName?: string;
@@ -188,6 +190,8 @@ export interface TodoJson {
   acceptsInput: boolean;
   reminderTitle?: string;
   dealId?: string;
+  dealShortName?: string;
+  autoState?: string;
   closeSource?: {
     suggestionId: string;
     quote: string;

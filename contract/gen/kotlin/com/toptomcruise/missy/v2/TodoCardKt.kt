@@ -457,6 +457,63 @@ public object TodoCardKt {
 
     public val TodoCardKt.Dsl.closeSourceOrNull: com.toptomcruise.missy.v2.TodoCloseSource?
       get() = _builder.closeSourceOrNull
+
+    /**
+     * ```
+     * 票 #508：這件是不是 Missy 自動加的、現在能不能復原。
+     * ```
+     *
+     * `.missy.v2.TodoAutoState auto_state = 15 [json_name = "autoState"];`
+     */
+    public var autoState: com.toptomcruise.missy.v2.TodoAutoState
+      @kotlin.jvm.JvmName("getAutoState")
+        get() = _builder.autoState
+      @kotlin.jvm.JvmName("setAutoState")
+        set(value) {
+        _builder.autoState = value
+      }
+    public var autoStateValue: kotlin.Int
+      @kotlin.jvm.JvmName("getAutoStateValue")
+        get() = _builder.autoStateValue
+      @kotlin.jvm.JvmName("setAutoStateValue")
+        set(value) {
+        _builder.autoStateValue = value
+      }
+    /**
+     * ```
+     * 票 #508：這件是不是 Missy 自動加的、現在能不能復原。
+     * ```
+     *
+     * `.missy.v2.TodoAutoState auto_state = 15 [json_name = "autoState"];`
+     */
+    public fun clearAutoState() {
+      _builder.clearAutoState()
+    }
+
+    /**
+     * ```
+     * 票 #508：這件待辦歸到哪個商機的短名稱，讓畫面直接看得出各歸到哪。
+     * ```
+     *
+     * `string deal_short_name = 16 [json_name = "dealShortName"];`
+     */
+    public var dealShortName: kotlin.String
+      @kotlin.jvm.JvmName("getDealShortName")
+        get() = _builder.dealShortName
+      @kotlin.jvm.JvmName("setDealShortName")
+        set(value) {
+        _builder.dealShortName = value
+      }
+    /**
+     * ```
+     * 票 #508：這件待辦歸到哪個商機的短名稱，讓畫面直接看得出各歸到哪。
+     * ```
+     *
+     * `string deal_short_name = 16 [json_name = "dealShortName"];`
+     */
+    public fun clearDealShortName() {
+      _builder.clearDealShortName()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

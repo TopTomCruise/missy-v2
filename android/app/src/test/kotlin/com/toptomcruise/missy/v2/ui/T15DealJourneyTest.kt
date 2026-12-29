@@ -46,6 +46,7 @@ import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.CloudApi
+import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
@@ -77,9 +78,11 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONObject
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
@@ -255,6 +258,423 @@ class T15DealJourneyTest {
         )
         clickTag("deal-restore-later")
         waitForTag("deal-card")
+    }
+
+    // ---------------------------------------------------------------- 票 #508 自動歸案與待辦復原
+
+    private fun autoAssignedDraft(): Draft = draftLabel(
+        "draft_a",
+        dealA,
+        "五店擴點",
+        DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
+        suggested = "門市導入",
+    ).toBuilder()
+        .setAutoAssignmentState(com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED)
+        .setAutoActionsEnabled(true)
+        .clearTodos()
+        .addTodos(
+            dealTodo("todo_auto_1", "draft_a", "整理 POS 欄位對照表寄給林經理").toBuilder()
+                .setDealId(dealA).setDealShortName("五店擴點")
+                .setState(TodoState.TODO_STATE_ADDED)
+                .setAutoState(com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_APPLIED)
+                .build(),
+        )
+        .addTodos(
+            dealTodo("todo_auto_2", "draft_a", "我改過的待辦").toBuilder()
+                .setDealId(dealA).setDealShortName("五店擴點")
+                .setState(TodoState.TODO_STATE_ADDED)
+                .setAutoState(com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_MODIFIED)
+                .setRevision(2)
+                .build(),
+        )
+        .build()
+
+    @Test
+    fun 自動歸案與待辦_逐項復原與全部復原_使用者改過的留下() {
+        seedTwoDeals()
+        seedDraft(autoAssignedDraft())
+        show()
+        openDraft("draft_a")
+
+        waitForTag("draft-auto-todos")
+        waitForText("Missy 直接歸到這裡")
+        clickTag("draft-auto-expand")
+        waitForTag("deal-confirmed")
+        waitForText("已加入待辦 · 你改過")
+        assertTrue(normalizedTexts("draft-auto-todos").contains("我改過的待辦"))
+        assertTrue("改過的待辦不給單項復原", compose.onAllNodes(tagMatcher("draft-auto-todo-undo:todo_auto_2")).fetchSemanticsNodes().isEmpty())
+
+        clickTag("draft-auto-todo-undo:todo_auto_1")
+
+        awaitPresenter { vault.draft("draft_a").todosList.first { it.todoId == "todo_auto_1" }.state == TodoState.TODO_STATE_SUGGESTED }
+        waitForText("已復原這件待辦")
+        assertFalse(normalizedTexts("draft-auto-todos").contains("整理 POS 欄位對照表寄給林經理"))
+
+        clickTag("draft-auto-undo-all")
+        awaitPresenter {
+            normalize(presenter.ui.value.notice?.message.orEmpty()) == "已全部復原，留下 1 件你改過的待辦" &&
+                vault.draft("draft_a").autoAssignmentState == com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE
+        }
+        waitForText("這場是")
+        assertTrue("全部復原後不再列 Missy 加入的待辦", compose.onAllNodes(tagMatcher("draft-auto-todos")).fetchSemanticsNodes().isEmpty())
+        val server = api.serverDrafts["draft_a"]!!
+        assertEquals(com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE, server.autoAssignmentState)
+        val kept = server.todosList.first { it.todoId == "todo_auto_2" }
+        assertEquals(TodoState.TODO_STATE_ADDED, kept.state)
+        assertEquals(com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_KEPT, kept.autoState)
+        assertEquals("我改過的待辦", kept.text)
+    }
+
+    @Test
+    fun 自動歸案_離線不能復原_改選後待辦跟著走且不覆蓋改過的內容() {
+        seedTwoDeals()
+        seedDraft(autoAssignedDraft())
+        show()
+        openDraft("draft_a")
+        waitForTag("draft-auto-todos")
+        clickTag("draft-auto-expand")
+        waitForTag("deal-auto-undo")
+
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
+        compose.onNodeWithTag("deal-auto-undo").assertIsNotEnabled()
+        compose.onNodeWithTag("draft-auto-undo-all").assertIsNotEnabled()
+
+        network.setOnline(true)
+        awaitPresenter { presenter.ui.value.sync.online }
+        clickTag("deal-auto-change")
+        waitForTag("deal-action:PICK:$dealB")
+        clickTag("deal-action:PICK:$dealB")
+        flushDeals()
+
+        awaitPresenter { vault.draft("draft_a").dealId == dealB }
+        val stored = vault.draft("draft_a")
+        assertEquals(com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_SUPERSEDED, stored.autoAssignmentState)
+        assertTrue("Missy 加的待辦跟著走", stored.todosList.all { it.dealId == dealB })
+        assertEquals("我改過的待辦", stored.todosList.first { it.todoId == "todo_auto_2" }.text)
+        waitForText("已歸到")
+        assertFalse("使用者自己改選後不再顯示 Missy 自動歸到", normalizedTexts("deal-confirmed").contains("Missy 直接歸到這裡"))
+        waitForTag("draft-auto-todos")
+        if (compose.onAllNodes(tagMatcher("draft-auto-details")).fetchSemanticsNodes().isEmpty()) clickTag("draft-auto-expand")
+        assertTrue(normalizedTexts("draft-auto-todos").contains("我改過的待辦"))
+    }
+
+    @Test
+    fun 一場同時談兩個商機_各歸各的看得出來_分不出的直接問_整場改選不搬走已歸好的() {
+        seedTwoDeals()
+        seedDeal(dealC, "第三個商機", facts = listOf("第三案範圍"), todos = listOf("第三案待辦"))
+        val multi = draftLabel(
+            "draft_a",
+            dealA,
+            "五店擴點",
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
+            suggested = "門市導入",
+        ).toBuilder()
+            .setAutoAssignmentState(com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED)
+            .setAutoActionsEnabled(true)
+            .clearTodos()
+            .addTodos(
+                dealTodo("todo_multi_a", "draft_a", "整理五店欄位").toBuilder()
+                    .setDealId(dealA).setDealShortName("五店擴點")
+                    .setState(TodoState.TODO_STATE_ADDED)
+                    .setAutoState(com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_APPLIED).build(),
+            )
+            .addTodos(
+                dealTodo("todo_multi_b", "draft_a", "整理官網改版欄位").toBuilder()
+                    .setDealId(dealB).setDealShortName("品牌官網改版")
+                    .setState(TodoState.TODO_STATE_ADDED)
+                    .setAutoState(com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_APPLIED).build(),
+            )
+            .addTodos(
+                dealTodo("todo_multi_unresolved", "draft_a", "約下週三對齊").toBuilder()
+                    .setDealId("").setDealShortName("")
+                    .setState(TodoState.TODO_STATE_SUGGESTED)
+                    .setAutoState(com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED).build(),
+            )
+            .build()
+        seedDraft(multi)
+        show()
+        openDraft("draft_a")
+        waitForTag("draft-auto-todos")
+        waitForText("這幾件是哪個商機？")
+        assertTrue(normalizedTexts("draft-auto-todos").contains("約下週三對齊"))
+        clickTag("draft-auto-expand")
+        waitForText("歸到 五店擴點")
+        waitForText("歸到 品牌官網改版")
+
+        clickTag("deal-auto-change")
+        waitForTag("deal-action:PICK:$dealC")
+        clickTag("deal-action:PICK:$dealC")
+        flushDeals()
+        awaitPresenter { vault.draft("draft_a").dealId == dealC }
+        val stored = vault.draft("draft_a")
+        val moved = stored.todosList.first { it.todoId == "todo_multi_a" }
+        val own = stored.todosList.first { it.todoId == "todo_multi_b" }
+        val unresolved = stored.todosList.first { it.todoId == "todo_multi_unresolved" }
+        assertEquals(dealC, moved.dealId)
+        assertEquals("第三個商機", moved.dealShortName)
+        assertEquals("自己歸到官網改版的待辦不被搬走", dealB, own.dealId)
+        assertEquals("品牌官網改版", own.dealShortName)
+        assertEquals("分不出的待辦留著", "", unresolved.dealId)
+        assertEquals(TodoState.TODO_STATE_SUGGESTED, unresolved.state)
+
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.brandId == brandId }
+        presenter.openDeal(dealB)
+        awaitPresenter { presenter.ui.value.dealPage?.dealId == dealB }
+        waitForTag("missy-screen:Deal")
+        compose.waitForDealLoaded()
+        waitForText("整理官網改版欄位")
+        assertFalse("官網商機不該看到五店的待辦", normalizedTexts("missy-screen:Deal").contains("整理五店欄位"))
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.brandId == brandId }
+        presenter.openDeal(dealC)
+        awaitPresenter { presenter.ui.value.dealPage?.dealId == dealC }
+        waitForTag("missy-screen:Deal")
+        compose.waitForDealLoaded()
+        waitForText("整理五店欄位")
+        assertFalse("第三個商機不該看到官網的待辦", normalizedTexts("missy-screen:Deal").contains("整理官網改版欄位"))
+    }
+
+    private fun vectorDraft(field: String): Draft {
+        val dir = File(System.getProperty("missy.contractVectors") ?: error("少了 missy.contractVectors"))
+        val json = JSONObject(File(dir, "draft-auto-actions.json").readText()).getJSONObject(field).toString()
+        return Draft.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
+    }
+
+    @Test
+    fun 一場同品牌兩個既有商機_雲端草稿到手機_品牌與各待辦歸屬看得到且分不出的直接問() {
+        seedTwoDeals()
+        seedDraft(vectorDraft("multi_deal_draft"))
+        show()
+        openDraft("draft_qinghe_two_deals")
+        waitForTag("deal-unassigned")
+        val card = normalizedTexts("deal-unassigned")
+        assertTrue("既有品牌要照實顯示：$card", card.contains("晴禾選品"))
+        assertFalse("品牌已存在不能寫第一次看到：$card", card.contains("第一次看到這個品牌"))
+        waitForTag("draft-auto-todos")
+        waitForText("這幾件是哪個商機？")
+        assertTrue(normalizedTexts("draft-auto-todos").contains("約下週三對齊"))
+        clickTag("draft-auto-expand")
+        waitForText("歸到 五店擴點")
+        waitForText("歸到 品牌官網改版")
+    }
+
+    @Test
+    fun 只認得品牌沒有商機_雲端草稿到手機_照實顯示品牌不寫第一次看到() {
+        seedTwoDeals()
+        seedDraft(vectorDraft("brand_only_draft"))
+        show()
+        openDraft("draft_qinghe_brand_only")
+        waitForTag("deal-unassigned")
+        waitForTag("deal-brand-name")
+        val card = normalizedTexts("deal-unassigned")
+        assertTrue("要顯示認得的品牌：$card", card.contains("晴禾選品"))
+        assertFalse("不能寫第一次看到這個品牌：$card", card.contains("第一次看到這個品牌"))
+        waitForText("這場是哪個商機？")
+    }
+
+    @Test
+    fun 自動復原_回應遺失重送同一個編號_只生效一次() {
+        seedTwoDeals()
+        seedDraft(autoAssignedDraft())
+        show()
+        openDraft("draft_a")
+        waitForTag("draft-auto-todos")
+        clickTag("draft-auto-expand")
+        waitForTag("deal-auto-undo")
+        api.dropNextUndoAutoResponse = true
+
+        clickTag("deal-auto-undo")
+        awaitPresenter {
+            presenter.ui.value.draft?.autoBusy == false && api.undoAutoCalls.size == 1 &&
+                vault.draft("draft_a").autoAssignmentState == com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED
+        }
+        waitForText("沒有網路")
+
+        clickTag("deal-auto-undo")
+        awaitPresenter {
+            vault.draft("draft_a").autoAssignmentState == com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE
+        }
+        assertEquals("重送沿用同一個編號", 2, api.undoAutoCalls.size)
+        assertEquals(api.undoAutoCalls[0].clientMutationId, api.undoAutoCalls[1].clientMutationId)
+        assertEquals("雲端只生效一次", 2L, api.serverDrafts["draft_a"]!!.revision)
+    }
+
+    private fun draftWithUnresolved(): Draft = draftLabel(
+        "draft_a",
+        dealA,
+        "五店擴點",
+        DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
+        suggested = "門市導入",
+    ).toBuilder()
+        .setAutoAssignmentState(com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED)
+        .setAutoActionsEnabled(true)
+        .clearTodos()
+        .addTodos(
+            dealTodo("todo_auto_a", "draft_a", "整理五店欄位").toBuilder()
+                .setDealId(dealA).setDealShortName("五店擴點")
+                .setState(TodoState.TODO_STATE_ADDED)
+                .setAutoState(com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_APPLIED).build(),
+        )
+        .addTodos(
+            dealTodo("todo_unresolved", "draft_a", "約下週三對齊").toBuilder()
+                .setDealId("").setDealShortName("")
+                .setState(TodoState.TODO_STATE_SUGGESTED)
+                .setAutoState(com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED).build(),
+        )
+        .build()
+
+    @Test
+    fun 分不出商機的待辦_直接按商機就加入_離線不能按_回應遺失重送只加入一次_可復原() {
+        seedTwoDeals()
+        seedDraft(draftWithUnresolved())
+        show()
+        openDraft("draft_a")
+        waitForTag("draft-auto-unresolved:todo_unresolved")
+        val choiceB = "draft-auto-unresolved-deal:todo_unresolved:$dealB"
+        waitForTag(choiceB)
+        assertTrue("同品牌兩個商機都要能選", compose.onAllNodes(tagMatcher("draft-auto-unresolved-deal:todo_unresolved:$dealA")).fetchSemanticsNodes().isNotEmpty())
+
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
+        compose.onNodeWithTag(choiceB).assertIsNotEnabled()
+        network.setOnline(true)
+        awaitPresenter { presenter.ui.value.sync.online }
+
+        api.dropNextAssignTodoDealResponse = true
+        clickTag(choiceB)
+        awaitPresenter {
+            api.assignTodoDealCalls.size == 1 && presenter.ui.value.draft?.autoBusy == false &&
+                vault.draft("draft_a").todosList.first { it.todoId == "todo_unresolved" }.state == TodoState.TODO_STATE_SUGGESTED
+        }
+        assertEquals("沒有網路，連上後才能加入", presenter.ui.value.notice?.message)
+
+        clickTag(choiceB)
+        awaitPresenter {
+            val todo = vault.draft("draft_a").todosList.first { it.todoId == "todo_unresolved" }
+            todo.state == TodoState.TODO_STATE_ADDED && todo.dealId == dealB &&
+                todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_ANSWERED
+        }
+        assertEquals("重送沿用同一個編號", 2, api.assignTodoDealCalls.size)
+        assertEquals(api.assignTodoDealCalls[0].clientMutationId, api.assignTodoDealCalls[1].clientMutationId)
+        assertEquals("雲端只生效一次", 2L, api.serverDrafts["draft_a"]!!.revision)
+        assertEquals("只加一件", 1, api.snapshot(dealB).todosList.count { it.todoId == "todo_unresolved" })
+        assertEquals("沒有默默加到整場商機", 0, api.snapshot(dealA).todosList.count { it.todoId == "todo_unresolved" })
+        assertEquals("已歸到〈品牌官網改版〉並加入待辦", presenter.ui.value.notice?.message)
+
+        clickTag("draft-auto-expand")
+        waitForTag("draft-auto-todo-undo:todo_unresolved")
+        waitForText("歸到 品牌官網改版")
+        clickTag("draft-auto-todo-undo:todo_unresolved")
+        awaitPresenter {
+            val todo = vault.draft("draft_a").todosList.first { it.todoId == "todo_unresolved" }
+            todo.state == TodoState.TODO_STATE_SUGGESTED && todo.dealId.isBlank() &&
+                todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNDONE
+        }
+        waitForTag("draft-auto-unresolved:todo_unresolved")
+        assertEquals("復原後商機頁不再看到", 0, api.snapshot(dealB).todosList.count { it.todoId == "todo_unresolved" })
+
+        // 改答另一個商機後仍可逐件復原。
+        clickTag("draft-auto-unresolved-deal:todo_unresolved:$dealA")
+        awaitPresenter {
+            val todo = vault.draft("draft_a").todosList.first { it.todoId == "todo_unresolved" }
+            todo.state == TodoState.TODO_STATE_ADDED && todo.dealId == dealA &&
+                todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_ANSWERED
+        }
+        if (compose.onAllNodes(tagMatcher("draft-auto-details")).fetchSemanticsNodes().isEmpty()) clickTag("draft-auto-expand")
+        waitForTag("draft-auto-todo-undo:todo_unresolved")
+        clickTag("draft-auto-todo-undo:todo_unresolved")
+        awaitPresenter {
+            val todo = vault.draft("draft_a").todosList.first { it.todoId == "todo_unresolved" }
+            todo.state == TodoState.TODO_STATE_SUGGESTED && todo.dealId.isBlank()
+        }
+        waitForTag("draft-auto-unresolved:todo_unresolved")
+    }
+
+    @Test
+    fun 回答分不出商機_連點只送一次() {
+        seedTwoDeals()
+        seedDraft(draftWithUnresolved())
+        show()
+        openDraft("draft_a")
+        waitForTag("draft-auto-unresolved:todo_unresolved")
+        val choiceB = "draft-auto-unresolved-deal:todo_unresolved:$dealB"
+        val gate = CompletableDeferred<Unit>()
+        api.assignTodoDealGate = gate
+        clickTag(choiceB)
+        awaitPresenter { api.assignTodoDealCalls.size == 1 && presenter.ui.value.draft?.autoBusy == true }
+        compose.waitForIdle()
+        compose.onNodeWithTag(choiceB).assertIsNotEnabled()
+        compose.onNodeWithTag(choiceB).performClick()
+        compose.waitForIdle()
+        assertEquals("連點不送第二次", 1, api.assignTodoDealCalls.size)
+        gate.complete(Unit)
+        awaitPresenter {
+            vault.draft("draft_a").todosList.first { it.todoId == "todo_unresolved" }.state == TodoState.TODO_STATE_ADDED
+        }
+        assertEquals(1, api.assignTodoDealCalls.size)
+    }
+
+    @Test
+    fun 待辦分頁按加入分不出的待辦_先讓使用者選商機而不是默默歸到整場() {
+        seedTwoDeals()
+        seedDraft(draftWithUnresolved())
+        show()
+        openDraft("draft_a")
+        clickTag("draft-tab:Todo")
+        waitForText("約下週三對齊")
+        compose.swipeCard("todo-action-swipe:todo_unresolved", right = true)
+        waitForTag("todo-deal-choices:todo_unresolved")
+        assertEquals("還沒選商機前不加入", TodoState.TODO_STATE_SUGGESTED, vault.draft("draft_a").todosList.first { it.todoId == "todo_unresolved" }.state)
+        assertEquals(0, api.snapshot(dealA).todosList.count { it.todoId == "todo_unresolved" })
+        clickTag("todo-deal-choice:todo_unresolved:$dealB")
+        awaitPresenter {
+            val todo = vault.draft("draft_a").todosList.first { it.todoId == "todo_unresolved" }
+            todo.state == TodoState.TODO_STATE_ADDED && todo.dealId == dealB
+        }
+        assertEquals("歸到使用者選的商機", 1, api.snapshot(dealB).todosList.count { it.todoId == "todo_unresolved" })
+        assertEquals("不默默歸到整場商機", 0, api.snapshot(dealA).todosList.count { it.todoId == "todo_unresolved" })
+    }
+
+    @Test
+    fun 只按歸屬復原_未動過的Missy待辦從商機頁消失_改過的留下並說明() {
+        seedTwoDeals()
+        seedDraft(autoAssignedDraft())
+        show()
+        openDraft("draft_a")
+        waitForTag("draft-auto-todos")
+        clickTag("draft-auto-expand")
+        waitForTag("deal-auto-undo")
+        clickTag("deal-auto-undo")
+        awaitPresenter {
+            val stored = vault.draft("draft_a")
+            stored.autoAssignmentState == com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE &&
+                normalize(presenter.ui.value.notice?.message.orEmpty()) == "已復原歸屬，留下 1 件你改過的待辦"
+        }
+        val stored = vault.draft("draft_a")
+        val untouched = stored.todosList.first { it.todoId == "todo_auto_1" }
+        val kept = stored.todosList.first { it.todoId == "todo_auto_2" }
+        assertEquals(TodoState.TODO_STATE_SUGGESTED, untouched.state)
+        assertEquals("未動過的待辦留在原商機但不算已加入", dealA, untouched.dealId)
+        assertEquals(com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNDONE, untouched.autoState)
+        assertEquals(TodoState.TODO_STATE_ADDED, kept.state)
+        assertEquals(dealA, kept.dealId)
+        assertEquals(com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_KEPT, kept.autoState)
+        assertEquals(0, api.snapshot(dealA).todosList.count { it.todoId == "todo_auto_1" })
+        assertEquals(1, api.snapshot(dealA).todosList.count { it.todoId == "todo_auto_2" })
+
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.brandId == brandId }
+        presenter.openDeal(dealA)
+        awaitPresenter { presenter.ui.value.dealPage?.dealId == dealA }
+        waitForTag("missy-screen:Deal")
+        compose.waitForDealLoaded()
+        waitForText("我改過的待辦")
+        assertFalse(
+            "復原歸屬後不該在商機頁看到 Missy 沒動過的待辦",
+            normalizedTexts("missy-screen:Deal").contains("整理 POS 欄位對照表寄給林經理"),
+        )
     }
 
     // ---------------------------------------------------------------- 2. 改選與無殘影

@@ -37,7 +37,9 @@ import {
   SourceAvailability,
   SourceAvailabilitySchema,
 } from "../gen/ts/missy/v2/local_source_pb.js";
-import { DraftSchema } from "../gen/ts/missy/v2/draft_pb.js";
+import { DraftAutoAssignmentState, DraftSchema } from "../gen/ts/missy/v2/draft_pb.js";
+import { TodoAutoState } from "../gen/ts/missy/v2/todo_pb.js";
+import { AssignDraftTodoDealResultSchema, AssignDraftTodoDealSchema, DraftAutoUndoScope, UndoDraftAutoActionsResultSchema, UndoDraftAutoActionsSchema } from "../gen/ts/missy/v2/draft_auto_pb.js";
 import {
   DealSchema,
   DraftAssignmentSource,
@@ -1145,4 +1147,85 @@ test("推播門鈴契約只有事件類型與不透明編號，沒有任何內�
     PushDoorbellSchema.fields.map((field) => field.name).sort(),
     ["event", "id"],
   );
+});
+
+
+test("會後草稿自動歸案與加入待辦：新欄位 additive，舊版仍能改選與不重複加，復原回報留下件數", () => {
+  const vector = read("draft-auto-actions.json");
+  const expect = vector.expect as Record<string, unknown>;
+  const draft = fromJson(DraftSchema, vector.draft);
+  assert.equal(draft.assignmentStatus, DraftAssignmentStatus.SUGGESTED, "舊版看到 SUGGESTED 才能繼續改選");
+  assert.equal(draft.autoAssignmentState, DraftAutoAssignmentState.APPLIED);
+  assert.equal(draft.autoActionsEnabled, true);
+  assert.equal(draft.todos[0]?.state, TodoState.ADDED, "舊版看到 ADDED 不會再按一次加入");
+  assert.equal(draft.todos[0]?.autoState, TodoAutoState.APPLIED);
+  assert.equal(draft.todos[1]?.autoState, TodoAutoState.MODIFIED);
+  assert.equal(draft.autoAssignmentState, expect["applied_auto_assignment"]);
+  assert.equal(DraftAutoAssignmentState.UNDONE, expect["undone_auto_assignment"]);
+  assert.equal(DraftAutoAssignmentState.SUPERSEDED, expect["superseded_auto_assignment"]);
+  assert.equal(TodoAutoState.APPLIED, expect["todo_applied"]);
+  assert.equal(TodoAutoState.MODIFIED, expect["todo_modified"]);
+  assert.equal(TodoAutoState.UNDONE, expect["todo_undone"]);
+  assert.equal(TodoAutoState.KEPT, expect["todo_kept"]);
+  assert.equal(TodoAutoState.ANSWERED, expect["todo_answered"]);
+
+  // 舊版 App 的 ProtoJson ignoringUnknownFields：不認得的新欄位忽略，舊欄位照常讀到。
+  const legacy = fromJson(DraftSchema, vector.legacy_draft);
+  assert.equal(legacy.assignmentStatus, DraftAssignmentStatus.SUGGESTED);
+  assert.equal(legacy.autoAssignmentState, DraftAutoAssignmentState.UNSPECIFIED);
+  assert.equal(legacy.autoActionsEnabled, false);
+  assert.equal(legacy.todos[0]?.state, TodoState.ADDED);
+  assert.equal(legacy.todos[0]?.autoState, TodoAutoState.UNSPECIFIED);
+  const legacyWithUnknown = fromJson(
+    DraftSchema,
+    { ...(vector.legacy_draft as Record<string, unknown>), futureField: "x" },
+    { ignoreUnknownFields: true },
+  );
+  assert.equal(legacyWithUnknown.assignmentStatus, DraftAssignmentStatus.SUGGESTED);
+  assert.equal(legacyWithUnknown.autoAssignmentState, DraftAutoAssignmentState.UNSPECIFIED);
+  assert.equal(expect["legacy_ignores_new_fields"], true);
+
+  const request = fromJson(UndoDraftAutoActionsSchema, vector.undo_request);
+  assert.equal(request.scope, DraftAutoUndoScope.ALL);
+  assert.equal(request.scope, expect["undo_scope_all"]);
+  assert.equal(DraftAutoUndoScope.ASSIGNMENT, expect["undo_scope_assignment"]);
+  assert.equal(DraftAutoUndoScope.TODO, expect["undo_scope_todo"]);
+  assert.equal(request.mutation?.entityId, "draft_qinghe_20261211");
+  const result = fromJson(UndoDraftAutoActionsResultSchema, vector.undo_result);
+  assert.equal(result.receipt?.status, ReceiptStatus.APPLIED);
+  assert.equal(result.receipt?.revision, 2n);
+  assert.equal(result.keptTodoCount, 1);
+  assert.equal(result.draft?.autoAssignmentState, DraftAutoAssignmentState.UNDONE);
+  assert.equal(result.draft?.todos[0]?.state, TodoState.SUGGESTED);
+  assert.equal(result.draft?.todos[0]?.autoState, TodoAutoState.UNDONE);
+  assert.equal(result.draft?.todos[1]?.state, TodoState.ADDED);
+  assert.equal(result.draft?.todos[1]?.autoState, TodoAutoState.KEPT);
+  const roundTrip = fromJson(UndoDraftAutoActionsResultSchema, toJson(UndoDraftAutoActionsResultSchema, result) as JsonValue);
+  assert.ok(equals(UndoDraftAutoActionsResultSchema, result, roundTrip));
+
+  const multi = fromJson(DraftSchema, vector.multi_deal_draft);
+  assert.equal(multi.brandId, "brand_qinghe");
+  assert.equal(multi.brandDisplayName, "晴禾選品");
+  assert.equal(multi.brandAssignmentStatus, DraftAssignmentStatus.SUGGESTED);
+  assert.equal(multi.assignmentStatus, DraftAssignmentStatus.UNASSIGNED);
+  assert.equal(multi.todos[0]?.dealId, "deal_qinghe_wudian");
+  assert.equal(multi.todos[0]?.dealShortName, "五店擴點");
+  assert.equal(multi.todos[1]?.dealId, "deal_qinghe_web");
+  assert.equal(multi.todos[1]?.dealShortName, "品牌官網改版");
+  assert.equal(multi.todos[2]?.dealId ?? "", "");
+  assert.equal(multi.todos[2]?.state, TodoState.SUGGESTED);
+  const brandOnly = fromJson(DraftSchema, vector.brand_only_draft);
+  assert.equal(brandOnly.brandId, "brand_qinghe");
+  assert.equal(brandOnly.brandDisplayName, "晴禾選品");
+  assert.equal(brandOnly.brandAssignmentStatus, DraftAssignmentStatus.SUGGESTED);
+  assert.equal(brandOnly.assignmentStatus, DraftAssignmentStatus.UNASSIGNED);
+
+  const assignRequest = fromJson(AssignDraftTodoDealSchema, vector.assign_request);
+  assert.equal(assignRequest.todoId, "todo_qinghe_20261211_1");
+  assert.equal(assignRequest.dealId, "deal_qinghe_web");
+  const assignResult = fromJson(AssignDraftTodoDealResultSchema, vector.assign_result);
+  assert.equal(assignResult.receipt?.status, ReceiptStatus.APPLIED);
+  assert.equal(assignResult.draft?.todos[0]?.autoState, TodoAutoState.ANSWERED);
+  assert.equal(assignResult.draft?.todos[0]?.dealId, "deal_qinghe_web");
+  assert.equal(assignResult.draft?.todos[0]?.dealShortName, "品牌官網改版");
 });

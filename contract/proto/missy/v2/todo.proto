@@ -46,6 +46,16 @@ message TodoCloseSource {
   google.protobuf.Timestamp closed_at = 3; // 伺服器收掉的時間
 }
 
+// 票 #508：Missy 自動加入的待辦；舊資料、人手動加或更新狀況建的為 UNSPECIFIED。
+enum TodoAutoState {
+  TODO_AUTO_STATE_UNSPECIFIED = 0;
+  TODO_AUTO_STATE_APPLIED = 1; // Missy 自動加入，沒被動過，可復原
+  TODO_AUTO_STATE_MODIFIED = 2; // Missy 自動加入，使用者改過；全部復原時留下
+  TODO_AUTO_STATE_UNDONE = 3; // 已復原或依規則不加，維持待決
+  TODO_AUTO_STATE_KEPT = 4; // 全部復原後留下（使用者動過）
+  TODO_AUTO_STATE_ANSWERED = 5; // 使用者在草稿回答「這件是哪個商機」後加入；可單項復原
+}
+
 message TodoCard {
   string workspace_id = 1;
   string todo_id = 2;
@@ -66,6 +76,10 @@ message TodoCard {
   string deal_id = 13;
   // 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
   TodoCloseSource close_source = 14;
+  // 票 #508：這件是不是 Missy 自動加的、現在能不能復原。
+  TodoAutoState auto_state = 15;
+  // 票 #508：這件待辦歸到哪個商機的短名稱，讓畫面直接看得出各歸到哪。
+  string deal_short_name = 16;
 }
 
 enum TodoActionKind {

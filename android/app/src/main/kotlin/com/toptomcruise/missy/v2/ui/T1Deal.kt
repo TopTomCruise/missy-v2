@@ -110,10 +110,14 @@ fun DealAssignmentCard(
     actions: T1Actions,
     /** 沒網路時別的品牌組變灰：跨品牌選案要連網，同品牌照原路排隊。 */
     online: Boolean = true,
+    /** 票 #508：Missy 自動復原送出中，按鈕先不給按。 */
+    autoBusy: Boolean = false,
     /** 示意稿／測試用：一開始就開著共用選品牌面板與指定狀態。 */
     brandPickerSeed: BrandPickerSeed? = null,
     /** 通話草稿頁由 CallMatchSync 顯示同一組跨品牌重試／放棄入口，避免同畫面重複兩組。 */
     showCrossBrandSync: Boolean = true,
+    /** 票 #508：收在草稿摘要的細節裡，不再重複摘要上的標題。 */
+    autoEmbedded: Boolean = false,
 ) {
     var expand by remember(draftId) { mutableStateOf<String?>(null) }
     // 票 #111：打的名字存在本機（資料層給的最新一份），斷網或 App 被殺再開都還在。
@@ -266,6 +270,19 @@ fun DealAssignmentCard(
                                 tag = "shared-deal-short:${deal.dealId}",
                             ),
                     )
+                }
+                if (deal.autoAssigned) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    ) {
+                        if (!autoEmbedded) {
+                            Meta("Missy 直接歸到這裡", modifier = Modifier.padding(top = MissySpacing.x8).testTag("deal-auto-note"))
+                        }
+                        SmallPillButton("改選", onClick = { pickerOpen = true; actions.loadAllDeals() }, modifier = Modifier.testTag("deal-auto-change"))
+                        SmallPillButton("復原歸屬", onClick = { actions.undoDraftAssignment(draftId) }, modifier = Modifier.testTag("deal-auto-undo"), enabled = online && !autoBusy)
+                    }
                 }
                 if (deal.brandId.isNotBlank()) {
                     val total = (deal.choices.size + 1).coerceAtLeast(1)

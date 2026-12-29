@@ -478,12 +478,22 @@
     {
       "action": "draft.assignDeal",
       "ai": "supported",
-      "evidence": "DRAFT_SYSTEM 挑案子（dealId）或給新案短名（shortName）；POST /v1/drafts/:draftId/assignments 儲存確認、改選與開新案。",
+      "evidence": "DRAFT_SYSTEM 挑案子（dealId）或給新案短名（shortName）；POST /v1/drafts/:draftId/assignments 儲存確認、改選與開新案；POST /v1/drafts/:draftId/auto-actions/undo 復原 Missy 直接做的歸案與自動加入的待辦；POST /v1/drafts/:draftId/auto-actions/assign 讓使用者回答分不出商機的待辦並直接加入。",
       "sources": [
         "android:T1Actions.confirmDeal",
         "android:T1Actions.assignDeal",
         "android:T1Actions.createDealForDraft",
-        "cloud:POST /v1/drafts/:draftId/assignments"
+        "cloud:POST /v1/drafts/:draftId/assignments",
+        "cloud:POST /v1/drafts/:draftId/auto-actions/undo",
+        "cloud:POST /v1/drafts/:draftId/auto-actions/assign",
+        "android:T1Actions.undoDraftAssignment",
+        "android:T1Actions.undoDraftTodo",
+        "android:T1Actions.undoDraftAutoAll",
+        "android:T1Actions.assignDraftTodoDeal",
+        "android:DraftAutoActionsController.undoAssignment",
+        "android:DraftAutoActionsController.undoTodo",
+        "android:DraftAutoActionsController.undoAll",
+        "android:DraftAutoActionsController.answerTodo"
       ]
     },
     {

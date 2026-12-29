@@ -68,14 +68,13 @@ class CapabilityMatrixTest {
 
     /** 介面裡每一個 fun 名稱都算一個動作（同名多載只算一次，表以名稱對應）。 */
     private fun t1Actions(): Set<String> {
-        val file = File(uiDir, "T1Models.kt")
-        assertTrue(file.isFile, "找不到 T1Models.kt：$file")
+        val file = File(uiDir, "T1Actions.kt")
+        assertTrue(file.isFile, "找不到 T1Actions.kt：$file")
         val text = file.readText()
         val start = text.indexOf("interface T1Actions {")
-        val end = text.indexOf("object NoActions")
-        assertTrue(start >= 0 && end > start, "T1Models.kt 找不到 T1Actions 介面")
+        assertTrue(start >= 0, "T1Actions.kt 找不到 T1Actions 介面")
         return Regex("""fun\s+(\w+)\s*\(""")
-            .findAll(text.substring(start, end))
+            .findAll(text.substring(start))
             .map { it.groupValues[1] }
             .toSet()
     }
@@ -317,6 +316,7 @@ class CapabilityMatrixTest {
             "android:T1Actions.setMailMode",
             "android:T1Actions.loadAllDeals",
             "android:T1Actions.rememberDealName",
+            "android:DraftAutoActionsController.reset",
             // 丟掉還沒送出的動作或本地重試狀態（不改已確認資料）
             "android:T1Actions.discardStatusUpdateApply",
             "android:T1Actions.discardFactAction",

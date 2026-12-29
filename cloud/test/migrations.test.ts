@@ -121,7 +121,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
     expect(result.suggestionColumn.length).toBe(1);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38]);
   });
 
   it("v13 → v14 只補 brand.listed：舊品牌資料原封不動，明確建立或改名的品牌才一定進清單", async () => {
@@ -1022,7 +1022,7 @@ describe("聯絡人上雲升級（v15 → v17）", () => {
     expect(result.activeEmailIndex).toHaveLength(1);
     expect(result.activeEmailIndex[0]?.sql).toContain("UNIQUE");
     expect(result.activeEmailIndex[0]?.sql).toContain("WHERE state = 1 AND email_norm <> ''");
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }, { version: 37 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }, { version: 37 }, { version: 38 }]);
   });
 });
 
@@ -1073,7 +1073,7 @@ describe("聯絡人上雲升級（v16 → v17）", () => {
     });
     expect(result.draftAgain).toEqual(result.draft);
     expect(result.contactTable).toEqual([{ name: "contact" }]);
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }, { version: 37 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }, { version: 37 }, { version: 38 }]);
   });
 });
 
@@ -1261,3 +1261,75 @@ describe("會後整理量測（v36 → v37）", () => {
     expect(result.row).toEqual({ recording_id: "rec_v36", device_id: "device_old", draft_id: "draft_v36", audio_uploaded_at_ms: 0 });
   });
 });
+describe("草稿自動歸案與待辦（v36 → v38 與 v37 → v38）", () => {
+  it("v36 舊資料直接升到 v38：保留原資料，補上音檔時間與自動狀態預設，中斷重跑收斂", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV36 = migrate(sql, 36);
+      sql.exec(
+        "INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, created_at, framework_json) VALUES ('draft_v36', 'rec_v36', 'brand_a', 1, 3, '2026-12-01T00:00:00.000Z', '{}')",
+      );
+      sql.exec(
+        "INSERT INTO todo (todo_id, draft_id, text, due_state, due_source, state, accepts_input, quick_replies_json, revision) VALUES ('todo_v36', 'draft_v36', '舊待辦', 1, 1, 1, 0, '[]', 1)",
+      );
+      sql.exec(
+        "INSERT INTO transcription_job (recording_id, device_id, started_at, updated_at, draft_id) VALUES ('rec_v36', 'device_old', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', 'draft_v36')",
+      );
+      const atLatest = migrate(sql);
+      const draft = sql.exec("SELECT draft_id, auto_actions_enabled, auto_assignment_state FROM draft WHERE draft_id = 'draft_v36'").one();
+      const todo = sql.exec("SELECT todo_id, auto_state, deal_follows_draft, auto_base_revision FROM todo WHERE todo_id = 'todo_v36'").one();
+      const job = sql.exec("SELECT recording_id, audio_uploaded_at_ms FROM transcription_job WHERE recording_id = 'rec_v36'").one();
+      sql.exec("DELETE FROM schema_migration WHERE version = 38");
+      const rerun = migrate(sql);
+      return { atV36, atLatest, rerun, draft, todo, job };
+    });
+
+    expect(result.atV36).toBe(36);
+    expect(result.atLatest).toBe(38);
+    expect(result.rerun).toBe(38);
+    expect(result.draft).toEqual({ draft_id: "draft_v36", auto_actions_enabled: 0, auto_assignment_state: 0 });
+    expect(result.todo).toEqual({ todo_id: "todo_v36", auto_state: 0, deal_follows_draft: 1, auto_base_revision: 1 });
+    expect(result.job).toEqual({ recording_id: "rec_v36", audio_uploaded_at_ms: 0 });
+  });
+
+  it("v37 已上線資料升到 v38：音檔上傳時間留著，補上草稿與待辦自動狀態預設", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV37 = migrate(sql, 37);
+      sql.exec(
+        "INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, created_at, framework_json) VALUES ('draft_v37', 'rec_v37', 'brand_a', 1, 3, '2026-12-01T00:00:00.000Z', '{}')",
+      );
+      sql.exec(
+        "INSERT INTO todo (todo_id, draft_id, text, due_state, due_source, state, accepts_input, quick_replies_json, revision) VALUES ('todo_v37', 'draft_v37', '舊待辦', 1, 1, 1, 0, '[]', 1)",
+      );
+      sql.exec(
+        "INSERT INTO transcription_job (recording_id, device_id, started_at, updated_at, draft_id, audio_uploaded_at_ms) VALUES ('rec_v37', 'device_old', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', 'draft_v37', 1767225600123)",
+      );
+      const atLatest = migrate(sql);
+      const draft = sql.exec("SELECT draft_id, auto_actions_enabled, auto_assignment_state FROM draft WHERE draft_id = 'draft_v37'").one();
+      const todo = sql.exec("SELECT todo_id, auto_state, deal_follows_draft, auto_base_revision FROM todo WHERE todo_id = 'todo_v37'").one();
+      const job = sql.exec("SELECT recording_id, audio_uploaded_at_ms FROM transcription_job WHERE recording_id = 'rec_v37'").one();
+      sql.exec("DELETE FROM schema_migration WHERE version = 38");
+      const rerun = migrate(sql);
+      return { atV37, atLatest, rerun, draft, todo, job };
+    });
+
+    expect(result.atV37).toBe(37);
+    expect(result.atLatest).toBe(38);
+    expect(result.rerun).toBe(38);
+    expect(result.draft).toEqual({ draft_id: "draft_v37", auto_actions_enabled: 0, auto_assignment_state: 0 });
+    expect(result.todo).toEqual({ todo_id: "todo_v37", auto_state: 0, deal_follows_draft: 1, auto_base_revision: 1 });
+    expect(result.job).toEqual({ recording_id: "rec_v37", audio_uploaded_at_ms: 1767225600123 });
+  });
+});
+

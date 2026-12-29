@@ -8,6 +8,8 @@ import com.toptomcruise.missy.v2.data.undo
 import com.toptomcruise.missy.v2.data.seedLegacyWrite
 import com.google.protobuf.Message
 import com.toptomcruise.missy.v2.AttachmentState
+import com.toptomcruise.missy.v2.AssignDraftTodoDeal
+import com.toptomcruise.missy.v2.AssignDraftTodoDealResult
 import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandFactState
 import com.toptomcruise.missy.v2.CallJudgementResponse
@@ -29,6 +31,7 @@ import com.toptomcruise.missy.v2.LocalSourceRef
 import com.toptomcruise.missy.v2.PendingAnswer
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.Receipt
+import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.RecordingSegment
 import com.toptomcruise.missy.v2.SegmentState
 import com.toptomcruise.missy.v2.SegmentUploadResponse
@@ -38,6 +41,7 @@ import com.toptomcruise.missy.v2.SuggestionState
 import com.toptomcruise.missy.v2.Summary
 import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.TodoAutoState
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
@@ -691,5 +695,21 @@ class ContractVectorReplayTest {
         val builder = T::class.java.getMethod("newBuilder").invoke(null) as Message.Builder
         ProtoJson.parseInto(json.toString(), builder)
         return builder.build() as T
+    }
+
+    @Test
+    fun `draft-auto-actions-and-undo：回答分不出商機的待辦與可復原的新狀態跨端一致`() {
+        val vector = vector("draft-auto-actions.json")
+        val request = AssignDraftTodoDeal.newBuilder().also {
+            ProtoJson.parseInto(vector.getJSONObject("assign_request").toString(), it)
+        }.build()
+        assertEquals("todo_qinghe_20261211_1", request.todoId)
+        assertEquals("deal_qinghe_web", request.dealId)
+        val result = AssignDraftTodoDealResult.newBuilder().also {
+            ProtoJson.parseInto(vector.getJSONObject("assign_result").toString(), it)
+        }.build()
+        assertEquals(ReceiptStatus.RECEIPT_STATUS_APPLIED, result.receipt.status)
+        assertEquals(TodoAutoState.TODO_AUTO_STATE_ANSWERED, result.draft.todosList[0].autoState)
+        assertEquals("品牌官網改版", result.draft.todosList[0].dealShortName)
     }
 }

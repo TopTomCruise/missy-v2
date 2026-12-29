@@ -190,7 +190,7 @@ public enum TodoActionKind
   }
   public static com.google.protobuf.Descriptors.EnumDescriptor
       getDescriptor() {
-    return com.toptomcruise.missy.v2.TodoProto.getDescriptor().getEnumTypes().get(3);
+    return com.toptomcruise.missy.v2.TodoProto.getDescriptor().getEnumTypes().get(4);
   }
 
   private static final TodoActionKind[] VALUES = values();

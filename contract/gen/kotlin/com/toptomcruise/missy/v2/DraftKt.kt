@@ -1079,6 +1079,63 @@ public object DraftKt {
 
     public val DraftKt.Dsl.occurredAtOrNull: com.google.protobuf.Timestamp?
       get() = _builder.occurredAtOrNull
+
+    /**
+     * ```
+     * 票 #508：Missy 直接歸到商機的狀態；assignment_status 仍是 SUGGESTED 讓舊版 App 仍能改選。
+     * ```
+     *
+     * `.missy.v2.DraftAutoAssignmentState auto_assignment_state = 28 [json_name = "autoAssignmentState"];`
+     */
+    public var autoAssignmentState: com.toptomcruise.missy.v2.DraftAutoAssignmentState
+      @kotlin.jvm.JvmName("getAutoAssignmentState")
+        get() = _builder.autoAssignmentState
+      @kotlin.jvm.JvmName("setAutoAssignmentState")
+        set(value) {
+        _builder.autoAssignmentState = value
+      }
+    public var autoAssignmentStateValue: kotlin.Int
+      @kotlin.jvm.JvmName("getAutoAssignmentStateValue")
+        get() = _builder.autoAssignmentStateValue
+      @kotlin.jvm.JvmName("setAutoAssignmentStateValue")
+        set(value) {
+        _builder.autoAssignmentStateValue = value
+      }
+    /**
+     * ```
+     * 票 #508：Missy 直接歸到商機的狀態；assignment_status 仍是 SUGGESTED 讓舊版 App 仍能改選。
+     * ```
+     *
+     * `.missy.v2.DraftAutoAssignmentState auto_assignment_state = 28 [json_name = "autoAssignmentState"];`
+     */
+    public fun clearAutoAssignmentState() {
+      _builder.clearAutoAssignmentState()
+    }
+
+    /**
+     * ```
+     * 票 #508：這份草稿建立時啟用自動歸案與待辦（上線前舊草稿為 false，不補做）。
+     * ```
+     *
+     * `bool auto_actions_enabled = 29 [json_name = "autoActionsEnabled"];`
+     */
+    public var autoActionsEnabled: kotlin.Boolean
+      @kotlin.jvm.JvmName("getAutoActionsEnabled")
+        get() = _builder.autoActionsEnabled
+      @kotlin.jvm.JvmName("setAutoActionsEnabled")
+        set(value) {
+        _builder.autoActionsEnabled = value
+      }
+    /**
+     * ```
+     * 票 #508：這份草稿建立時啟用自動歸案與待辦（上線前舊草稿為 false，不補做）。
+     * ```
+     *
+     * `bool auto_actions_enabled = 29 [json_name = "autoActionsEnabled"];`
+     */
+    public fun clearAutoActionsEnabled() {
+      _builder.clearAutoActionsEnabled()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

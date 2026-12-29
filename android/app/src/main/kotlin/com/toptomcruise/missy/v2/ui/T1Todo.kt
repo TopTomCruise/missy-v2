@@ -43,6 +43,7 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyMotion
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
@@ -212,11 +213,13 @@ private fun TodoCard(
         }
     }
     val textEdit = rememberTodoTextEditor(todo.id, todo.text, todo.revision, actions)
+    var choosingDeal by remember(todo.id) { mutableStateOf(false) }
+    val dealChoices = draft.deal?.allChoices.orEmpty().filter { it.brandId == draft.deal?.brandId }
     val canOpenEdit = todo.state != TodoState.TODO_STATE_DONE &&
         todo.state != TodoState.TODO_STATE_DISMISSED &&
         !stopped &&
         !textBusy
-    val canSwipe = !locked && !textEdit.active
+    val canSwipe = !locked && !textEdit.active && !choosingDeal
     val keptReply = sync.replyText ?: session.replyDraft[todo.id]
     LaunchedEffect(sync.state, keptReply, sync.clientMutationId) {
         if (sync.state == MutationSyncStateUi.REJECTED && keptReply != null && session.other == null) {
@@ -230,6 +233,10 @@ private fun TodoCard(
         return id
     }
     fun add() {
+        if (todo.unresolvedAuto && dealChoices.isNotEmpty()) {
+            choosingDeal = true
+            return
+        }
         val id = actions.todo(todo.id, TodoActionKind.TODO_ACTION_KIND_ADD)
         if (id != null) session.notice = NoticeView("已加入待辦")
     }
@@ -344,6 +351,32 @@ private fun TodoCard(
                             session.replyDraft = session.replyDraft - todo.id
                         },
                     )
+                }
+                MissyFoldContainer(expanded = choosingDeal) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = MissySpacing.x8).testTag("todo-deal-choices:${todo.id}"),
+                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    ) {
+                        T1Text("這件要歸到哪個商機？", MissyType.titleRow)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                            verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                        ) {
+                            dealChoices.forEach { option ->
+                                SmallPillButton(
+                                    option.shortName,
+                                    onClick = {
+                                        choosingDeal = false
+                                        actions.assignDraftTodoDeal(draft.draftId, todo.id, option.dealId)
+                                    },
+                                    modifier = Modifier.testTag("todo-deal-choice:${todo.id}:${option.dealId}"),
+                                    enabled = online && !draft.autoBusy,
+                                )
+                            }
+                        }
+                        if (!online) Meta("沒有網路，連上後才能加入")
+                    }
                 }
                 if (!locked && !textEdit.active) {
                     Row(
