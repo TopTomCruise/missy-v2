@@ -4,6 +4,7 @@ import com.toptomcruise.missy.v2.DraftAutoUndoScope
 import com.toptomcruise.missy.v2.data.brand.BrandRenameResult
 import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.data.deal.DealWriteResult
+import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.state.DraftAutoUndoOutcome
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.assignDraftToBrandOnline
@@ -11,10 +12,10 @@ import com.toptomcruise.missy.v2.data.state.assignDraftTodoDeal
 import com.toptomcruise.missy.v2.data.state.draftAutoDealId
 import com.toptomcruise.missy.v2.data.state.draftAutoRevision
 import com.toptomcruise.missy.v2.data.state.refreshDealSnapshot
-import com.toptomcruise.missy.v2.data.state.refreshDraftAfterRename
 import com.toptomcruise.missy.v2.data.state.undoDraftAutoAction
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
 
 /** 票 #508：草稿上的歸案與自動待辦復原（由 T1Presenter 接線）；連網送出，等雲端回覆才改畫面。 */
@@ -31,8 +32,14 @@ internal class DraftAutoActionsController(
     /** 同一個復原動作在成功前沿用同一個編號；回應遺失重送拿回同一份結果。 */
     private val mutationIds = mutableMapOf<String, String>()
 
+    /** 最近一次改名的結果；改名面板靠它決定要關掉還是留著字說原因。 */
+    var rename: DraftAutoRenameStatus? = null
+        private set
+    private var renameAttempt = 0
+
     fun reset() {
         busy = false
+        rename = null
         mutationIds.clear()
     }
 
@@ -146,46 +153,43 @@ internal class DraftAutoActionsController(
         }
     }
 
-    /** 票 #510：在草稿頁直接改新建品牌名稱（連網、版本鎖），成功後重抓草稿。 */
-    fun renameBrand(draftId: String, brandId: String, newName: String) {
-        val data = repository() ?: return
-        if (busy) return
-        if (!online()) {
-            notify("沒有網路，連上後才能改名")
-            return
-        }
-        busy = true
-        rebuild()
-        launchBound launch@{
-            val base = data.brandRevision(brandId) ?: run {
-                data.refreshBrandCatalog()
-                data.brandRevision(brandId)
-            }
-            if (repository() !== data) return@launch
-            if (base == null) {
-                busy = false
-                rebuild()
-                notify(BrandRenameResult.UNAVAILABLE)
-                return@launch
-            }
-            val key = "brand_ren|$brandId|$base|$newName"
-            val mutationId = mutationIds.getOrPut(key) { "draft_auto_ren_" + UUID.randomUUID().toString().replace("-", "") }
-            val result = data.renameBrand(brandId, newName, base, mutationId)
-            if (repository() !== data) return@launch
-            if (result !is BrandRenameResult.Failed) mutationIds.remove(key)
-            if (result is BrandRenameResult.Renamed) data.refreshDraftAfterRename(draftId)
-            busy = false
-            rebuild()
-            when (result) {
-                BrandRenameResult.Renamed -> notify("品牌已改名為「$newName」")
-                is BrandRenameResult.Conflict -> notify("剛在別處改過，先顯示「${result.latest.displayName}」")
-                is BrandRenameResult.Failed -> notify(result.message)
-            }
+    /** 票 #510：在草稿頁直接改新建品牌名稱（連網、版本鎖）。 */
+    fun renameBrand(draftId: String, brandId: String, newName: String) = submitRename(brandId) { data ->
+        val base = data.brandRevision(brandId) ?: run {
+            data.refreshBrandCatalog()
+            data.brandRevision(brandId)
+        } ?: return@submitRename RenameOutcome(false, BrandRenameResult.UNAVAILABLE)
+        val key = "brand_ren|$brandId|$base|$newName"
+        val mutationId = mutationIds.getOrPut(key) { "draft_auto_ren_" + UUID.randomUUID().toString().replace("-", "") }
+        val result = data.renameBrand(brandId, newName, base, mutationId)
+        if (result !is BrandRenameResult.Failed) mutationIds.remove(key)
+        when (result) {
+            BrandRenameResult.Renamed -> RenameOutcome(true, "品牌已改名為「$newName」")
+            is BrandRenameResult.Conflict -> RenameOutcome(false, "剛在別處改過，目前是「${result.latest.displayName}」")
+            is BrandRenameResult.Failed -> RenameOutcome(false, result.message)
         }
     }
 
-    /** 票 #510：在草稿頁直接改新建商機名稱（連網、版本鎖），成功後重抓草稿。 */
-    fun renameDeal(draftId: String, dealId: String, newName: String) {
+    /** 票 #510：在草稿頁直接改新建商機名稱（連網、版本鎖）。 */
+    fun renameDeal(draftId: String, dealId: String, newName: String) = submitRename(dealId) { data ->
+        val base = data.dealRevision(dealId) ?: run {
+            data.refreshDealSnapshot(dealId)
+            data.dealRevision(dealId)
+        } ?: return@submitRename RenameOutcome(false, DealWriteResult.RENAME_FAILED)
+        val key = "deal_ren|$dealId|$base|$newName"
+        val mutationId = mutationIds.getOrPut(key) { "draft_auto_ren_" + UUID.randomUUID().toString().replace("-", "") }
+        val result = data.renameDeal(dealId, newName, base, mutationId)
+        if (result !is DealWriteResult.Failed) mutationIds.remove(key)
+        when (result) {
+            is DealWriteResult.Saved -> RenameOutcome(true, "商機已改名為「$newName」")
+            is DealWriteResult.Conflict -> RenameOutcome(false, "剛在別處改過，目前是「${result.latest.shortName}」")
+            is DealWriteResult.Failed -> RenameOutcome(false, if (online()) result.message else DealWriteResult.OFFLINE)
+        }
+    }
+
+    private class RenameOutcome(val saved: Boolean, val message: String)
+
+    private fun submitRename(entityId: String, send: suspend (MissyRepository) -> RenameOutcome) {
         val data = repository() ?: return
         if (busy) return
         if (!online()) {
@@ -193,32 +197,25 @@ internal class DraftAutoActionsController(
             return
         }
         busy = true
+        val attempt = ++renameAttempt
+        rename = DraftAutoRenameStatus(entityId, attempt)
         rebuild()
         launchBound launch@{
-            val base = data.dealRevision(dealId) ?: run {
-                data.refreshDealSnapshot(dealId)
-                data.dealRevision(dealId)
+            val outcome = try {
+                send(data)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: ApiException) {
+                val offline = error.code == ApiException.CODE_NETWORK || error.isTimeout
+                RenameOutcome(false, if (offline) DealWriteResult.OFFLINE else DealWriteResult.RENAME_FAILED)
+            } catch (_: Exception) {
+                RenameOutcome(false, DealWriteResult.RENAME_FAILED)
             }
             if (repository() !== data) return@launch
-            if (base == null) {
-                busy = false
-                rebuild()
-                notify(DealWriteResult.RENAME_FAILED)
-                return@launch
-            }
-            val key = "deal_ren|$dealId|$base|$newName"
-            val mutationId = mutationIds.getOrPut(key) { "draft_auto_ren_" + UUID.randomUUID().toString().replace("-", "") }
-            val result = data.renameDeal(dealId, newName, base, mutationId)
-            if (repository() !== data) return@launch
-            if (result !is DealWriteResult.Failed) mutationIds.remove(key)
-            if (result is DealWriteResult.Saved) data.refreshDraftAfterRename(draftId)
             busy = false
+            rename = DraftAutoRenameStatus(entityId, attempt, saved = outcome.saved, error = outcome.message.takeUnless { outcome.saved })
             rebuild()
-            when (result) {
-                is DealWriteResult.Saved -> notify("商機已改名為「$newName」")
-                is DealWriteResult.Conflict -> notify("剛在別處改過，先顯示最新的")
-                is DealWriteResult.Failed -> notify(result.message)
-            }
+            notify(outcome.message)
         }
     }
 

@@ -409,6 +409,27 @@ export function planAutoEntityCreation(input: {
   return { brand, deal, similarBrandIds, similarDealIds };
 }
 
+// ---------------------------------------------------------------- 相近選項還要不要問
+
+/**
+ * 相近選項只在「那一層還沒解決」時留著：品牌還沒定才問品牌；商機還沒定、
+ * 而且候選屬於目前品牌才問商機。選好或改選之後自然收掉。
+ */
+export function visibleSimilarIds(input: {
+  readonly brandUnresolved: boolean;
+  readonly dealUnresolved: boolean;
+  readonly brandId: string;
+  readonly brandCandidateIds: readonly string[];
+  readonly dealCandidates: readonly { readonly dealId: string; readonly brandId: string }[];
+}): { readonly brandIds: readonly string[]; readonly dealIds: readonly string[] } {
+  return {
+    brandIds: input.brandUnresolved ? input.brandCandidateIds : [],
+    dealIds: input.dealUnresolved
+      ? input.dealCandidates.filter((deal) => deal.brandId === input.brandId).map((deal) => deal.dealId)
+      : [],
+  };
+}
+
 // ---------------------------------------------------------------- 自動新建品牌／商機的事實投影與復原
 
 export interface BrandAutoFact {

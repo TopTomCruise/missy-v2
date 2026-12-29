@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +86,16 @@ internal fun DraftMissyAutoSection(
     val showSummary = autoAssigned || autoTodos.isNotEmpty() || autoFields.isNotEmpty() || createdEntities.isNotEmpty()
     var expanded by remember(draft.draftId) { mutableStateOf(false) }
     var renameTarget by remember(draft.draftId) { mutableStateOf<DraftAutoRenameTarget?>(null) }
+    /** 這次開面板送出前，已經有過幾次改名；之後的結果才是這次的。 */
+    var renameSentAfter by remember(renameTarget) { mutableStateOf<Int?>(null) }
+    val renameResult = draft.autoRename?.takeIf { status ->
+        status.entityId == renameTarget?.entityId && renameSentAfter?.let { status.attempt > it } == true
+    }
+    LaunchedEffect(renameResult?.saved) { if (renameResult?.saved == true) renameTarget = null }
+    // 「全部復原」一張卡只放一次：有新建的東西可復原時放在摘要上，否則收在細節裡。
+    val undoAllInDetails = !hasUndoableCreated && (autoTodos.isNotEmpty() || autoAssigned || hasUndoableFields)
+    val hasDetails = (includeAssignmentCard && draft.deal != null) || autoTodos.isNotEmpty() ||
+        autoFields.isNotEmpty() || undoAllInDetails
     var similarPickerOpen by remember(draft.draftId) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().padding(bottom = MissySpacing.x16).testTag("draft-auto-todos"),
@@ -155,7 +166,7 @@ internal fun DraftMissyAutoSection(
                         }
                     }
                 }
-                SmallPillButton(
+                if (hasDetails) SmallPillButton(
                     if (expanded) "收起" else "看細節",
                     onClick = { expanded = !expanded },
                     modifier = Modifier.testTag("draft-auto-expand"),
@@ -178,7 +189,7 @@ internal fun DraftMissyAutoSection(
                 }
             }
         }
-        MissyFoldContainer(expanded = showSummary && expanded) {
+        MissyFoldContainer(expanded = showSummary && hasDetails && expanded) {
             Column(
                 Modifier.fillMaxWidth().testTag("draft-auto-details"),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
@@ -246,7 +257,7 @@ internal fun DraftMissyAutoSection(
                         autoStageClose.forEach { action -> AutoActionCard(action, online, busy, actions) }
                     }
                 }
-                if (autoTodos.isNotEmpty() || autoAssigned || hasUndoableFields) {
+                if (undoAllInDetails) {
                     Column(
                         Modifier.fillMaxWidth().testTag("draft-auto-undo-all-wrap"),
                         verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
@@ -306,9 +317,10 @@ internal fun DraftMissyAutoSection(
             target = target,
             online = online,
             busy = busy,
+            failure = renameResult?.error,
             onDismiss = { renameTarget = null },
             onSubmit = { newName ->
-                renameTarget = null
+                renameSentAfter = draft.autoRename?.attempt ?: 0
                 if (target.kind == DraftAutoRenameKind.BRAND) {
                     actions.renameDraftBrand(draft.draftId, target.entityId, newName)
                 } else {

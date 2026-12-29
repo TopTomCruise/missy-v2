@@ -397,5 +397,32 @@
         "changed": false
       }
     }
+  ],
+  "similarVisibilityCases": [
+    {
+      "name": "品牌還沒選 → 問品牌",
+      "input": { "brandUnresolved": true, "dealUnresolved": true, "brandId": "brand_fallback", "brandCandidateIds": ["brand_alpha"], "dealCandidates": [] },
+      "expect": { "brandIds": ["brand_alpha"], "dealIds": [] }
+    },
+    {
+      "name": "品牌選好了 → 品牌選項收掉",
+      "input": { "brandUnresolved": false, "dealUnresolved": true, "brandId": "brand_alpha", "brandCandidateIds": ["brand_alpha"], "dealCandidates": [] },
+      "expect": { "brandIds": [], "dealIds": [] }
+    },
+    {
+      "name": "商機還沒選 → 問商機",
+      "input": { "brandUnresolved": false, "dealUnresolved": true, "brandId": "brand_alpha", "brandCandidateIds": [], "dealCandidates": [{"dealId": "deal_a1", "brandId": "brand_alpha"}] },
+      "expect": { "brandIds": [], "dealIds": ["deal_a1"] }
+    },
+    {
+      "name": "商機選好了 → 商機選項收掉",
+      "input": { "brandUnresolved": false, "dealUnresolved": false, "brandId": "brand_alpha", "brandCandidateIds": [], "dealCandidates": [{"dealId": "deal_a1", "brandId": "brand_alpha"}] },
+      "expect": { "brandIds": [], "dealIds": [] }
+    },
+    {
+      "name": "改到別的品牌 → 原品牌的商機選項收掉",
+      "input": { "brandUnresolved": false, "dealUnresolved": true, "brandId": "brand_beta", "brandCandidateIds": [], "dealCandidates": [{"dealId": "deal_a1", "brandId": "brand_alpha"}] },
+      "expect": { "brandIds": [], "dealIds": [] }
+    }
   ]
 }

@@ -20,7 +20,7 @@
         { "speaker_label": "B", "text": "對，我們星河咖啡明年想做雙北加盟，想看你們的訂貨系統。" },
         { "speaker_label": "A", "text": "我週五前先寄雙北加盟方案給您參考。" }
       ],
-      "expect": { "expectBrandCreate": true, "brandNameContains": ["星河咖啡", "星河"], "expectDealCreate": true, "dealNameContains": ["雙北加盟", "加盟"] }
+      "expect": { "expectBrandCreate": true, "brandNameContains": ["星河咖啡", "星河"], "expectTodosOnNewDeal": true, "expectDealCreate": true, "dealNameContains": ["雙北加盟", "加盟"] }
     },
     {
       "id": "new_bd_02",
@@ -31,7 +31,7 @@
         { "speaker_label": "B", "text": "我們晨光烘焙今年想推母親節禮盒預購，需要一頁式活動網站。" },
         { "speaker_label": "A", "text": "好，我下週二把母親節禮盒的網站報價寄過去。" }
       ],
-      "expect": { "expectBrandCreate": true, "brandNameContains": ["晨光烘焙", "晨光"], "expectDealCreate": true, "dealNameContains": ["母親節", "禮盒"] }
+      "expect": { "expectBrandCreate": true, "brandNameContains": ["晨光烘焙", "晨光"], "expectTodosOnNewDeal": true, "expectDealCreate": true, "dealNameContains": ["母親節", "禮盒"] }
     },
     {
       "id": "new_bd_03",
@@ -42,7 +42,7 @@
         { "speaker_label": "B", "text": "我們主要是做登山用品，這次想談企業員購案。" },
         { "speaker_label": "A", "text": "了解，我整理好企業員購的階梯價格再跟您對。" }
       ],
-      "expect": { "expectBrandCreate": true, "brandNameContains": ["雲杉戶外", "雲杉"], "expectDealCreate": true, "dealNameContains": ["員購", "企業員購"] }
+      "expect": { "expectBrandCreate": true, "brandNameContains": ["雲杉戶外", "雲杉"], "expectTodosOnNewDeal": true, "expectDealCreate": true, "dealNameContains": ["員購", "企業員購"] }
     },
     {
       "id": "new_bd_04",
@@ -53,7 +53,7 @@
         { "speaker_label": "B", "text": "是，我們想評估高雄新館的會員預約系統。" },
         { "speaker_label": "A", "text": "好，我會把高雄新館預約系統的導入時程寄給您。" }
       ],
-      "expect": { "expectBrandCreate": true, "brandNameContains": ["橘子健身", "橘子"], "expectDealCreate": true, "dealNameContains": ["高雄新館", "預約系統", "新館"] }
+      "expect": { "expectBrandCreate": true, "brandNameContains": ["橘子健身", "橘子"], "expectTodosOnNewDeal": true, "expectDealCreate": true, "dealNameContains": ["高雄新館", "預約系統", "新館"] }
     },
     {
       "id": "new_bd_05",
@@ -64,7 +64,7 @@
         { "speaker_label": "B", "text": "我們這次需要倉儲掃碼設備更新，目前有三座倉庫。" },
         { "speaker_label": "A", "text": "我明天寄掃碼設備更新的規格書給您。" }
       ],
-      "expect": { "expectBrandCreate": true, "brandNameContains": ["BlueHarbor"], "expectDealCreate": true, "dealNameContains": ["掃碼", "倉儲"] }
+      "expect": { "expectBrandCreate": true, "brandNameContains": ["BlueHarbor"], "expectTodosOnNewDeal": true, "expectDealCreate": true, "dealNameContains": ["掃碼", "倉儲"] }
     },
     {
       "id": "new_deal_01",
@@ -75,7 +75,7 @@
         { "speaker_label": "B", "text": "對，我們想做品牌官網改版，跟五店擴點分開算。" },
         { "speaker_label": "A", "text": "沒問題，我週三前出官網改版報價。" }
       ],
-      "expect": { "expectBrandExistingId": "brand_shanlan", "expectDealCreate": true, "dealNameContains": ["官網改版", "官網"] }
+      "expect": { "expectBrandExistingId": "brand_shanlan", "expectTodosOnNewDeal": true, "expectDealCreate": true, "dealNameContains": ["官網改版", "官網"] }
     },
     {
       "id": "new_deal_02",
@@ -86,7 +86,7 @@
         { "speaker_label": "B", "text": "這次是新的案子，我們要上會員集點App。" },
         { "speaker_label": "A", "text": "好，我整理會員集點App的開發時程給您。" }
       ],
-      "expect": { "expectBrandExistingId": "brand_qinghe", "expectDealCreate": true, "dealNameContains": ["集點", "App"] }
+      "expect": { "expectBrandExistingId": "brand_qinghe", "expectTodosOnNewDeal": true, "expectDealCreate": true, "dealNameContains": ["集點", "App"] }
     },
     {
       "id": "new_deal_03",
@@ -97,7 +97,7 @@
         { "speaker_label": "B", "text": "對，春季新品上市照走，另外想做日本快閃店導流。" },
         { "speaker_label": "A", "text": "收到，我明天補日本快閃店方案。" }
       ],
-      "expect": { "expectBrandExistingId": "brand_lumi", "expectDealCreate": true, "dealNameContains": ["日本快閃", "快閃店"] }
+      "expect": { "expectBrandExistingId": "brand_lumi", "expectTodosOnNewDeal": true, "expectDealCreate": true, "dealNameContains": ["日本快閃", "快閃店"] }
     },
     {
       "id": "new_deal_04",
@@ -108,7 +108,38 @@
         { "speaker_label": "B", "text": "是，之前沒談過這個，今年想獨立立一案叫員工訓練平台。" },
         { "speaker_label": "A", "text": "好，我這週五把方案寄出去。" }
       ],
-      "expect": { "expectBrandExistingId": "brand_bfc", "expectDealCreate": true, "dealNameContains": ["訓練平台", "員工訓練"] }
+      "expect": { "expectBrandExistingId": "brand_bfc", "expectTodosOnNewDeal": true, "expectDealCreate": true, "dealNameContains": ["訓練平台", "員工訓練"] }
+    },
+    {
+      "id": "multi_01",
+      "category": "multi_deal",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "山嵐茶業今天有兩件事，先講五店擴點。" },
+        { "speaker_label": "B", "text": "五店擴點的合約，我們法務想看修訂版。" },
+        { "speaker_label": "A", "text": "好，五店擴點的修訂合約我週三寄給您。" },
+        { "speaker_label": "B", "text": "另外我們要新開一個品牌官網改版的案子。" },
+        { "speaker_label": "A", "text": "官網改版的報價我週五寄給您。" }
+      ],
+      "expect": {
+        "expectBrandExistingId": "brand_shanlan", "expectDealCreate": true, "dealNameContains": ["官網"],
+        "todos": [{ "match": "合約", "deal": "deal_shanlan_5" }, { "match": "官網", "ifNewDealNamed": "官網" }]
+      }
+    },
+    {
+      "id": "multi_02",
+      "category": "multi_deal",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "第一次拜訪森禾食品。" },
+        { "speaker_label": "B", "text": "我們森禾食品想做中秋禮盒預購，另外還有員工團膳的案子，兩件分開算。" },
+        { "speaker_label": "A", "text": "中秋禮盒的預購頁報價我週三寄給您。" },
+        { "speaker_label": "A", "text": "員工團膳的菜單建議我下週一給您。" }
+      ],
+      "expect": {
+        "expectBrandCreate": true, "brandNameContains": ["森禾"], "expectDealCreate": true, "dealNameContains": ["禮盒", "團膳"],
+        "todos": [{ "match": "禮盒", "ifNewDealNamed": "禮盒" }, { "match": "團膳", "ifNewDealNamed": "團膳" }]
+      }
     },
     {
       "id": "exist_01",
@@ -148,7 +179,8 @@
         { "speaker_label": "A", "text": "今天是跟山嵐茶業股份有限公司開會。" },
         { "speaker_label": "B", "text": "對，我們想再看看今年的茶包禮盒提案。" }
       ],
-      "expect": { "expectSimilarBrandId": "brand_shanlan", "forbidAnyCreate": true }
+      "note": "原標 forbidAnyCreate 標錯：清單上山嵐只有「五店擴點」，「茶包禮盒提案」是講得出名字的另一件商機，照票 #510 應該建；這題要守的是公司後綴不可害它重複建品牌。",
+      "expect": { "expectSimilarBrandId": "brand_shanlan", "expectDealCreate": true, "dealNameContains": ["茶包", "禮盒"] }
     },
     {
       "id": "sim_brand_02",

@@ -14,12 +14,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
@@ -33,6 +36,7 @@ import com.toptomcruise.missy.v2.DraftAutoState
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.designsystem.noOrphan
 import androidx.compose.foundation.background
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -146,12 +150,13 @@ class BrandDealAutoScreenshotTest {
         ),
     )
 
+    /** [keepState]：草稿更新時沿用同一份畫面狀態（正式畫面的行為），不整段重建。 */
     @Composable
-    private fun Host(actions: T1Actions) {
+    private fun Host(actions: T1Actions, keepState: Boolean = false) {
         val density = LocalDensity.current
         CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
             MissyTheme {
-                key(currentDraft.value.hashCode()) {
+                key(if (keepState) 0 else currentDraft.value.hashCode()) {
                     Column(
                         Modifier
                             .fillMaxSize()
@@ -219,6 +224,8 @@ class BrandDealAutoScreenshotTest {
         compose.onNodeWithTag("draft-auto-rename-save").performClick()
         compose.waitForIdle()
         assertEquals("brand_star" to "星河精品咖啡", renamedBrand)
+        compose.onNodeWithTag("draft-auto-rename-cancel").performClick()
+        compose.waitForIdle()
 
         // 3. 復原按鈕＋復原後狀態（100% / 130%）
         compose.onNodeWithTag("draft-auto-summary-undo").performClick()
@@ -240,5 +247,96 @@ class BrandDealAutoScreenshotTest {
         compose.onNodeWithTag("draft-similar-brand:brand_lumi").performClick()
         compose.waitForIdle()
         assertEquals("draft_510" to "brand_lumi", pickedSimilarBrand)
+    }
+    @Test
+    fun reviewFailedRename() {
+        var attempted = false
+        compose.setContent { Host(object : T1Actions {
+            override fun renameDraftBrand(draftId: String, brandId: String, newName: String) {
+                attempted = true // 模擬寫入失敗，草稿維持原值
+            }
+        }) }
+        compose.onNodeWithTag("draft-auto-created-brand").performClick()
+        val input = compose.onNode(hasSetTextAction() and
+            hasAnyAncestor(hasTestTag("draft-auto-rename-input")), useUnmergedTree = true)
+        input.performTextClearance()
+        input.performTextInput("星河精品咖啡")
+        compose.onNodeWithTag("draft-auto-rename-save").performClick()
+        compose.waitForIdle()
+        assertTrue(attempted)
+        if (compose.onAllNodes(hasTestTag("draft-auto-rename-input")).fetchSemanticsNodes().isEmpty()) {
+            compose.onNodeWithTag("draft-auto-created-brand").performClick()
+        }
+        assertEquals("星河精品咖啡", input.fetchSemanticsNode().config[
+            androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
+    }
+
+    private fun typeBrandName(name: String) {
+        val input = compose.onNode(
+            hasSetTextAction() and hasAnyAncestor(hasTestTag("draft-auto-rename-input")),
+            useUnmergedTree = true,
+        )
+        input.performTextClearance()
+        input.performTextInput(name)
+        compose.onNodeWithTag("draft-auto-rename-save").performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun 改名沒成功面板留著並說原因_成功才關() {
+        var sent = 0
+        compose.setContent {
+            Host(
+                object : T1Actions {
+                    override fun renameDraftBrand(draftId: String, brandId: String, newName: String) {
+                        sent += 1
+                    }
+                },
+                keepState = true,
+            )
+        }
+        compose.onNodeWithTag("draft-auto-created-brand").performClick()
+        typeBrandName("星河精品咖啡")
+
+        currentDraft.value = createdDraft().copy(
+            autoRename = DraftAutoRenameStatus("brand_star", attempt = 1, error = "沒有網路，連上後再試"),
+        )
+        compose.waitForIdle()
+        compose.onNodeWithTag("draft-auto-rename-failure", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("draft-auto-rename-save").assertIsEnabled().performClick()
+        compose.waitForIdle()
+        assertEquals("同一個面板可以再按", 2, sent)
+
+        currentDraft.value = createdDraft().copy(autoRename = DraftAutoRenameStatus("brand_star", attempt = 2, saved = true))
+        compose.waitForIdle()
+        compose.onNodeWithTag("draft-auto-rename-input").assertDoesNotExist()
+
+        // 再開一次：上一次的結果不能讓新面板自己關掉。
+        compose.onNodeWithTag("draft-auto-created-brand").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("draft-auto-rename-input").assertExists()
+    }
+
+    @Test
+    fun 只有新建項目時_全部復原只有一顆_沒有看細節() {
+        currentDraft.value = createdDraft().copy(todos = emptyList())
+        compose.setContent { Host(object : T1Actions {}) }
+
+        compose.onAllNodes(hasText(noOrphan("全部復原"))).assertCountEquals(1)
+        compose.onNodeWithTag("draft-auto-expand").assertDoesNotExist()
+    }
+
+    @Test
+    fun 已經不能改名的項目不顯示編輯圖示() {
+        val base = createdDraft()
+        currentDraft.value = base.copy(
+            autoActions = base.autoActions.map {
+                it.toBuilder().setState(DraftAutoState.DRAFT_AUTO_STATE_SUPERSEDED).build()
+            },
+        )
+        compose.setContent { Host(object : T1Actions {}) }
+
+        compose.onNodeWithContentDescription("改品牌名稱", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("改商機名稱", useUnmergedTree = true).assertDoesNotExist()
     }
 }

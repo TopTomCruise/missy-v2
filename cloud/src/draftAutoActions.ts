@@ -110,6 +110,9 @@ export interface PlannedTodo {
   readonly dealFollowsDraft: boolean;
 }
 
+/** 票 #510：模型用它指「這場剛新建的那件商機」，它還沒有 id 可以填。 */
+export const NEW_DEAL_TODO_REF = "new";
+
 export function planCreateTodos(
   draftDealId: string | null,
   validDeals: readonly { readonly dealId: string }[],
@@ -117,10 +120,18 @@ export function planCreateTodos(
   todos: readonly PlanTodoInput[],
   /** 模型整場猜的商機（可能被使用者指定的 draftDealId 覆蓋）；跟它一致的待辦算跟隨整場。 */
   modelDealId: string | null = draftDealId,
+  /** 有給＝[draftDealId] 是這場剛新建的商機。 */
+  newDeal?: { readonly multipleDeals: boolean },
 ): readonly PlannedTodo[] {
   const validIds = new Set(validDeals.map((deal) => deal.dealId));
+  // 整場只談這一件新商機時，留空的待辦也是它的；有待辦指到別案、或模型說不只一件，留空的才是真的分不出。
+  const onlyNewDeal =
+    newDeal !== undefined &&
+    !newDeal.multipleDeals &&
+    !todos.some((todo) => todo.dealId !== undefined && todo.dealId !== draftDealId && validIds.has(todo.dealId));
   return todos.map((todo) => {
-    const explicit = todo.dealId;
+    const meansNewDeal = newDeal !== undefined && (todo.dealId === NEW_DEAL_TODO_REF || (todo.dealId === "" && onlyNewDeal));
+    const explicit = meansNewDeal ? undefined : todo.dealId;
     let target: string | null;
     let follows: boolean;
     if (explicit === undefined) {
@@ -253,11 +264,12 @@ export function createTodoAutoPlan(
   validDeals: readonly { readonly dealId: string }[],
   todos: readonly PlanTodoInput[],
   modelDealId: string | null = draftDealId,
+  newDeal?: { readonly multipleDeals: boolean },
 ): readonly PlannedTodo[] {
   const dismissed = dismissedTodosByDeal(sql, null);
   const byDeal = new Map<string, readonly string[]>();
   for (const [dealId, list] of dismissed) byDeal.set(dealId, list.map((item) => item.text));
-  return planCreateTodos(draftDealId, validDeals, (dealId) => byDeal.get(dealId) ?? [], todos, modelDealId);
+  return planCreateTodos(draftDealId, validDeals, (dealId) => byDeal.get(dealId) ?? [], todos, modelDealId, newDeal);
 }
 
 function loadAutoTodos(sql: SqlExecutor, draftId: string): AutoTodoSnapshot[] {

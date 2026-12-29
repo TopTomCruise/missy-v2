@@ -18,9 +18,14 @@ import kotlinx.coroutines.launch
 /** 疊在快照裡面做：只有建議變了也要算「畫面變了」。 */
 internal fun DraftUi.withDealProgress(vault: Vault, nowMs: Long): DraftUi {
     val snapshot = draft.dealId.takeIf { it.isNotBlank() }?.let { vault.dealSnapshot(it) }
-    val entityActions = draft.autoActionsList.filter {
-        it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_BRAND ||
-            it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_DEAL
+    // 新建紀錄的名稱永遠是品牌、商機目前的名稱；雲端帶來的字只在本機還沒有那一筆時用。
+    val entityActions = draft.autoActionsList.mapNotNull {
+        val current = when (it.kind) {
+            DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_BRAND -> vault.brandNameOf(it.itemId)
+            DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_DEAL -> vault.deal(it.dealId)?.shortName
+            else -> return@mapNotNull null
+        }
+        if (current.isNullOrBlank()) it else it.toBuilder().setText(current).build()
     }
     val draftFieldActions = draft.autoActionsList.filter {
         it.kind != DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_BRAND &&

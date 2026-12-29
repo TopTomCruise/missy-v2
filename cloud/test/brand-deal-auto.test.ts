@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { env, runInDurableObject } from "cloudflare:test";
 
 import { migrate, SCHEMA_VERSION, type SqlExecutor } from "../src/migrations";
-import { isGenericEntityName, planAutoEntityCreation, projectEntityAuto, type BrandAutoFact, type DealAutoFact } from "../src/entityAutoFacts";
+import { isGenericEntityName, planAutoEntityCreation, projectEntityAuto, visibleSimilarIds, type BrandAutoFact, type DealAutoFact } from "../src/entityAutoFacts";
 import vector from "../../contract/vectors/brand-deal-auto.json";
-import { call, createDraft, makeApp, tokenFor, uniqueWorkspace } from "./support";
+import { call, createDraft, makeApp, pendingByKey, tokenFor, uniqueWorkspace } from "./support";
+import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { compileDraftLines, materializeDraftPlanWithDiagnostics } from "../src/draftProtocol";
 import { createFakeProviders } from "../src/providers/index";
 import { FIXED_DRAFT_PLAN, type DraftPlan } from "../src/providers/llm";
 
@@ -335,6 +337,9 @@ describe("票 #510：新客戶與新案子直接建好、改名、復原與相�
       });
       expect(result, c.name).toMatchObject(c.expect);
     }
+    for (const c of vector.similarVisibilityCases) {
+      expect(visibleSimilarIds(c.input), c.name).toEqual(c.expect);
+    }
   });
 
   it("V39 → V40 遷移只增不改且重跑冪等", async () => {
@@ -357,5 +362,170 @@ describe("票 #510：新客戶與新案子直接建好、改名、復原與相�
     expect(check.v40).toBe(SCHEMA_VERSION);
     expect(check.rerun).toBe(SCHEMA_VERSION);
     expect(check.added).toEqual(["draft_auto_brand", "draft_auto_deal", "draft_similar_candidate"]);
+  });
+});
+
+// ---- 審查 #554 的重現（原樣收進來）
+const entityNames = { suggestedBrandName: "星河咖啡", suggestedDealShortName: "雙北加盟" };
+const sourceRef = { startMs: 0, endMs: 1000, excerpt: "提案已送，明年一月底簽約" };
+for (const [label, patch] of Object.entries({
+  stage: { stage: { stage: DealStage.PROPOSAL, sourceRef } },
+  close: { expectedClose: { date: "2030-01-31", sourceRef } },
+  progress: { progress: [{ itemId: "signing_date", valueJson: JSON.stringify({date:"2030-01-31"}), sourceRef }] },
+})) {
+  it("undo untouched " + label, async () => {
+    const w = uniqueWorkspace(), token = await tokenFor(w);
+    const app = appWithPlan({...entityNames, ...patch});
+    const d = await createDraft(app, token, "rec_review", "");
+    expect(d.dealId).toBeTruthy();
+    const r = await undoAuto(app, token, w, d.draftId, d.revision, "cm_review");
+    expect(r.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(await listAllDeals(app, token)).toEqual([]);
+    expect(await listBrands(app, token)).toEqual([]);
+  });
+}
+it("keep never ask again", async () => {
+  const w = uniqueWorkspace(), token = await tokenFor(w);
+  const app = appWithPlan(entityNames);
+  const d = await createDraft(app, token, "rec_never", "");
+  const p = pendingByKey(d, "budget_owner");
+  const ans = await call(app, "POST", `/v1/pending/${p.pendingId}/answers`, {token,json:{
+    mutation:{workspace_id:w,client_mutation_id:"cm_never",entity_id:p.pendingId,base_revision:p.revision},
+    pending_id:p.pendingId,kind:"PENDING_ANSWER_KIND_NEVER_ASK_AGAIN"}});
+  expect(ans.status).toBe(200);
+  const r = await undoAuto(app, token, w, d.draftId, d.revision, "cm_undo_never");
+  expect(r.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+  const next = await createDraft(appWithPlan({brandId:d.brandId!}), token, "rec_never2", "");
+  expect(next.pending.map(x=>x.questionKey)).not.toContain("budget_owner");
+});
+for (const kind of ["brand","deal"]) {
+  it("resolved candidate " + kind, async () => {
+    const w = uniqueWorkspace(), token = await tokenFor(w);
+    const first = await createDraft(appWithPlan(entityNames), token, "rec_first", "");
+    const brand = kind === "brand";
+    const app = appWithPlan(brand ? {similarBrandIds:[first.brandId!]} : {brandId:first.brandId!, similarDealIds:[first.dealId!]});
+    const d = await createDraft(app, token, "rec_next", "") as unknown as DraftWithAutoJson;
+    const key = brand ? "similarBrands" : "similarDeals";
+    expect(d[key]).toHaveLength(1);
+    const result = await call<{receipt:{status:string}}>(app,"POST",`/v1/drafts/${d.draftId}/${brand?"brand-":""}assignments`,{token,json:{
+      mutation:{workspace_id:w,client_mutation_id:"cm_pick",entity_id:d.draftId,base_revision:d.revision},
+      ...(brand ? {target:"BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",brand_id:first.brandId} :
+        {target:"DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL",deal_id:first.dealId})}});
+    expect(result.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    const after = (await call<DraftWithAutoJson>(app,"GET",`/v1/drafts/${d.draftId}`,{token})).body;
+    expect(brand ? after.brandAssignmentStatus : after.assignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_CONFIRMED");
+    expect(after[key] ?? []).toEqual([]);
+  });
+}
+
+it("new deal follows prompt todo", async () => {
+  const token = await tokenFor(uniqueWorkspace());
+  const text = "新客戶星河咖啡的雙北加盟，明天把雙北加盟報價寄出。";
+  const lines = compileDraftLines([{speakerLabel:"A",startMs:0,endMs:5000,text}]);
+  const {plan} = materializeDraftPlanWithDiagnostics({
+    conclusion:text, isBusiness:true, brandName:"星河咖啡", shortName:"雙北加盟",
+    todos:[{text:"寄雙北加盟報價",lines:[1],dealId:""}]
+  },lines,"Asia/Taipei");
+  expect(plan?.todos).toHaveLength(1);
+  const d = await createDraft(appWithPlan(plan!), token, "rec_prompt", "", text);
+  expect(d.dealId).toBeTruthy();
+  expect(d.todos[0]).toMatchObject({dealId:d.dealId,state:"TODO_STATE_ADDED"});
+});
+it("two simultaneous meetings", async () => {
+  const token = await tokenFor(uniqueWorkspace()), app = appWithPlan(entityNames);
+  await Promise.all(["rec_parallel_a","rec_parallel_b"].map(id=>createDraft(app,token,id,"")));
+  expect(await listBrands(app,token)).toHaveLength(1);
+  expect(await listAllDeals(app,token)).toHaveLength(1);
+});
+it("preserve manually added todo", async () => {
+  const w = uniqueWorkspace(), token = await tokenFor(w), app = appWithPlan(entityNames);
+  const d = await createDraft(app,token,"rec_added","");
+  const res = await call(app,"POST",`/v1/deals/${d.dealId}/todos`,{token,json:{
+    mutation:{workspace_id:w,client_mutation_id:"cm_added",entity_id:d.dealId,base_revision:"0"},
+    text:"校對契約",due_date:"2030-01-31"}});
+  expect(res.status).toBe(200);
+  const r = await undoAuto(app,token,w,d.draftId,d.revision,"cm_undo_added");
+  expect(r.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+  const snap = await call<{todos:{text:string}[]}>(app,"GET",`/v1/deals/${d.dealId}`,{token});
+  expect(snap.body.todos.map(t=>t.text)).toContain("校對契約");
+});
+
+describe("票 #510 退修：同一場多案、改名改回、改選後的相近選項", () => {
+  const todoWith = (dealId: string, text: string) => ({ ...FIXED_DRAFT_PLAN.todos[0]!, text, dealId });
+
+  it("同場還談到既有商機：標 new 的歸新商機、指到既有的歸既有、分不出的照問", async () => {
+    const token = await tokenFor(uniqueWorkspace());
+    const first = await createDraft(appWithPlan(entityNames), token, "rec_multi_a", "");
+    const d = await createDraft(appWithPlan({
+      brandId: first.brandId!,
+      suggestedDealShortName: "企業團購",
+      todos: [todoWith(first.dealId!, "回覆加盟合約"), todoWith("new", "寄團購報價"), todoWith("", "一起確認兩案付款條件")],
+    }), token, "rec_multi_b", "");
+    expect(d.todos.map((t) => t.dealId ?? "")).toEqual([first.dealId, d.dealId, ""]);
+    expect(d.todos[2]?.state).toBe("TODO_STATE_SUGGESTED");
+  });
+
+  it("模型說同場不只一件商機：沒標 new 的分不出來，照問", async () => {
+    const token = await tokenFor(uniqueWorkspace());
+    const d = await createDraft(appWithPlan({
+      ...entityNames,
+      multipleDeals: true,
+      todos: [todoWith("new", "寄加盟報價"), todoWith("", "確認另一案的窗口")],
+    }), token, "rec_two_new", "");
+    expect(d.todos[0]).toMatchObject({ dealId: d.dealId, state: "TODO_STATE_ADDED" });
+    expect(d.todos[1]?.dealId ?? "").toBe("");
+    expect(d.todos[1]?.state).toBe("TODO_STATE_SUGGESTED");
+  });
+
+  it("只談一件新商機：標 new 的也歸進去；沒新建商機時 new 不歸任何一件", async () => {
+    const token = await tokenFor(uniqueWorkspace());
+    const d = await createDraft(appWithPlan({ ...entityNames, todos: [todoWith("new", "寄加盟報價")] }), token, "rec_one_new", "");
+    expect(d.todos[0]).toMatchObject({ dealId: d.dealId, state: "TODO_STATE_ADDED" });
+    const similar = await createDraft(appWithPlan({ similarBrandIds: [d.brandId!], todos: [todoWith("new", "寄加盟報價")] }), token, "rec_no_new", "");
+    expect(similar.todos[0]?.dealId ?? "").toBe("");
+  });
+
+  for (const kind of ["brand", "deal"] as const) {
+    it(`改名又改回的${kind === "brand" ? "品牌" : "商機"}，自動改過階段後全部復原仍留下`, async () => {
+      const w = uniqueWorkspace(), token = await tokenFor(w);
+      const app = appWithPlan({ ...entityNames, stage: { stage: DealStage.PROPOSAL, sourceRef } });
+      const d = await createDraft(app, token, "rec_back", "");
+      const path = kind === "brand" ? `/v1/brands/${d.brandId}/renames` : `/v1/deals/${d.dealId}/renames`;
+      const original = kind === "brand" ? entityNames.suggestedBrandName : entityNames.suggestedDealShortName;
+      const list = async () => (kind === "brand" ? await listBrands(app, token) : await listAllDeals(app, token));
+      for (const [index, name] of ["暫時名稱", original].entries()) {
+        const revision = (await list())[0]!.revision;
+        const renamed = await call<{ receipt: { status: string } }>(app, "POST", path, {
+          token,
+          json: {
+            mutation: { workspace_id: w, client_mutation_id: `cm_back_${index}`, entity_id: kind === "brand" ? d.brandId : d.dealId, base_revision: revision },
+            ...(kind === "brand" ? { display_name: name } : { short_name: name }),
+          },
+        });
+        expect(renamed.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+      }
+      await undoAuto(app, token, w, d.draftId, d.revision, "cm_back_undo");
+      expect((await list()).map((x) => ("displayName" in x ? x.displayName : x.shortName))).toEqual([original]);
+      expect(await listBrands(app, token)).toHaveLength(1);
+    });
+  }
+
+  it("相近商機還沒選時改到別的品牌：舊品牌的相近選項收掉", async () => {
+    const w = uniqueWorkspace(), token = await tokenFor(w);
+    const first = await createDraft(appWithPlan(entityNames), token, "rec_old", "");
+    const other = await createDraft(appWithPlan({ suggestedBrandName: "海風烘焙" }), token, "rec_other", "");
+    const app = appWithPlan({ brandId: first.brandId!, similarDealIds: [first.dealId!] });
+    const d = (await createDraft(app, token, "rec_move", "")) as unknown as DraftWithAutoJson;
+    expect(d.similarDeals).toHaveLength(1);
+    await call(app, "POST", `/v1/drafts/${d.draftId}/brand-assignments`, {
+      token,
+      json: {
+        mutation: { workspace_id: w, client_mutation_id: "cm_move", entity_id: d.draftId, base_revision: d.revision },
+        target: "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
+        brand_id: other.brandId,
+      },
+    });
+    const after = (await call<DraftWithAutoJson>(app, "GET", `/v1/drafts/${d.draftId}`, { token })).body;
+    expect(after.similarDeals ?? []).toEqual([]);
   });
 });

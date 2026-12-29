@@ -1856,7 +1856,8 @@ export class WorkspaceDO extends DurableObject<Env> {
       });
       const brand = { brandId: resolved.brandId, status: resolved.brandStatus, source: resolved.brandSource, suggestedName: resolved.suggestedBrandName };
       const guess = resolved.dealId;
-      const autoTodos = createTodoAutoPlan(this.sql(), guess, resolved.validDeals, input.plan.todos, resolved.modelDealId);
+      const newDeal = resolved.autoCreatedDeal === null ? undefined : { multipleDeals: input.plan.multipleDeals === true };
+      const autoTodos = createTodoAutoPlan(this.sql(), guess, resolved.validDeals, input.plan.todos, resolved.modelDealId, newDeal);
       const suppressed = new Set(
         this.sql().exec("SELECT question_key FROM suppression WHERE brand_id = ?", brand.brandId).toArray().map((row) => text(row, "question_key")),
       );

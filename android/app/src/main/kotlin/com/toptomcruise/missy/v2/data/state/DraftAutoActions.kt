@@ -33,19 +33,6 @@ fun MissyRepository.draftAutoDealId(draftId: String): String? =
 suspend fun MissyRepository.refreshDealSnapshot(dealId: String): Boolean =
     deals?.refreshDeal(dealId) == true
 
-/** 票 #510：改名成功後重新拉回草稿，讓標題與新建項目清單同時顯示新名稱。 */
-suspend fun MissyRepository.refreshDraftAfterRename(draftId: String): Boolean =
-    runCatching {
-        val api = cloudApi ?: return@runCatching false
-        val latest = api.getDraft(draftId)
-        if (latest.draftId.isNotBlank()) {
-            vault.transaction { vault.saveDraft(latest) }
-            true
-        } else {
-            false
-        }
-    }.getOrDefault(false)
-
 /** 票 #510：在相近候選卡直接點選既有品牌（沿用跨品牌搬移交易，不另建第二條路徑）。 */
 fun MissyRepository.assignDraftToBrandOnline(draftId: String, brandId: String): String? =
     if (brandId.isBlank() || !connectivity.isOnlineNow()) null

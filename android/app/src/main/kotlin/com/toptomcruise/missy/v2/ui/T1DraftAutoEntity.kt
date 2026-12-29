@@ -53,6 +53,14 @@ data class SimilarCandidateView(
 
 internal enum class DraftAutoRenameKind { BRAND, DEAL }
 
+/** 一次改名送出的狀態：[attempt] 每送一次加一；[saved] 前面板不關，[error] 是沒改成的原因。 */
+data class DraftAutoRenameStatus(
+    val entityId: String,
+    val attempt: Int,
+    val saved: Boolean = false,
+    val error: String? = null,
+)
+
 internal data class DraftAutoRenameTarget(
     val kind: DraftAutoRenameKind,
     val entityId: String,
@@ -78,8 +86,9 @@ internal fun DraftAutoCreatedEntities(
             val isBrand = action.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_BRAND
             val entityId = if (isBrand) action.itemId else action.dealId
             val name = action.text
-            val canRename = (action.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED ||
-                action.state == DraftAutoState.DRAFT_AUTO_STATE_KEPT) && entityId.isNotBlank() && online && !busy
+            val renamable = (action.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED ||
+                action.state == DraftAutoState.DRAFT_AUTO_STATE_KEPT) && entityId.isNotBlank()
+            val canRename = renamable && online && !busy
             val chipLabel = when (action.state) {
                 DraftAutoState.DRAFT_AUTO_STATE_UNDONE -> if (isBrand) "品牌已復原" else "商機已復原"
                 DraftAutoState.DRAFT_AUTO_STATE_KEPT -> if (isBrand) "品牌已留下" else "商機已留下"
@@ -132,7 +141,7 @@ internal fun DraftAutoCreatedEntities(
                         },
                     )
                 }
-                if (action.state != DraftAutoState.DRAFT_AUTO_STATE_UNDONE) {
+                if (renamable) {
                     Icon(
                         Icons.Rounded.Edit,
                         contentDescription = if (isBrand) "改品牌名稱" else "改商機名稱",
@@ -153,6 +162,8 @@ internal fun DraftAutoRenameSheet(
     target: DraftAutoRenameTarget,
     online: Boolean,
     busy: Boolean,
+    /** 上一次送出沒改成的原因。 */
+    failure: String?,
     onDismiss: () -> Unit,
     onSubmit: (String) -> Unit,
 ) {
@@ -205,6 +216,7 @@ internal fun DraftAutoRenameSheet(
             placeholder = if (isBrand) "品牌名稱" else "商機名稱",
             error = error != null,
             autoFocus = true,
+            readOnly = busy,
             modifier = Modifier.fillMaxWidth().testTag("draft-auto-rename-input"),
         )
         if (error != null) {
@@ -214,6 +226,9 @@ internal fun DraftAutoRenameSheet(
         if (!online) {
             Spacer(Modifier.height(MissySpacing.x8))
             Meta("沒有網路，連上後才能改名")
+        } else if (failure != null) {
+            Spacer(Modifier.height(MissySpacing.x8))
+            Meta(failure, color = MissyColors.highlighterText, modifier = Modifier.testTag("draft-auto-rename-failure"))
         }
     }
 }

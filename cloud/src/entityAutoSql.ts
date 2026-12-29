@@ -24,6 +24,7 @@ import { UNNAMED_BRAND_DISPLAY_NAME } from "./brands";
 import {
   planAutoEntityCreation,
   projectEntityAuto,
+  visibleSimilarIds,
   type BrandAutoFact,
   type DealAutoFact,
   type EntityAutoState,
@@ -262,7 +263,7 @@ export function recordDraftAutoEntityFacts(sql: SqlExecutor, draftId: string, re
   }
 }
 
-/** 讀取草稿的相近品牌與相近商機候選（只回仍存在的實體，避免顯示已刪除的空選項）。 */
+/** 讀取草稿還沒解決的相近品牌與商機候選（只回仍存在的實體，避免顯示已刪除的空選項）。 */
 export function loadSimilarCandidates(
   sql: SqlExecutor,
   draftId: string,
@@ -304,7 +305,21 @@ export function loadSimilarCandidates(
       );
     }
   }
-  return { similarBrands, similarDeals };
+  const draft = sql
+    .exec("SELECT brand_id, brand_assignment_status, deal_id, assignment_status FROM draft WHERE draft_id = ?", draftId)
+    .toArray()[0];
+  if (draft === undefined) return { similarBrands: [], similarDeals: [] };
+  const visible = visibleSimilarIds({
+    brandUnresolved: num(draft, "brand_assignment_status") === DraftAssignmentStatus.UNASSIGNED,
+    dealUnresolved: maybeText(draft, "deal_id") === null && num(draft, "assignment_status") === DraftAssignmentStatus.UNASSIGNED,
+    brandId: maybeText(draft, "brand_id") ?? "",
+    brandCandidateIds: similarBrands.map((candidate) => candidate.entityId),
+    dealCandidates: similarDeals.map((candidate) => ({ dealId: candidate.entityId, brandId: candidate.brandId })),
+  });
+  return {
+    similarBrands: similarBrands.filter((candidate) => visible.brandIds.includes(candidate.entityId)),
+    similarDeals: similarDeals.filter((candidate) => visible.dealIds.includes(candidate.entityId)),
+  };
 }
 
 function hasAny(sql: SqlExecutor, query: string, ...bindings: (string | number | null)[]): boolean {
@@ -324,7 +339,7 @@ function loadDealAutoFact(sql: SqlExecutor, draftId: string): DealAutoFact | nul
   const draftDealId = draft === undefined ? null : maybeText(draft, "deal_id");
   const draftStatus = draft === undefined ? 0 : num(draft, "assignment_status");
   const undone = maybeText(row, "undone_at") !== null;
-  const deal = sql.exec("SELECT short_name, revision, notes_revision FROM deal WHERE deal_id = ?", dealId).toArray()[0];
+  const deal = sql.exec("SELECT short_name, revision, stage_revision, notes_revision FROM deal WHERE deal_id = ?", dealId).toArray()[0];
   const currentExists = deal !== undefined;
   const draftSuperseded =
     !undone && (draftDealId !== dealId || draftStatus === DraftAssignmentStatus.CONFIRMED);
@@ -364,7 +379,8 @@ function loadDealAutoFact(sql: SqlExecutor, draftId: string): DealAutoFact | nul
     initialRevision: num(row, "initial_revision"),
     currentExists,
     currentName: deal === undefined ? "" : (maybeText(deal, "short_name") ?? ""),
-    currentRevision: deal === undefined ? 0 : num(deal, "revision"),
+    // 改階段時版號與階段版號一起加一（Missy 自己改也是），扣掉後只剩改名；人改階段另看 deal_stage_human_change。
+    currentRevision: deal === undefined ? 0 : num(deal, "revision") - num(deal, "stage_revision"),
     draftSuperseded,
     undone,
     hasOtherUsage,
@@ -396,6 +412,8 @@ function loadBrandAutoFact(sql: SqlExecutor, draftId: string, exceptDealId: stri
       () => hasAny(sql, "SELECT 1 FROM watch_rule WHERE brand_id = ? LIMIT 1", brandId),
       () => hasAny(sql, "SELECT 1 FROM mail_record WHERE brand_id = ? LIMIT 1", brandId),
       () => hasAny(sql, "SELECT 1 FROM mail_sender_choice WHERE brand_id = ? LIMIT 1", brandId),
+      // 「以後別再問」是使用者在這個品牌上的設定；移除單張待辦寫的 projection: 列不算。
+      () => hasAny(sql, "SELECT 1 FROM suppression WHERE brand_id = ? AND question_key NOT LIKE 'projection:%' LIMIT 1", brandId),
     ]);
     hasUserTouchedDraftFact = hasAny(
       sql,

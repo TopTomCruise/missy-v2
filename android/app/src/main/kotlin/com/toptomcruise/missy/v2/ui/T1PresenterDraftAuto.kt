@@ -1,10 +1,27 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.DraftSimilarCandidate
 import com.toptomcruise.missy.v2.data.state.DealChoiceUi
 import com.toptomcruise.missy.v2.data.state.DealSummaryUi
 import com.toptomcruise.missy.v2.data.state.DraftDealUi
+
+// 票 #510：相近選項只在那一層還沒解決時顯示，跟雲端同一條規則（contract/vectors/brand-deal-auto.json）。
+// 選好之後本機草稿馬上改了，不必等補拉就收掉。
+internal fun openSimilarBrands(draft: Draft): List<DraftSimilarCandidate> =
+    if (draft.brandAssignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED) {
+        draft.similarBrandsList
+    } else {
+        emptyList()
+    }
+
+internal fun openSimilarDeals(draft: Draft): List<DraftSimilarCandidate> =
+    if (draft.dealId.isBlank() && draft.assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED) {
+        draft.similarDealsList.filter { it.brandId == draft.brandId }
+    } else {
+        emptyList()
+    }
 
 // 票 #510：相近品牌／商機候選的畫面映射。
 internal fun similarCandidateViews(list: List<DraftSimilarCandidate>): List<SimilarCandidateView> =

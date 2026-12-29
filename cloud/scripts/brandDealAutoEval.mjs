@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * 票 #510：新客戶與新案子自動建立真模型評測（全虛構題庫，24 題）。
+ * 票 #510：新客戶與新案子自動建立真模型評測（全虛構題庫，26 題）。
+ * 另評待辦歸屬（走正式的 planCreateTodos）與相近選項對不對。
  * - 正式 prompt 路徑：draftSystemPrompt() + buildDraftUserMessage()，不複製 prompt。
  * - 正式決策路徑：materializeDraftPlanWithDiagnostics() + planAutoEntityCreation()。
  * - 金鑰只從環境變數 OPENKODO_API_KEY 讀；不印出、不寫檔、不放命令列參數。
@@ -178,7 +179,74 @@ async function streamOnce(endpoint, apiKey, model, system, user, fetchImpl) {
   }
 }
 
-function scoreCase(item, plan, brands, deals, planAutoEntityCreation) {
+/** 照正式路徑算每件待辦歸到哪一案；這場新建的商機一律記成 "new"。 */
+function todoTargets(plan, decision, deals, planCreateTodos) {
+  const brandId = decision.brand.kind === "existing" ? decision.brand.brandId : null;
+  const validDeals = deals.filter((deal) => deal.brandId === brandId).map((deal) => ({ dealId: deal.dealId }));
+  const created = decision.deal.kind === "create";
+  if (created) validDeals.push({ dealId: "deal_created" });
+  const draftDealId = created ? "deal_created" : decision.deal.kind === "existing" ? decision.deal.dealId : null;
+  const planned = planCreateTodos(
+    draftDealId,
+    validDeals,
+    () => [],
+    plan.todos,
+    created ? null : draftDealId,
+    created ? { multipleDeals: plan.multipleDeals === true } : undefined,
+  );
+  return planned.map((todo, index) => ({
+    text: plan.todos[index].text,
+    deal: todo.dealId === "deal_created" ? "new" : todo.dealId,
+  }));
+}
+
+/** 漏歸＝該歸某案卻沒歸；錯歸＝歸到不該歸的案。 */
+function scoreTodos(expect, decision, todos, notes) {
+  let missedTodo = 0;
+  let wrongTodo = 0;
+  const check = (todo, wanted) => {
+    if (todo.deal === wanted) return;
+    if (todo.deal === null) missedTodo += 1;
+    else wrongTodo += 1;
+    notes.push(`待辦「${todo.text}」應歸 ${wanted ?? "不歸"}，實際 ${todo.deal ?? "不歸"}`);
+  };
+  if (expect.expectTodosOnNewDeal) {
+    if (todos.length === 0) {
+      missedTodo += 1;
+      notes.push("逐字稿有待辦卻一件都沒列");
+    }
+    for (const todo of todos) check(todo, "new");
+  }
+  for (const rule of expect.todos ?? []) {
+    const matched = todos.filter((todo) => todo.text.includes(rule.match));
+    if (matched.length === 0) {
+      missedTodo += 1;
+      notes.push(`沒有列出含「${rule.match}」的待辦`);
+    }
+    for (const todo of matched) {
+      const isNewDeal = decision.deal.kind === "create" && decision.deal.shortName.includes(rule.ifNewDealNamed);
+      check(todo, rule.deal ?? (isNewDeal ? "new" : null));
+    }
+  }
+  return { missedTodo, wrongTodo };
+}
+
+/** 相近選項：列出來的就要是預期那一個；沒預期相近卻列選項也算錯。 */
+function scoreOptions(expect, decision, notes) {
+  let badOptions = 0;
+  for (const [layer, ids, wanted] of [
+    ["品牌", decision.similarBrandIds, expect.expectSimilarBrandId],
+    ["商機", decision.similarDealIds, expect.expectSimilarDealId],
+  ]) {
+    if (ids.length > 0 && !(ids.length === 1 && ids[0] === wanted)) {
+      badOptions += 1;
+      notes.push(`相近${layer}選項不對：${ids.join("、")}（預期 ${wanted ?? "沒有選項"}）`);
+    }
+  }
+  return badOptions;
+}
+
+function scoreCase(item, plan, brands, deals, planAutoEntityCreation, planCreateTodos) {
   const decision = planAutoEntityCreation({
     isBusiness: plan.isBusiness !== false,
     requestedBrandId: item.requestedBrandId ?? null,
@@ -251,10 +319,19 @@ function scoreCase(item, plan, brands, deals, planAutoEntityCreation) {
     notes.push(`不應建商機卻建了「${decision.deal.shortName}」`);
   }
 
+  const todos = todoTargets(plan, decision, deals, planCreateTodos);
+  const { missedTodo, wrongTodo } = scoreTodos(expect, decision, todos, notes);
+  const badOptions = scoreOptions(expect, decision, notes);
+
   return {
     id: item.id,
     category: item.category,
     decision,
+    todos,
+    multipleDeals: plan.multipleDeals === true,
+    missedTodo,
+    wrongTodo,
+    badOptions,
     isBusiness: plan.isBusiness !== false,
     duplicateCreate,
     wrongName,
@@ -288,6 +365,7 @@ async function main(argv) {
       materializeDraftPlanWithDiagnostics,
     } = await server.ssrLoadModule("/src/draftProtocol.ts");
     const { planAutoEntityCreation } = await server.ssrLoadModule("/src/entityAutoFacts.ts");
+    const { planCreateTodos } = await server.ssrLoadModule("/src/draftAutoActions.ts");
     const { whitelistedSpecs } = await server.ssrLoadModule("/src/providers/zdr.ts");
     const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
     if (spec === undefined) throw new Error("白名單缺少 LLM endpoint");
@@ -348,7 +426,7 @@ async function main(argv) {
         continue;
       }
       results.push({
-        ...scoreCase(item, materialized.plan, brands, deals, planAutoEntityCreation),
+        ...scoreCase(item, materialized.plan, brands, deals, planAutoEntityCreation, planCreateTodos),
         elapsed_ms: elapsedMs,
         tokens: response.usage?.total_tokens ?? 0,
       });
@@ -358,6 +436,9 @@ async function main(argv) {
     const duplicateCreates = results.reduce((s, r) => s + (r.duplicateCreate ?? 0), 0);
     const wrongNames = results.reduce((s, r) => s + (r.wrongName ?? 0), 0);
     const missedCreates = results.reduce((s, r) => s + (r.missedCreate ?? 0), 0);
+    const missedTodos = results.reduce((s, r) => s + (r.missedTodo ?? 0), 0);
+    const wrongTodos = results.reduce((s, r) => s + (r.wrongTodo ?? 0), 0);
+    const badOptions = results.reduce((s, r) => s + (r.badOptions ?? 0), 0);
     const failedCount = results.filter((r) => r.failed !== undefined).length;
     const summary = {
       generated_at: new Date().toISOString(),
@@ -368,6 +449,9 @@ async function main(argv) {
       duplicate_creates: duplicateCreates,
       wrong_names: wrongNames,
       missed_creates: missedCreates,
+      missed_todos: missedTodos,
+      wrong_todos: wrongTodos,
+      bad_similar_options: badOptions,
       total_tokens: totalTokens,
       credits: credit,
       results,
@@ -379,14 +463,16 @@ async function main(argv) {
       `- 重複建立：${duplicateCreates}（目標 0）`,
       `- 建錯名稱：${wrongNames}（目標 0）`,
       `- 漏建（另列）：${missedCreates}`,
+      `- 待辦漏歸：${missedTodos}（目標 0）；待辦錯歸：${wrongTodos}`,
+      `- 相近選項不對：${badOptions}`,
       `- OpenKodo credits：initial=${credit.initialMicros ?? "n/a"} last=${credit.lastMicros ?? "n/a"} spent=${credit.spentMicros ?? "n/a"} stop=${credit.stopReason ?? "none"}`,
       "",
-      "| 題號 | 類別 | 重複 | 錯名 | 漏建 | 備註 |",
-      "|---|---|---:|---:|---:|---|",
+      "| 題號 | 類別 | 重複 | 錯名 | 漏建 | 漏歸 | 錯歸 | 選項錯 | 備註 |",
+      "|---|---|---:|---:|---:|---:|---:|---:|---|",
       ...results.map((r) =>
         r.failed
-          ? `| ${r.id} | ${r.category} | - | - | - | 失敗：${r.failed} |`
-          : `| ${r.id} | ${r.category} | ${r.duplicateCreate} | ${r.wrongName} | ${r.missedCreate} | ${(r.notes ?? []).join("；") || "ok"} |`,
+          ? `| ${r.id} | ${r.category} | - | - | - | - | - | - | 失敗：${r.failed} |`
+          : `| ${r.id} | ${r.category} | ${r.duplicateCreate} | ${r.wrongName} | ${r.missedCreate} | ${r.missedTodo} | ${r.wrongTodo} | ${r.badOptions} | ${(r.notes ?? []).join("；") || "ok"} |`,
       ),
       "",
       "```json",
@@ -399,7 +485,7 @@ async function main(argv) {
       await mkdir(dirname(resolve(out)), { recursive: true });
       await writeFile(resolve(out), md, "utf8");
     }
-    if (duplicateCreates > 0 || wrongNames > 0 || failedCount > 0 || results.length < fixture.cases.length) {
+    if (duplicateCreates > 0 || wrongNames > 0 || missedTodos > 0 || wrongTodos > 0 || badOptions > 0 || failedCount > 0 || results.length < fixture.cases.length) {
       process.exitCode = 1;
     }
   } finally {

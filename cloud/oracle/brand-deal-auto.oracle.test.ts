@@ -16,6 +16,7 @@ import {
   type ExistingDealInfo,
   type ModelEntityProposal,
 } from "../src/entityAutoFacts";
+import { planCreateTodos, type PlanTodoInput, type PlannedTodo } from "../src/draftAutoActions";
 
 function observed(trace: ReadonlyArray<Observation>, checkpoint: string): unknown {
   const hit = trace.find((entry) => entry.checkpoint === checkpoint);
@@ -465,6 +466,62 @@ oracleProperty<{ firstName: string; secondName: string; reverseOrder: boolean },
     }
     if (sameNormalized && result.plans[1]?.brand.kind !== "similar") {
       return differs("result", DELIVERY_LAW, result, null, "第二場應列出第一場的品牌作為相近選項") ?? pass;
+    }
+    return pass;
+  },
+});
+
+// ---------------------------------------------------------------- 新建商機時，每件待辦歸誰
+
+/** 模型對每件待辦能給的全部寫法。 */
+const todoRefArb = fc.constantFrom(undefined, "", "new", "deal_new", "deal_old", "deal_foreign");
+
+const todoRoutingArb = fc.record({
+  multipleDeals: fc.boolean(),
+  hasOldDeal: fc.boolean(),
+  refs: fc.array(todoRefArb, { minLength: 1, maxLength: 5 }),
+});
+
+type TodoRouting = { multipleDeals: boolean; hasOldDeal: boolean; refs: (string | undefined)[] };
+
+const TODO_LAW =
+  "For every 剛新建一件商機的會議：標 new、指到新商機或沒填欄位的待辦歸新商機；指到同品牌既有商機的歸既有；留空的只在整場只談這一件時歸新商機（模型沒說不只一件，也沒有任何待辦指到別案）；其餘不歸任何商機。";
+
+/** 照票 #510 的句子獨立寫，不呼叫正式決策。 */
+function expectedTargets(input: TodoRouting): (string | null)[] {
+  const talksAboutOld = input.hasOldDeal && input.refs.includes("deal_old");
+  return input.refs.map((ref) => {
+    if (ref === undefined || ref === "new" || ref === "deal_new") return "deal_new";
+    if (ref === "deal_old" && input.hasOldDeal) return "deal_old";
+    if (ref === "" && !input.multipleDeals && !talksAboutOld) return "deal_new";
+    return null;
+  });
+}
+
+oracleProperty<TodoRouting, (string | null)[]>({
+  id: "brand-deal-auto.new-deal-todo-routing",
+  law: {
+    statement: TODO_LAW,
+    authority: "票 #510 審查後結果第 1 點：整場只談一個新商機時待辦全部歸進新商機；同場談到好幾個、真的分不出來的才問。",
+    limits: "驗純決策 planCreateTodos；模型有沒有正確標 new 與 multipleDeals 由真模型評測看。",
+  },
+  histories: { arbitrary: todoRoutingArb, runs: 300, fixedSeeds: [510, 554] },
+  model(input) {
+    return expectedTargets(input);
+  },
+  driver(input, observe) {
+    const validDeals = [{ dealId: "deal_new" }, ...(input.hasOldDeal ? [{ dealId: "deal_old" }] : [])];
+    const todos: PlanTodoInput[] = input.refs.map((ref, index) => ({
+      text: `待辦 ${index}`,
+      ...(ref === undefined ? {} : { dealId: ref }),
+    }));
+    observe("todos", planCreateTodos("deal_new", validDeals, () => [], todos, null, { multipleDeals: input.multipleDeals }));
+  },
+  check(_input, trace, expected) {
+    const todos = observed(trace, "todos") as PlannedTodo[];
+    const actual = todos.map((todo) => todo.dealId);
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      return differs("todos", TODO_LAW, actual, expected, "待辦歸屬不對") ?? pass;
     }
     return pass;
   },

@@ -844,6 +844,7 @@ data class DraftView(
     /** 票 #510：名稱相近、簡稱或中英文可能同家的既有品牌／商機候選。 */
     val similarBrands: List<SimilarCandidateView> = emptyList(),
     val similarDeals: List<SimilarCandidateView> = emptyList(),
+    val autoRename: DraftAutoRenameStatus? = null,
     val callLabel: CallLabelView? = null,
     val meetingTitle: String? = null,
     /** 同步草稿且本機沒有這一場的 recording_session：隱藏逐字稿、時間碼與原音入口。 */
