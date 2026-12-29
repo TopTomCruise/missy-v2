@@ -226,7 +226,7 @@ export async function runLearnHabitEval(client, fixture, options = {}) {
   const stopGuard = options.stopGuard ?? null;
   const scenarios = fixture.scenarios.filter((entry) => options.split === undefined || entry.split === options.split);
   if (scenarios.length === 0) throw new Error("沒有符合的情境");
-  const limit = limiter(Math.max(1, options.concurrency ?? 1));
+  const limit = limiter(stopGuard !== null ? 1 : Math.max(1, options.concurrency ?? 1));
   const calls = [];
   let spent = 0;
   let stoppedReason = null;
@@ -814,6 +814,9 @@ async function main() {
       await server.close();
     }
     const guard = makeStopOnLimitFetch({ provider, maxRequests });
+    if (options.concurrency > 1) {
+      process.stderr.write(`為避免併發超額，評測一律單線執行（已忽略 --concurrency ${options.concurrency}）。\n`);
+    }
     run = await runLearnHabitEval(
       createClient({ provider, endpoint: spec.endpoint, model: spec.model, apiKey, fetch: guard.fetch, attempts: 1, retryDelayMs: 0 }),
       await loadFixture(),

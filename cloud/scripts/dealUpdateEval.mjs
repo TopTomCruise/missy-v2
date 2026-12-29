@@ -98,8 +98,8 @@ function percentile(sorted, p) {
 
 export async function runDealUpdateEval(client, fixture, options = {}) {
   const maxTotalTokens = options.maxTotalTokens ?? 30_000;
-  const concurrency = Math.max(1, Math.min(4, Math.trunc(options.concurrency ?? 1)));
   const stopGuard = options.stopGuard ?? null;
+  const concurrency = stopGuard !== null ? 1 : Math.max(1, Math.min(4, Math.trunc(options.concurrency ?? 1)));
   const nowMs = options.nowMs ?? (() => performance.now());
   const categories = options.categories ?? [];
   const caseIds = options.cases ?? [];
@@ -323,6 +323,9 @@ async function main() {
     const fixture = await loadDealUpdateEvalFixture(options.fixture);
     const endpoint = ZdrEndpoint.approve(llmSpecOf(provider));
     const guard = makeStopOnLimitFetch({ provider, maxRequests });
+    if (options.concurrency > 1) {
+      process.stderr.write(`為避免併發超額，評測一律單線執行（已忽略 --concurrency ${options.concurrency}）。\n`);
+    }
     const client = createOpenkodoLlmClient(endpoint, { apiKey, fetch: guard.fetch, attempts: 1, retryDelayMs: 0 });
     const command = ["node cloud/scripts/dealUpdateEval.mjs", ...argv].join(" ");
     const run = await runDealUpdateEval(client, fixture, {

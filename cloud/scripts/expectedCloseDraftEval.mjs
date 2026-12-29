@@ -45,7 +45,11 @@ try {
   process.exit(2);
 }
 const flag = args.indexOf("--concurrency");
-const concurrency = flag < 0 ? 1 : Number(args[flag + 1]);
+const requestedConcurrency = flag < 0 ? 1 : Number(args[flag + 1]);
+if (Number.isFinite(requestedConcurrency) && requestedConcurrency > 1) {
+  process.stderr.write(`為避免併發超額，評測一律單線執行（已忽略 --concurrency ${requestedConcurrency}）。\n`);
+}
+const concurrency = 1;
 const { context, cases } = JSON.parse(await readFile(fixture, "utf8"));
 await mkdir(dir, { recursive: true });
 

@@ -139,6 +139,10 @@ async function main() {
     }
 
     const guard = makeStopOnLimitFetch({ provider, maxRequests });
+    if (options.concurrency > 1) {
+      process.stderr.write(`為避免併發超額，評測一律單線執行（已忽略 --concurrency ${options.concurrency}）。\n`);
+    }
+    const effectiveConcurrency = 1;
     const rawClient = createOpenkodoLlmClient(endpoint, { apiKey, fetch: guard.fetch, attempts: 1, retryDelayMs: 0 });
     const unrunIds = new Set();
     const stoppedFailureById = new Map();
@@ -157,11 +161,11 @@ async function main() {
     };
     const command = ["node cloud/scripts/dueDateEval.mjs", ...argv].join(" ");
     process.stderr.write(
-      `開始評測：${selected.length} 句｜模型 ${provider} / ${endpoint.model}｜併發 ${options.concurrency}｜token 上限 ${options.maxTokens}｜請求上限 ${maxRequests}\n`,
+      `開始評測：${selected.length} 句｜模型 ${provider} / ${endpoint.model}｜併發 ${effectiveConcurrency}｜token 上限 ${options.maxTokens}｜請求上限 ${maxRequests}\n`,
     );
 
     const run = await runDueDateEval(client, selected, {
-      concurrency: options.concurrency,
+      concurrency: effectiveConcurrency,
       maxTotalTokens: options.maxTokens,
       onRecord(record, done, total) {
         const tokens = record.usage ? record.usage.totalTokens : 0;

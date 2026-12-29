@@ -252,6 +252,7 @@ async function runScript(
     provider?: "commandcode" | "openkodo" | undefined;
     maxRequests?: number | undefined;
     args?: string[] | undefined;
+    extraEnv?: Readonly<Record<string, string>> | undefined;
   },
 ): Promise<{ exitCode: number; stdout: string; stderr: string; requests: RequestLogEntry[]; extraArgs: string[] }> {
   const logPath = join(ctx.dir, `log-${spec.name}-${Math.random().toString(36).slice(2, 8)}.jsonl`);
@@ -268,6 +269,7 @@ async function runScript(
     NODE_OPTIONS: `${process.env.NODE_OPTIONS ? `${process.env.NODE_OPTIONS} ` : ""}--import ${ctx.preloadUrl}`,
     FAKE_EVAL_MODE: options.mode,
     FAKE_EVAL_LOG: logPath,
+    ...options.extraEnv,
   };
   if (spec.kind === "gemini") {
     env["GEMINI_API_KEY"] = "fake-gemini-key";
@@ -426,6 +428,57 @@ describe("所有評測腳本遇 402／429／到上限立刻停（假上游）", 
       expect(ok.requests[0]?.url).toContain("https://api.openkodo.ai/v1");
       expect(ok.requests[0]?.authHeader).toBe("Bearer fake-ok-key");
       expect(ok.requests[0]?.hasCmdZdr).toBe(false);
+    },
+  );
+
+  it.each(["expectedCloseDraftEval", "progressDraftEval"] as const)(
+    "%s：帶 --concurrency 4 遇 402／429 仍只送 1 次且其餘寫成「未測」",
+    async (name) => {
+      const spec = SCRIPTS.find((s) => s.name === name)!;
+      for (const mode of ["402", "429"] as const) {
+        const outDir = join(ctx.dir, `${name}-c4-${mode}-${Math.random().toString(36).slice(2, 8)}`);
+        const result = await runScript(spec, {
+          mode,
+          provider: "commandcode",
+          maxRequests: 8,
+          args: [outDir, "--concurrency", "4"],
+        });
+        expect(result.exitCode).not.toBe(0);
+        expect(result.requests).toHaveLength(1);
+        const saved = JSON.parse(await readFile(join(outDir, "results.json"), "utf8")) as {
+          stopReason: string;
+          results: { status?: string }[];
+        };
+        expect(saved.stopReason).toBe(mode === "402" ? "quota_exhausted_402" : "rate_limited_429");
+        expect(saved.results.filter((r) => r.status === "未測").length).toBe(saved.results.length - 1);
+      }
+    },
+  );
+
+  it.each([
+    { name: "dueDateEval", total: 52, args: ["--concurrency", "4"], extraEnv: undefined },
+    { name: "dealUpdateEval", total: 10, args: ["--concurrency", "4"], extraEnv: undefined },
+    { name: "updateStatusEval", total: 29, args: ["--concurrency", "4"], extraEnv: undefined },
+    { name: "learnHabitEval", total: 53, args: ["--concurrency", "4", "--split", "dev", "--repeats", "1"], extraEnv: undefined },
+    { name: "chatEval", total: 230, args: [], extraEnv: { CHAT_EVAL_CONCURRENCY: "4" } },
+  ])(
+    "$name：帶併發 4 遇 429 只送 1 次，且其餘 $total 題全部寫成「未測」",
+    async ({ name, total, args, extraEnv }) => {
+      const spec = SCRIPTS.find((s) => s.name === name)!;
+      const result = await runScript(spec, {
+        mode: "429",
+        provider: "commandcode",
+        maxRequests: 8,
+        args,
+        extraEnv,
+      });
+      expect(result.exitCode).not.toBe(0);
+      expect(result.requests).toHaveLength(1);
+      const untestedCount =
+        name === "chatEval"
+          ? (result.stdout.match(/：未測$/gm)?.length ?? 0)
+          : Number(result.stdout.match(/未測[： ](\d+)/)?.[1] ?? -1);
+      expect(untestedCount).toBe(total - 1);
     },
   );
 });
