@@ -33,12 +33,19 @@ class NudgeOnlyWhenVisibleTest {
 
     @Test
     fun 商機頁下方的待辦_捲到看得見才輕推() {
-        // 三條已確認事實加一張客戶希望卡：待辦排在第一個螢幕以下。
+        // 票 #538 後待辦排在客戶在意的事上面：用已收掉的紀錄佔位（不吃掉 added 輕推），讓第一件可滑待辦排在畫面外，測捲到才輕推。
         val base = catalogUi(T1StateId.S23)
         val deal = requireNotNull(base.dealPage)
-        val extra = deal.facts.first().copy(factId = "fact_extra", text = "會員資料沿用現有系統")
-        val ui = base.copy(dealPage = deal.copy(facts = listOf(extra) + deal.facts))
-        val title = "todo-open:${deal.todos.first().todoId}"
+        val fillers = (1..12).map { i ->
+            deal.todos.first().copy(
+                todoId = "todo_filler_$i",
+                text = "第 $i 件前置確認事項：整理門市設備規格與時程對照表寄給客戶窗口",
+                closedByUpdate = true,
+            )
+        }
+        val targetTodo = deal.todos.first()
+        val ui = base.copy(dealPage = deal.copy(todos = fillers + targetTodo))
+        val title = "todo-open:${targetTodo.todoId}"
         val actions = NudgeActions()
         fun x() = compose.onNodeWithTag(title).fetchSemanticsNode().positionInRoot.x
 

@@ -122,7 +122,7 @@ class DealProgressScreenshotTest {
                             BrandStageLadder(deal.stage) {}
                             ExpectedCloseRow(deal, online = true, busy = false, actions = object : T1Actions {})
                             Column(Modifier.testTag("shot-progress")) {
-                                DealProgressSection(deal, online = true, busy = false, actions = object : T1Actions {})
+                                DealProgressSection(deal, online = true, busy = false, actions = object : T1Actions {}, expanded = true) {}
                             }
                         }
                     }
