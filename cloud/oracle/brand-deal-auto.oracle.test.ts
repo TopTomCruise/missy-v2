@@ -490,15 +490,15 @@ const todoRoutingArb = fc.record({
 type TodoRouting = { multipleDeals: boolean; hasOldDeal: boolean; refs: (string | undefined)[] };
 
 const TODO_LAW =
-  "For every 剛新建一件商機的會議：標 new、指到新商機或沒填欄位的待辦歸新商機；指到同品牌既有商機的歸既有；留空的只在整場只談這一件時歸新商機（模型沒說不只一件，也沒有任何待辦指到別案）；其餘不歸任何商機。";
+  "For every 剛新建一件商機的會議：標 new 或指到新商機的待辦歸新商機；指到同品牌既有商機的歸既有；留空或沒填欄位的只在整場只談這一件時歸新商機（模型沒說不只一件，也沒有任何待辦指到別案）；其餘不歸任何商機。";
 
 /** 照票 #510 的句子獨立寫，不呼叫正式決策。 */
 function expectedTargets(input: TodoRouting): (string | null)[] {
   const talksAboutOld = input.hasOldDeal && input.refs.includes("deal_old");
   return input.refs.map((ref) => {
-    if (ref === undefined || ref === "new" || ref === "deal_new") return "deal_new";
+    if (ref === "new" || ref === "deal_new") return "deal_new";
     if (ref === "deal_old" && input.hasOldDeal) return "deal_old";
-    if (ref === "" && !input.multipleDeals && !talksAboutOld) return "deal_new";
+    if ((ref === "" || ref === undefined) && !input.multipleDeals && !talksAboutOld) return "deal_new";
     return null;
   });
 }

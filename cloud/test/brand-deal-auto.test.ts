@@ -477,6 +477,18 @@ describe("票 #510 退修：同一場多案、改名改回、改選後的相近�
     expect(d.todos[1]?.state).toBe("TODO_STATE_SUGGESTED");
   });
 
+  it("模型說同場不只一件商機、卻整個漏掉待辦的 dealId 欄位：跟留空一樣照問", async () => {
+    const token = await tokenFor(uniqueWorkspace());
+    const { dealId: _omitted, ...noRef } = todoWith("", "一起確認兩案付款條件");
+    const d = await createDraft(appWithPlan({
+      ...entityNames,
+      multipleDeals: true,
+      todos: [todoWith("new", "寄加盟報價"), noRef],
+    }), token, "rec_two_omitted", "");
+    expect(d.todos[1]?.dealId ?? "").toBe("");
+    expect(d.todos[1]?.state).toBe("TODO_STATE_SUGGESTED");
+  });
+
   it("只談一件新商機：標 new 的也歸進去；沒新建商機時 new 不歸任何一件", async () => {
     const token = await tokenFor(uniqueWorkspace());
     const d = await createDraft(appWithPlan({ ...entityNames, todos: [todoWith("new", "寄加盟報價")] }), token, "rec_one_new", "");
