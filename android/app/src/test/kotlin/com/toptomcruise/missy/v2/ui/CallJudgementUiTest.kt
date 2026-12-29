@@ -58,14 +58,14 @@ class CallJudgementUiTest {
     }
 
     @Test
-    fun draftPageHasVisibleDeleteAndNoPrivateCallMenu() {
+    fun draftPageHasDeleteInOverflowMenuAndNoPrivateCallOption() {
         val actions = Recorder()
         compose.setContent { T1CatalogApp(T1StateId.D2B, actions = actions) }
         compose.waitForIdle()
-        compose.onAllNodes(hasContentDescriptionMatcher("草稿更多動作")).assertCountEquals(0)
         compose.onAllNodes(hasText("這是私人通話")).assertCountEquals(0)
-        compose.onNodeWithTag("draft-detail-delete").performClick()
-        compose.waitForIdle()
+        compose.openTopBarMenu()
+        compose.onAllNodes(hasText("這是私人通話")).assertCountEquals(0)
+        compose.clickCardMenuItem("刪除")
         assertEquals(listOf("draft_1"), actions.asked)
         assertEquals(emptyList<Pair<String, Boolean>>(), actions.deleted)
     }

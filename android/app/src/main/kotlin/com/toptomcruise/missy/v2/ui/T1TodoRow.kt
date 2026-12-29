@@ -114,6 +114,25 @@ internal fun TodoSwipeRow(
         }
     }
 
+    val menuItems = if (!locked && !textEdit.active) {
+        listOf(
+            CardMenuItem(
+                label = "改期限",
+                enabled = availability.reply,
+                disabledHint = offlineDisabledHint(online),
+                onClick = { actions.openDueEditForTodo(todoId) },
+            ),
+            CardMenuItem(
+                label = "移除",
+                enabled = availability.remove,
+                disabledHint = offlineDisabledHint(online),
+                onClick = { actions.todo(todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE) },
+            ),
+        )
+    } else {
+        emptyList()
+    }
+
     SwipeCard(
         rightLabel = if (canSwipe) "完成" else null,
         onRight = if (canSwipe) {
@@ -139,6 +158,7 @@ internal fun TodoSwipeRow(
         initialHalfRight = initialHalfRight,
         description = "待辦，可右滑完成、左滑稍後",
         nudge = actions.swipeNudge("added"),
+        menuItems = menuItems,
         modifier = modifier,
     ) {
         Box(Modifier.fillMaxWidth().testTag("todo-row:$todoId")) {
@@ -204,21 +224,6 @@ internal fun TodoSwipeRow(
                             }
                             dueContent()
                         }
-                    }
-                }
-                if (!locked && !textEdit.active) {
-                    Row(
-                        Modifier.fillMaxWidth().testTag("todo-actions:$todoId"),
-                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // 完成與稍後只靠滑動（票 #372）；「移除」要看得見。
-                        SmallPillButton(
-                            "移除",
-                            onClick = { actions.todo(todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE) },
-                            enabled = availability.remove,
-                            modifier = Modifier.testTag("todo-action:REMOVE:$todoId"),
-                        )
                     }
                 }
                 sync?.takeIf { it.state != MutationSyncStateUi.SYNCED }?.let { currentSync ->

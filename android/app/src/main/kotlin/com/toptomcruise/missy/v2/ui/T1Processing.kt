@@ -66,7 +66,18 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
     }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(title = "處理進度", recording = false, onBack = actions::goBack, sub = true)
+            TopBar(
+                title = "處理進度",
+                recording = false,
+                onBack = actions::goBack,
+                sub = true,
+                moreMenu = if (emptyTranscript) {
+                    listOf(CardMenuItem("刪除") { actions.deleteSilentRecording(processing.recordingId) })
+                } else {
+                    emptyList()
+                },
+                moreDescription = "處理進度更多動作",
+            )
             Column(
                 Modifier
                     .fillMaxSize()
@@ -75,18 +86,6 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                     .padding(horizontal = MissySpacing.pageGutter)
                     .padding(bottom = MissySpacing.x24),
             ) {
-                if (emptyTranscript) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = MissySpacing.x12),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        SmallPillButton(
-                            "刪除這筆",
-                            onClick = { actions.deleteSilentRecording(processing.recordingId) },
-                            modifier = Modifier.testTag("silent-recording-page-delete:${processing.recordingId}"),
-                        )
-                    }
-                }
                 if (processing.meetingTitle != null) {
                     Row(
                         Modifier

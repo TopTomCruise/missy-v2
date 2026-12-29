@@ -3,9 +3,8 @@ package com.toptomcruise.missy.v2.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.keyframes
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -38,10 +37,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -57,6 +55,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
+import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyMotion
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
@@ -72,7 +71,7 @@ import kotlin.math.roundToInt
 /**
  * DESIGN §5.4：拖過卡寬 40% 或快甩才執行；不到門檻停在 128dp 動作區，區內可直接點。
  * 一步做得到的事只留一個入口：卡上不放和滑動相同的按鈕；讀屏走 TalkBack 自訂動作。
- * 左滑一律「稍後」、右滑是同意／完成。長按不做任何事。
+ * 左滑一律「稍後」、右滑是同意／完成。長按（有 [menuItems] 時）浮起、輕震一次（錄音中不震）並打開選單。
  */
 @Composable
 fun SwipeCard(
@@ -105,6 +104,8 @@ fun SwipeCard(
     extraActions: List<CustomAccessibilityAction> = emptyList(),
     /** TalkBack 的狀態說明（例如「客戶希望卡，可右滑改成已確認、左滑稍後」）。 */
     description: String? = null,
+    /** 票 #536：長按卡片打開的 Material 3 選單項目；空清單代表這張卡不提供長按選單也不震。 */
+    menuItems: List<CardMenuItem> = emptyList(),
     content: @Composable () -> Unit,
 ) {
     val rightReady = rightLabel != null && onRight != null
@@ -257,23 +258,38 @@ fun SwipeCard(
         if (rightEnabled) add(CustomAccessibilityAction(rightLabel.orEmpty()) { onRight?.invoke(); true })
         if (leftEnabled) add(CustomAccessibilityAction(leftLabel) { onLeft?.invoke(); true })
         addAll(extraActions)
+        addAll(menuItems.toAccessibilityActions())
     }
+    var menuOpen by remember { mutableStateOf(false) }
+    val liftScale = rememberCardLiftScale(menuOpen)
+    val cardShape = RoundedCornerShape(corner)
 
     // 動作層只有真的被拖開（offsetX 拉開該側）才可點；靜止、首次輕推的位移都只是意符，不攔截點擊。
     val rightTrayActive = rightEnabled && !firing && offsetX > 0f
     val leftTrayActive = leftEnabled && !firing && offsetX < 0f
     Box(
-        modifier = modifier.fillMaxWidth().pointerInput(Unit) {
-            awaitEachGesture {
-                // 只看不吃：卡被輕推開時手指一碰就停、回原位，這一下照常往下傳給滑動和點擊。
-                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                if (nudgeOffset.value != 0f) stopNudge()
-            }
-        }.onGloballyPositioned { card ->
-            val height = card.size.height.toFloat()
-            // boundsInWindow 已扣掉捲動欄裁掉的部分。
-            if (height > 0f && card.boundsInWindow().height >= minOf(height, minShownPx)) reachedScreen.complete(Unit)
-        },
+        modifier = modifier
+            .fillMaxWidth()
+            .cardLongPressGesture(
+                enabled = true,
+                consumeOnLongPress = menuItems.isNotEmpty(),
+                onPressStart = {
+                    if (nudgeOffset.value != 0f) stopNudge()
+                },
+                onLongPress = {
+                    if (menuItems.isNotEmpty() && !dragging && !firing && offsetX == 0f) {
+                        if (!RecorderState.capturing) {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        }
+                        menuOpen = true
+                    }
+                },
+            )
+            .onGloballyPositioned { card ->
+                val height = card.size.height.toFloat()
+                // boundsInWindow 已扣掉捲動欄裁掉的部分。
+                if (height > 0f && card.boundsInWindow().height >= minOf(height, minShownPx)) reachedScreen.complete(Unit)
+            },
     ) {
         // 靜止時左右各露 4dp 動作底層邊：動作層比前景卡寬 8dp、置中，外側 4dp 是 border.strong。
         Box(Modifier.matchParentSize()) {
@@ -326,6 +342,14 @@ fun SwipeCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .offset { IntOffset((offsetX + nudgeOffset.value).roundToInt(), 0) }
+                .graphicsLayer {
+                    scaleX = liftScale
+                    scaleY = liftScale
+                }
+                .then(
+                    if (menuOpen) Modifier.border(MissyBorders.emphasis, MissyColors.textPrimary, cardShape)
+                    else Modifier,
+                )
                 .onSizeChanged { widthPx = it.width }
                 .then(
                     if (canGesture) {
@@ -376,6 +400,13 @@ fun SwipeCard(
                     customActions = talkBackActions
                 },
         ) { CompositionLocalProvider(LocalSwipeActions provides talkBackActions) { content() } }
+        if (menuItems.isNotEmpty()) {
+            CardDropdownMenu(
+                expanded = menuOpen,
+                items = menuItems,
+                onDismiss = { menuOpen = false },
+            )
+        }
     }
 }
 

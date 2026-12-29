@@ -282,6 +282,24 @@ private fun TodoCard(
         initialHalf = initialHalf,
         swipeEnabled = canSwipe,
         nudge = nudgeKey?.let { actions.swipeNudge(it) },
+        menuItems = if (!locked && !textEdit.active) {
+            listOf(
+                CardMenuItem(
+                    label = "改期限",
+                    enabled = todo.actions.reply,
+                    disabledHint = offlineDisabledHint(online),
+                    onClick = { actions.openDueEditForTodo(todo.id) },
+                ),
+                CardMenuItem(
+                    label = "移除",
+                    enabled = canRemove,
+                    disabledHint = offlineDisabledHint(online),
+                    onClick = ::remove,
+                ),
+            )
+        } else {
+            emptyList()
+        },
     ) {
         Box {
             Column(
@@ -376,19 +394,6 @@ private fun TodoCard(
                             }
                         }
                         if (!online) Meta("沒有網路，連上後才能加入")
-                    }
-                }
-                if (!locked && !textEdit.active) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = MissySpacing.x4),
-                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
-                    ) {
-                        SmallPillButton(
-                            "移除",
-                            onClick = ::remove,
-                            modifier = Modifier.testTag("todo-action:REMOVE:${todo.id}:card"),
-                            enabled = canRemove,
-                        )
                     }
                 }
             }
