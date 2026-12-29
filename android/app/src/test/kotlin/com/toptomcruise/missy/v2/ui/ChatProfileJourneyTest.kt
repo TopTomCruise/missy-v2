@@ -175,6 +175,20 @@ class ChatProfileJourneyTest {
     }
 
     @Test
+    fun 問兩次有兩張卡_改內容和用說的只留在最新那張() {
+        modelSays(shows())
+        show()
+        openChat()
+        say("你記得我什麼")
+        settle { count("Missy 記得你什麼") == 1 }
+        say("再講一次")
+        settle { count("Missy 記得你什麼") == 2 }
+
+        assertEquals(1, compose.onAllNodes(hasTag("profile-edit:")).fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodes(hasTag("profile-record:")).fetchSemanticsNodes().size)
+    }
+
+    @Test
     fun 別處改過_整批沒改_卡片寫清楚想改成什麼() {
         modelSays(update(COMPANY to "鼎廚"))
         api.profile = UserProfile.newBuilder().setCompany("別台改的公司").build()

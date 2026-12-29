@@ -71,26 +71,30 @@ internal fun ChatProfileCard(entryId: String, card: ChatProfileCardView, canAct:
                 }
             }
             card.pending.forEach { Body(it) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallPillButton(
-                    "改內容",
-                    onClick = actions::openProfileEditor,
-                    enabled = canAct,
-                    modifier = Modifier.testTag("profile-edit:$entryId"),
-                )
-                SmallPillButton(
-                    "用說的",
-                    onClick = actions::startProfileRecording,
-                    enabled = canAct && online,
-                    modifier = Modifier.testTag("profile-record:$entryId"),
-                )
-                if (card.canDiscard) {
-                    SmallPillButton(
-                        "刪掉錄音",
-                        onClick = { actions.discardProfileRecording(entryId) },
-                        enabled = canAct,
-                        modifier = Modifier.testTag("profile-discard:$entryId"),
-                    )
+            if (card.entries || card.canDiscard) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (card.entries) {
+                        SmallPillButton(
+                            "改內容",
+                            onClick = actions::openProfileEditor,
+                            enabled = canAct,
+                            modifier = Modifier.testTag("profile-edit:$entryId"),
+                        )
+                        SmallPillButton(
+                            "用說的",
+                            onClick = actions::startProfileRecording,
+                            enabled = canAct && online,
+                            modifier = Modifier.testTag("profile-record:$entryId"),
+                        )
+                    }
+                    if (card.canDiscard) {
+                        SmallPillButton(
+                            "刪掉錄音",
+                            onClick = { actions.discardProfileRecording(entryId) },
+                            enabled = canAct,
+                            modifier = Modifier.testTag("profile-discard:$entryId"),
+                        )
+                    }
                 }
             }
         }

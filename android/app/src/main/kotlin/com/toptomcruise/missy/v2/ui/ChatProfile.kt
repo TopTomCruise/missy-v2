@@ -48,6 +48,8 @@ data class ChatProfileCardView(
     val pending: List<String> = emptyList(),
     val canUndo: Boolean = false,
     val canDiscard: Boolean = false,
+    /** 「改內容」「用說的」只放在最新那張：同一個畫面不重複同一個入口。 */
+    val entries: Boolean = true,
 )
 
 /** 「改內容」面板。[token] 換了＝欄位換成這裡的值。 */
@@ -190,6 +192,7 @@ internal class ChatProfile(
             pending = pending,
             canUndo = entry.state == ChatState.PROFILE_SAVED,
             canDiscard = entry.state == ChatState.PROFILE_AUDIO_FAILED || entry.state == ChatState.PROFILE_LISTENING,
+            entries = data.chat.log.entries().lastOrNull { it.card?.kind == ChatCard.PROFILE }?.id == entry.id,
         )
     }
 
