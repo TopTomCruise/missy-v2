@@ -97,7 +97,7 @@ fun TranscriptTab(
     if (draft?.remoteOnly == true) return
     if (transcript == null || transcript.lines.isEmpty()) {
         val live = transcript?.let { view -> ui.processing?.takeIf { it.recordingId == view.recordingId } }
-        val emptyTranscript = live?.detail == ProcessingPhases.EmptyTranscript
+        val emptyTranscript = live?.silent == true
         val active = live?.phase == ProcessingPhases.Uploading || live?.phase == ProcessingPhases.Drafting
         val title = when {
             transcript == null -> "正在讀取逐字稿"

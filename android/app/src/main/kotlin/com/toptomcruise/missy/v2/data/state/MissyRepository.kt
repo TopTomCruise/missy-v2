@@ -64,6 +64,7 @@ import com.toptomcruise.missy.v2.data.brand.BrandCatalog
 import com.toptomcruise.missy.v2.data.brand.BrandCreateResult
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.db.finalizeOrphanSilentRecordings
 import com.toptomcruise.missy.v2.data.db.forgetMail
 import com.toptomcruise.missy.v2.data.db.allPendingFlow
 import com.toptomcruise.missy.v2.data.deal.CrossBrandAssignment
@@ -251,6 +252,7 @@ class MissyRepository(
     /** 背景 Pull 額外要讓開的已上雲聯絡人（測試用）；等復原／送出中的刪除由 [ContactCloud] 自己讓開。 */
     private val contactHeldByRefresh: () -> Set<String> = { emptySet() },
 ) : ContactStore {
+    init { runCatching { vault.finalizeOrphanSilentRecordings() } }
     private val gmail = gmailApi?.let { GmailConnectionCoordinator(it) }
     internal var onMeetingMappingChanged: (() -> Unit)? = null
     internal val brandCatalog = BrandCatalog(vault, cloudApi)
@@ -2156,9 +2158,13 @@ class MissyRepository(
             .map { it.recordingId }
             .toSet()
         val hidden = manualPrivate + vault.callSkips.allSkipped().map { it.recordingId } + vault.deletedRecordingIds()
-        val processings = sessions
+        val allProcessings = sessions
             .filter { it.ended_at != null && draftByRecording[it.recording_id] == null && it.recording_id !in hidden }
             .map { snapshotProcessing(it.recording_id) }
+        val silentRecordings = allProcessings.filter {
+            ProcessingCoordinator.isSilentRecording(it.phase, it.detail, it.draftId != null, it.failedSegments.isNotEmpty())
+        }
+        val processings = allProcessings - silentRecordings.toSet()
         val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone()).toLocalDate()
         val armedPage = armedRecording.page(nowMs)
         val brief = homeBrief(scope, online.value)
@@ -2169,6 +2175,7 @@ class MissyRepository(
             liveRecording = live?.toUi(recordingError.value),
             interrupted = interrupted,
             processings = processings,
+            silentRecordings = silentRecordings,
             skippedCount = skippedCalls(vault, nowMs, zone(), online.value).rescuableCount,
             drafts = buckets.active.mapNotNull { byId[it.draftId] },
             snoozedDrafts = buckets.snoozed.mapNotNull { byId[it.draftId] },

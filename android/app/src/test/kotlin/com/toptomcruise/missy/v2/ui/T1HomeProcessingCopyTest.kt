@@ -8,12 +8,14 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Assert.assertEquals
 
 /** C8 首頁工作卡：每個階段都要說不同的話，失敗要看得出來能處理。 */
 @RunWith(AndroidJUnit4::class)
@@ -76,6 +78,26 @@ class T1HomeProcessingCopyTest {
         compose.waitUntilAtLeastOneExists(hasExactText("雲端整理中"), 5_000)
         assertText("轉完不留")
         compose.onAllNodes(hasText("整理完不留")).assertCountEquals(0)
+    }
+
+    @Test
+    fun silentInnerPageSaysTheResultWithDurationAndDeleteWithoutWaitingSteps() {
+        var deleted = ""
+        val actions = object : T1Actions {
+            override fun deleteSilentRecording(recordingId: String) { deleted = recordingId }
+        }
+        compose.setContent { ProcessingScreen(catalogUi(T1StateId.C9), actions) }
+        compose.waitForIdle()
+        assertText("這段錄音沒有聽到說話")
+        assertText("48 分 12 秒")
+        compose.onAllNodes(hasText("轉完才開始")).assertCountEquals(0)
+        compose.onAllNodes(hasText("等逐字稿")).assertCountEquals(0)
+        val waiting = SemanticsMatcher("等待中") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.contains("等待中") } == true
+        }
+        compose.onAllNodes(waiting).assertCountEquals(0)
+        compose.onNode(hasText("刪除這筆") and hasClickAction()).performClick()
+        assertEquals("rec_1", deleted)
     }
 
     private fun render(

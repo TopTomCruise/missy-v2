@@ -20,6 +20,7 @@ import com.toptomcruise.missy.v2.data.handoff.CallHandoffResult
 import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures
 import com.toptomcruise.missy.v2.data.handoff.HandoffSource
 import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.processingWork
 import com.toptomcruise.missy.v2.draft
 import com.toptomcruise.missy.v2.fieldOwnership
@@ -164,6 +165,33 @@ class DraftDeletionTest : AccountSwitchTestBase() {
     }
 
     private fun AppContainer.signedInApp(): AppContainer = also { it.signIn(WORKSPACE) }
+
+    private fun AppContainer.silentRecording(key: String, durationMs: Long = 44_600): String {
+        val account = currentAccount()
+        val recordingId = "rec_silent_$key"
+        account.seedRecording(recordingId, localSegments = listOf(0))
+        account.vault.updateSegment(
+            recordingId,
+            0,
+            ProcessingCoordinator.PHASE_TRANSCRIBED,
+            1,
+            null,
+            clock.nowMs(),
+            false,
+        )
+        account.vault.finishSession(recordingId, clock.nowMs(), durationMs, 1, null)
+        account.vault.putProcessing(recordingId, ProcessingCoordinator.PHASE_FAILED, ProcessingCoordinator.DRAFT_EMPTY_TRANSCRIPT)
+        return recordingId
+    }
+
+    private fun AppContainer.waitingRecording(key: String): String {
+        val account = currentAccount()
+        val recordingId = "rec_wait_$key"
+        account.seedRecording(recordingId, localSegments = listOf(0))
+        account.vault.finishSession(recordingId, clock.nowMs(), 44_600, 1, null)
+        account.vault.putProcessing(recordingId, ProcessingCoordinator.PHASE_UPLOADING, "")
+        return recordingId
+    }
 
     private suspend fun AppContainer.wake(): ListenableWorker.Result = mutationWork(context, currentAccount())
 
@@ -420,5 +448,139 @@ class DraftDeletionTest : AccountSwitchTestBase() {
         assertEquals(2, deletions().size)
         assertEquals(setOf("/v1/recordings/${draft.recordingId}/draft-deletion"), deletions().map { it.path }.toSet())
         assertEquals(setOf(first.deletionId), deletions().map { it.deletionId }.toSet())
+    }
+
+    @Test
+    fun `沒聽到說話的錄音不進正在處理_4秒復原原樣_到期清原音並只送既有草稿刪除清雲端`() = runBlocking {
+        val app = launchApp().signedInApp()
+        val account = app.currentAccount()
+        val silent = app.silentRecording("quiet", durationMs = 48 * 60_000L + 12_000L)
+        val active = app.waitingRecording("active")
+        val audio = account.audioFileOf(silent, 0)
+        assertTrue("測試音檔要存在", audio.isFile)
+
+        val before = withTimeout(5_000) {
+            account.repository.home().first { home ->
+                home.processings.any { it.recordingId == active } && home.silentRecordings.any { it.recordingId == silent }
+            }
+        }
+        assertEquals("正在處理只留真的在跑的", listOf(active), before.processings.map { it.recordingId })
+        assertEquals("沒聲音的收進自己的清單", listOf(silent), before.silentRecordings.map { it.recordingId })
+        assertEquals(48 * 60_000L + 12_000L, before.silentRecordings.single().durationMs)
+
+        val token = account.repository.deleteSilentRecording(silent)!!
+        assertTrue(token.startsWith(SILENT_RECORDING_DELETE_UNDO_PREFIX))
+        withTimeout(5_000) {
+            account.repository.home().first { home -> home.silentRecordings.none { it.recordingId == silent } }
+        }
+        assertTrue("4 秒內原音先留著", audio.isFile)
+        assertNotNull("4 秒內資料列也留著好復原", account.vault.processing(silent))
+        app.wake()
+        assertTrue("4 秒內不送雲端", deletions().isEmpty())
+
+        clock.now += 3_999
+        assertTrue(account.repository.restoreSilentRecordingDeletion(token))
+        withTimeout(5_000) {
+            account.repository.home().first { home -> home.silentRecordings.any { it.recordingId == silent } }
+        }
+        assertTrue("復原後原音還在", audio.isFile)
+        assertNotNull(account.vault.processing(silent))
+        clock.now += 10_000
+        app.wake()
+        assertTrue("復原後不能補刪雲端", deletions().isEmpty())
+
+        val second = account.repository.deleteSilentRecording(silent)!!
+        clock.now += UNDO_MS
+        assertFalse(account.repository.restoreSilentRecordingDeletion(second))
+        assertFalse("4 秒後才清手機原音", audio.exists())
+        assertNull(account.vault.session(silent))
+        assertTrue(account.vault.segments(silent).isEmpty())
+        assertNull(account.vault.processing(silent))
+        app.wake()
+        app.wake()
+        val sent = deletions().single()
+        assertEquals(silent, sent.recordingId)
+        assertEquals(WORKSPACE, sent.workspaceId)
+        assertEquals("/v1/recordings/$silent/draft-deletion", sent.path)
+        assertEquals(DraftDeletionScope.DRAFT_DELETION_SCOPE_DRAFT_ONLY, sent.scope)
+        assertTrue(sent.deletionId.startsWith("privdel_"))
+
+        val uploadsBefore = cloud(WORKSPACE).uploads.size
+        val again = launchApp()
+        again.awaitAccount(WORKSPACE)
+        val reopened = again.currentAccount()
+        withTimeout(5_000) {
+            reopened.repository.home().first { home ->
+                home.processings.none { it.recordingId == silent } &&
+                    home.silentRecordings.none { it.recordingId == silent }
+            }
+        }
+        processingWork(again.accounts, WORKSPACE, silent)
+        assertEquals("刪掉後重開也不能重新上傳", uploadsBefore, cloud(WORKSPACE).uploads.size)
+        assertTrue(reopened.vault.isRecordingDraftDeleted(silent))
+    }
+
+    @Test
+    fun `有草稿_還在轉錄_轉錄失敗與段落失敗都不能走沒聲音刪除`() = runBlocking {
+        val app = launchApp().signedInApp()
+        val account = app.currentAccount()
+        val draft = app.manualDraft("silent_guard")
+        val draftAudio = account.audioFileOf(draft.recordingId, 0)
+        assertNull(account.repository.deleteSilentRecording(draft.recordingId))
+        assertNotNull(account.vault.draftRow(draft.draftId))
+        assertTrue(draftAudio.isFile)
+        account.vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_FAILED, ProcessingCoordinator.DRAFT_EMPTY_TRANSCRIPT)
+        assertNull("有草稿就不能當成沒聲音的錄音刪", account.repository.deleteSilentRecording(draft.recordingId))
+        assertNotNull(account.vault.draftRow(draft.draftId))
+
+        val active = app.waitingRecording("guard")
+        val activeAudio = account.audioFileOf(active, 0)
+        assertNull(account.repository.deleteSilentRecording(active))
+        assertNotNull(account.vault.session(active))
+        assertTrue(activeAudio.isFile)
+
+        val failedId = "rec_guard_failed"
+        account.seedRecording(failedId, localSegments = listOf(0))
+        account.vault.finishSession(failedId, clock.nowMs(), 44_600, 1, null)
+        account.vault.putProcessing(failedId, ProcessingCoordinator.PHASE_FAILED, "upstream_unavailable")
+        val failedAudio = account.audioFileOf(failedId, 0)
+        assertNull("轉錄失敗照舊", account.repository.deleteSilentRecording(failedId))
+        assertNotNull(account.vault.session(failedId))
+        assertTrue(failedAudio.isFile)
+
+        val segmentFailed = "rec_guard_segment"
+        account.seedRecording(segmentFailed, localSegments = listOf(0))
+        account.vault.updateSegment(segmentFailed, 0, ProcessingCoordinator.PHASE_FAILED, 3, "upstream", null, false)
+        account.vault.finishSession(segmentFailed, clock.nowMs(), 44_600, 1, null)
+        account.vault.putProcessing(segmentFailed, ProcessingCoordinator.PHASE_FAILED, ProcessingCoordinator.DRAFT_EMPTY_TRANSCRIPT)
+        assertNull("有一段轉不出來不是沒聲音", account.repository.deleteSilentRecording(segmentFailed))
+        assertNotNull(account.vault.session(segmentFailed))
+
+        assertTrue(account.vault.deletedRecordingIds().isEmpty())
+        assertTrue(account.vault.cloudDeletions.pending().isEmpty())
+    }
+
+    @Test
+    fun `刪除後4秒內重開App_記號仍擋住且孤兒原音照清`() = runBlocking {
+        val app = launchApp().signedInApp()
+        val account = app.currentAccount()
+        val silent = app.silentRecording("restart_quiet")
+        val audio = account.audioFileOf(silent, 0)
+        val token = account.repository.deleteSilentRecording(silent)!!
+        assertTrue(audio.isFile)
+
+        val again = launchApp()
+        again.awaitAccount(WORKSPACE)
+        val reopened = again.currentAccount()
+        withTimeout(5_000) {
+            reopened.repository.home().first { home ->
+                home.processings.none { it.recordingId == silent } &&
+                    home.silentRecordings.none { it.recordingId == silent }
+            }
+        }
+        assertFalse("重開後原音不能留著", audio.exists())
+        assertNull(reopened.vault.session(silent))
+        assertFalse("新的 process 沒有舊 token 可復原", reopened.repository.restoreSilentRecordingDeletion(token))
+        assertTrue(reopened.vault.isRecordingDraftDeleted(silent))
     }
 }

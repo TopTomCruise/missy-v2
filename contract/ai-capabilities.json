@@ -143,6 +143,15 @@
       ]
     },
     {
+      "action": "recording.deleteSilent",
+      "ai": "human-only",
+      "reason": "刪掉沒有草稿、沒聽到說話的錄音與手機原音，只能由使用者按下；雲端沿用既有草稿刪除路由清暫存。",
+      "sources": [
+        "android:T1Actions.deleteSilentRecording",
+        "cloud:POST /v1/recordings/:recordingId/draft-deletion"
+      ]
+    },
+    {
       "action": "recording.rescueSkipped",
       "ai": "human-only",
       "reason": "把略過的通話當業務通話整理會開始上傳音檔，只能由使用者決定。",
