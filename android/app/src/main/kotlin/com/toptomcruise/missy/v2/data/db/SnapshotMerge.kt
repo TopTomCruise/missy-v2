@@ -2,6 +2,8 @@ package com.toptomcruise.missy.v2.data.db
 
 import com.toptomcruise.missy.v2.DealProgress
 import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.DraftAutoAction
+import com.toptomcruise.missy.v2.DraftAutoActionKind
 import com.toptomcruise.missy.v2.ExpectedClose
 
 /** 比手機上舊的快照（補拉比寫入早出發）不能把剛寫的蓋掉：紀錄、預期成交日、推進清單與每一筆事實各看自己的版本（票 #396、#412、#413、#450）。 */
@@ -24,15 +26,29 @@ internal fun keepNewerParts(existing: DealSnapshot?, incoming: DealSnapshot): De
 }
 
 /** 雲端剛回的預期成交日寫進商機快照；沒有快照就等下一次補拉。 */
-internal fun Vault.saveExpectedClose(dealId: String, close: ExpectedClose) = transaction {
+internal fun Vault.saveExpectedClose(dealId: String, close: ExpectedClose, autoActions: List<DraftAutoAction> = emptyList()) = transaction {
     val existing = dealSnapshot(dealId) ?: return@transaction
-    if (close.revision >= existing.expectedClose.revision) saveDealSnapshot(existing.toBuilder().setExpectedClose(close).build())
+    if (close.revision >= existing.expectedClose.revision) {
+        val builder = existing.toBuilder().setExpectedClose(close)
+        if (autoActions.isNotEmpty()) builder.clearAutoActions().addAllAutoActions(autoActions)
+        saveDealSnapshot(builder.build())
+    }
 }
 
-/** 推進清單（票 #413）：同預期成交日。 */
+/** 推進清單（票 #413）：同預期成交日；自動項目的狀態也跟著推進建議一起換。 */
 internal fun Vault.saveDealProgress(dealId: String, progress: DealProgress) = transaction {
     val existing = dealSnapshot(dealId) ?: return@transaction
-    if (progress.revision >= existing.progress.revision) saveDealSnapshot(existing.toBuilder().setProgress(progress).build())
+    if (progress.revision >= existing.progress.revision) {
+        val states = progress.candidatesList.associate { (it.draftId to it.itemId) to it.autoState }
+        val actions = existing.autoActionsList.map { action ->
+            if (action.kind != DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS) return@map action
+            val state = states[action.draftId to action.itemId] ?: return@map action
+            action.toBuilder().setState(state).build()
+        }
+        saveDealSnapshot(
+            existing.toBuilder().setProgress(progress).clearAutoActions().addAllAutoActions(actions).build(),
+        )
+    }
 }
 
 /** 中斷 Gmail（票 #433）：快取快照裡從信讀來的列拿掉，「上次聯絡」退回自己寫的紀錄那天。 */

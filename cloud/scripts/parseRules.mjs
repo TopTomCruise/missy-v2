@@ -10,16 +10,19 @@ export const PARSE_BUDGET = {
   "src/segmentSubmission.ts": 2, // 自己 DO 回傳的分段 JSON（不是請求本文）
   "src/auth.ts": 1,
   "src/dealExpectedClose.ts": 4, // 上一版欄位（資料庫）、自己寫的回執（寫入端點回應與清原句）
+  "src/dealCloseView.ts": 1, // 資料庫欄位（deal_expected_close.previous_json）
   "src/dealProgress.ts": 4, // 資料庫欄位（忽略清單、確認前的樣子）、自己寫的回執
   "src/dealProgressCandidates.ts": 3, // 資料庫欄位（條件的值）與自己寫的回執
   "src/dealUpdateApply.ts": 1,
   "src/draftAutoActions.ts": 3, // 回執與草稿 JSON（自己寫的回應與 DO 回傳值）
+  "src/dealStageAuto.ts": 1, // 自己寫的復原回執 JSON（清掉到期的階段原句）
   "src/dealUpdateProgress.ts": 3, // 資料庫欄位（已記下的值）與自己剛編碼的值；模型輸出在呼叫端就解析好了
   "src/draftEvidence.ts": 3,
   "src/google.ts": 1,
   "src/gmailStore.ts": 1, // 資料庫欄位（授權範圍清單）
   "src/mailStore.ts": 1, // 資料庫欄位（候選品牌清單）
   "src/privateDeletion.ts": 1,
+  "src/receiptQuotes.ts": 1, // 資料庫回執欄位（自己寫的回執，清掉到期原句）
   "src/providers/callJudgement.ts": 2,
   "src/providers/fcm.ts": 3,
   "src/providers/openkodo.ts": 2,

@@ -118,6 +118,247 @@ public object UndoDraftAutoActionsResultKt {
     public fun clearKeptTodoCount() {
       _builder.clearKeptTodoCount()
     }
+
+    /**
+     * ```
+     * 復原後的商機（沒有商機時省略）
+     * ```
+     *
+     * `.missy.v2.Deal deal = 4 [json_name = "deal"];`
+     */
+    public var deal: com.toptomcruise.missy.v2.Deal
+      @kotlin.jvm.JvmName("getDeal")
+        get() = _builder.deal
+      @kotlin.jvm.JvmName("setDeal")
+        set(value) {
+        _builder.deal = value
+      }
+    /**
+     * ```
+     * 復原後的商機（沒有商機時省略）
+     * ```
+     *
+     * `.missy.v2.Deal deal = 4 [json_name = "deal"];`
+     */
+    public fun clearDeal() {
+      _builder.clearDeal()
+    }
+    /**
+     * ```
+     * 復原後的商機（沒有商機時省略）
+     * ```
+     *
+     * `.missy.v2.Deal deal = 4 [json_name = "deal"];`
+     * @return Whether the deal field is set.
+     */
+    public fun hasDeal(): kotlin.Boolean {
+      return _builder.hasDeal()
+    }
+
+    public val UndoDraftAutoActionsResultKt.Dsl.dealOrNull: com.toptomcruise.missy.v2.Deal?
+      get() = _builder.dealOrNull
+
+    /**
+     * ```
+     * 復原後的推進清單
+     * ```
+     *
+     * `.missy.v2.DealProgress progress = 5 [json_name = "progress"];`
+     */
+    public var progress: com.toptomcruise.missy.v2.DealProgress
+      @kotlin.jvm.JvmName("getProgress")
+        get() = _builder.progress
+      @kotlin.jvm.JvmName("setProgress")
+        set(value) {
+        _builder.progress = value
+      }
+    /**
+     * ```
+     * 復原後的推進清單
+     * ```
+     *
+     * `.missy.v2.DealProgress progress = 5 [json_name = "progress"];`
+     */
+    public fun clearProgress() {
+      _builder.clearProgress()
+    }
+    /**
+     * ```
+     * 復原後的推進清單
+     * ```
+     *
+     * `.missy.v2.DealProgress progress = 5 [json_name = "progress"];`
+     * @return Whether the progress field is set.
+     */
+    public fun hasProgress(): kotlin.Boolean {
+      return _builder.hasProgress()
+    }
+
+    public val UndoDraftAutoActionsResultKt.Dsl.progressOrNull: com.toptomcruise.missy.v2.DealProgress?
+      get() = _builder.progressOrNull
+
+    /**
+     * ```
+     * 復原後的預期成交日
+     * ```
+     *
+     * `.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];`
+     */
+    public var expectedClose: com.toptomcruise.missy.v2.ExpectedClose
+      @kotlin.jvm.JvmName("getExpectedClose")
+        get() = _builder.expectedClose
+      @kotlin.jvm.JvmName("setExpectedClose")
+        set(value) {
+        _builder.expectedClose = value
+      }
+    /**
+     * ```
+     * 復原後的預期成交日
+     * ```
+     *
+     * `.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];`
+     */
+    public fun clearExpectedClose() {
+      _builder.clearExpectedClose()
+    }
+    /**
+     * ```
+     * 復原後的預期成交日
+     * ```
+     *
+     * `.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];`
+     * @return Whether the expectedClose field is set.
+     */
+    public fun hasExpectedClose(): kotlin.Boolean {
+      return _builder.hasExpectedClose()
+    }
+
+    public val UndoDraftAutoActionsResultKt.Dsl.expectedCloseOrNull: com.toptomcruise.missy.v2.ExpectedClose?
+      get() = _builder.expectedCloseOrNull
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class AutoActionsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 這份草稿的自動項目狀態
+     * ```
+     *
+     * `repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];`
+     */
+     public val autoActions: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftAutoAction, AutoActionsProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.autoActionsList
+      )
+    /**
+     * ```
+     * 這份草稿的自動項目狀態
+     * ```
+     *
+     * `repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];`
+     * @param value The autoActions to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAutoActions")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftAutoAction, AutoActionsProxy>.add(value: com.toptomcruise.missy.v2.DraftAutoAction) {
+      _builder.addAutoActions(value)
+    }
+    /**
+     * ```
+     * 這份草稿的自動項目狀態
+     * ```
+     *
+     * `repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];`
+     * @param value The autoActions to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAutoActions")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftAutoAction, AutoActionsProxy>.plusAssign(value: com.toptomcruise.missy.v2.DraftAutoAction) {
+      add(value)
+    }
+    /**
+     * ```
+     * 這份草稿的自動項目狀態
+     * ```
+     *
+     * `repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];`
+     * @param values The autoActions to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllAutoActions")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftAutoAction, AutoActionsProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DraftAutoAction>) {
+      _builder.addAllAutoActions(values)
+    }
+    /**
+     * ```
+     * 這份草稿的自動項目狀態
+     * ```
+     *
+     * `repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];`
+     * @param values The autoActions to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllAutoActions")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftAutoAction, AutoActionsProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DraftAutoAction>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 這份草稿的自動項目狀態
+     * ```
+     *
+     * `repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];`
+     * @param index The index to set the value at.
+     * @param value The autoActions to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setAutoActions")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftAutoAction, AutoActionsProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.DraftAutoAction) {
+      _builder.setAutoActions(index, value)
+    }
+    /**
+     * ```
+     * 這份草稿的自動項目狀態
+     * ```
+     *
+     * `repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearAutoActions")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftAutoAction, AutoActionsProxy>.clear() {
+      _builder.clearAutoActions()
+    }
+
+    /**
+     * ```
+     * 全部復原時因使用者改過而留下的總件數（含待辦）
+     * ```
+     *
+     * `int32 kept_count = 8 [json_name = "keptCount"];`
+     */
+    public var keptCount: kotlin.Int
+      @kotlin.jvm.JvmName("getKeptCount")
+        get() = _builder.keptCount
+      @kotlin.jvm.JvmName("setKeptCount")
+        set(value) {
+        _builder.keptCount = value
+      }
+    /**
+     * ```
+     * 全部復原時因使用者改過而留下的總件數（含待辦）
+     * ```
+     *
+     * `int32 kept_count = 8 [json_name = "keptCount"];`
+     */
+    public fun clearKeptCount() {
+      _builder.clearKeptCount()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic
@@ -129,4 +370,13 @@ public val com.toptomcruise.missy.v2.UndoDraftAutoActionsResultOrBuilder.receipt
 
 public val com.toptomcruise.missy.v2.UndoDraftAutoActionsResultOrBuilder.draftOrNull: com.toptomcruise.missy.v2.Draft?
   get() = if (hasDraft()) getDraft() else null
+
+public val com.toptomcruise.missy.v2.UndoDraftAutoActionsResultOrBuilder.dealOrNull: com.toptomcruise.missy.v2.Deal?
+  get() = if (hasDeal()) getDeal() else null
+
+public val com.toptomcruise.missy.v2.UndoDraftAutoActionsResultOrBuilder.progressOrNull: com.toptomcruise.missy.v2.DealProgress?
+  get() = if (hasProgress()) getProgress() else null
+
+public val com.toptomcruise.missy.v2.UndoDraftAutoActionsResultOrBuilder.expectedCloseOrNull: com.toptomcruise.missy.v2.ExpectedClose?
+  get() = if (hasExpectedClose()) getExpectedClose() else null
 

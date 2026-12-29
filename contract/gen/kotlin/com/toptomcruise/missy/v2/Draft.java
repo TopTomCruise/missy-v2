@@ -50,6 +50,7 @@ private static final long serialVersionUID = 0L;
     suggestedBrandName_ = "";
     terminologySuggestions_ = java.util.Collections.emptyList();
     autoAssignmentState_ = 0;
+    autoActions_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -1090,6 +1091,67 @@ private static final long serialVersionUID = 0L;
     return autoActionsEnabled_;
   }
 
+  public static final int AUTO_ACTIONS_FIELD_NUMBER = 30;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.DraftAutoAction> autoActions_;
+  /**
+   * <pre>
+   * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.DraftAutoAction> getAutoActionsList() {
+    return autoActions_;
+  }
+  /**
+   * <pre>
+   * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.DraftAutoActionOrBuilder> 
+      getAutoActionsOrBuilderList() {
+    return autoActions_;
+  }
+  /**
+   * <pre>
+   * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+   */
+  @java.lang.Override
+  public int getAutoActionsCount() {
+    return autoActions_.size();
+  }
+  /**
+   * <pre>
+   * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DraftAutoAction getAutoActions(int index) {
+    return autoActions_.get(index);
+  }
+  /**
+   * <pre>
+   * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DraftAutoActionOrBuilder getAutoActionsOrBuilder(
+      int index) {
+    return autoActions_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -1190,6 +1252,9 @@ private static final long serialVersionUID = 0L;
     }
     if (autoActionsEnabled_ != false) {
       output.writeBool(29, autoActionsEnabled_);
+    }
+    for (int i = 0; i < autoActions_.size(); i++) {
+      output.writeMessage(30, autoActions_.get(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -1307,6 +1372,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeBoolSize(29, autoActionsEnabled_);
     }
+    for (int i = 0; i < autoActions_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(30, autoActions_.get(i));
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -1389,6 +1458,8 @@ private static final long serialVersionUID = 0L;
     if (autoAssignmentState_ != other.autoAssignmentState_) return false;
     if (getAutoActionsEnabled()
         != other.getAutoActionsEnabled()) return false;
+    if (!getAutoActionsList()
+        .equals(other.getAutoActionsList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -1484,6 +1555,10 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + AUTO_ACTIONS_ENABLED_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
         getAutoActionsEnabled());
+    if (getAutoActionsCount() > 0) {
+      hash = (37 * hash) + AUTO_ACTIONS_FIELD_NUMBER;
+      hash = (53 * hash) + getAutoActionsList().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -1626,6 +1701,7 @@ private static final long serialVersionUID = 0L;
         internalGetBrandFactsFieldBuilder();
         internalGetTerminologySuggestionsFieldBuilder();
         internalGetOccurredAtFieldBuilder();
+        internalGetAutoActionsFieldBuilder();
       }
     }
     @java.lang.Override
@@ -1723,6 +1799,13 @@ private static final long serialVersionUID = 0L;
       }
       autoAssignmentState_ = 0;
       autoActionsEnabled_ = false;
+      if (autoActionsBuilder_ == null) {
+        autoActions_ = java.util.Collections.emptyList();
+      } else {
+        autoActions_ = null;
+        autoActionsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x20000000);
       return this;
     }
 
@@ -1818,6 +1901,15 @@ private static final long serialVersionUID = 0L;
         result.terminologySuggestions_ = terminologySuggestions_;
       } else {
         result.terminologySuggestions_ = terminologySuggestionsBuilder_.build();
+      }
+      if (autoActionsBuilder_ == null) {
+        if (((bitField0_ & 0x20000000) != 0)) {
+          autoActions_ = java.util.Collections.unmodifiableList(autoActions_);
+          bitField0_ = (bitField0_ & ~0x20000000);
+        }
+        result.autoActions_ = autoActions_;
+      } else {
+        result.autoActions_ = autoActionsBuilder_.build();
       }
     }
 
@@ -2186,6 +2278,32 @@ private static final long serialVersionUID = 0L;
       if (other.getAutoActionsEnabled() != false) {
         setAutoActionsEnabled(other.getAutoActionsEnabled());
       }
+      if (autoActionsBuilder_ == null) {
+        if (!other.autoActions_.isEmpty()) {
+          if (autoActions_.isEmpty()) {
+            autoActions_ = other.autoActions_;
+            bitField0_ = (bitField0_ & ~0x20000000);
+          } else {
+            ensureAutoActionsIsMutable();
+            autoActions_.addAll(other.autoActions_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.autoActions_.isEmpty()) {
+          if (autoActionsBuilder_.isEmpty()) {
+            autoActionsBuilder_.dispose();
+            autoActionsBuilder_ = null;
+            autoActions_ = other.autoActions_;
+            bitField0_ = (bitField0_ & ~0x20000000);
+            autoActionsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetAutoActionsFieldBuilder() : null;
+          } else {
+            autoActionsBuilder_.addAllMessages(other.autoActions_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -2423,6 +2541,19 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x10000000;
               break;
             } // case 232
+            case 242: {
+              com.toptomcruise.missy.v2.DraftAutoAction m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.DraftAutoAction.parser(),
+                      extensionRegistry);
+              if (autoActionsBuilder_ == null) {
+                ensureAutoActionsIsMutable();
+                autoActions_.add(m);
+              } else {
+                autoActionsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 242
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -6114,6 +6245,318 @@ private static final long serialVersionUID = 0L;
       autoActionsEnabled_ = false;
       onChanged();
       return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.DraftAutoAction> autoActions_ =
+      java.util.Collections.emptyList();
+    private void ensureAutoActionsIsMutable() {
+      if (!((bitField0_ & 0x20000000) != 0)) {
+        autoActions_ = new java.util.ArrayList<com.toptomcruise.missy.v2.DraftAutoAction>(autoActions_);
+        bitField0_ |= 0x20000000;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DraftAutoAction, com.toptomcruise.missy.v2.DraftAutoAction.Builder, com.toptomcruise.missy.v2.DraftAutoActionOrBuilder> autoActionsBuilder_;
+
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DraftAutoAction> getAutoActionsList() {
+      if (autoActionsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(autoActions_);
+      } else {
+        return autoActionsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public int getAutoActionsCount() {
+      if (autoActionsBuilder_ == null) {
+        return autoActions_.size();
+      } else {
+        return autoActionsBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftAutoAction getAutoActions(int index) {
+      if (autoActionsBuilder_ == null) {
+        return autoActions_.get(index);
+      } else {
+        return autoActionsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public Builder setAutoActions(
+        int index, com.toptomcruise.missy.v2.DraftAutoAction value) {
+      if (autoActionsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureAutoActionsIsMutable();
+        autoActions_.set(index, value);
+        onChanged();
+      } else {
+        autoActionsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public Builder setAutoActions(
+        int index, com.toptomcruise.missy.v2.DraftAutoAction.Builder builderForValue) {
+      if (autoActionsBuilder_ == null) {
+        ensureAutoActionsIsMutable();
+        autoActions_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        autoActionsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public Builder addAutoActions(com.toptomcruise.missy.v2.DraftAutoAction value) {
+      if (autoActionsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureAutoActionsIsMutable();
+        autoActions_.add(value);
+        onChanged();
+      } else {
+        autoActionsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public Builder addAutoActions(
+        int index, com.toptomcruise.missy.v2.DraftAutoAction value) {
+      if (autoActionsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureAutoActionsIsMutable();
+        autoActions_.add(index, value);
+        onChanged();
+      } else {
+        autoActionsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public Builder addAutoActions(
+        com.toptomcruise.missy.v2.DraftAutoAction.Builder builderForValue) {
+      if (autoActionsBuilder_ == null) {
+        ensureAutoActionsIsMutable();
+        autoActions_.add(builderForValue.build());
+        onChanged();
+      } else {
+        autoActionsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public Builder addAutoActions(
+        int index, com.toptomcruise.missy.v2.DraftAutoAction.Builder builderForValue) {
+      if (autoActionsBuilder_ == null) {
+        ensureAutoActionsIsMutable();
+        autoActions_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        autoActionsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public Builder addAllAutoActions(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.DraftAutoAction> values) {
+      if (autoActionsBuilder_ == null) {
+        ensureAutoActionsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, autoActions_);
+        onChanged();
+      } else {
+        autoActionsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public Builder clearAutoActions() {
+      if (autoActionsBuilder_ == null) {
+        autoActions_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x20000000);
+        onChanged();
+      } else {
+        autoActionsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public Builder removeAutoActions(int index) {
+      if (autoActionsBuilder_ == null) {
+        ensureAutoActionsIsMutable();
+        autoActions_.remove(index);
+        onChanged();
+      } else {
+        autoActionsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftAutoAction.Builder getAutoActionsBuilder(
+        int index) {
+      return internalGetAutoActionsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftAutoActionOrBuilder getAutoActionsOrBuilder(
+        int index) {
+      if (autoActionsBuilder_ == null) {
+        return autoActions_.get(index);  } else {
+        return autoActionsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.DraftAutoActionOrBuilder> 
+         getAutoActionsOrBuilderList() {
+      if (autoActionsBuilder_ != null) {
+        return autoActionsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(autoActions_);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftAutoAction.Builder addAutoActionsBuilder() {
+      return internalGetAutoActionsFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.DraftAutoAction.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftAutoAction.Builder addAutoActionsBuilder(
+        int index) {
+      return internalGetAutoActionsFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.DraftAutoAction.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DraftAutoAction.Builder> 
+         getAutoActionsBuilderList() {
+      return internalGetAutoActionsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DraftAutoAction, com.toptomcruise.missy.v2.DraftAutoAction.Builder, com.toptomcruise.missy.v2.DraftAutoActionOrBuilder> 
+        internalGetAutoActionsFieldBuilder() {
+      if (autoActionsBuilder_ == null) {
+        autoActionsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.DraftAutoAction, com.toptomcruise.missy.v2.DraftAutoAction.Builder, com.toptomcruise.missy.v2.DraftAutoActionOrBuilder>(
+                autoActions_,
+                ((bitField0_ & 0x20000000) != 0),
+                getParentForChildren(),
+                isClean());
+        autoActions_ = null;
+      }
+      return autoActionsBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.Draft)

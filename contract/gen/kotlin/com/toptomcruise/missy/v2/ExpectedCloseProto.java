@@ -72,43 +72,46 @@ public final class ExpectedCloseProto {
     java.lang.String[] descriptorData = {
       "\n\035missy/v2/expected_close.proto\022\010missy.v" +
       "2\032\037google/protobuf/timestamp.proto\032\027miss" +
-      "y/v2/mutation.proto\"\247\001\n\022ExpectedCloseBas" +
-      "is\022#\n\rsuggestion_id\030\001 \001(\tR\014suggestionId\022" +
-      "\024\n\005quote\030\002 \001(\tR\005quote\022;\n\013occurred_at\030\003 \001" +
-      "(\0132\032.google.protobuf.TimestampR\noccurred" +
-      "At\022\031\n\010draft_id\030\004 \001(\tR\007draftId\"a\n\027Expecte" +
-      "dCloseSuggestion\022\022\n\004date\030\001 \001(\tR\004date\0222\n\005" +
-      "basis\030\002 \001(\0132\034.missy.v2.ExpectedCloseBasi" +
-      "sR\005basis\"\355\001\n\rExpectedClose\022\022\n\004date\030\001 \001(\t" +
-      "R\004date\0225\n\006origin\030\002 \001(\0162\035.missy.v2.Expect" +
-      "edCloseOriginR\006origin\0222\n\005basis\030\003 \001(\0132\034.m" +
-      "issy.v2.ExpectedCloseBasisR\005basis\022\032\n\010rev" +
-      "ision\030\004 \001(\003R\010revision\022A\n\nsuggestion\030\005 \001(" +
-      "\0132!.missy.v2.ExpectedCloseSuggestionR\nsu" +
-      "ggestion\"Y\n\020SetExpectedClose\0221\n\010mutation" +
-      "\030\001 \001(\0132\025.missy.v2.MutationRefR\010mutation\022" +
-      "\022\n\004date\030\002 \001(\tR\004date\"F\n\021UndoExpectedClose" +
-      "\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.MutationRe" +
-      "fR\010mutation\"\203\001\n\035DecideExpectedCloseSugge" +
-      "stion\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.Mutat" +
-      "ionRefR\010mutation\022\031\n\010draft_id\030\002 \001(\tR\007draf" +
-      "tId\022\024\n\005adopt\030\003 \001(\010R\005adopt\"\212\001\n\033ExpectedCl" +
-      "oseMutationResult\022+\n\007receipt\030\001 \001(\0132\021.mis" +
-      "sy.v2.ReceiptR\007receipt\022>\n\016expected_close" +
-      "\030\002 \001(\0132\027.missy.v2.ExpectedCloseR\rexpecte" +
-      "dClose*~\n\023ExpectedCloseOrigin\022%\n!EXPECTE" +
-      "D_CLOSE_ORIGIN_UNSPECIFIED\020\000\022\037\n\033EXPECTED" +
-      "_CLOSE_ORIGIN_HUMAN\020\001\022\037\n\033EXPECTED_CLOSE_" +
-      "ORIGIN_MISSY\020\002Bp\n\031com.toptomcruise.missy" +
-      ".v2B\022ExpectedCloseProtoP\001\242\002\003MXX\252\002\010Missy." +
-      "V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tM" +
-      "issy::V2b\006proto3"
+      "y/v2/mutation.proto\032\032missy/v2/auto_actio" +
+      "n.proto\"\247\001\n\022ExpectedCloseBasis\022#\n\rsugges" +
+      "tion_id\030\001 \001(\tR\014suggestionId\022\024\n\005quote\030\002 \001" +
+      "(\tR\005quote\022;\n\013occurred_at\030\003 \001(\0132\032.google." +
+      "protobuf.TimestampR\noccurredAt\022\031\n\010draft_" +
+      "id\030\004 \001(\tR\007draftId\"a\n\027ExpectedCloseSugges" +
+      "tion\022\022\n\004date\030\001 \001(\tR\004date\0222\n\005basis\030\002 \001(\0132" +
+      "\034.missy.v2.ExpectedCloseBasisR\005basis\"\355\001\n" +
+      "\rExpectedClose\022\022\n\004date\030\001 \001(\tR\004date\0225\n\006or" +
+      "igin\030\002 \001(\0162\035.missy.v2.ExpectedCloseOrigi" +
+      "nR\006origin\0222\n\005basis\030\003 \001(\0132\034.missy.v2.Expe" +
+      "ctedCloseBasisR\005basis\022\032\n\010revision\030\004 \001(\003R" +
+      "\010revision\022A\n\nsuggestion\030\005 \001(\0132!.missy.v2" +
+      ".ExpectedCloseSuggestionR\nsuggestion\"Y\n\020" +
+      "SetExpectedClose\0221\n\010mutation\030\001 \001(\0132\025.mis" +
+      "sy.v2.MutationRefR\010mutation\022\022\n\004date\030\002 \001(" +
+      "\tR\004date\"F\n\021UndoExpectedClose\0221\n\010mutation" +
+      "\030\001 \001(\0132\025.missy.v2.MutationRefR\010mutation\"" +
+      "\203\001\n\035DecideExpectedCloseSuggestion\0221\n\010mut" +
+      "ation\030\001 \001(\0132\025.missy.v2.MutationRefR\010muta" +
+      "tion\022\031\n\010draft_id\030\002 \001(\tR\007draftId\022\024\n\005adopt" +
+      "\030\003 \001(\010R\005adopt\"\310\001\n\033ExpectedCloseMutationR" +
+      "esult\022+\n\007receipt\030\001 \001(\0132\021.missy.v2.Receip" +
+      "tR\007receipt\022>\n\016expected_close\030\002 \001(\0132\027.mis" +
+      "sy.v2.ExpectedCloseR\rexpectedClose\022<\n\014au" +
+      "to_actions\030\003 \003(\0132\031.missy.v2.DraftAutoAct" +
+      "ionR\013autoActions*~\n\023ExpectedCloseOrigin\022" +
+      "%\n!EXPECTED_CLOSE_ORIGIN_UNSPECIFIED\020\000\022\037" +
+      "\n\033EXPECTED_CLOSE_ORIGIN_HUMAN\020\001\022\037\n\033EXPEC" +
+      "TED_CLOSE_ORIGIN_MISSY\020\002Bp\n\031com.toptomcr" +
+      "uise.missy.v2B\022ExpectedCloseProtoP\001\242\002\003MX" +
+      "X\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMe" +
+      "tadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
         new com.google.protobuf.Descriptors.FileDescriptor[] {
           com.google.protobuf.TimestampProto.getDescriptor(),
           com.toptomcruise.missy.v2.MutationProto.getDescriptor(),
+          com.toptomcruise.missy.v2.AutoActionProto.getDescriptor(),
         });
     internal_static_missy_v2_ExpectedCloseBasis_descriptor =
       getDescriptor().getMessageTypes().get(0);
@@ -151,10 +154,11 @@ public final class ExpectedCloseProto {
     internal_static_missy_v2_ExpectedCloseMutationResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ExpectedCloseMutationResult_descriptor,
-        new java.lang.String[] { "Receipt", "ExpectedClose", });
+        new java.lang.String[] { "Receipt", "ExpectedClose", "AutoActions", });
     descriptor.resolveAllFeaturesImmutable();
     com.google.protobuf.TimestampProto.getDescriptor();
     com.toptomcruise.missy.v2.MutationProto.getDescriptor();
+    com.toptomcruise.missy.v2.AutoActionProto.getDescriptor();
   }
 
   // @@protoc_insertion_point(outer_class_scope)

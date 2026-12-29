@@ -4,6 +4,7 @@ package missy.v2;
 
 import "google/protobuf/timestamp.proto";
 import "missy/v2/deal_update.proto";
+import "missy/v2/auto_action.proto";
 import "missy/v2/deal_progress.proto";
 import "missy/v2/expected_close.proto";
 import "missy/v2/mail.proto";
@@ -97,6 +98,7 @@ message DealSnapshot {
   ExpectedClose expected_close = 9; // 票 #412：舊雲端不回，手機當未填
   DealProgress progress = 10; // 票 #413：舊雲端不回，手機當都沒填
   repeated MailRecord mails = 11; // 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+  repeated DraftAutoAction auto_actions = 12; // 票 #509：Missy 直接記到這一案的項目，附原話與復原狀態
 }
 
 

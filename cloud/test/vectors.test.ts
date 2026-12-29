@@ -10,7 +10,9 @@ import { ReceiptSchema, ReceiptStatus, UndoWindowSchema } from "../../contract/g
 import { SuggestionState } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import { TodoActionKind, TodoAutoState, TodoCardSchema, TodoDueState, TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import { DraftAutoAssignmentState, DraftSchema } from "../../contract/gen/ts/missy/v2/draft_pb.js";
-import { DraftAssignmentStatus } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { DraftAutoActionKind } from "../../contract/gen/ts/missy/v2/auto_action_pb.js";
+import { DraftAutoState } from "../../contract/gen/ts/missy/v2/auto_state_pb.js";
+import { DealSnapshotSchema, DraftAssignmentStatus } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { AssignDraftTodoDealResultSchema, AssignDraftTodoDealSchema, DraftAutoUndoScope, UndoDraftAutoActionsResultSchema, UndoDraftAutoActionsSchema } from "../../contract/gen/ts/missy/v2/draft_auto_pb.js";
 import {
   DealUpdateApplyResultSchema,
@@ -1258,4 +1260,46 @@ it("draft-auto-actions-and-undo：直接歸案與加入待辦後，全部復原�
   expect(assignResult.receipt?.status).toBe(ReceiptStatus.APPLIED);
   expect(assignResult.draft?.todos[0]?.autoState).toBe(TodoAutoState.ANSWERED);
   expect(assignResult.draft?.todos[0]?.dealShortName).toBe("品牌官網改版");
+});
+
+
+it("deal-direct-record-and-undo：直接記推進、階段與成交日後可復原，舊版仍看得到與復原", () => {
+  const data = vector("deal-direct-record.json");
+  const expectation = data.expect as Record<string, unknown>;
+  const draft = fromJson(DraftSchema, data.draft as JsonValue);
+  expect(draft.autoActionsEnabled).toBe(true);
+  expect(draft.autoActions.map((action) => action.kind)).toEqual([
+    DraftAutoActionKind.PROGRESS,
+    DraftAutoActionKind.STAGE,
+    DraftAutoActionKind.EXPECTED_CLOSE,
+  ]);
+  expect(draft.autoActions[0]?.state).toBe(DraftAutoState.APPLIED);
+  expect(expectation["progress_auto_applied"]).toBe(DraftAutoState.APPLIED);
+  expect(expectation["progress_auto_undone"]).toBe(DraftAutoState.UNDONE);
+  expect(expectation["scope_progress"]).toBe(DraftAutoUndoScope.PROGRESS);
+  expect(expectation["scope_stage"]).toBe(DraftAutoUndoScope.STAGE);
+  expect(expectation["scope_expected_close"]).toBe(DraftAutoUndoScope.EXPECTED_CLOSE);
+
+  const legacy = fromJson(DraftSchema, data.legacy_draft as JsonValue, { ignoreUnknownFields: true });
+  expect(legacy.autoActionsEnabled).toBe(false);
+  expect(legacy.autoActions).toEqual([]);
+  const snapshot = fromJson(DealSnapshotSchema, data.snapshot as JsonValue);
+  expect(snapshot.autoActions.map((action) => action.kind)).toEqual([
+    DraftAutoActionKind.PROGRESS,
+    DraftAutoActionKind.STAGE,
+    DraftAutoActionKind.EXPECTED_CLOSE,
+  ]);
+  expect(snapshot.progress?.candidates[0]?.autoState).toBe(DraftAutoState.APPLIED);
+  expect(snapshot.progress?.candidates[0]?.state).toBe(2);
+  expect(expectation["old_app_progress_state"]).toBe("DEAL_PROGRESS_CANDIDATE_STATE_CONFIRMED");
+  const request = fromJson(UndoDraftAutoActionsSchema, data.undo_request as JsonValue);
+  expect(request.scope).toBe(DraftAutoUndoScope.PROGRESS);
+  expect(request.itemId).toBe("signing_date");
+  const result = fromJson(UndoDraftAutoActionsResultSchema, data.undo_result as JsonValue);
+  expect(result.receipt?.status).toBe(ReceiptStatus.APPLIED);
+  expect(result.draft?.autoActions[0]?.state).toBe(DraftAutoState.UNDONE);
+  expect(result.progress?.candidates[0]?.autoState).toBe(DraftAutoState.UNDONE);
+  expect(result.keptCount).toBe(0);
+  const roundTrip = fromJson(UndoDraftAutoActionsResultSchema, toJson(UndoDraftAutoActionsResultSchema, result) as JsonValue);
+  expect(equals(UndoDraftAutoActionsResultSchema, result, roundTrip)).toBe(true);
 });

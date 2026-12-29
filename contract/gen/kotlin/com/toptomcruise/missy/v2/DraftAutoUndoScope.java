@@ -37,12 +37,36 @@ public enum DraftAutoUndoScope
   DRAFT_AUTO_UNDO_SCOPE_TODO(2),
   /**
    * <pre>
-   * 復原全部可復原的；使用者動過的待辦留下並回報件數
+   * 復原全部可復原的；使用者動過的留下並回報件數
    * </pre>
    *
    * <code>DRAFT_AUTO_UNDO_SCOPE_ALL = 3;</code>
    */
   DRAFT_AUTO_UNDO_SCOPE_ALL(3),
+  /**
+   * <pre>
+   * 復原這份草稿直接記的推進項目；可指定 item_id 只復原一項
+   * </pre>
+   *
+   * <code>DRAFT_AUTO_UNDO_SCOPE_PROGRESS = 4;</code>
+   */
+  DRAFT_AUTO_UNDO_SCOPE_PROGRESS(4),
+  /**
+   * <pre>
+   * 復原這份草稿直接記的階段；待問的按「留目前」也走這裡
+   * </pre>
+   *
+   * <code>DRAFT_AUTO_UNDO_SCOPE_STAGE = 5;</code>
+   */
+  DRAFT_AUTO_UNDO_SCOPE_STAGE(5),
+  /**
+   * <pre>
+   * 復原這份草稿直接記的預期成交日
+   * </pre>
+   *
+   * <code>DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE = 6;</code>
+   */
+  DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE(6),
   UNRECOGNIZED(-1),
   ;
 
@@ -77,12 +101,36 @@ public enum DraftAutoUndoScope
   public static final int DRAFT_AUTO_UNDO_SCOPE_TODO_VALUE = 2;
   /**
    * <pre>
-   * 復原全部可復原的；使用者動過的待辦留下並回報件數
+   * 復原全部可復原的；使用者動過的留下並回報件數
    * </pre>
    *
    * <code>DRAFT_AUTO_UNDO_SCOPE_ALL = 3;</code>
    */
   public static final int DRAFT_AUTO_UNDO_SCOPE_ALL_VALUE = 3;
+  /**
+   * <pre>
+   * 復原這份草稿直接記的推進項目；可指定 item_id 只復原一項
+   * </pre>
+   *
+   * <code>DRAFT_AUTO_UNDO_SCOPE_PROGRESS = 4;</code>
+   */
+  public static final int DRAFT_AUTO_UNDO_SCOPE_PROGRESS_VALUE = 4;
+  /**
+   * <pre>
+   * 復原這份草稿直接記的階段；待問的按「留目前」也走這裡
+   * </pre>
+   *
+   * <code>DRAFT_AUTO_UNDO_SCOPE_STAGE = 5;</code>
+   */
+  public static final int DRAFT_AUTO_UNDO_SCOPE_STAGE_VALUE = 5;
+  /**
+   * <pre>
+   * 復原這份草稿直接記的預期成交日
+   * </pre>
+   *
+   * <code>DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE = 6;</code>
+   */
+  public static final int DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE_VALUE = 6;
 
 
   public final int getNumber() {
@@ -113,6 +161,9 @@ public enum DraftAutoUndoScope
       case 1: return DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT;
       case 2: return DRAFT_AUTO_UNDO_SCOPE_TODO;
       case 3: return DRAFT_AUTO_UNDO_SCOPE_ALL;
+      case 4: return DRAFT_AUTO_UNDO_SCOPE_PROGRESS;
+      case 5: return DRAFT_AUTO_UNDO_SCOPE_STAGE;
+      case 6: return DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE;
       default: return null;
     }
   }

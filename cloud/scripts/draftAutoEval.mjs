@@ -5,7 +5,7 @@
  * - 金鑰只從環境變數 OPENKODO_API_KEY 讀；不寫入輸出。
  * - 一次只送一個請求、不重試；追蹤 x-openkodo-credits-remaining-micros，
  *   用掉四分之一立刻停、遇 429 立刻停。
- * 用法：OPENKODO_API_KEY=... node cloud/scripts/draftAutoEval.mjs [--out report.md]
+ * 用法：OPENKODO_API_KEY=... flock /data/tmp/openkodo-eval.lock node cloud/scripts/draftAutoEval.mjs [--out report.md]
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";

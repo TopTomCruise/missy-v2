@@ -10,6 +10,7 @@ import "missy/v2/pending.proto";
 import "missy/v2/summarization.proto";
 import "missy/v2/todo.proto";
 import "missy/v2/transcript.proto";
+import "missy/v2/auto_action.proto";
 
 enum DraftState {
   DRAFT_STATE_UNSPECIFIED = 0;
@@ -88,4 +89,5 @@ message Draft {
   DraftAutoAssignmentState auto_assignment_state = 28;
   // 票 #508：這份草稿建立時啟用自動歸案與待辦（上線前舊草稿為 false，不補做）。
   bool auto_actions_enabled = 29;
+  repeated DraftAutoAction auto_actions = 30; // 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
 }

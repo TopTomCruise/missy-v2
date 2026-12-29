@@ -87,84 +87,87 @@ public final class DealProgressProto {
     java.lang.String[] descriptorData = {
       "\n\034missy/v2/deal_progress.proto\022\010missy.v2" +
       "\032\037google/protobuf/timestamp.proto\032\027missy" +
-      "/v2/mutation.proto\"\204\001\n\020DealPaymentTerms\022" +
-      "8\n\006option\030\001 \001(\0162 .missy.v2.DealPaymentTe" +
-      "rmsOptionR\006option\022\027\n\004days\030\002 \001(\005H\000R\004days\210" +
-      "\001\001\022\024\n\005other\030\003 \001(\tR\005otherB\007\n\005_days\"\323\001\n\rDe" +
-      "alTermValue\022\024\n\004date\030\001 \001(\tH\000R\004date\022\024\n\004tex" +
-      "t\030\002 \001(\tH\000R\004text\022A\n\rpayment_terms\030\003 \001(\0132\032" +
-      ".missy.v2.DealPaymentTermsH\000R\014paymentTer" +
-      "ms\022J\n\016payment_method\030\004 \001(\0162!.missy.v2.De" +
-      "alPaymentMethodOptionH\000R\rpaymentMethodB\007" +
-      "\n\005value\"\334\001\n\021DealProgressEntry\022\027\n\007item_id" +
-      "\030\001 \001(\tR\006itemId\022\022\n\004done\030\002 \001(\010R\004done\022\022\n\004no" +
-      "te\030\003 \001(\tR\004note\022-\n\005value\030\004 \001(\0132\027.missy.v2" +
-      ".DealTermValueR\005value\022\032\n\010revision\030\005 \001(\003R" +
-      "\010revision\022;\n\013recorded_at\030\006 \001(\0132\032.google." +
-      "protobuf.TimestampR\nrecordedAt\"\211\002\n\025DealP" +
-      "rogressCandidate\022\031\n\010draft_id\030\001 \001(\tR\007draf" +
-      "tId\022\027\n\007item_id\030\002 \001(\tR\006itemId\022-\n\005value\030\003 " +
-      "\001(\0132\027.missy.v2.DealTermValueR\005value\022\024\n\005q" +
-      "uote\030\004 \001(\tR\005quote\022;\n\013occurred_at\030\005 \001(\0132\032" +
-      ".google.protobuf.TimestampR\noccurredAt\022:" +
-      "\n\005state\030\006 \001(\0162$.missy.v2.DealProgressCan" +
-      "didateStateR\005state\"\320\001\n\014DealProgress\022\032\n\010r" +
-      "evision\030\001 \001(\003R\010revision\0225\n\007entries\030\002 \003(\013" +
-      "2\033.missy.v2.DealProgressEntryR\007entries\022," +
-      "\n\022dismissed_item_ids\030\003 \003(\tR\020dismissedIte" +
-      "mIds\022?\n\ncandidates\030\004 \003(\0132\037.missy.v2.Deal" +
-      "ProgressCandidateR\ncandidates\"S\n\017DealAct" +
-      "ionCheck\022\022\n\004done\030\001 \001(\010R\004done\022\022\n\004note\030\002 \001" +
-      "(\tR\004note\022\030\n\007restore\030\003 \001(\010R\007restore\"\341\001\n\017S" +
-      "etDealProgress\0221\n\010mutation\030\001 \001(\0132\025.missy" +
-      ".v2.MutationRefR\010mutation\022\027\n\007item_id\030\002 \001" +
-      "(\tR\006itemId\0221\n\005check\030\003 \001(\0132\031.missy.v2.Dea" +
-      "lActionCheckH\000R\005check\022-\n\004term\030\004 \001(\0132\027.mi" +
-      "ssy.v2.DealTermValueH\000R\004term\022\026\n\005clear\030\005 " +
-      "\001(\010H\000R\005clearB\010\n\006change\"}\n\032DismissDealSta" +
-      "geSuggestion\0221\n\010mutation\030\001 \001(\0132\025.missy.v" +
-      "2.MutationRefR\010mutation\022,\n\022completed_ite" +
-      "m_ids\030\002 \003(\tR\020completedItemIds\"\300\001\n\033Decide" +
-      "DealProgressCandidate\0221\n\010mutation\030\001 \001(\0132" +
-      "\025.missy.v2.MutationRefR\010mutation\022\031\n\010draf" +
-      "t_id\030\002 \001(\tR\007draftId\022\027\n\007item_id\030\003 \001(\tR\006it" +
-      "emId\022:\n\010decision\030\004 \001(\0162\036.missy.v2.DealPr" +
-      "ogressDecisionR\010decision\"}\n\032DealProgress" +
-      "MutationResult\022+\n\007receipt\030\001 \001(\0132\021.missy." +
-      "v2.ReceiptR\007receipt\0222\n\010progress\030\002 \001(\0132\026." +
-      "missy.v2.DealProgressR\010progress*\364\001\n\026Deal" +
-      "PaymentTermsOption\022)\n%DEAL_PAYMENT_TERMS" +
-      "_OPTION_UNSPECIFIED\020\000\022%\n!DEAL_PAYMENT_TE" +
-      "RMS_OPTION_PREPAID\020\001\022/\n+DEAL_PAYMENT_TER" +
-      "MS_OPTION_INVOICE_THEN_DAYS\020\002\0222\n.DEAL_PA" +
-      "YMENT_TERMS_OPTION_ACCEPTANCE_THEN_DAYS\020" +
-      "\003\022#\n\037DEAL_PAYMENT_TERMS_OPTION_OTHER\020\004*\300" +
-      "\001\n\027DealPaymentMethodOption\022*\n&DEAL_PAYME" +
-      "NT_METHOD_OPTION_UNSPECIFIED\020\000\022,\n(DEAL_P" +
-      "AYMENT_METHOD_OPTION_BANK_TRANSFER\020\001\022%\n!" +
-      "DEAL_PAYMENT_METHOD_OPTION_CHEQUE\020\002\022$\n D" +
-      "EAL_PAYMENT_METHOD_OPTION_OTHER\020\003*\367\001\n\032De" +
-      "alProgressCandidateState\022-\n)DEAL_PROGRES" +
-      "S_CANDIDATE_STATE_UNSPECIFIED\020\000\022)\n%DEAL_" +
-      "PROGRESS_CANDIDATE_STATE_PENDING\020\001\022+\n\'DE" +
-      "AL_PROGRESS_CANDIDATE_STATE_CONFIRMED\020\002\022" +
-      "*\n&DEAL_PROGRESS_CANDIDATE_STATE_REJECTE" +
-      "D\020\003\022&\n\"DEAL_PROGRESS_CANDIDATE_STATE_KEP" +
-      "T\020\004*\312\001\n\024DealProgressDecision\022&\n\"DEAL_PRO" +
-      "GRESS_DECISION_UNSPECIFIED\020\000\022\"\n\036DEAL_PRO" +
-      "GRESS_DECISION_CONFIRM\020\001\022!\n\035DEAL_PROGRES" +
-      "S_DECISION_REJECT\020\002\022\037\n\033DEAL_PROGRESS_DEC" +
-      "ISION_KEEP\020\003\022\"\n\036DEAL_PROGRESS_DECISION_R" +
-      "ESTORE\020\004Bo\n\031com.toptomcruise.missy.v2B\021D" +
-      "ealProgressProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Mi" +
-      "ssy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V" +
-      "2b\006proto3"
+      "/v2/mutation.proto\032\031missy/v2/auto_state." +
+      "proto\"\204\001\n\020DealPaymentTerms\0228\n\006option\030\001 \001" +
+      "(\0162 .missy.v2.DealPaymentTermsOptionR\006op" +
+      "tion\022\027\n\004days\030\002 \001(\005H\000R\004days\210\001\001\022\024\n\005other\030\003" +
+      " \001(\tR\005otherB\007\n\005_days\"\323\001\n\rDealTermValue\022\024" +
+      "\n\004date\030\001 \001(\tH\000R\004date\022\024\n\004text\030\002 \001(\tH\000R\004te" +
+      "xt\022A\n\rpayment_terms\030\003 \001(\0132\032.missy.v2.Dea" +
+      "lPaymentTermsH\000R\014paymentTerms\022J\n\016payment" +
+      "_method\030\004 \001(\0162!.missy.v2.DealPaymentMeth" +
+      "odOptionH\000R\rpaymentMethodB\007\n\005value\"\334\001\n\021D" +
+      "ealProgressEntry\022\027\n\007item_id\030\001 \001(\tR\006itemI" +
+      "d\022\022\n\004done\030\002 \001(\010R\004done\022\022\n\004note\030\003 \001(\tR\004not" +
+      "e\022-\n\005value\030\004 \001(\0132\027.missy.v2.DealTermValu" +
+      "eR\005value\022\032\n\010revision\030\005 \001(\003R\010revision\022;\n\013" +
+      "recorded_at\030\006 \001(\0132\032.google.protobuf.Time" +
+      "stampR\nrecordedAt\"\302\002\n\025DealProgressCandid" +
+      "ate\022\031\n\010draft_id\030\001 \001(\tR\007draftId\022\027\n\007item_i" +
+      "d\030\002 \001(\tR\006itemId\022-\n\005value\030\003 \001(\0132\027.missy.v" +
+      "2.DealTermValueR\005value\022\024\n\005quote\030\004 \001(\tR\005q" +
+      "uote\022;\n\013occurred_at\030\005 \001(\0132\032.google.proto" +
+      "buf.TimestampR\noccurredAt\022:\n\005state\030\006 \001(\016" +
+      "2$.missy.v2.DealProgressCandidateStateR\005" +
+      "state\0227\n\nauto_state\030\007 \001(\0162\030.missy.v2.Dra" +
+      "ftAutoStateR\tautoState\"\320\001\n\014DealProgress\022" +
+      "\032\n\010revision\030\001 \001(\003R\010revision\0225\n\007entries\030\002" +
+      " \003(\0132\033.missy.v2.DealProgressEntryR\007entri" +
+      "es\022,\n\022dismissed_item_ids\030\003 \003(\tR\020dismisse" +
+      "dItemIds\022?\n\ncandidates\030\004 \003(\0132\037.missy.v2." +
+      "DealProgressCandidateR\ncandidates\"S\n\017Dea" +
+      "lActionCheck\022\022\n\004done\030\001 \001(\010R\004done\022\022\n\004note" +
+      "\030\002 \001(\tR\004note\022\030\n\007restore\030\003 \001(\010R\007restore\"\341" +
+      "\001\n\017SetDealProgress\0221\n\010mutation\030\001 \001(\0132\025.m" +
+      "issy.v2.MutationRefR\010mutation\022\027\n\007item_id" +
+      "\030\002 \001(\tR\006itemId\0221\n\005check\030\003 \001(\0132\031.missy.v2" +
+      ".DealActionCheckH\000R\005check\022-\n\004term\030\004 \001(\0132" +
+      "\027.missy.v2.DealTermValueH\000R\004term\022\026\n\005clea" +
+      "r\030\005 \001(\010H\000R\005clearB\010\n\006change\"}\n\032DismissDea" +
+      "lStageSuggestion\0221\n\010mutation\030\001 \001(\0132\025.mis" +
+      "sy.v2.MutationRefR\010mutation\022,\n\022completed" +
+      "_item_ids\030\002 \003(\tR\020completedItemIds\"\300\001\n\033De" +
+      "cideDealProgressCandidate\0221\n\010mutation\030\001 " +
+      "\001(\0132\025.missy.v2.MutationRefR\010mutation\022\031\n\010" +
+      "draft_id\030\002 \001(\tR\007draftId\022\027\n\007item_id\030\003 \001(\t" +
+      "R\006itemId\022:\n\010decision\030\004 \001(\0162\036.missy.v2.De" +
+      "alProgressDecisionR\010decision\"}\n\032DealProg" +
+      "ressMutationResult\022+\n\007receipt\030\001 \001(\0132\021.mi" +
+      "ssy.v2.ReceiptR\007receipt\0222\n\010progress\030\002 \001(" +
+      "\0132\026.missy.v2.DealProgressR\010progress*\364\001\n\026" +
+      "DealPaymentTermsOption\022)\n%DEAL_PAYMENT_T" +
+      "ERMS_OPTION_UNSPECIFIED\020\000\022%\n!DEAL_PAYMEN" +
+      "T_TERMS_OPTION_PREPAID\020\001\022/\n+DEAL_PAYMENT" +
+      "_TERMS_OPTION_INVOICE_THEN_DAYS\020\002\0222\n.DEA" +
+      "L_PAYMENT_TERMS_OPTION_ACCEPTANCE_THEN_D" +
+      "AYS\020\003\022#\n\037DEAL_PAYMENT_TERMS_OPTION_OTHER" +
+      "\020\004*\300\001\n\027DealPaymentMethodOption\022*\n&DEAL_P" +
+      "AYMENT_METHOD_OPTION_UNSPECIFIED\020\000\022,\n(DE" +
+      "AL_PAYMENT_METHOD_OPTION_BANK_TRANSFER\020\001" +
+      "\022%\n!DEAL_PAYMENT_METHOD_OPTION_CHEQUE\020\002\022" +
+      "$\n DEAL_PAYMENT_METHOD_OPTION_OTHER\020\003*\367\001" +
+      "\n\032DealProgressCandidateState\022-\n)DEAL_PRO" +
+      "GRESS_CANDIDATE_STATE_UNSPECIFIED\020\000\022)\n%D" +
+      "EAL_PROGRESS_CANDIDATE_STATE_PENDING\020\001\022+" +
+      "\n\'DEAL_PROGRESS_CANDIDATE_STATE_CONFIRME" +
+      "D\020\002\022*\n&DEAL_PROGRESS_CANDIDATE_STATE_REJ" +
+      "ECTED\020\003\022&\n\"DEAL_PROGRESS_CANDIDATE_STATE" +
+      "_KEPT\020\004*\312\001\n\024DealProgressDecision\022&\n\"DEAL" +
+      "_PROGRESS_DECISION_UNSPECIFIED\020\000\022\"\n\036DEAL" +
+      "_PROGRESS_DECISION_CONFIRM\020\001\022!\n\035DEAL_PRO" +
+      "GRESS_DECISION_REJECT\020\002\022\037\n\033DEAL_PROGRESS" +
+      "_DECISION_KEEP\020\003\022\"\n\036DEAL_PROGRESS_DECISI" +
+      "ON_RESTORE\020\004Bo\n\031com.toptomcruise.missy.v" +
+      "2B\021DealProgressProtoP\001\242\002\003MXX\252\002\010Missy.V2\312" +
+      "\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMiss" +
+      "y::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
         new com.google.protobuf.Descriptors.FileDescriptor[] {
           com.google.protobuf.TimestampProto.getDescriptor(),
           com.toptomcruise.missy.v2.MutationProto.getDescriptor(),
+          com.toptomcruise.missy.v2.AutoStateProto.getDescriptor(),
         });
     internal_static_missy_v2_DealPaymentTerms_descriptor =
       getDescriptor().getMessageTypes().get(0);
@@ -189,7 +192,7 @@ public final class DealProgressProto {
     internal_static_missy_v2_DealProgressCandidate_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_DealProgressCandidate_descriptor,
-        new java.lang.String[] { "DraftId", "ItemId", "Value", "Quote", "OccurredAt", "State", });
+        new java.lang.String[] { "DraftId", "ItemId", "Value", "Quote", "OccurredAt", "State", "AutoState", });
     internal_static_missy_v2_DealProgress_descriptor =
       getDescriptor().getMessageTypes().get(4);
     internal_static_missy_v2_DealProgress_fieldAccessorTable = new
@@ -229,6 +232,7 @@ public final class DealProgressProto {
     descriptor.resolveAllFeaturesImmutable();
     com.google.protobuf.TimestampProto.getDescriptor();
     com.toptomcruise.missy.v2.MutationProto.getDescriptor();
+    com.toptomcruise.missy.v2.AutoStateProto.getDescriptor();
   }
 
   // @@protoc_insertion_point(outer_class_scope)
