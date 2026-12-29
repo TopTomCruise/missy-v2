@@ -2,6 +2,8 @@ package com.toptomcruise.missy.v2.data.state
 
 import com.toptomcruise.missy.v2.ChatSource
 import com.toptomcruise.missy.v2.ChatSourceKind
+import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
@@ -82,6 +84,34 @@ private inline fun cloudRead(block: () -> Boolean): CloudRead = try {
 
 /** 票 #421：手機上標成私人或略過的錄音；那幾場的內容不再拿出來。 */
 fun MissyRepository.chatHiddenRecordings(): Set<String> = hiddenRecordings(vault)
+
+/** 票 #540：查 MEDDIC 出處對應的 `(facetKey, 自訂欄位名)`；同一份草稿／快照只讀一次，本機還沒有的不回傳。 */
+fun MissyRepository.chatMeddicFacets(sources: List<ChatSource>): Map<String, Pair<String, String?>> {
+    val meddic = sources.filter { it.kind == ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC }
+    if (meddic.isEmpty()) return emptyMap()
+    val drafts = mutableMapOf<String, Draft?>()
+    val snapshots = mutableMapOf<String, DealSnapshot?>()
+    val found = mutableMapOf<String, Pair<String, String?>>()
+    for (source in meddic) {
+        if (source.id in found) continue
+        val draft = if (source.draftId.isNotEmpty()) {
+            drafts.getOrPut(source.draftId) { runCatching { vault.draft(source.draftId) }.getOrNull() }
+        } else {
+            null
+        }
+        val fromDraft = draft?.evidenceList?.firstOrNull { it.evidenceId == source.id }?.facetKey
+        val facetKey = fromDraft ?: if (source.dealId.isNotEmpty()) {
+            snapshots.getOrPut(source.dealId) { runCatching { vault.dealSnapshot(source.dealId) }.getOrNull() }
+                ?.meddicList?.firstOrNull { it.evidence.evidenceId == source.id }?.evidence?.facetKey
+        } else {
+            null
+        }
+        if (facetKey.isNullOrBlank()) continue
+        val customLabel = draft?.framework?.facetsList?.firstOrNull { it.key == facetKey }?.label?.takeIf { it.isNotBlank() }
+        found[source.id] = facetKey to customLabel
+    }
+    return found
+}
 
 private val FROM_MEETING = setOf(
     ChatSourceKind.CHAT_SOURCE_KIND_MEETING,

@@ -193,7 +193,7 @@ fun RecordingScreen(ui: T1Ui, actions: T1Actions) {
 }
 
 @Composable
-private fun WaveBars(levels: List<Float>, silenced: Boolean) {
+internal fun WaveBars(levels: List<Float>, silenced: Boolean) {
     if (silenced) {
         Box(
             Modifier

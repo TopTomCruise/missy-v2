@@ -690,6 +690,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
         source,
         rememberedTerms,
         request.contacts ?? [],
+        request.profile,
       );
       const { result, run } = await complete(
         jsonCall(draftSystemPrompt(source), user, (raw) => materializeDraftPlan(raw, lines, request.timezone, rememberedTerms)),
@@ -733,7 +734,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
       );
     },
     async morningBrief(request) {
-      return single(BRIEF_SYSTEM, buildBriefUserMessage(request.today, request.candidates), readBriefPicks, {
+      return single(BRIEF_SYSTEM, buildBriefUserMessage(request.today, request.candidates, request.profile), readBriefPicks, {
         purpose: "morning_brief",
         workspaceId: request.workspaceId ?? null,
         traceId: request.traceId ?? mintTraceId(),

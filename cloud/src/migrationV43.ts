@@ -2,9 +2,9 @@ import type { MigrationStep } from "./migrations";
 
 /**
  * 票 #543：對話提問表、不再問紀錄表與復原快照表（全部 additive-only，不動舊 deal_progress）。
- * 暫不寫死版號，等 PR #559（佔 V41）狀態確定後在 migrations.ts 接在最新號碼後面。
+ * 版號為 43（41 為 #495/#559；42 保留給先合併的 #541/#568）。
  */
-export const PROGRESS_ASK_MIGRATION: readonly MigrationStep[] = [
+export const V43: readonly MigrationStep[] = [
   `CREATE TABLE IF NOT EXISTS progress_ask (
      question_id TEXT PRIMARY KEY,
      deal_id TEXT NOT NULL,

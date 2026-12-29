@@ -3,6 +3,7 @@ syntax = "proto3";
 package missy.v2;
 
 import "google/protobuf/timestamp.proto";
+import "missy/v2/profile.proto";
 import "missy/v2/watch.proto";
 
 // 按 Missy 打開的對話（票 #374、#419）。POST /v1/chat/turns 只讀：可以查這個帳號的資料，不寫任何業務資料、不存對話內容。
@@ -30,6 +31,8 @@ message ChatTurnRequest {
   ChatCardRef picked = 5;
   // 手機畫得出重點和出處（票 #421）。沒帶（舊手機）時雲端把重點連日期寫進 reply。
   bool accepts_points = 6;
+  // 手機畫得出「Missy 記得你什麼」卡片（票 #495）。沒帶（舊手機）時雲端把內容寫進 reply、不回改自我介紹的動作。
+  bool accepts_profile = 7;
 }
 
 message ChatBrandCreate {
@@ -147,6 +150,17 @@ message ChatWatchCreate {
   bool moved_to_morning = 13;
 }
 
+// 問「你記得我什麼」（票 #495）：卡片照雲端存的內容原樣列出，不經模型改寫。
+message ChatProfileShow {
+  UserProfile profile = 1;
+}
+
+// 改自我介紹（票 #495）。手機拿 changes 走 POST /v1/profile。
+message ChatProfileUpdate {
+  repeated UserProfileChange changes = 1;
+  UserProfile profile = 2; // 這一句之前存的內容
+}
+
 message ChatAction {
   // contract/ai-capabilities.json 的 action 名稱
   string action = 1;
@@ -160,6 +174,8 @@ message ChatAction {
     ChatTodoAdd todo_add = 8;
     ChatWatchCreate watch_create = 9;
     ChatTodoChangeDue todo_change_due = 10;
+    ChatProfileShow profile_show = 11;
+    ChatProfileUpdate profile_update = 12;
   }
 }
 

@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "missy/v2/mutation.proto";
+
+// 使用者的自我介紹（票 #495）：不常變的客觀事實。語氣、偏好、禁忌屬於習慣（票 #460），不放這裡。
+// 只有使用者自己說或填才會改；四欄合計最多 2,000 字。
+
+message UserProfile {
+  string company = 1; // 哪家公司
+  string sells = 2; // 賣什麼
+  string target = 3; // 最適合的客戶、負責哪類客戶
+  string other = 4; // 其他客觀事實
+}
+
+enum UserProfileField {
+  USER_PROFILE_FIELD_UNSPECIFIED = 0;
+  USER_PROFILE_FIELD_COMPANY = 1;
+  USER_PROFILE_FIELD_SELLS = 2;
+  USER_PROFILE_FIELD_TARGET = 3;
+  USER_PROFILE_FIELD_OTHER = 4;
+}
+
+// 一欄的改動。雲端只在那一欄現在還是 previous（或已經是 value）時寫入，別台先改的不蓋掉。
+message UserProfileChange {
+  UserProfileField field = 1;
+  string previous = 2;
+  string value = 3; // 空字串＝清掉這一欄
+}
+
+// POST /v1/profile：對話、改內容面板、錄音、復原、第一次使用問卷都走這一條。
+// 整批一起成立；任何一欄被別人改過就整批 409。同一個 client_mutation_id 重送回同一份結果。
+message UpdateUserProfileRequest {
+  string client_mutation_id = 1;
+  repeated UserProfileChange changes = 2;
+}
+
+message UpdateUserProfileResult {
+  UserProfile profile = 1; // 寫完之後的內容
+  MutationRef mutation = 2; // 冪等重送靠它認回同一次寫入
+}
+
+// GET /v1/profile 回 UserProfile。
+
+// POST /v1/profile/audio 本文是 16 kHz 單聲道 WAV；只聽懂、不寫資料、雲端不保存錄音。
+message UserProfileAudioResult {
+  bool heard = 1; // false＝聽不到可辨識的內容，手機照實報失敗
+  repeated UserProfileChange changes = 2;
+  string question = 3; // 聽不清楚、要請使用者確認的一句話；沒有就空
+}

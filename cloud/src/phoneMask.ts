@@ -32,7 +32,8 @@ const halfWidth = (text: string): string =>
 /** 沒編號的代號只出自查詢結果；手機換不回來，回話裡要換掉。 */
 export const MASKED_PHONE = "〔電話〕";
 
-export function maskPhones(text: string): string {
+/** [code] 決定號碼換成什麼；要換得回來的呼叫端自己記號碼。 */
+export function maskPhones(text: string, code: (number: string) => string = () => MASKED_PHONE): string {
   const plain = halfWidth(text);
   let out = "";
   let done = 0;
@@ -41,7 +42,7 @@ export function maskPhones(text: string): string {
     const end = match.index + value.length;
     const written = /^[0(+]|^886/.test(value);
     if (!written && (YEARS.test(value) || MONEY_BEFORE.test(plain.slice(0, match.index)) || MONEY_AFTER.test(plain.slice(end)))) continue;
-    out += `${text.slice(done, match.index)}${MASKED_PHONE}`;
+    out += `${text.slice(done, match.index)}${code(text.slice(match.index, end))}`;
     done = end;
   }
   return out + text.slice(done);

@@ -86,9 +86,10 @@ describe("progress_ask (ticket #543)", () => {
         revision: Number(oldProgress.revision),
       };
     });
+    expect(SCHEMA_VERSION).toBe(43);
     expect(check.at40).toBe(40);
-    expect(check.atLatest).toBe(SCHEMA_VERSION);
-    expect(check.rerun).toBe(SCHEMA_VERSION);
+    expect(check.atLatest).toBe(43);
+    expect(check.rerun).toBe(43);
     expect(check.entryCount).toBe(1);
     expect(check.done).toBe(true);
     expect(check.note).toBe("舊版勾選紀錄");

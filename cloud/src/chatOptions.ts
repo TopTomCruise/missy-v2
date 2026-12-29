@@ -73,7 +73,8 @@ export function offered<T>(reply: string, options: readonly T[]): readonly T[] {
 
 const LOOK_FIRST =
   "問哪一個之前要先查：呼叫 search_brands、search_deals、search_contacts 或 search_todos 再決定。查到好幾筆就把代號放進 options 讓他挑（不要替他挑）；只查到一筆就不要問，直接用那一筆做完或回答。";
-const GIVE_OPTIONS = "問哪一個要讓他用按的：options 放查到的那幾筆的代號；只查到一筆就不要問，直接用那一筆做完或回答。";
+const GIVE_OPTIONS =
+  "問哪一個要讓他用按的：options 放查到的那幾筆的代號（商機用 search_deals 的 d 代號、品牌用 b 代號；還沒拿到就先呼叫對應的 search_* 工具）；只查到一筆就不要問，直接用那一筆做完或回答。";
 const ONLY_ONE = "只有一筆就不要問：直接用那一筆做完或回答。";
 
 /**

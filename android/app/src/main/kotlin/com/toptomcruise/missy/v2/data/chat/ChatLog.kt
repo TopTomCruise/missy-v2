@@ -26,6 +26,9 @@ enum class ChatKind { USER, MISSY, CARD }
  * 待辦（TODO_*）：TODO_CREATED、TODO_DEAL_PICK（等他點掛哪一案）、TODO_PICK（品牌同名）、TODO_FAILED、TODO_UNDONE、
  * TODO_KEPT、TODO_SENDING（不顯示）、TODO_UNCONFIRMED。
  * 改期限（票 #521）：TODO_DUE_CHANGED（可復原）、TODO_DUE_UNDONE、TODO_DUE_FAILED（可再試）、TODO_DUE_CONFLICT（別台先改了／已完成）、TODO_DUE_KEPT（後面改過，不復原）。
+ * 自我介紹（票 #495，卡片種類 PROFILE）：PROFILE_SHOWN（只是拿出來看）、PROFILE_SENDING、PROFILE_SAVED（可復原）、
+ * PROFILE_UNDONE、PROFILE_FAILED（可再試）、PROFILE_CONFLICT（別處改過）、PROFILE_KEPT（後面改過，不復原）、
+ * PROFILE_LISTENING（錄音送出中）、PROFILE_AUDIO_FAILED（沒聽成，錄音留著可再送）。
  * 查詢拿出的卡片（票 #419）：FOUND；[ChatEntry.actions] 放雲端給的定位（ChatCardRef），沒有「復原」。
  * MISSY：ASKED＝一個選擇題（票 #436），[ChatEntry.actions] 放它的選項。
  * RENAME_PICK、TODO_DEAL_PICK、*_PICK 是改成 ASKED 之前的舊紀錄。
@@ -40,6 +43,8 @@ enum class ChatState {
     TODO_CREATED, TODO_DEAL_PICK, TODO_PICK, TODO_FAILED, TODO_UNDONE, TODO_KEPT, TODO_SENDING, TODO_UNCONFIRMED,
     TODO_DUE_CHANGED, TODO_DUE_UNDONE, TODO_DUE_FAILED, TODO_DUE_CONFLICT, TODO_DUE_KEPT,
     WATCH_CREATED, WATCH_FAILED, WATCH_UNDONE,
+    PROFILE_SHOWN, PROFILE_SENDING, PROFILE_SAVED, PROFILE_UNDONE, PROFILE_FAILED, PROFILE_CONFLICT, PROFILE_KEPT,
+    PROFILE_LISTENING, PROFILE_AUDIO_FAILED,
     FOUND,
     ASKED,
 }
@@ -64,6 +69,8 @@ data class ChatCard(val kind: String, val id: String) {
         const val DEAL = "deal"
         const val TODO = "todo"
         const val WATCH = "watch"
+        /** 自我介紹（票 #495）；[id] 是 "me"，錄音那一筆是錄音的編號。 */
+        const val PROFILE = "profile"
     }
 }
 

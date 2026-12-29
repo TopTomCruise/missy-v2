@@ -167,8 +167,17 @@ const UTF8 = new TextEncoder();
  * 25 MiB 音檔 → payload 約 33.4 MiB；連同輸入音檔與 fetch 的送出緩衝，峰值估計 < 100 MiB。
  */
 export function encodeGeminiDecisionBody(model: string, audio: Uint8Array): Uint8Array {
-  const prefix = UTF8.encode(`{"model":${JSON.stringify(model)},"input":[{"type":"audio","data":"`);
-  const suffix = UTF8.encode(`","mime_type":"audio/wav"}],"questions":${QUESTIONS_JSON}}`);
+  return spliceBase64(
+    `{"model":${JSON.stringify(model)},"input":[{"type":"audio","data":"`,
+    audio,
+    `","mime_type":"audio/wav"}],"questions":${QUESTIONS_JSON}}`,
+  );
+}
+
+/** 回 `prefix + base64(audio) + suffix` 的位元組；音檔只編這一次。 */
+export function spliceBase64(before: string, audio: Uint8Array, after: string): Uint8Array {
+  const prefix = UTF8.encode(before);
+  const suffix = UTF8.encode(after);
   const encodedLength = 4 * Math.ceil(audio.byteLength / 3);
   const out = new Uint8Array(prefix.byteLength + encodedLength + suffix.byteLength);
   out.set(prefix, 0);
