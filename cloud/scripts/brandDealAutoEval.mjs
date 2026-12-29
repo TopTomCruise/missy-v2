@@ -2,10 +2,12 @@
 /**
  * 票 #510：新客戶與新案子自動建立真模型評測（全虛構題庫，26 題）。
  * 另評待辦歸屬（走正式的 planCreateTodos）與相近選項對不對。
- * - 正式 prompt 路徑：draftSystemPrompt() + buildDraftUserMessage()，不複製 prompt。
- * - 正式決策路徑：materializeDraftPlanWithDiagnostics() + planAutoEntityCreation()。
- * - 金鑰只從環境變數 OPENKODO_API_KEY 讀；不印出、不寫檔、不放命令列參數。
- * - 一次只送一個請求、遇 429 立刻停、用掉四分之一額度立刻停。
+ * - 正式模型路徑：createOpenkodoLlmClient().draft()（同時兩份、最多 4 次、核對碼、逾時都照正式預設）。
+ * - 正式決策路徑：planAutoEntityCreation()。
+ * - 每次呼叫由 evalCallTrace.mjs 旁路記代碼與數字，分得出是上游回錯、斷線還是解析問題。
+ * - 供應商由 `--provider`／`LLM_PROVIDER` 決定（預設 commandcode）；金鑰只從對應的環境變數讀，
+ *   不印出、不寫檔、不放命令列參數。
+ * - 一題一題跑；遇 429／402（OpenKodo 另含用掉四分之一額度）後一個請求都不再送出，沒跑的寫「未測」。
  * - `--only id1,id2` 只跑指定題目（改到哪些就跑哪些）。
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -13,45 +15,11 @@ import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { evalApiKey, makeStopOnLimitFetch, markUnrunCases, resolveEvalProvider } from "./evalBudget.mjs";
+import { makeCallTracer } from "./evalCallTrace.mjs";
+
 const CLOUD_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE_PATH = resolve(CLOUD_ROOT, "scripts/fixtures/brand-deal-auto-eval.json");
-const CREDITS_HEADER = "x-openkodo-credits-remaining-micros";
-const IDLE_TIMEOUT_MS = 30_000;
-const TOTAL_TIMEOUT_MS = 240_000;
-
-function makeBudgetFetch() {
-  let initialMicros = null;
-  let lastMicros = null;
-  let stopReason = null;
-  const observe = (response) => {
-    const header = response.headers.get(CREDITS_HEADER);
-    if (header !== null && /^\d+$/.test(header.trim())) {
-      const value = BigInt(header.trim());
-      if (initialMicros === null) initialMicros = value;
-      lastMicros = value;
-      if (initialMicros > 0n && initialMicros - lastMicros >= initialMicros / 4n) {
-        stopReason = "credit_quarter_limit";
-      }
-    }
-    if (response.status === 429) stopReason = "rate_limited_429";
-  };
-  const wrapped = async (url, init) => {
-    if (stopReason !== null) throw new Error(`budget stopped: ${stopReason}`);
-    const res = await fetch(url, init);
-    observe(res);
-    return res;
-  };
-  return {
-    fetch: wrapped,
-    observe,
-    status: () => ({
-      initialMicros: initialMicros === null ? null : String(initialMicros),
-      lastMicros: lastMicros === null ? null : String(lastMicros),
-      spentMicros: initialMicros !== null && lastMicros !== null ? String(initialMicros - lastMicros) : null,
-      stopReason,
-    }),
-  };
-}
 
 async function probeCredits(endpoint, apiKey, model, budget) {
   if (budget.status().stopReason !== null) return;
@@ -72,112 +40,47 @@ async function probeCredits(endpoint, apiKey, model, budget) {
   await response.body?.cancel().catch(() => undefined);
 }
 
-function asObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : null;
-}
-
-function usageOf(value) {
-  const usage = asObject(value);
-  if (usage === null) return null;
-  const prompt = Number(usage["prompt_tokens"] ?? 0);
-  const completion = Number(usage["completion_tokens"] ?? 0);
-  return {
-    prompt_tokens: prompt,
-    completion_tokens: completion,
-    total_tokens: Number(usage["total_tokens"] ?? prompt + completion),
+/** 一題：草稿走正式 client；console 上的 model_call 紀錄併回每一次呼叫。 */
+async function draftOnce({ createClient, tracer, request }) {
+  const logs = [];
+  const original = console.log;
+  console.log = (line) => {
+    try {
+      const event = JSON.parse(line);
+      if (event?.evt === "model_call") logs.push(event);
+    } catch {
+      original(line);
+    }
   };
-}
-
-async function streamOnce(endpoint, apiKey, model, system, user, fetchImpl) {
-  const controller = new AbortController();
-  let idleTimer;
-  const armIdle = () => {
-    if (idleTimer !== undefined) clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => controller.abort(), IDLE_TIMEOUT_MS);
-  };
-  armIdle();
-  const totalTimer = setTimeout(() => controller.abort(), TOTAL_TIMEOUT_MS);
+  const started = performance.now();
   try {
-    const response = await fetchImpl(`${endpoint.replace(/\/$/, "")}/chat/completions`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-        response_format: { type: "json_object" },
-        temperature: 0,
-        reasoning_effort: "high",
-        stream: true,
-        stream_options: { include_usage: true },
-      }),
-      redirect: "manual",
-      signal: controller.signal,
+    const drafted = await createClient(tracer.fetch).draft(request);
+    const elapsedMs = Math.round(performance.now() - started);
+    const calls = tracer.drain().map((record) => {
+      const log = logs.find((event) => event.attempt === record.call);
+      return { ...record, end_reason: log?.endReason ?? null, first_token_ms: log?.firstTokenMs ?? null };
     });
-    if (response.status === 429) {
-      await response.body?.cancel();
-      return { ok: false, failure: "rate_limited_429", status: 429 };
-    }
-    if (!response.ok || response.body === null) {
-      await response.body?.cancel();
-      return { ok: false, failure: "upstream", status: response.status };
-    }
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let content = "";
-    let usage = null;
-    let done = false;
-    const consume = (event) => {
-      const payload = event
-        .split("\n")
-        .filter((line) => line.startsWith("data:"))
-        .map((line) => line.slice(5).replace(/^ /, ""))
-        .join("\n")
-        .trim();
-      if (!payload) return;
-      if (payload === "[DONE]") {
-        done = true;
-        return;
-      }
-      const chunk = asObject(JSON.parse(payload));
-      if (chunk === null) return;
-      usage = usageOf(chunk["usage"]) ?? usage;
-      const first = asObject((Array.isArray(chunk["choices"]) ? chunk["choices"] : [])[0]);
-      const delta = first === null ? null : asObject(first["delta"]);
-      const message = first === null ? null : asObject(first["message"]);
-      const text = delta?.["content"] ?? message?.["content"];
-      if (typeof text === "string") content += text;
-    };
-    const feed = (text) => {
-      buffer += text.replace(/\r\n/g, "\n");
-      let boundary = buffer.indexOf("\n\n");
-      while (boundary >= 0) {
-        consume(buffer.slice(0, boundary));
-        buffer = buffer.slice(boundary + 2);
-        if (done) return;
-        boundary = buffer.indexOf("\n\n");
-      }
-    };
-    while (!done) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      armIdle();
-      feed(decoder.decode(chunk.value, { stream: true }));
-    }
-    if (!done && buffer.trim().length > 0) consume(buffer);
-    await reader.cancel();
-    return content.trim().length === 0
-      ? { ok: false, failure: "empty" }
-      : { ok: true, content, usage, done };
-  } catch (error) {
-    return { ok: false, failure: controller.signal.aborted ? "timeout" : "network", detail: String(error) };
+    return { drafted, calls, elapsedMs };
   } finally {
-    if (idleTimer !== undefined) clearTimeout(idleTimer);
-    clearTimeout(totalTimer);
+    console.log = original;
   }
+}
+
+/** 呼叫層的失敗率：被另一份勝出而中止的、和上限擋下沒送的，不算失敗。 */
+function callStats(results) {
+  const all = results.flatMap((result) => result.calls ?? []);
+  const sent = all.filter((call) => call.ending !== "not_sent");
+  const superseded = sent.filter((call) => call.end_reason === "aborted");
+  const failed = sent.filter((call) => call.end_reason !== "aborted" && call.end_reason !== "ok");
+  const reasons = {};
+  for (const call of failed) reasons[call.end_reason ?? "unknown"] = (reasons[call.end_reason ?? "unknown"] ?? 0) + 1;
+  return { sent: sent.length, ok: sent.length - superseded.length - failed.length, superseded: superseded.length, failed: failed.length, reasons };
+}
+
+function callRow(id, call) {
+  const outcome = call.end_reason === "aborted" ? "另一份勝出而取消" : (call.end_reason ?? "unknown");
+  const error = call.sse_error ? `${call.sse_error.code ?? "-"}：${call.sse_error.message}` : (call.error ?? "-");
+  return `| ${id} | ${call.call} | ${call.status ?? "-"} | ${call.end_s ?? "-"} | ${outcome} | ${call.ending} | ${call.finish_reason ?? "-"} | ${call.done ? "有" : "無"} | ${call.reasoning_chars} | ${call.content_chars} | ${error} | ${call.last_events.join(" → ")} |`;
 }
 
 /** 照正式路徑算每件待辦歸到哪一案；這場新建的商機一律記成 "new"。 */
@@ -339,9 +242,13 @@ async function main(argv) {
   const out = argv.includes("--out") ? argv[argv.indexOf("--out") + 1] : null;
   const probeOnly = argv.includes("--probe");
   const only = argv.includes("--only") ? argv[argv.indexOf("--only") + 1].split(",") : null;
-  const apiKey = process.env.OPENKODO_API_KEY;
-  if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
-    process.stderr.write("缺少環境變數 OPENKODO_API_KEY。\n");
+  let provider;
+  let apiKey;
+  try {
+    provider = resolveEvalProvider(argv, process.env);
+    apiKey = evalApiKey(provider, process.env);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
   }
   const fixture = JSON.parse(await readFile(FIXTURE_PATH, "utf8"));
@@ -355,31 +262,26 @@ async function main(argv) {
     logLevel: "error",
   });
   try {
-    const {
-      buildDraftUserMessage,
-      compileDraftLines,
-      draftSystemPrompt,
-      materializeDraftPlanWithDiagnostics,
-    } = await server.ssrLoadModule("/src/draftProtocol.ts");
+    const { compileDraftLines, materializeDraftPlanWithDiagnostics } = await server.ssrLoadModule("/src/draftProtocol.ts");
+    const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
+    const { Ephemeral } = await server.ssrLoadModule("/src/ephemeral.ts");
     const { planAutoEntityCreation } = await server.ssrLoadModule("/src/entityAutoFacts.ts");
     const { planCreateTodos } = await server.ssrLoadModule("/src/draftAutoActions.ts");
-    const { whitelistedSpecs } = await server.ssrLoadModule("/src/providers/zdr.ts");
-    const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
-    if (spec === undefined) throw new Error("白名單缺少 LLM endpoint");
-    const budget = makeBudgetFetch();
-    await probeCredits(spec.endpoint, apiKey.trim(), spec.model, budget);
+    const { llmSpecOf, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
+    const spec = llmSpecOf(provider);
+    const budget = makeStopOnLimitFetch({ provider });
+    if (provider === "openkodo") await probeCredits(spec.endpoint, apiKey, spec.model, budget);
     if (probeOnly) {
       process.stdout.write(`${JSON.stringify({ probe: true, credits: budget.status() })}\n`);
       return;
     }
 
-    const system = draftSystemPrompt("unspecified");
     const results = [];
     let totalTokens = 0;
 
     for (const item of fixture.cases) {
       if (budget.status().stopReason !== null) break;
-      await probeCredits(spec.endpoint, apiKey.trim(), spec.model, budget);
+      if (provider === "openkodo") await probeCredits(spec.endpoint, apiKey, spec.model, budget);
       if (budget.status().stopReason !== null) break;
       const brands = item.brands ?? fixture.brands ?? [];
       const deals = item.deals ?? fixture.deals ?? [];
@@ -392,54 +294,62 @@ async function main(argv) {
           text: line.text,
         })),
       );
-      const user = buildDraftUserMessage(
-        lines,
-        { startedAt, timezone: "Asia/Taipei" },
-        deals.map((d) => ({ dealId: d.dealId, brandId: d.brandId, shortName: d.shortName, facts: [] })),
-        brands.map((b) => ({ brandId: b.brandId, displayName: b.displayName })),
-        "unspecified",
-        [],
-        [],
-      );
-      const started = performance.now();
-      const response = await streamOnce(spec.endpoint, apiKey.trim(), spec.model, system, user, budget.fetch);
-      const elapsedMs = Math.round(performance.now() - started);
-      totalTokens += response.usage?.total_tokens ?? 0;
-      if (!response.ok) {
-        results.push({ id: item.id, category: item.category, failed: response.failure, elapsed_ms: elapsedMs });
-        if (response.failure === "rate_limited_429" || budget.status().stopReason !== null) break;
-        continue;
-      }
-      let parsed;
-      try {
-        parsed = JSON.parse(response.content);
-      } catch {
-        results.push({ id: item.id, category: item.category, failed: "invalid_json", elapsed_ms: elapsedMs });
-        continue;
-      }
-      const materialized = materializeDraftPlanWithDiagnostics(parsed, lines, "Asia/Taipei", []);
-      if (materialized.plan === null) {
-        results.push({ id: item.id, category: item.category, failed: "no_usable_content", elapsed_ms: elapsedMs });
-        continue;
-      }
-      results.push({
-        ...scoreCase(item, materialized.plan, brands, deals, planAutoEntityCreation, planCreateTodos),
-        // 模型原始回的歸屬欄位：分數不對時看得出是模型沒填，還是雲端沒收。
-        model_fields: {
-          brandId: parsed.brandId,
-          brandName: parsed.brandName,
-          dealId: parsed.dealId,
-          shortName: parsed.shortName,
-          similarDealIds: parsed.similarDealIds,
-          multipleDeals: parsed.multipleDeals,
-          todoDealIds: Array.isArray(parsed.todos) ? parsed.todos.map((todo) => todo?.dealId) : [],
+      const tracer = makeCallTracer({
+        baseFetch: budget.fetch,
+        secrets: [apiKey],
+        inspect: (content) => {
+          // 這份回應照正式規則能不能用；只留代碼。
+          const { ack: _ack, ...value } = JSON.parse(content) ?? {};
+          const { plan, dropped } = materializeDraftPlanWithDiagnostics(value, lines, "Asia/Taipei", []);
+          return {
+            usable: plan !== null,
+            is_business: value.isBusiness !== false,
+            dropped: dropped.map((drop) => `${drop.kind}:${drop.reason}`),
+          };
         },
-        elapsed_ms: elapsedMs,
-        tokens: response.usage?.total_tokens ?? 0,
+      });
+      const { drafted, calls, elapsedMs } = await draftOnce({
+        createClient: (fetchImpl) => createOpenkodoLlmClient(ZdrEndpoint.approve(spec), { apiKey, fetch: fetchImpl }),
+        tracer,
+        request: {
+          workspaceId: "ws_brand_deal_eval",
+          brandId: "brand_eval_fallback",
+          source: "unspecified",
+          transcript: Ephemeral.seal(lines),
+          startedAt,
+          timezone: "Asia/Taipei",
+          brands: brands.map((b) => ({ brandId: b.brandId, displayName: b.displayName })),
+          deals: deals.map((d) => ({ dealId: d.dealId, brandId: d.brandId, shortName: d.shortName, facts: [] })),
+          contacts: [],
+        },
+      });
+      const tokens = drafted.usage?.totalTokens ?? 0;
+      totalTokens += tokens;
+      const meta = { elapsed_ms: elapsedMs, tokens, run: drafted.run, calls };
+      if (!drafted.ok) {
+        results.push({ id: item.id, category: item.category, failed: drafted.run?.failure ?? String(drafted.failure), ...meta });
+        continue;
+      }
+      const plan = drafted.value;
+      results.push({
+        ...scoreCase(item, plan, brands, deals, planAutoEntityCreation, planCreateTodos),
+        // 模型歸屬欄位（正式路徑收下的樣子）：分數不對時看得出是模型沒填，還是雲端沒收。
+        model_fields: {
+          brandId: plan.brandId,
+          brandName: plan.suggestedBrandName,
+          similarBrandIds: plan.similarBrandIds,
+          dealId: plan.dealId,
+          shortName: plan.suggestedDealShortName,
+          similarDealIds: plan.similarDealIds,
+          multipleDeals: plan.multipleDeals,
+          todoDealIds: plan.todos.map((todo) => todo.dealId),
+        },
+        ...meta,
       });
     }
 
     const credit = budget.status();
+    const unrun = markUnrunCases(fixture.cases, results).filter((item) => item.status === "未測");
     const duplicateCreates = results.reduce((s, r) => s + (r.duplicateCreate ?? 0), 0);
     const wrongNames = results.reduce((s, r) => s + (r.wrongName ?? 0), 0);
     const missedCreates = results.reduce((s, r) => s + (r.missedCreate ?? 0), 0);
@@ -449,7 +359,9 @@ async function main(argv) {
     const failedCount = results.filter((r) => r.failed !== undefined).length;
     const summary = {
       generated_at: new Date().toISOString(),
+      provider,
       model: spec.model,
+      unrun: unrun.map((item) => item.id),
       total_cases: fixture.cases.length,
       completed: results.filter((r) => r.failed === undefined).length,
       failed: failedCount,
@@ -460,11 +372,13 @@ async function main(argv) {
       wrong_todos: wrongTodos,
       bad_similar_options: badOptions,
       total_tokens: totalTokens,
+      model_calls: callStats(results),
+      slowest_case_s: Math.max(0, ...results.map((r) => r.elapsed_ms ?? 0)) / 1000,
       credits: credit,
       results,
     };
     const md = [
-      `# 票 #510 新客戶／新案子自動建立 真模型評測（${summary.generated_at}，${spec.model}）`,
+      `# 票 #510 新客戶／新案子自動建立 真模型評測（${summary.generated_at}，${provider} / ${spec.model}）`,
       "",
       `- 題數：${summary.completed}/${summary.total_cases}（失敗 ${failedCount}）`,
       `- 重複建立：${duplicateCreates}（目標 0）`,
@@ -472,7 +386,9 @@ async function main(argv) {
       `- 漏建（另列）：${missedCreates}`,
       `- 待辦漏歸：${missedTodos}（目標 0）；待辦錯歸：${wrongTodos}`,
       `- 相近選項不對：${badOptions}`,
-      `- OpenKodo credits：initial=${credit.initialMicros ?? "n/a"} last=${credit.lastMicros ?? "n/a"} spent=${credit.spentMicros ?? "n/a"} stop=${credit.stopReason ?? "none"}`,
+      `- 供應商：${provider}；停止原因=${credit.stopReason ?? "none"}${credit.spentMicros === null ? "" : `；花費 ${credit.spentMicros} micros`}`,
+      `- 呼叫：送出 ${summary.model_calls.sent}、成功 ${summary.model_calls.ok}、另一份勝出而取消 ${summary.model_calls.superseded}、失敗 ${summary.model_calls.failed} ${JSON.stringify(summary.model_calls.reasons)}`,
+      `- 最慢一題：${summary.slowest_case_s} 秒（正式總上限 240 秒）`,
       "",
       "| 題號 | 類別 | 重複 | 錯名 | 漏建 | 漏歸 | 錯歸 | 選項錯 | 備註 |",
       "|---|---|---:|---:|---:|---:|---:|---:|---|",
@@ -481,6 +397,11 @@ async function main(argv) {
           ? `| ${r.id} | ${r.category} | - | - | - | - | - | - | 失敗：${r.failed} |`
           : `| ${r.id} | ${r.category} | ${r.duplicateCreate} | ${r.wrongName} | ${r.missedCreate} | ${r.missedTodo} | ${r.wrongTodo} | ${r.badOptions} | ${(r.notes ?? []).join("；") || "ok"} |`,
       ),
+      ...unrun.map((item) => `| ${item.id} | - | - | - | - | - | - | - | 未測 |`),
+      "",
+      "| 題號 | 第幾次 | HTTP | 秒 | 結果 | 串流怎麼結束 | finish | [DONE] | 推理字 | 內容字 | 錯誤 | 最後事件 |",
+      "|---|---:|---:|---:|---|---|---|---|---:|---:|---|---|",
+      ...results.flatMap((r) => (r.calls ?? []).map((call) => callRow(r.id, call))),
       "",
       "```json",
       JSON.stringify(summary, null, 2),
