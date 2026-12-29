@@ -118,11 +118,11 @@ internal fun confirmedLineText(isCall: Boolean, items: List<ConfirmedFacetItem>)
 internal fun DraftConfirmedFacetsSection(
     ui: T1Ui,
     draft: DraftView,
+    items: List<ConfirmedFacetItem>,
     session: DraftSession,
     actions: T1Actions,
     shownPendingIds: Set<String> = emptySet(),
 ) {
-    val items = confirmedFacetsOf(draft)
     if (items.isEmpty()) return
     var expanded by rememberSaveable(draft.draftId) { mutableStateOf(false) }
     val shape = RoundedCornerShape(MissyRadii.card)
@@ -131,7 +131,7 @@ internal fun DraftConfirmedFacetsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("draft-confirmed-facets")
-                .heightIn(min = MissySizes.minTouch)
+                .heightIn(min = MissySizes.rowMinHeight)
                 .clip(shape)
                 .clickable(role = Role.Button, onClickLabel = if (expanded) "收起" else "展開") {
                     expanded = !expanded
@@ -254,7 +254,12 @@ internal fun DraftUnlinkedPendingSection(
             offlineFlash = false
         }
     }
-    SectionLabel("待查")
+    val hasActive = pendingList.any { pending ->
+        pending.status == PendingStatus.PENDING_STATUS_OPEN ||
+            pending.id in session.seenOpenPendingIds ||
+            draft.pendingSync[pending.id]?.state?.let { it != MutationSyncStateUi.SYNCED } == true
+    }
+    SectionLabel(if (hasActive) "待查" else "已處理的待查")
     pendingList.forEach { pending ->
         val facet = draft.framework.facets.firstOrNull { it.pendingId == pending.id }
         val titleLabel = facet?.label?.trim()?.ifEmpty { null }
@@ -264,78 +269,87 @@ internal fun DraftUnlinkedPendingSection(
         val canAnswer = pending.status == PendingStatus.PENDING_STATUS_OPEN
         val statement = if (canAnswer) draft.confirmableStatements[pending.id] else null
         val confirm = draft.pendingActions[pending.id] ?: PendingAnswerAvailability.None
-        val onRight: (() -> Unit)? = if (statement != null) {
-            {
-                actions.confirmPending(pending.id)
-                session.fillOpen = null
+        val shape = RoundedCornerShape(MissyRadii.row)
+        val cardContent: @Composable () -> Unit = {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(MissyColors.raised)
+                    .border(MissyBorders.glass, MissyColors.borderSubtle, shape)
+                    .padding(MissySpacing.x12),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                ) {
+                    T1Text(
+                        titleLabel,
+                        MissyType.label,
+                        modifier = Modifier.weight(1f).then(if (canAnswer) Modifier.swipeCardActions() else Modifier),
+                    )
+                }
+                if (titleSentence.isNotBlank()) Body(titleSentence)
+                if (!draft.remoteOnly && facet != null && facet.timecodes.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+                    ) {
+                        facet.timecodes.forEachIndexed { index, stamp ->
+                            TimecodeChip(stamp) {
+                                openSource(facet.sourceRefs.getOrNull(index), stamp, facet.point, draft, session, actions)
+                            }
+                        }
+                    }
+                }
+                if (statement != null && statement.trim() != titleSentence.trim() && session.fillOpen != pending.id) {
+                    ConfirmSentenceBlock(statement)
+                }
+                PendingBlock(pending, titleSentence, ui, session, actions, confirmBySwipe = statement != null)
+            }
+        }
+        if (!canAnswer) {
+            Box(Modifier.padding(bottom = MissySpacing.x12)) {
+                cardContent()
             }
         } else {
-            null
-        }
-        val answer: List<CustomAccessibilityAction> = if (canAnswer) {
-            listOf(
+            val onRight: (() -> Unit)? = if (statement != null) {
+                {
+                    actions.confirmPending(pending.id)
+                    session.fillOpen = null
+                }
+            } else {
+                null
+            }
+            val answer: List<CustomAccessibilityAction> = listOf(
                 CustomAccessibilityAction("補答") {
                     session.fillOpen = pending.id
                     true
                 },
             )
-        } else {
-            emptyList()
-        }
-        Box {
-            SwipeCard(
-                rightLabel = if (onRight != null) "確認無誤" else null,
-                onRight = onRight,
-                extraActions = answer,
-                nudge = actions.swipeNudge("facet"),
-                rightBlocked = statement != null && !confirm.confirm,
-                onGestureBlocked = { offlineFlash = true },
-                tag = "pending-action-swipe:${pending.id}",
-                modifier = Modifier.padding(bottom = MissySpacing.x12),
-                corner = MissyRadii.row,
-            ) {
-                val shape = RoundedCornerShape(MissyRadii.row)
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(shape)
-                        .background(MissyColors.raised)
-                        .border(MissyBorders.glass, MissyColors.borderSubtle, shape)
-                        .padding(MissySpacing.x12),
-                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            Box {
+                SwipeCard(
+                    rightLabel = if (onRight != null) "確認無誤" else null,
+                    onRight = onRight,
+                    extraActions = answer,
+                    nudge = actions.swipeNudge("facet"),
+                    rightBlocked = statement != null && !confirm.confirm,
+                    onGestureBlocked = { offlineFlash = true },
+                    tag = "pending-action-swipe:${pending.id}",
+                    modifier = Modifier.padding(bottom = MissySpacing.x12),
+                    corner = MissyRadii.row,
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                    ) {
-                        T1Text(titleLabel, MissyType.label, modifier = Modifier.weight(1f).swipeCardActions())
-                    }
-                    if (titleSentence.isNotBlank()) Body(titleSentence)
-                    if (!draft.remoteOnly && facet != null && facet.timecodes.isNotEmpty()) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-                        ) {
-                            facet.timecodes.forEachIndexed { index, stamp ->
-                                TimecodeChip(stamp) {
-                                    openSource(facet.sourceRefs.getOrNull(index), stamp, facet.point, draft, session, actions)
-                                }
-                            }
-                        }
-                    }
-                    if (statement != null && statement.trim() != titleSentence.trim() && session.fillOpen != pending.id) {
-                        ConfirmSentenceBlock(statement)
-                    }
-                    PendingBlock(pending, titleSentence, ui, session, actions, confirmBySwipe = statement != null)
+                    cardContent()
                 }
-            }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = offlineFlash,
-                modifier = Modifier.align(Alignment.TopEnd).padding(MissySpacing.x8),
-                enter = androidx.compose.animation.fadeIn(),
-                exit = androidx.compose.animation.fadeOut(),
-            ) {
-                OfflineFlashIcon()
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = offlineFlash,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(MissySpacing.x8),
+                    enter = androidx.compose.animation.fadeIn(),
+                    exit = androidx.compose.animation.fadeOut(),
+                ) {
+                    OfflineFlashIcon()
+                }
             }
         }
     }

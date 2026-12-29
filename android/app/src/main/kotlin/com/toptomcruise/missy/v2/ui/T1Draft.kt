@@ -141,6 +141,8 @@ class DraftSession(
             else -> null
         },
     )
+    /** 本次打開草稿期間曾出現為未處理的待查 id，切換分頁後仍留著原地回饋。 */
+    var seenOpenPendingIds by mutableStateOf(emptySet<String>())
     var fillText by mutableStateOf(
         if (ui.stateId == T1StateId.D3E) {
             ui.draft?.pending?.firstOrNull { it.id == "q1" }?.localAnswer.orEmpty()
@@ -874,30 +876,33 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
     }
     DraftProgressSection(draft.draftId, draft.progress, ui.sync.online && !ui.dealProgressBusy, ui.sync.online, actions)
     val summaryPendingIds = draft.summary.points.mapNotNull { it.pendingId }.toSet()
-    var seenOpenPendingIds by remember(draft.draftId) { mutableStateOf(emptySet<String>()) }
+    val confirmed = confirmedFacetsOf(draft)
+    val confirmedPendingIds = confirmed.mapNotNull { it.pending?.id }.toSet()
     val currentlyOpenUnlinked = draft.pending
         .filter { it.id !in summaryPendingIds && it.status == PendingStatus.PENDING_STATUS_OPEN }
         .map { it.id }
         .toSet()
     LaunchedEffect(currentlyOpenUnlinked) {
-        if (currentlyOpenUnlinked.isNotEmpty() && !seenOpenPendingIds.containsAll(currentlyOpenUnlinked)) {
-            seenOpenPendingIds = seenOpenPendingIds + currentlyOpenUnlinked
+        if (currentlyOpenUnlinked.isNotEmpty() && !session.seenOpenPendingIds.containsAll(currentlyOpenUnlinked)) {
+            session.seenOpenPendingIds = session.seenOpenPendingIds + currentlyOpenUnlinked
         }
     }
     val visibleUnlinkedPending = draft.pending.filter { pending ->
         pending.id !in summaryPendingIds && (
             pending.status == PendingStatus.PENDING_STATUS_OPEN ||
-                pending.id in seenOpenPendingIds ||
+                pending.id in session.seenOpenPendingIds ||
                 session.fillOpen == pending.id ||
-                draft.pendingSync[pending.id]?.state?.let { it != MutationSyncStateUi.SYNCED } == true
+                draft.pendingSync[pending.id]?.state?.let { it != MutationSyncStateUi.SYNCED } == true ||
+                // 已結束但不在確認清單裡的題目（「這場沒談到」「不用再問」），切頁或重開後仍留著「改這筆」。
+                pending.id !in confirmedPendingIds
             )
     }
-    val confirmed = confirmedFacetsOf(draft)
     if (confirmed.isNotEmpty()) {
         Spacer(Modifier.height(MissySpacing.x16))
         DraftConfirmedFacetsSection(
             ui = ui,
             draft = draft,
+            items = confirmed,
             session = session,
             actions = actions,
             shownPendingIds = summaryPendingIds + visibleUnlinkedPending.map { it.id }.toSet(),

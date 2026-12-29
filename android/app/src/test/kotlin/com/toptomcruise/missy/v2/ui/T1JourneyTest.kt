@@ -1754,6 +1754,15 @@ class T1JourneyTest {
         waitForText("總經理核准即可")
         waitForText("已確認")
 
+        // 實際點時間碼：來源面板打開並顯示原話（驗證時間碼不只是文字）。
+        compose.onNode(
+            hasText("04:18") and hasClickAction() and hasAnyAncestor(hasTestTag("draft-confirmed-facet:B")),
+        ).performScrollTo().performClick()
+        compose.waitForIdle()
+        waitForText("來源 · 04:18")
+        compose.onNode(hasText("關閉") or hasContentDescription("關閉")).performClick()
+        compose.waitForIdle()
+
         // 再點一次收起。
         compose.onNodeWithTag("draft-confirmed-facets").performScrollTo().performClick()
         compose.waitForIdle()
@@ -1902,6 +1911,58 @@ class T1JourneyTest {
         journey.flushMutations()
         compose.waitForIdle()
         assertEquals(facetPoint, journey.sentPendingAnswers().last().text)
+    }
+
+    @Test
+    fun facetOnlyCanCorrectNotDiscussedAfterCheckingTodo() {
+        val id = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }.pendingId
+        val summary = journey.draft.summary.toBuilder().clearPoints()
+        journey.draft.summary.pointsList.forEach {
+            summary.addPoints(if (it.pendingId == id) it.toBuilder().clearPendingId().build() else it)
+        }
+        journey.seedReadyDraft()
+        journey.saveDraft(withFacetPending("M", id).toBuilder().setSummary(summary).build())
+        showJourney()
+        openSeededDraft()
+        waitForText("量化指標")
+        compose.onNodeWithTag("pending-open:$id").performScrollTo().performClick()
+        compose.onNodeWithTag("pending-action:NOT_DISCUSSED:$id").performScrollTo().performClick()
+        waitForText("正在送出")
+        journey.flushMutations()
+        waitForText("這場沒談到")
+        compose.onNode(hasText("改這筆") and hasClickAction()).assertExists()
+        openTab("待辦")
+        waitForText(journey.draft.todosList.first().text)
+        openTab("摘要")
+        waitForText("客戶痛點明確")
+        if (compose.onAllNodes(hasTestTag("draft-confirmed-facets")).fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithTag("draft-confirmed-facets").performScrollTo().performClick()
+            compose.waitForIdle()
+        }
+        compose.onNode(hasText("改這筆") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithTag("pending-action:TEXT:$id").assertExists()
+
+        // 重開同一份草稿後，已選「不用再問」的題目也仍能更正補答，且不會算進確認清單。
+        val neverAskDraft = journey.draft.toBuilder()
+            .setSummary(summary)
+            .clearPending()
+            .addAllPending(
+                journey.draft.pendingList.map {
+                    if (it.pendingId == id) it.toBuilder().setStatus(PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN).build() else it
+                },
+            )
+            .clearEvidence()
+            .addAllEvidence(
+                journey.draft.evidenceList.map {
+                    if (it.facetKey == "M") it.toBuilder().setPendingId(id).setStatus(FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING).build() else it
+                },
+            )
+            .build()
+        journey.saveDraft(neverAskDraft)
+        rebuildTo(DraftTab.Summary)
+        waitForText("不再問")
+        compose.onNode(hasText("改這筆") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithTag("pending-action:TEXT:$id").assertExists()
     }
 
     @Test
