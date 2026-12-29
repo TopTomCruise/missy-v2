@@ -334,7 +334,24 @@ describe("查到之後那一筆變了", () => {
     expect(result.body.reply).toContain("已完成");
   });
 
-  it("查到之後別台先改了期限：帶著最新的原日期與版號，不蓋掉", async () => {
+  it("查詢後別台先改期，照手機收到的指令送出不能覆蓋", async () => {
+    const who = await twoBrands();
+    const due = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Taipei"}).format(new Date(Date.now()+2*86400000));
+    const model = changedBetween(
+      () => sqlOn(who, "UPDATE todo SET due_date = ?, revision = revision + 1 WHERE todo_id = ?", "2027-03-09", who.lanTodo),
+      (seen) => finish("", { actions: [{action:"todo.changeDue", fields:{target:codeFor(seen,"回覆報價"),dueWords:"後天",dueDate:due}}] }),
+    );
+    const result = await ask(model.app, who, "把回覆報價改到後天");
+    const change = result.body.actions?.[0]?.todoChangeDue;
+    if (!change) { expect(result.body.reply).toBeTruthy(); return; }
+    const res = await call<{status:string}>(model.app,"POST",`/v1/todos/${who.lanTodo}/actions`,{
+      token:who.token, json:{kind:"TODO_ACTION_KIND_REPLY", due_date:change.dueDate,
+        mutation:{workspace_id:who.workspace,entity_id:who.lanTodo,base_revision:change.baseRevision,client_mutation_id:"cm_review_521"}}
+    });
+    expect(res.body.status).toBe("RECEIPT_STATUS_CONFLICT");
+  });
+
+  it("查到之後別台先改了期限：不拿最新版號蓋掉，照實說", async () => {
     const who = await twoBrands();
     const due = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date(Date.now() + 2 * 86_400_000));
     const model = changedBetween(
@@ -347,9 +364,8 @@ describe("查到之後那一筆變了", () => {
 
     const result = await ask(model.app, who, "把回覆報價改到下週三");
 
-    expect(result.body.actions).toMatchObject([
-      { action: "todo.changeDue", todoChangeDue: { todoId: who.lanTodo, previousDueDate: "2027-03-09", baseRevision: "2" } },
-    ]);
+    expect(result.body.actions ?? []).toEqual([]);
+    expect(result.body.reply).toContain("剛在別處改過");
   });
 });
 

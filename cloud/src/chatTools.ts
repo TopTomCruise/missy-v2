@@ -46,6 +46,8 @@ export interface ChatCardPick {
   /** 只有待辦卡帶：手機要靠它補讀那一筆。 */
   readonly dealId?: string;
   readonly draftId?: string;
+  /** 給模型看到這張卡時的版號；收尾重讀時用來判斷有沒有被別台改過。 */
+  readonly revision?: number;
 }
 
 export interface ChatPicks {
@@ -328,6 +330,9 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
     if (hits.length > 0) latestBrands = [...new Set(hits.flatMap((hit) => [...brandsOf(hit)]).filter((id) => id !== ""))];
     const listed = all.slice(0, MAX_LISTED).map((entry) => {
       const shown = row(entry.hit);
+      const seen = (entry.hit as { readonly revision?: unknown }).revision;
+      const card = cards.get(entry.code);
+      if (typeof seen === "number" && card?.kind === "todo") cards.set(entry.code, { ...card, revision: seen });
       sawBrands(brandsOf(entry.hit));
       const words = shown["name"] ?? shown["text"];
       if (typeof words === "string") named.set(bare(words), entry.code);
@@ -346,8 +351,12 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
         cards.set(brandCode(index), { kind: "brand", id: record.id });
         return brandCode(index);
       }
-      case "todo":
-        return codeOf("t", { kind: "todo", id: record.id, dealId: record.dealId, draftId: record.draftId });
+      case "todo": {
+        const code = codeOf("t", { kind: "todo", id: record.id, dealId: record.dealId, draftId: record.draftId, revision: record.revision });
+        const card = cards.get(code);
+        if (card !== undefined) cards.set(code, { ...card, revision: record.revision });
+        return code;
+      }
       case "deal":
         return codeOf("d", { kind: "deal", id: record.id });
       case "contact":
@@ -383,7 +392,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
       const { total, listed } = found(
         hits,
         (hit) => [hit.brandId],
-        (hit) => codeOf("t", { kind: "todo", id: hit.todoId, dealId: hit.dealId, draftId: hit.draftId }),
+        (hit) => codeOf("t", { kind: "todo", id: hit.todoId, dealId: hit.dealId, draftId: hit.draftId, revision: hit.revision }),
         (hit) => ({
           text: maskPhones(hit.text),
           ...(hit.dueDate === "" ? {} : { due: hit.dueDate }),
@@ -534,7 +543,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
     const found = wanted.length === 0 ? [] : await lookups.records(wanted.map(({ card }) => ({ kind: card.kind, id: card.id })));
     return wanted.map((entry, index) => ({ ...entry, record: found[index] ?? null }));
   };
-  const toTarget = (record: ChatRecord): ChatTarget => ({
+  const toTarget = (record: ChatRecord, card?: ChatCardPick): ChatTarget => ({
     brandIds: record.brandIds,
     dealId: record.dealId,
     dealName: record.dealName,
@@ -545,6 +554,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
     dueAt: record.dueAt,
     revision: record.revision,
     done: record.done,
+    changed: card?.kind === "todo" && card.revision !== undefined && card.revision !== record.revision,
   });
 
   return {
@@ -565,7 +575,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
       sawBrands(record.brandIds);
       keep(maskPhones(record.name), record.brandIds);
       showed = true;
-      return { code, kind: card.kind, id: card.id, target: toTarget(record) };
+      return { code, kind: card.kind, id: card.id, target: toTarget(record, cards.get(code)) };
     },
     async optionCards(codes) {
       return new Map((await current(codes)).flatMap(({ code, card, record }) => (record === null ? [] : [[code, card] as const])));
@@ -602,7 +612,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
       });
     },
     async targets(codes) {
-      return new Map((await current(codes)).map(({ code, record }): [string, ChatTarget | null] => [code, record === null ? null : toTarget(record)]));
+      return new Map((await current(codes)).map(({ code, card, record }): [string, ChatTarget | null] => [code, record === null ? null : toTarget(record, card)]));
     },
     pick(raw) {
       const wanted = Array.isArray(raw) ? raw.filter((code): code is string => typeof code === "string") : [];

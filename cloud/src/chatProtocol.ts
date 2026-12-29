@@ -9,7 +9,7 @@ import { MAX_CONTACT_NAME_CHARS, MAX_CONTACT_TITLE_CHARS } from "./contacts";
 import { MAX_DEAL_SHORT_NAME_CHARS, normalizeDealShortName } from "./deals";
 import { DECLINING, followedBy, withoutClaims, withoutDoneTalk, withoutNoTool, withoutUnbacked } from "./chatClaims";
 import type { ChatAsk } from "./chatOptions";
-import { dueWithinTable, MAX_TODO_TEXT_CHARS, splitSubstituteAdds, timeDroppedReply, timeWordsOf } from "./chatTodos";
+import { dueWithinTable, MAX_TODO_TEXT_CHARS, splitSubstituteAdds, timeDroppedReply, timeWordsInUserText, type FailedDueInfo } from "./chatTodos";
 import { formatDateTable } from "./draftProtocol";
 import { MASKED_PHONE } from "./phoneMask";
 import { toTaiwanTraditional } from "./providers/opencc";
@@ -88,6 +88,7 @@ export interface ChatTarget {
   readonly dueAt: string;
   readonly revision: number;
   readonly done: boolean;
+  readonly changed: boolean;
 }
 
 export interface ChatRecordText {
@@ -495,7 +496,7 @@ function todoWords(text: string, context: ChatContext, data: readonly string[], 
 
 function timeWordsIn(fields: Record<string, unknown>, words: string, context: ChatContext): string {
   const raw = fields["dueTimeWords"];
-  return timeWordsOf(typeof raw === "string" ? (typedByUser(raw, context.turns)?.trim() ?? "") : "", words);
+  return timeWordsInUserText(typeof raw === "string" ? (typedByUser(raw, context.turns)?.trim() ?? "") : "", words, context.turns.filter((turn) => turn.role === "user").at(-1)?.text ?? "");
 }
 
 function todoAdd(fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[], { target, records }: Pointed): Materialized {
@@ -528,6 +529,7 @@ function todoAdd(fields: Record<string, unknown> | null, context: ChatContext, c
 function todoChangeDue(fields: Record<string, unknown> | null, context: ChatContext, _creating: readonly string[], { target }: Pointed): Materialized {
   if (fields === null || target === undefined || target.todoId === "") return { ok: false, reply: ASK_WHICH_TODO_REPLY };
   if (target.done) return { ok: false, reply: TODO_DONE_REPLY };
+  if (target.changed) return { ok: false, reply: "這件待辦剛在別處改過，沒有改期限。" };
   const rawWords = fields["dueWords"];
   const words = typeof rawWords === "string" ? (typedByUser(rawWords, context.turns)?.trim() ?? "") : "";
   if (words === "") return { ok: false, reply: ASK_WHEN_TODO_REPLY };
@@ -726,7 +728,7 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   let note: string | null = null;
   /** `problem` 是問句時，它的選項。 */
   let asking: ChatAsk | null = null;
-  const failedDueTexts: string[] = [];
+  const failedDues: FailedDueInfo[] = [];
   const entries = onPicked((Array.isArray(plan["actions"]) ? plan["actions"] : []).map(asObject), sentence);
   // 聯絡人、商機、待辦可能寫在品牌前面：先知道這一則要建哪幾家。
   const creating = entries.flatMap((item) => {
@@ -746,6 +748,7 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
     const target = code === "" ? undefined : (sentence.targets?.get(code) ?? null);
     // 指的那一筆沒了就不做，不退到別筆。
     if (target === null) {
+      if (name === "todo.changeDue") failedDues.push({ known: false, brandIds: [], text: "" });
       problem ??= GONE_REPLY;
       continue;
     }
@@ -753,16 +756,16 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
     if (result.ok) {
       actions.push(result.action);
       pointed.set(result.action, code);
-      note ??= result.note ?? null;
+      if (result.note !== undefined && result.note !== null) note = note === null ? result.note : `${note}${result.note}`;
     } else {
-      if (name === "todo.changeDue") failedDueTexts.push(target?.name ?? "");
+      if (name === "todo.changeDue") failedDues.push(target !== undefined && target.todoId !== "" ? { known: true, brandIds: target.brandIds, text: target.name } : { known: false, brandIds: [], text: "" });
       if (problem === null) {
         problem = result.reply;
         asking = result.ask ?? null;
-      }
+      } else if (result.reply !== "") problem = `${problem}${result.reply}`;
     }
   }
-  const { kept, dropped } = splitSubstituteAdds(actions, failedDueTexts);
+  const { kept, dropped } = splitSubstituteAdds(actions, failedDues);
   if (dropped.length > 0) problem = `${problem ?? ""}${dropped.map((text) => `「${text}」沒有另外新增。`).join("")}`;
   const result = ordered(kept, pointed);
   if (result.left > 0) problem ??= overLimitReply(result.left);
@@ -778,8 +781,8 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   // 期限沒填要說，但他叫你做、你做不到的那句也不能被蓋掉。
   const noted = note === null ? spoken : `${DECLINING.test(spoken) ? spoken.replace(/[。！!]?$/, "。") : ""}${note}`;
   // 查過資料的那一句，事實不能被「要問哪一家」「期限沒填」蓋掉。
-  const added = problem ?? note;
-  const reply = sentence.queried && added !== null ? followedBy(spoken, added) : (problem ?? noted);
+  const added = problem === null && note === null ? null : `${problem ?? ""}${note ?? ""}`;
+  const reply = sentence.queried && added !== null ? followedBy(spoken, added) : (problem === null ? noted : `${problem}${note ?? ""}`);
   const silent = reply === "" && planned.length === 0 && sentence.cards === 0;
   // 有東西沒照做就沒有「做完那句」：模型以為全做了。
   const backed = planned.length === 0 || problem !== null ? "" : withoutUnbacked(said, known, planned, sentence.queried);
@@ -789,7 +792,7 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
     ...(asker === null ? {} : { ask: asker }),
     reply: silent ? (sentence.queried ? NOT_FOUND_REPLY : NOTHING_REPLY) : reply,
     doneReply: note === null || done === "" ? done : followedBy(done, note),
-    notes: planned.length === 0 ? "" : (problem ?? note ?? ""),
+    notes: planned.length === 0 ? "" : (added ?? ""),
     ...(added === null ? {} : { program: added }),
     actions: planned,
   };

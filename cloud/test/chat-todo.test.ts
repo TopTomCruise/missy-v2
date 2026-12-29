@@ -608,4 +608,91 @@ describe("對話改待辦期限（票 #521）", () => {
     expect(result.body.reply).toContain("下午三點");
     expect(result.body.reply).toContain("沒有記到");
   });
+
+  it("改期失敗仍新增另一件，不能漏告知時刻", async () => {
+    const model = scriptedModel(() => [finish("", {actions:[
+      {action:"todo.changeDue",fields:{target:"t1",dueWords:"下個月"}},
+      {action:"todo.add",fields:{brandName:"晴禾選品",text:"回電",dueWords:"明天",dueTimeWords:"下午三點",dueDate:taipeiDue(1)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品");
+    const deal = await dueDeal(model.app,who,who.brands[0]!);
+    const id = await dueTodo(model.app,who,deal,"寄樣品",taipeiDue(1));
+    const r = await askDue(model.app,who,"寄樣品改到下個月，再幫晴禾選品記明天下午三點回電",{
+      recent_cards:[{kind:"CHAT_CARD_KIND_TODO",id,deal_id:deal,turns_ago:1}]
+    });
+    expect(r.body.actions).toMatchObject([{todoAdd:{text:"回電"}}]);
+    expect(r.body.doneReply || r.body.reply).toContain("下午三點");
+  });
+
+  it("找不到要改期的那件，不應改用新增", async () => {
+    const model = scriptedModel(() => [finish("加好了。", {actions:[
+      {action:"todo.changeDue",fields:{target:"t9",dueWords:"明天",dueDate:taipeiDue(1)}},
+      {action:"todo.add",fields:{brandName:"晴禾選品",text:"寄合約",dueWords:"明天",dueDate:taipeiDue(1)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品");
+    const r = await askDue(model.app,who,"晴禾選品寄合約那件改到明天");
+    expect(r.body.actions ?? []).toEqual([]);
+  });
+
+  it("不同品牌真的要新增同名待辦，不能當成替代", async () => {
+    const model = scriptedModel(() => [finish("", {actions:[
+      {action:"todo.changeDue",fields:{target:"t1",dueWords:"下個月"}},
+      {action:"todo.add",fields:{brandName:"山嵐",text:"寄合約",dueWords:"明天",dueDate:taipeiDue(1)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品","山嵐");
+    const deal = await dueDeal(model.app,who,who.brands[0]!);
+    const id = await dueTodo(model.app,who,deal,"寄合約",taipeiDue(1));
+    const r = await askDue(model.app,who,"晴禾選品寄合約改到下個月，另外新增山嵐明天寄合約",{
+      recent_cards:[{kind:"CHAT_CARD_KIND_TODO",id,deal_id:deal,turns_ago:1}]
+    });
+    expect(r.body.actions ?? []).toMatchObject([{todoAdd:{brandId:who.brands[1],text:"寄合約"}}]);
+  });
+
+  it("只回傳日期原話時，仍須告知原句的時刻沒有記到", async () => {
+    const model = scriptedModel(() => [finish("", {actions:[
+      {action:"todo.changeDue",fields:{target:"t1",dueWords:"明天",dueDate:taipeiDue(1)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品");
+    const deal = await dueDeal(model.app,who,who.brands[0]!);
+    const id = await dueTodo(model.app,who,deal,"寄樣品",taipeiDue(3));
+    const r = await askDue(model.app,who,"寄樣品改到明天下午三點",{
+      recent_cards:[{kind:"CHAT_CARD_KIND_TODO",id,deal_id:deal,turns_ago:1}]
+    });
+    expect(r.body.actions).toMatchObject([{todoChangeDue:{todoId:id}}]);
+    expect(r.body.doneReply || r.body.reply || "").toContain("下午三點");
+  });
+
+  it("已完成的寄合約被模型換成寄送合約也不能新增", async () => {
+    const model = scriptedModel(() => [finish("加好了。", {actions:[
+      {action:"todo.changeDue",fields:{target:"t1",dueWords:"明天",dueDate:taipeiDue(1)}},
+      {action:"todo.add",fields:{brandName:"晴禾選品",text:"寄送合約",dueWords:"明天",dueDate:taipeiDue(1)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品");
+    const deal = await dueDeal(model.app,who,who.brands[0]!);
+    const id = await dueTodo(model.app,who,deal,"寄合約",taipeiDue(3));
+    await call(model.app,"POST",`/v1/todos/${id}/actions`,{token:who.token,json:{
+      mutation:{workspace_id:who.workspace,entity_id:id,base_revision:"1",client_mutation_id:"cm_review_done"},
+      kind:"TODO_ACTION_KIND_COMPLETE"
+    }});
+    const r = await askDue(model.app,who,"晴禾選品寄送合約那件改到明天",{
+      recent_cards:[{kind:"CHAT_CARD_KIND_TODO",id,deal_id:deal,turns_ago:1}]
+    });
+    expect(r.body.reply).toContain("已完成");
+    expect(r.body.actions ?? []).toEqual([]);
+  });
+
+  it("改期拒絕其他工作區的待辦", async () => {
+    const app = makeApp();
+    const a = await dueAccount(app,"山嵐");
+    const b = await dueAccount(app,"晴禾");
+    const d = await dueDeal(app,a,a.brands[0]!);
+    const id = await dueTodo(app,a,d,"寄樣品",taipeiDue(2));
+    for (const workspace_id of [a.workspace,b.workspace]) {
+      const r = await call(app,"POST",`/v1/todos/${id}/actions`,{token:b.token,json:{
+        mutation:{workspace_id,entity_id:id,base_revision:"1",client_mutation_id:"cm_review_tenant"},
+        kind:"TODO_ACTION_KIND_REPLY",due_date:taipeiDue(1)
+      }});
+      expect([400,403,404]).toContain(r.status);
+    }
+  });
 });

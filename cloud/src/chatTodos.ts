@@ -51,16 +51,63 @@ export function timeWordsOf(typedTime: string, words: string): string {
   return TIME_WORD.exec(words)?.[0]?.trim() ?? (TIME_PERIOD.test(words) ? words.trim() : "");
 }
 
+/**
+ * 模型只摘出日期（dueWords 沒帶時刻）時，看使用者當句期限原話附近有沒有講時刻。
+ * 只在 dueWords 出現的那個小句裡找，避免把另一件事的時刻算到這一件。
+ */
+export function timeWordsInUserText(typedTime: string, words: string, userText: string): string {
+  const direct = timeWordsOf(typedTime, words);
+  if (direct !== "" || words === "") return direct;
+  const breaks = /[，,。；;！!？?\n]/;
+  let from = 0;
+  while (true) {
+    const at = userText.indexOf(words, from);
+    if (at < 0) return "";
+    let start = at;
+    while (start > 0 && !breaks.test(userText[start - 1] ?? "")) start -= 1;
+    let end = at + words.length;
+    while (end < userText.length && !breaks.test(userText[end] ?? "")) end += 1;
+    const clause = userText.slice(start, end);
+    const found = TIME_WORD.exec(clause)?.[0]?.trim() ?? TIME_PERIOD.exec(clause)?.[0] ?? "";
+    if (found !== "") return found;
+    from = at + words.length;
+  }
+}
+
 export const timeDroppedReply = (words: string): string => `待辦只記日期，「${words}」的時刻沒有記到。`;
 
+export interface FailedDueInfo {
+  /** 指到的那一件還在不在（不在或不是待辦時分不清是不是替代，整批新增都先擋下並明說）。 */
+  readonly known: boolean;
+  readonly brandIds: readonly string[];
+  readonly text: string;
+}
+
+/** 同一件事的模型改寫（例如「寄合約」寫成「寄送合約」）也算同一件。 */
+function similarWords(left: string, right: string): boolean {
+  const a = [...fold(left).replace(/[^\p{L}\p{N}]/gu, "")];
+  const b = [...fold(right).replace(/[^\p{L}\p{N}]/gu, "")];
+  if (a.length === 0 || b.length === 0) return false;
+  const counts = new Map<string, number>();
+  for (const char of a) counts.set(char, (counts.get(char) ?? 0) + 1);
+  let common = 0;
+  for (const char of b) {
+    const left = counts.get(char) ?? 0;
+    if (left > 0) {
+      common += 1;
+      counts.set(char, left - 1);
+    }
+  }
+  return common * 5 >= Math.min(a.length, b.length) * 3;
+}
+
 /**
- * 票 #521：改期失敗時，只擋「拿同一件事的新增代替」；同一句真的另外要記的待辦照留。
+ * 票 #521：改期失敗時，只擋「同一品牌、同一件事的新增代替」；不同品牌或不同事情的照留。
  * 被擋下的新增要回報是哪一件，不能默默少一件。
  */
-export function splitSubstituteAdds<T extends { readonly action: string; readonly text?: string }>(
-  actions: readonly T[],
-  failedDueTexts: readonly string[],
-): { readonly kept: T[]; readonly dropped: string[] } {
+export function splitSubstituteAdds<
+  T extends { readonly action: string; readonly brand?: { readonly brandId?: string; readonly newName?: string }; readonly text?: string },
+>(actions: readonly T[], failedDues: readonly FailedDueInfo[]): { readonly kept: T[]; readonly dropped: string[] } {
   const kept: T[] = [];
   const dropped: string[] = [];
   for (const action of actions) {
@@ -68,12 +115,13 @@ export function splitSubstituteAdds<T extends { readonly action: string; readonl
       kept.push(action);
       continue;
     }
-    const add = fold(action.text);
-    const substitute = failedDueTexts.some((failed) => {
-      const target = fold(failed);
-      return target !== "" && add !== "" && (target === add || target.includes(add) || add.includes(target));
+    const text = action.text;
+    const addBrand = action.brand?.brandId ?? "";
+    const substitute = failedDues.some((failed) => {
+      if (!failed.known) return true;
+      return addBrand !== "" && failed.brandIds.includes(addBrand) && similarWords(failed.text, text);
     });
-    if (substitute) dropped.push(action.text);
+    if (substitute) dropped.push(text);
     else kept.push(action);
   }
   return { kept, dropped };
