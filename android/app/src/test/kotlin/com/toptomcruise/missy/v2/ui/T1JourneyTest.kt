@@ -98,6 +98,7 @@ import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.designsystem.SNACKBAR_TIMER_TAG
+import com.toptomcruise.missy.v2.designsystem.noOrphan
 import com.toptomcruise.missy.v2.letter
 import com.toptomcruise.missy.v2.letterParagraph
 import com.toptomcruise.missy.v2.pendingQuestion
@@ -364,6 +365,42 @@ class T1JourneyTest {
         compose.onNode(hasText("復原") and hasClickAction()).performClick()
         compose.waitForIdle()
         assertEquals(mapOf("甲聽錯" to "甲寫法", "乙聽錯" to "乙寫法"), terms())
+    }
+
+    /** 票 #552：改錯字只剩右上角 ✕ 能不改就走；打好的新詞與那一句的改動都不寫進逐字稿。 */
+    @Test
+    fun termEditorCloseIconDiscardsTheCorrection() {
+        journey.seedReadyDraft()
+        val recordingId = journey.draft.recordingId
+        val first = journey.lines().size
+        listOf("甲乙門市先導入", "甲乙門市的預算下週定").forEachIndexed { index, text ->
+            journey.vault.appendTranscriptLine(
+                recordingId = recordingId,
+                ordinal = first + index,
+                segmentIndex = 0,
+                speakerLabel = "講者 1",
+                startMs = 90_000L + index * 1_000L,
+                endMs = 90_500L + index * 1_000L,
+                text = text,
+            )
+        }
+        fun texts() = journey.vault.transcriptLines(recordingId).map { it.text }
+        val before = texts()
+        showJourney()
+        openSeededDraft(DraftTab.Transcript)
+        waitForText(noOrphan("甲乙門市先導入"))
+        compose.onNode(hasText(noOrphan("甲乙門市先導入"))).performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
+        compose.onNode(hasSetTextAction()).performTextReplacement("丙丁門市先導入")
+        compose.onNode(hasText(noOrphan("完成")) and hasClickAction()).performScrollTo().performClick()
+        waitForText(noOrphan("改錯字"))
+
+        compose.onAllNodes(hasText(noOrphan("取消")) and hasClickAction()).assertCountEquals(0)
+        compose.onNode(hasContentDescription("不改，關閉") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        compose.onAllNodes(hasText(noOrphan("改錯字"))).assertCountEquals(0)
+        assertEquals(before, texts())
     }
 
     private fun Draft.withTerminologySuggestion(
