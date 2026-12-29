@@ -1370,6 +1370,8 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_2")
         waitTag("todo-receipt:todo_fri")
         assertFalse("重開後不重複蓋章", existsTag("todo-stamp:todo_fri"))
+        // 票 #538：重開後它是舊事實，收在「還有 N 件」裡，點開還在。
+        compose.onNodeWithTag("facts-toggle").performScrollTo().performClick()
         waitTag("fact-supplement:bfact_sugg_1_0")
         assertEquals("重開不重複套用", 1, api.updateApplyCalls.size)
         clock.now += 4_000
