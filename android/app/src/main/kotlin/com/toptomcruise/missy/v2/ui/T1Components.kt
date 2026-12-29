@@ -169,6 +169,9 @@ fun TopBar(
     onArmed: (() -> Unit)? = null,
     /** 票 #233：通話草稿頁的 48dp ⋯ 更多動作（放在待錄 chip 前）。 */
     onMore: (() -> Unit)? = null,
+    /** 票 #536：內頁右上角 ⋯ 選單，跟卡片長按選單共用同一組動作。 */
+    moreMenu: List<CardMenuItem> = emptyList(),
+    moreDescription: String = "更多動作",
 ) {
     Row(
         modifier = Modifier
@@ -192,7 +195,11 @@ fun TopBar(
                 .semantics { heading() },
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            onMore?.let { T1MoreIcon(onClick = it, description = "草稿更多動作") }
+            if (moreMenu.isNotEmpty()) {
+                TopBarOverflowMenu(moreMenu, description = moreDescription)
+            } else {
+                onMore?.let { T1MoreIcon(onClick = it, description = "草稿更多動作") }
+            }
             onRecheck?.let {
                 T1IconButton("重新確認助手狀態", it) {
                     Icon(Icons.Rounded.Refresh, contentDescription = null, tint = MissyColors.textPrimary)

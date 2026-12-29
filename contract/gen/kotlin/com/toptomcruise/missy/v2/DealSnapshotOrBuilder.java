@@ -339,4 +339,48 @@ public interface DealSnapshotOrBuilder extends
    */
   com.toptomcruise.missy.v2.MailRecordOrBuilder getMailsOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 票 #509：Missy 直接記到這一案的項目，附原話與復原狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 12 [json_name = "autoActions"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.DraftAutoAction> 
+      getAutoActionsList();
+  /**
+   * <pre>
+   * 票 #509：Missy 直接記到這一案的項目，附原話與復原狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 12 [json_name = "autoActions"];</code>
+   */
+  com.toptomcruise.missy.v2.DraftAutoAction getAutoActions(int index);
+  /**
+   * <pre>
+   * 票 #509：Missy 直接記到這一案的項目，附原話與復原狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 12 [json_name = "autoActions"];</code>
+   */
+  int getAutoActionsCount();
+  /**
+   * <pre>
+   * 票 #509：Missy 直接記到這一案的項目，附原話與復原狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 12 [json_name = "autoActions"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.DraftAutoActionOrBuilder> 
+      getAutoActionsOrBuilderList();
+  /**
+   * <pre>
+   * 票 #509：Missy 直接記到這一案的項目，附原話與復原狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 12 [json_name = "autoActions"];</code>
+   */
+  com.toptomcruise.missy.v2.DraftAutoActionOrBuilder getAutoActionsOrBuilder(
+      int index);
 }

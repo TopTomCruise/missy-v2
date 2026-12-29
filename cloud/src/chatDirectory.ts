@@ -90,6 +90,8 @@ export interface ChatRecord extends ChatRecordRef {
   readonly dealName: string;
   readonly draftId: string;
   readonly due: string;
+  readonly dueAt: string;
+  readonly revision: number;
   readonly done: boolean;
 }
 
@@ -206,7 +208,7 @@ export function queryContacts(sql: SqlExecutor, brands: readonly BrandName[], qu
 /** 照順序回每一筆現在的樣子；這個帳號沒有的、刪掉的是 null。 */
 export function queryRecords(sql: SqlExecutor, brands: readonly BrandName[], refs: readonly ChatRecordRef[]): (ChatRecord | null)[] {
   const names = new Map(brands.map((brand) => [brand.brandId, brand.displayName]));
-  const blank = { dealId: "", dealName: "", draftId: "", due: "", done: false };
+  const blank = { dealId: "", dealName: "", draftId: "", due: "", dueAt: "", revision: 0, done: false };
   const at = (ref: ChatRecordRef, name: string, brandIds: readonly string[], rest: Partial<ChatRecord> = {}): ChatRecord => {
     const own = brandIds.filter((id) => names.has(id));
     return { ...blank, ...ref, name, brandIds: own, brandNames: own.flatMap((id) => names.get(id) ?? []), ...rest };
@@ -232,7 +234,7 @@ export function queryRecords(sql: SqlExecutor, brands: readonly BrandName[], ref
       case "todo": {
         const hit = todoById(sql, ref.id);
         if (hit === null) return null;
-        const rest = { dealId: hit.dealId, dealName: hit.dealName, draftId: hit.draftId, due: hit.dueDate, done: hit.done };
+        const rest = { dealId: hit.dealId, dealName: hit.dealName, draftId: hit.draftId, due: hit.dueDate, dueAt: hit.dueAt, revision: hit.revision, done: hit.done };
         return at(ref, hit.text, [hit.brandId], rest);
       }
       case "watch": {

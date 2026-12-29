@@ -5,7 +5,10 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import com.toptomcruise.missy.v2.AssignDraft
 import com.toptomcruise.missy.v2.AssignDraftTodoDeal
 import com.toptomcruise.missy.v2.AssignDraftTodoDealResult
+import com.toptomcruise.missy.v2.DraftAutoAction
+import com.toptomcruise.missy.v2.DraftAutoActionKind
 import com.toptomcruise.missy.v2.DraftAutoAssignmentState
+import com.toptomcruise.missy.v2.DraftAutoState
 import com.toptomcruise.missy.v2.DraftAutoUndoScope
 import com.toptomcruise.missy.v2.TodoAutoState
 import com.toptomcruise.missy.v2.UndoDraftAutoActions
@@ -54,6 +57,7 @@ import com.toptomcruise.missy.v2.DraftAssignmentTarget
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoDue
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
@@ -114,7 +118,7 @@ class DealFakeCloud(
 
     val assignCalls = mutableListOf<AssignCall>()
     val appliedAssignments = mutableListOf<String>()
-    data class UndoAutoCall(val draftId: String, val clientMutationId: String, val baseRevision: Long, val scope: DraftAutoUndoScope, val todoId: String, val bodyJson: String)
+    data class UndoAutoCall(val draftId: String, val clientMutationId: String, val baseRevision: Long, val scope: DraftAutoUndoScope, val todoId: String, val bodyJson: String, val itemId: String = "")
     val undoAutoCalls = mutableListOf<UndoAutoCall>()
     private val undoAutoReceipts = mutableMapOf<String, UndoDraftAutoActionsResult>()
     var dropNextUndoAutoResponse = false
@@ -284,6 +288,21 @@ class DealFakeCloud(
     /** 這一句內容的待辦雲端不收（票 #420：好幾筆裡一筆失敗）。 */
     var rejectTodoText: String? = null
 
+    /** 票 #521：對話已讀懂的改期限（帶 due_date／due_at／clear_due）走這裡；記錄呼叫、版本鎖與重放。 */
+    val dueChangeCalls = mutableListOf<Triple<String, Long, String>>()
+    var dueChangeGate: CompletableDeferred<Unit>? = null
+    var dropNextDueResponse = false
+    private val dueReceipts = mutableMapOf<String, Receipt>()
+
+    /** 另一台手機先改了那一件：伺服器版號前進。 */
+    fun advanceTodoExternally(todoId: String, change: (TodoCard.Builder) -> Unit) {
+        val dealId = dealTodos.entries.first { (_, list) -> list.any { it.todoId == todoId } }.key
+        val current = dealTodos.getValue(dealId).first { it.todoId == todoId }
+        val next = current.toBuilder().setRevision(current.revision + 1)
+        change(next)
+        replaceTodo(next.build())
+    }
+
     fun todosOf(dealId: String): List<TodoCard> = dealTodos[dealId].orEmpty()
 
     fun replaceTodo(todo: TodoCard) {
@@ -298,6 +317,50 @@ class DealFakeCloud(
         if (mutation.route != MutationRoute.TODO_ACTION || todo == null) return fallback.sendMutation(mutation)
         if (offline) throw ApiException.network(IOException("offline"))
         val action = TodoAction.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
+        val resolvedDue = action.kind == TodoActionKind.TODO_ACTION_KIND_REPLY &&
+            (action.dueDate.isNotEmpty() || action.hasDueAt() || action.clearDue)
+        if (resolvedDue) {
+            dueChangeCalls += Triple(action.mutation.clientMutationId, action.mutation.baseRevision, action.dueDate.ifEmpty { if (action.clearDue) "clear" else action.dueAt.toString() })
+            dueChangeGate?.await()
+            dueReceipts[action.mutation.clientMutationId]?.let { receipt ->
+                if (dropNextDueResponse) {
+                    dropNextDueResponse = false
+                    throw ApiException.network(IOException("lost"))
+                }
+                return receipt
+            }
+            val conflict = mutation.baseRevision != todo.revision || todo.state == TodoState.TODO_STATE_DONE || todo.state == TodoState.TODO_STATE_DISMISSED
+            val receipt = if (conflict) {
+                Receipt.newBuilder()
+                    .setWorkspaceId("ws_test")
+                    .setMutation(action.mutation)
+                    .setStatus(ReceiptStatus.RECEIPT_STATUS_CONFLICT)
+                    .setRevision(todo.revision)
+                    .build()
+            } else {
+                val due = TodoDue.newBuilder().setSource(TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY)
+                if (action.clearDue) {
+                    due.state = TodoDueState.TODO_DUE_STATE_PENDING
+                } else {
+                    due.state = TodoDueState.TODO_DUE_STATE_FIXED
+                    if (action.hasDueAt()) due.dueAt = action.dueAt else due.dueDate = action.dueDate
+                }
+                val next = todo.toBuilder().setDue(due).setRevision(todo.revision + 1).build()
+                replaceTodo(next)
+                Receipt.newBuilder()
+                    .setWorkspaceId("ws_test")
+                    .setMutation(action.mutation)
+                    .setStatus(ReceiptStatus.RECEIPT_STATUS_APPLIED)
+                    .setRevision(next.revision)
+                    .build()
+            }
+            dueReceipts[action.mutation.clientMutationId] = receipt
+            if (dropNextDueResponse) {
+                dropNextDueResponse = false
+                throw ApiException.network(IOException("lost"))
+            }
+            return receipt
+        }
         val next = todo.toBuilder().setRevision(todo.revision + 1)
         when (action.kind) {
             TodoActionKind.TODO_ACTION_KIND_COMPLETE -> next.state = TodoState.TODO_STATE_DONE
@@ -629,6 +692,20 @@ class DealFakeCloud(
             } else {
                 val changed = if (deal.stage == body.stage) deal else changedStage(deal, body.stage)
                 serverDeals[dealId] = changed
+                for (draft in serverDrafts.values.filter { it.dealId == dealId }) {
+                    val actions = draft.autoActionsList.map { action ->
+                        if (action.kind != DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_STAGE) return@map action
+                        when (action.state) {
+                            DraftAutoState.DRAFT_AUTO_STATE_PENDING -> action.toBuilder().setState(DraftAutoState.DRAFT_AUTO_STATE_SUPERSEDED).build()
+                            DraftAutoState.DRAFT_AUTO_STATE_APPLIED ->
+                                action.toBuilder().setState(
+                                    if (action.stage == body.stage.number) DraftAutoState.DRAFT_AUTO_STATE_SUPERSEDED else DraftAutoState.DRAFT_AUTO_STATE_KEPT,
+                                ).build()
+                            else -> action
+                        }
+                    }
+                    serverDrafts[draft.draftId] = draft.toBuilder().clearAutoActions().addAllAutoActions(actions).build()
+                }
                 dealWriteResult(clientId, dealId, ReceiptStatus.RECEIPT_STATUS_APPLIED, changed)
             }.also { dealWriteReceipts[clientId] = it }
         }
@@ -791,6 +868,9 @@ class DealFakeCloud(
             .setDeal(deal)
             .build()
 
+    private fun autoActionsForDeal(dealId: String): List<DraftAutoAction> =
+        serverDrafts.values.filter { it.dealId == dealId }.flatMap { it.autoActionsList }
+
     fun snapshot(dealId: String): DealSnapshot {
         val deal = serverDeals[dealId] ?: error("沒有這個商機 $dealId")
         val draftIds = serverDrafts.values.filter { draft ->
@@ -826,6 +906,7 @@ class DealFakeCloud(
             .addAllAppliedUpdates(appliedUpdates[dealId].orEmpty())
             .apply { serverCloses[dealId]?.let { expectedClose = it } }
             .apply { serverProgress[dealId]?.let { progress = it } }
+            .addAllAutoActions(autoActionsForDeal(dealId))
             .build()
     }
 
@@ -869,7 +950,7 @@ class DealFakeCloud(
         val body = UndoDraftAutoActions.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
         val clientId = body.mutation.clientMutationId
         val baseRevision = body.mutation.baseRevision
-        undoAutoCalls += UndoAutoCall(draftId, clientId, baseRevision, body.scope, body.todoId, bodyJson)
+        undoAutoCalls += UndoAutoCall(draftId, clientId, baseRevision, body.scope, body.todoId, bodyJson, body.itemId)
         if (offline) throw ApiException.network(IOException("offline"))
         undoAutoReceipts[clientId]?.let { cached ->
             if (dropNextUndoAutoResponse) {
@@ -960,15 +1041,76 @@ class DealFakeCloud(
             }
             next
         }
+        var actions = draft.autoActionsList.toMutableList()
+        var fieldKept = 0
+        fun undoFieldAction(action: DraftAutoAction, pendingAllowed: Boolean = false): DraftAutoAction {
+            if (action.state == DraftAutoState.DRAFT_AUTO_STATE_UNDONE) return action
+            if (action.state == DraftAutoState.DRAFT_AUTO_STATE_PENDING && !pendingAllowed) return action
+            if (action.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED || action.state == DraftAutoState.DRAFT_AUTO_STATE_PENDING) {
+                changed = true
+                val dealId = draft.dealId
+                if (action.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS) {
+                    val current = serverProgress[dealId] ?: DealProgress.getDefaultInstance()
+                    val entries = current.entriesList.filterNot { it.itemId == action.itemId }
+                    val candidates = current.candidatesList.map { candidate ->
+                        if (candidate.draftId == draftId && candidate.itemId == action.itemId) {
+                            candidate.toBuilder()
+                                .setState(DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_PENDING)
+                                .setAutoState(DraftAutoState.DRAFT_AUTO_STATE_UNDONE)
+                                .build()
+                        } else candidate
+                    }
+                    serverProgress[dealId] = current.toBuilder()
+                        .setRevision(current.revision + 1)
+                        .clearEntries().addAllEntries(entries)
+                        .clearCandidates().addAllCandidates(candidates)
+                        .build()
+                } else if (action.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_STAGE && action.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED) {
+                    serverDeals[dealId]?.let { deal ->
+                        serverDeals[dealId] = deal.toBuilder().setStage(DealStage.DEAL_STAGE_PROSPECT).setRevision(deal.revision + 1).clearStageHistory().build()
+                    }
+                } else if (action.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE && action.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED) {
+                    val current = serverCloses[dealId] ?: ExpectedClose.getDefaultInstance()
+                    changedClose(dealId, ExpectedClose.newBuilder().setRevision(current.revision).build())
+                }
+                return action.toBuilder().setState(DraftAutoState.DRAFT_AUTO_STATE_UNDONE).build()
+            }
+            if (action.state == DraftAutoState.DRAFT_AUTO_STATE_KEPT) fieldKept += 1
+            return action
+        }
         when (body.scope) {
             DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT -> when (draft.autoAssignmentState) {
-                DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED -> { assignment = DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE; changed = true }
+                DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED -> {
+                    assignment = DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE
+                    changed = true
+                    actions = actions.map { undoFieldAction(it) }.toMutableList()
+                }
                 DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE -> Unit
                 else -> conflict = true
             }
-            DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ALL -> if (draft.autoAssignmentState == DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED) {
-                assignment = DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE
-                changed = true
+            DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ALL -> {
+                if (draft.autoAssignmentState == DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED) {
+                    assignment = DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE
+                    changed = true
+                }
+                actions = actions.map { undoFieldAction(it) }.toMutableList()
+            }
+            DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_PROGRESS -> {
+                val target = actions.firstOrNull { it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS && it.itemId == body.itemId }
+                if (target == null) conflict = true
+                else if (target.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED || target.state == DraftAutoState.DRAFT_AUTO_STATE_PENDING) {
+                    actions = actions.map { if (it == target) undoFieldAction(it) else it }.toMutableList()
+                } else if (target.state == DraftAutoState.DRAFT_AUTO_STATE_KEPT) conflict = true
+            }
+            DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_STAGE -> {
+                val target = actions.firstOrNull { it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_STAGE }
+                if (target != null) actions = actions.map { if (it == target) undoFieldAction(it, pendingAllowed = true) else it }.toMutableList()
+            }
+            DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE -> {
+                val target = actions.firstOrNull { it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE }
+                if (target == null) conflict = true
+                else if (target.state == DraftAutoState.DRAFT_AUTO_STATE_KEPT) conflict = true
+                else actions = actions.map { if (it == target) undoFieldAction(it) else it }.toMutableList()
             }
             DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_TODO -> Unit
             else -> throw ApiException("bad_request", 400, "要指定復原哪一項")
@@ -980,10 +1122,27 @@ class DealFakeCloud(
             return result
         }
         val nextRevision = if (changed) draft.revision + 1 else draft.revision
-        val updated = draft.toBuilder().setAutoAssignmentState(assignment).clearTodos().addAllTodos(todos).setRevision(nextRevision).build()
+        val updated = draft.toBuilder()
+            .setAutoAssignmentState(assignment)
+            .clearTodos().addAllTodos(todos)
+            .clearAutoActions().addAllAutoActions(actions)
+            .setRevision(nextRevision)
+            .build()
         serverDrafts[draftId] = updated
+        val dealId = draft.dealId
         val receipt = buildReceipt(clientId, draftId, ReceiptStatus.RECEIPT_STATUS_APPLIED, nextRevision, baseRevision)
-        val result = UndoDraftAutoActionsResult.newBuilder().setReceipt(receipt).setDraft(updated).setKeptTodoCount(kept).build()
+        val result = UndoDraftAutoActionsResult.newBuilder()
+            .setReceipt(receipt)
+            .setDraft(updated)
+            .setKeptTodoCount(kept)
+            .setKeptCount(kept + fieldKept)
+            .apply {
+                serverDeals[dealId]?.let { setDeal(it) }
+                serverProgress[dealId]?.let { setProgress(it) }
+                serverCloses[dealId]?.let { setExpectedClose(it) }
+                addAllAutoActions(actions)
+            }
+            .build()
         undoAutoReceipts[clientId] = result
         if (dropNextUndoAutoResponse) {
             dropNextUndoAutoResponse = false

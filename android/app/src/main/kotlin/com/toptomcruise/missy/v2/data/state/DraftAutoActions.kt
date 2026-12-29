@@ -6,19 +6,26 @@ import com.toptomcruise.missy.v2.DraftAutoUndoScope
 import com.toptomcruise.missy.v2.MutationRef
 import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.UndoDraftAutoActions
+import com.toptomcruise.missy.v2.data.db.applyDraftAutoUndoResult
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import kotlinx.coroutines.CancellationException
 
 /** 票 #508：復原 Missy 直接做的歸案或自動加入的待辦，只走連網、等雲端回覆才改本機。 */
 sealed interface DraftAutoUndoOutcome {
-    data class Applied(val draft: Draft, val keptTodoCount: Int) : DraftAutoUndoOutcome
+    data class Applied(val draft: Draft, val keptTodoCount: Int, val keptCount: Int = keptTodoCount) : DraftAutoUndoOutcome
     data class Conflict(val draft: Draft?) : DraftAutoUndoOutcome
     data class Failed(val message: String) : DraftAutoUndoOutcome
 }
 
 fun MissyRepository.draftAutoRevision(draftId: String): Long? =
     runCatching { vault.draft(draftId).revision }.getOrNull()
+
+fun MissyRepository.draftAutoDealId(draftId: String): String? =
+    runCatching { vault.draft(draftId).dealId }.getOrNull()?.takeIf { it.isNotBlank() }
+
+suspend fun MissyRepository.refreshDealSnapshot(dealId: String): Boolean =
+    deals?.refreshDeal(dealId) == true
 
 /**
  * 送出一次復原。[clientMutationId] 由呼叫端保留到有結果：回應遺失後同一個 id 重送回同一份結果。
@@ -29,6 +36,7 @@ suspend fun MissyRepository.undoDraftAutoAction(
     scope: DraftAutoUndoScope,
     todoId: String,
     clientMutationId: String,
+    itemId: String = "",
 ): DraftAutoUndoOutcome {
     if (!connectivity.isOnlineNow()) return DraftAutoUndoOutcome.Failed("沒有網路，連上後才能復原")
     val api = cloudApi ?: return DraftAutoUndoOutcome.Failed("這個版本的雲端還不能復原")
@@ -44,22 +52,22 @@ suspend fun MissyRepository.undoDraftAutoAction(
                 .build(),
         )
         .setScope(scope)
-        .apply { if (todoId.isNotBlank()) setTodoId(todoId) }
+        .apply {
+            if (todoId.isNotBlank()) setTodoId(todoId)
+            if (itemId.isNotBlank()) setItemId(itemId)
+        }
         .build()
     return try {
         val result = api.undoDraftAutoActions(draftId, ProtoJson.write(body))
         val returned = result.draft
         when (result.receipt.status) {
             ReceiptStatus.RECEIPT_STATUS_APPLIED -> {
-                if (result.hasDraft() && returned.draftId.isNotBlank() && returned.revision >= current.revision) {
-                    vault.transaction { vault.saveDraft(returned) }
-                }
-                DraftAutoUndoOutcome.Applied(returned, result.keptTodoCount)
+                vault.applyDraftAutoUndoResult(result, current.workspaceId.ifBlank { workspaceId }, current.revision)
+                val kept = if (result.keptCount > 0) result.keptCount else result.keptTodoCount
+                DraftAutoUndoOutcome.Applied(returned, result.keptTodoCount, kept)
             }
             ReceiptStatus.RECEIPT_STATUS_CONFLICT -> {
-                if (result.hasDraft() && returned.draftId.isNotBlank() && returned.revision >= current.revision) {
-                    vault.transaction { vault.saveDraft(returned) }
-                }
+                vault.applyDraftAutoUndoResult(result, current.workspaceId.ifBlank { workspaceId }, current.revision)
                 DraftAutoUndoOutcome.Conflict(returned.takeIf { result.hasDraft() && it.draftId.isNotBlank() })
             }
             else -> DraftAutoUndoOutcome.Failed("沒有復原，再試一次")

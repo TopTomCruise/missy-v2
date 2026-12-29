@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { fromJson } from "@bufbuild/protobuf";
 
+import { ChatActionSchema } from "../../contract/gen/ts/missy/v2/chat_pb.js";
 import { createFakeProviders } from "../src/providers/index";
 import type { ChatRequest, FakeLlmOptions } from "../src/providers/llm";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
@@ -43,6 +45,30 @@ async function turn(app: ReturnType<typeof makeApp>, messages: readonly Turn[], 
 const create = (displayName: string, createDuplicate = false) => ({ action: "brand.create", fields: { displayName, createDuplicate } });
 
 describe("POST /v1/chat/turns", () => {
+  it("改待辦期限是新增的 oneof：舊手機忽略不認得的欄位，不讓整包失敗", () => {
+    const parsed = fromJson(ChatActionSchema, {
+      action: "todo.changeDue",
+      todoChangeDue: {
+        todoId: "todo_1",
+        text: "寄樣品",
+        dueDate: "2026-12-23",
+        previousDueDate: "2026-12-20",
+        baseRevision: "2",
+        dealId: "deal_1",
+      },
+    });
+    expect(parsed.action).toBe("todo.changeDue");
+    expect(parsed.fields.case).toBe("todoChangeDue");
+
+    const oldPhone = fromJson(
+      ChatActionSchema,
+      { action: "todo.changeDue", futureUnknownAction: { todoId: "todo_1", dueDate: "2026-12-23" } },
+      { ignoreUnknownFields: true },
+    );
+    expect(oldPhone.action).toBe("todo.changeDue");
+    expect(oldPhone.fields.case).toBeUndefined();
+  });
+
   it("說「新增山霧美業」：回一個型別化的建品牌動作", async () => {
     const app = appSaying({ reply: "", actions: [create("山霧美業")] });
 
@@ -61,7 +87,7 @@ describe("模型回的東西哪些算數", () => {
     const result = await turn(app, [user("新增晴禾選品，再把山霧美業刪掉")]);
 
     expect(result.body.actions).toEqual([{ action: "brand.create", brandCreate: { displayName: "晴禾選品" } }]);
-    expect(result.body.reply).toBe("這件事我還做不到。我目前能開始錄音、新增品牌、改品牌名稱、新增商機、加聯絡人、加待辦、更新商機狀況、幫我盯著。");
+    expect(result.body.reply).toBe("這件事我還做不到。我目前能開始錄音、新增品牌、改品牌名稱、新增商機、加聯絡人、加待辦、改待辦期限、更新商機狀況、幫我盯著。");
   });
 });
 

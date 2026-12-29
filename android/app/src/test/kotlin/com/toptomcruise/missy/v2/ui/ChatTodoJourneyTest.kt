@@ -44,6 +44,7 @@ import com.toptomcruise.missy.v2.ChatContactCreate
 import com.toptomcruise.missy.v2.ChatDealCreate
 import com.toptomcruise.missy.v2.ChatOption
 import com.toptomcruise.missy.v2.ChatTodoAdd
+import com.toptomcruise.missy.v2.ChatTodoChangeDue
 import com.toptomcruise.missy.v2.ChatTurnRequest
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealStage
@@ -149,7 +150,7 @@ class ChatTodoJourneyTest {
         assertSays("加好了。")
         assertSays("商機：週年慶")
         compose.onNodeWithTag("todo-row:$todoId").assertExists()
-        compose.onNodeWithTag("todo-action:REMOVE:$todoId").assertExists()
+        compose.awaitCardAction("todo-action-swipe:$todoId", "移除", available = true)
         assertSays("12月24日")
         assertEquals(deal, vault.todo(todoId)?.dealId)
         assertEquals(1, api.serverDeals.size)
@@ -1801,6 +1802,289 @@ class ChatTodoJourneyTest {
         assertEquals(listOf(second), api.todoCreateCalls.map { it.dealId }.distinct())
         assertTrue(api.todosOf(first).isEmpty())
     }
+
+    // ---------------------------------------------------------------- 票 #521：說改期就改原本那件
+
+    @Test
+    fun 說改期_改原本那件_看得到從哪天改到哪天_可復原() {
+        val (_, deal) = brandWithDeal("週年慶")
+        val todoId = "todo_reschedule"
+        api.seedDeal(api.serverDeals.getValue(deal), todos = listOf(serverTodo(todoId, deal, "寄三份樣品", "2025-12-20")))
+        api.fallback.chatModel = { plan(changeDue(todoId, "寄三份樣品", "2025-12-22", "2025-12-20", 1, deal)) }
+        show()
+        openChat()
+
+        say("把寄三份樣品改到 12/22")
+        settle { exists("chat-todo:$todoId") && count("已從") > 0 && !ui().missy!!.chat.busy }
+
+        assertSays("12月20日（六）")
+        assertSays("12月22日（一）")
+        assertTrue("沒有多新增一件", api.todoCreateCalls.isEmpty())
+        assertEquals(1, api.todosOf(deal).size)
+        assertEquals("2025-12-22", api.todosOf(deal).single().due.dueDate)
+        assertEquals("2025-12-22", vault.todo(todoId)?.due?.dueDate)
+
+        compose.onNode(undoFor(todoId)).performScrollTo().performClick()
+        settle { count("已復原到") > 0 && !ui().missy!!.chat.busy }
+
+        assertSays("12月20日（六）")
+        assertEquals("2025-12-20", api.todosOf(deal).single().due.dueDate)
+        assertEquals("2025-12-20", vault.todo(todoId)?.due?.dueDate)
+        assertEquals(1, api.todosOf(deal).size)
+        assertEquals(0, compose.onAllNodes(hasTag("chat-undo:")).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun 改期回應遺失_再試一次只生效一次() {
+        val (_, deal) = brandWithDeal("週年慶")
+        val todoId = "todo_lost"
+        api.seedDeal(api.serverDeals.getValue(deal), todos = listOf(serverTodo(todoId, deal, "寄三份樣品", "2025-12-20")))
+        api.fallback.chatModel = { plan(changeDue(todoId, "寄三份樣品", "2025-12-22", "2025-12-20", 1, deal)) }
+        api.dropNextDueResponse = true
+        show()
+        openChat()
+
+        say("把寄三份樣品改到 12/22")
+        settle { count("沒有改成") > 0 && !ui().missy!!.chat.busy }
+
+        assertSays("把寄三份樣品改到 12/22")
+        assertEquals("雲端已生效", "2025-12-22", api.todosOf(deal).single().due.dueDate)
+        assertNull("失敗時不先改本機", vault.todo(todoId))
+
+        compose.onNode(hasTag("chat-retry:")).performScrollTo().performClick()
+        settle { exists("chat-todo:$todoId") && count("已從") > 0 && !ui().missy!!.chat.busy }
+
+        assertEquals("2025-12-22", api.todosOf(deal).single().due.dueDate)
+        assertEquals("2025-12-22", vault.todo(todoId)?.due?.dueDate)
+        assertEquals("2", api.todosOf(deal).single().revision.toString())
+        assertEquals(1, api.todosOf(deal).size)
+        assertEquals(1, api.dueChangeCalls.map { it.first }.distinct().size)
+    }
+
+    @Test
+    fun 改期再試一次連點兩下_只送一次() {
+        val (_, deal) = brandWithDeal("週年慶")
+        val todoId = "todo_double"
+        api.seedDeal(api.serverDeals.getValue(deal), todos = listOf(serverTodo(todoId, deal, "寄三份樣品", "2025-12-20")))
+        api.fallback.chatModel = { plan(changeDue(todoId, "寄三份樣品", "2025-12-22", "2025-12-20", 1, deal)) }
+        api.dropNextDueResponse = true
+        show()
+        openChat()
+        say("把寄三份樣品改到 12/22")
+        settle { count("沒有改成") > 0 && !ui().missy!!.chat.busy }
+
+        val gate = CompletableDeferred<Unit>()
+        api.dueChangeGate = gate
+        val retryId = ui().missy!!.chat.items.single { it.retryLabel != null }.id
+        compose.runOnUiThread {
+            presenter.value.retryChat(retryId)
+            presenter.value.retryChat(retryId)
+        }
+        settle { api.dueChangeCalls.size == 2 && ui().missy!!.chat.busy }
+        gate.complete(Unit)
+        settle { exists("chat-todo:$todoId") && count("已從") > 0 && !ui().missy!!.chat.busy }
+
+        assertEquals(2, api.dueChangeCalls.size)
+        assertEquals(1, api.dueChangeCalls.map { it.first }.distinct().size)
+        assertEquals(1, api.todosOf(deal).size)
+        assertEquals("2025-12-22", api.todosOf(deal).single().due.dueDate)
+    }
+
+    @Test
+    fun 別台先改過或完成_不蓋掉_照實說() {
+        val (_, deal) = brandWithDeal("週年慶")
+        val doneTodo = "todo_done_elsewhere"
+        val movedTodo = "todo_moved_elsewhere"
+        api.seedDeal(
+            api.serverDeals.getValue(deal),
+            todos = listOf(
+                serverTodo(doneTodo, deal, "寄合約", "2025-12-20"),
+                serverTodo(movedTodo, deal, "寄報價", "2025-12-20"),
+            ),
+        )
+        api.fallback.chatModel = { request ->
+            val said = request.messagesList.last().text
+            if ("寄合約" in said) {
+                api.advanceTodoExternally(doneTodo) { it.state = TodoState.TODO_STATE_DONE }
+                plan(changeDue(doneTodo, "寄合約", "2025-12-22", "2025-12-20", 1, deal))
+            } else {
+                api.advanceTodoExternally(movedTodo) { it.due = it.due.toBuilder().setDueDate("2025-12-23").build() }
+                plan(changeDue(movedTodo, "寄報價", "2025-12-22", "2025-12-20", 1, deal))
+            }
+        }
+        show()
+        openChat()
+
+        say("把寄合約改到 12/22")
+        settle { count("已完成，沒有改期限") > 0 && !ui().missy!!.chat.busy }
+        assertEquals(TodoState.TODO_STATE_DONE, api.todosOf(deal).first { it.todoId == doneTodo }.state)
+        assertEquals("2025-12-20", api.todosOf(deal).first { it.todoId == doneTodo }.due.dueDate)
+        assertEquals(0, compose.onAllNodes(hasTag("chat-undo:")).fetchSemanticsNodes().size)
+
+        say("把寄報價改到 12/22")
+        settle { count("剛在別處改過，沒有改期限") > 0 && !ui().missy!!.chat.busy }
+        assertEquals("2025-12-23", api.todosOf(deal).first { it.todoId == movedTodo }.due.dueDate)
+        assertEquals("2025-12-23", vault.todo(movedTodo)?.due?.dueDate)
+        assertEquals(2, api.todosOf(deal).size)
+        assertTrue(api.todoCreateCalls.isEmpty())
+    }
+
+    @Test
+    fun 改期斷網_留住那句話_可以再試() {
+        val (_, deal) = brandWithDeal("週年慶")
+        val todoId = "todo_offline"
+        api.seedDeal(api.serverDeals.getValue(deal), todos = listOf(serverTodo(todoId, deal, "寄三份樣品", "2025-12-20")))
+        api.fallback.chatModel = { plan(changeDue(todoId, "寄三份樣品", "2025-12-22", "2025-12-20", 1, deal)) }
+        api.offline = true
+        show()
+        openChat()
+
+        say("把寄三份樣品改到 12/22")
+        settle { count("沒有改成") > 0 && !ui().missy!!.chat.busy }
+        assertSays("把寄三份樣品改到 12/22")
+        assertEquals("2025-12-20", api.todosOf(deal).single().due.dueDate)
+
+        api.offline = false
+        compose.onNode(hasTag("chat-retry:")).performScrollTo().performClick()
+        settle { exists("chat-todo:$todoId") && count("已從") > 0 && !ui().missy!!.chat.busy }
+        assertEquals("2025-12-22", api.todosOf(deal).single().due.dueDate)
+    }
+
+    @Test
+    fun 改期失敗_看得到想改到哪天_不能說成已改好() {
+        val (_, deal) = brandWithDeal("週年慶")
+        val todoId = "todo_failed_note"
+        api.seedDeal(api.serverDeals.getValue(deal), todos = listOf(serverTodo(todoId, deal, "寄三份樣品", "2025-12-20")))
+        api.fallback.chatModel = { plan(changeDue(todoId, "寄三份樣品", "2025-12-22", "2025-12-20", 1, deal)) }
+        api.offline = true
+        show()
+        openChat()
+
+        say("把寄三份樣品改到 12/22")
+        settle { count("沒有改成") > 0 && !ui().missy!!.chat.busy }
+
+        assertSays("想從 12月20日（六）")
+        assertSays("改到 12月22日（一）")
+        assertEquals(0, count("已從"))
+        assertEquals(0, count("已改到"))
+    }
+
+    @Test
+    fun 改期送出中被關掉_重開再送只有一次() {
+        val (_, deal) = brandWithDeal("週年慶")
+        val todoId = "todo_killed"
+        api.seedDeal(api.serverDeals.getValue(deal), todos = listOf(serverTodo(todoId, deal, "寄三份樣品", "2025-12-20")))
+        api.fallback.chatModel = { plan(changeDue(todoId, "寄三份樣品", "2025-12-22", "2025-12-20", 1, deal)) }
+        api.dueChangeGate = CompletableDeferred()
+        show()
+        openChat()
+        say("把寄三份樣品改到 12/22")
+        settle { api.dueChangeCalls.size == 1 }
+        api.dueChangeGate = null
+
+        rebuildPresenter()
+        openChat()
+        settle { count("沒送成功") > 0 }
+        compose.onNode(hasTag("chat-retry:")).performScrollTo().performClick()
+        settle { exists("chat-todo:$todoId") && count("已從") > 0 && !ui().missy!!.chat.busy }
+
+        assertEquals(1, api.todosOf(deal).size)
+        assertEquals("2025-12-22", api.todosOf(deal).single().due.dueDate)
+        assertEquals(2, api.dueChangeCalls.size)
+        assertEquals(1, api.dueChangeCalls.map { it.first }.distinct().size)
+    }
+
+    @Test
+    fun 分不出哪一件_列出待辦卡片_點哪件就改那件() {
+        val (_, deal) = brandWithDeal("週年慶")
+        val first = "todo_pick_a"
+        val second = "todo_pick_b"
+        api.seedDeal(
+            api.serverDeals.getValue(deal),
+            todos = listOf(
+                serverTodo(first, deal, "寄樣品給林經理", "2025-12-20"),
+                serverTodo(second, deal, "寄報價給林經理", "2025-12-21"),
+            ),
+        )
+        api.fallback.chatModel = { request ->
+            if (request.hasPicked()) {
+                plan(changeDue(second, "寄報價給林經理", "2025-12-23", "2025-12-21", 1, deal))
+            } else {
+                asking(
+                    "要改哪一件？",
+                    ChatOption.newBuilder().setCard(ref(first, deal)).build(),
+                    ChatOption.newBuilder().setCard(ref(second, deal)).build(),
+                )
+            }
+        }
+        show()
+        openChat()
+
+        say("寄給林經理的那件改到下週二")
+        settle { exists("chat-todo:$first") && exists("chat-todo:$second") && count("要改哪一件？") > 0 }
+        compose.onNodeWithTag("chat-todo:$second").performScrollTo().performClick()
+        settle { exists("chat-todo:$second") && count("已從") > 0 && !ui().missy!!.chat.busy }
+
+        assertEquals(second, api.fallback.chatCalls.last().picked.id)
+        assertEquals("2025-12-23", api.todosOf(deal).first { it.todoId == second }.due.dueDate)
+        assertEquals("2025-12-20", api.todosOf(deal).first { it.todoId == first }.due.dueDate)
+        assertEquals(2, api.todosOf(deal).size)
+        assertTrue(api.todoCreateCalls.isEmpty())
+    }
+
+    @Test
+    fun 一句改兩件_復原只退回那一件() {
+        val (_, deal) = brandWithDeal("週年慶")
+        val first = "todo_two_a"
+        val second = "todo_two_b"
+        api.seedDeal(
+            api.serverDeals.getValue(deal),
+            todos = listOf(
+                serverTodo(first, deal, "寄樣品", "2025-12-20"),
+                serverTodo(second, deal, "寄報價", "2025-12-20"),
+            ),
+        )
+        api.fallback.chatModel = {
+            plan(
+                changeDue(first, "寄樣品", "2025-12-22", "2025-12-20", 1, deal),
+                changeDue(second, "寄報價", "2025-12-22", "2025-12-20", 1, deal),
+            )
+        }
+        show()
+        openChat()
+
+        say("寄樣品跟寄報價都改到 12/22")
+        settle { ui().missy!!.chat.items.count { it.todo?.canUndo == true } == 2 && !ui().missy!!.chat.busy }
+        val undoId = ui().missy!!.chat.items.first { it.todo?.canUndo == true }.id
+        compose.onNode(hasTestTag("chat-undo:$undoId")).performScrollTo().performClick()
+        settle { count("已復原到") > 0 && !ui().missy!!.chat.busy }
+
+        assertEquals("2025-12-20", api.todosOf(deal).first { it.todoId == first }.due.dueDate)
+        assertEquals("2025-12-22", api.todosOf(deal).first { it.todoId == second }.due.dueDate)
+        assertEquals(1, ui().missy!!.chat.items.count { it.todo?.canUndo == true })
+    }
+
+    private fun changeDue(
+        todoId: String,
+        text: String,
+        dueDate: String,
+        previousDueDate: String,
+        baseRevision: Long,
+        dealId: String,
+        draftId: String = "",
+    ): ChatAction = ChatAction.newBuilder()
+        .setAction("todo.changeDue")
+        .setTodoChangeDue(
+            ChatTodoChangeDue.newBuilder()
+                .setTodoId(todoId)
+                .setText(text)
+                .setDueDate(dueDate)
+                .setPreviousDueDate(previousDueDate)
+                .setBaseRevision(baseRevision)
+                .setDealId(dealId)
+                .setDraftId(draftId),
+        )
+        .build()
 
     private fun brandWithDeal(name: String, stage: DealStage = DealStage.DEAL_STAGE_PROSPECT): Pair<String, String> {
         val brand = knownBrand("山霧美業")

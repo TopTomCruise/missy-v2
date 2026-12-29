@@ -87,6 +87,8 @@ class MissyChatBoundaryDetector : Detector(), SourceCodeScanner {
             "${DATA}deal.DealWriteResult",
             "${DATA}draft.TodoActionAvailability",
             "${DATA}state.DealDataState",
+            // 票 #521：改期限的結果值（成功／衝突／找不到／失敗），不是寫入入口。
+            "${DATA}state.TodoDueWriteResult",
         )
         private val REPOSITORY_READS = setOf("getChat", "chat")
 

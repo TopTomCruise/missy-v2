@@ -124,7 +124,8 @@ class ImportOpportunitiesJourneyTest {
         rule.onNodeWithTag("impopp-quote:impopp_1", useUnmergedTree = true).assertTextContains("報價 80 萬", substring = true)
         savePng("import-opportunities-100")
 
-        rule.onNodeWithTag("impopp-remove:impopp_1").performScrollTo().performClick()
+        rule.longPressCard("impopp-swipe:impopp_1")
+        rule.clickCardMenuItem("移除")
         assertEquals(listOf("impopp_1" to OpportunityActionKind.REMOVE), acted)
     }
 

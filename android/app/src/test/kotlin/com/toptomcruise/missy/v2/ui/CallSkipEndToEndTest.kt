@@ -180,8 +180,9 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
 
         fun markAlways() {
             presenter.openDraftById("draft_hnd_477_first", DraftTab.Summary)
-            compose.waitUntilAtLeastOneExists(hasTestTag("draft-detail-delete"), 10_000)
-            click(hasTestTag("draft-detail-delete"))
+            compose.waitUntilAtLeastOneExists(hasTestTag("topbar-more"), 10_000)
+            compose.openTopBarMenu()
+            compose.clickCardMenuItem("刪除")
             compose.waitUntilAtLeastOneExists(hasTestTag("always-skip"), 5_000)
             click(hasTestTag("always-skip"))
             click(hasTestTag("draft-delete-confirm"))
@@ -256,8 +257,13 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
 
         val presenter = T1Presenter(h.app.account?.repository, h.app.auth, context, presenterScope)
         compose.setContent { MissyTheme { T1AccountHost(h.app.accounts, presenter) } }
-        compose.waitUntilAtLeastOneExists(hasText("略過 2 通未整理的通話"), 10_000)
-        click(hasTestTag("skipped-entry"), scroll = true)
+        compose.waitUntilAtLeastOneExists(hasContentDescription("設定"), 10_000)
+        compose.onAllNodes(hasTestTag("skipped-entry")).assertCountEquals(0)
+        click(hasContentDescription("設定") and hasClickAction())
+        compose.waitUntilAtLeastOneExists(hasTestTag("settings-call-helper"), 5_000)
+        click(hasTestTag("settings-call-helper"), scroll = true)
+        compose.waitUntilAtLeastOneExists(hasTestTag("call-helper-skipped"), 5_000)
+        click(hasTestTag("call-helper-skipped"), scroll = true)
 
         // 設定前：兩個未命名號碼用本機電話號碼分得出，65 秒整是短通話且顯示 1 分 05 秒。
         compose.waitUntilAtLeastOneExists(hasText("0912000101"), 5_000)
@@ -414,7 +420,7 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
             val presenter = hostPresenter
             if (hosting) MissyTheme { T1AccountHost(app.accounts, presenter) }
         }
-        compose.waitUntilAtLeastOneExists(hasText("略過 2 通未整理的通話"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("略過 1 通未整理的通話"), 10_000)
         click(hasTestTag("skipped-entry"), scroll = true)
         click(hasTestTag("skip-always:$hiddenCall"), scroll = true)
         compose.waitUntilAtLeastOneExists(hasText("已設定以後都略過 許雅婷"), 5_000)
@@ -440,9 +446,10 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
         // 標題與按鈕以外沒有任何規則列的來源／時間／原因文字。
         assertFalse(allUiText().any { it.contains("LINE 通話") })
 
-        // 回首頁：只算可見且未到期的一般略過（1 通），不計固定略過。
+        // 回首頁：只剩短通話，不進首頁計數，整列不出現。
         click(hasContentDescription("返回") and hasClickAction())
-        compose.waitUntilAtLeastOneExists(hasText("略過 1 通未整理的通話"), 5_000)
+        compose.waitUntilAtLeastOneExists(hasContentDescription("設定"), 5_000)
+        compose.onAllNodes(hasTestTag("skipped-entry")).assertCountEquals(0)
         assertTrue(allUiText().none { text -> leakTokens.any { token -> token.isNotEmpty() && text.contains(token) } })
 
         // 設定 › 通話自動錄音：同一份規則列，只留身分，無個別明細。
@@ -480,7 +487,8 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
             hostPresenter = newPresenter
             hosting = true
         }
-        compose.waitUntilAtLeastOneExists(hasText("略過 1 通未整理的通話"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasContentDescription("設定"), 10_000)
+        compose.onAllNodes(hasTestTag("skipped-entry")).assertCountEquals(0)
         assertTrue(allUiText().none { text -> leakTokens.any { token -> token.isNotEmpty() && text.contains(token) } })
         click(hasContentDescription("設定") and hasClickAction())
         compose.waitUntilAtLeastOneExists(hasTestTag("settings-call-helper"), 5_000)
@@ -536,7 +544,7 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
 
         val presenter = T1Presenter(h.app.account?.repository, h.app.auth, context, presenterScope)
         compose.setContent { MissyTheme { T1AccountHost(h.app.accounts, presenter) } }
-        compose.waitUntilAtLeastOneExists(hasText("略過 2 通未整理的通話"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("略過 1 通未整理的通話"), 10_000)
         click(hasTestTag("skipped-entry"), scroll = true)
         compose.waitUntilAtLeastOneExists(hasText("已存成聯絡人，不會略過"), 5_000)
         compose.waitUntilAtLeastOneExists(hasText("這個來源不能核實身分，只能單次略過"), 5_000)
@@ -567,6 +575,85 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
         h.app.signIn(HandoffFixtures.WORKSPACE)
         assertTrue(h.app.currentAccount().repository.undoSkipRule(token))
         assertEquals(1, h.account.vault.callSkips.rules().size)
+    }
+
+    @Test
+    fun `首頁排除短通話：只有短通話不出現，加上模型略過後只計模型略過`() {
+        val h = harness(CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL)
+        h.receive("hnd_548_home_short", phone = "0912-000-201", name = "王淑芬", seconds = 52)
+        val presenter = T1Presenter(h.app.account?.repository, h.app.auth, context, presenterScope)
+        compose.setContent { MissyTheme { T1AccountHost(h.app.accounts, presenter) } }
+        compose.waitUntilAtLeastOneExists(hasContentDescription("設定"), 10_000)
+        compose.waitForIdle()
+        assertEquals(0, presenter.ui.value.home.skippedCount)
+        compose.onAllNodes(hasTestTag("skipped-entry")).assertCountEquals(0)
+
+        h.receive("hnd_548_home_model", phone = "0912-000-202", name = "陳怡君", seconds = 70)
+        compose.waitUntilAtLeastOneExists(hasText("略過 1 通未整理的通話"), 10_000)
+        assertEquals(1, presenter.ui.value.home.skippedCount)
+    }
+
+    @Test
+    fun `只有模型略過時首頁照舊顯示一通`() {
+        val h = harness(CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL)
+        h.receive("hnd_548_model_only", phone = "0912-000-203", name = "陳怡君", seconds = 70)
+        val presenter = T1Presenter(h.app.account?.repository, h.app.auth, context, presenterScope)
+        compose.setContent { MissyTheme { T1AccountHost(h.app.accounts, presenter) } }
+        compose.waitUntilAtLeastOneExists(hasText("略過 1 通未整理的通話"), 10_000)
+        assertEquals(1, presenter.ui.value.home.skippedCount)
+    }
+
+    @Test
+    fun `從設定的通話自動錄音進略過清單：空的也打得開，救回短通話照常整理並返回設定`() {
+        val h = harness(CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL)
+        val presenter = T1Presenter(h.app.account?.repository, h.app.auth, context, presenterScope)
+        compose.setContent { MissyTheme { T1AccountHost(h.app.accounts, presenter) } }
+        compose.waitUntilAtLeastOneExists(hasContentDescription("設定"), 10_000)
+        compose.onAllNodes(hasTestTag("skipped-entry")).assertCountEquals(0)
+
+        // 空狀態也打得開，返回回到設定的「通話自動錄音」頁。
+        click(hasContentDescription("設定") and hasClickAction())
+        compose.waitUntilAtLeastOneExists(hasTestTag("settings-call-helper"), 5_000)
+        click(hasTestTag("settings-call-helper"), scroll = true)
+        compose.waitUntilAtLeastOneExists(hasTestTag("call-helper-skipped"), 5_000)
+        click(hasTestTag("call-helper-skipped"), scroll = true)
+        compose.waitUntilAtLeastOneExists(hasText("目前沒有略過的通話"), 5_000)
+        click(hasContentDescription("返回") and hasClickAction())
+        compose.waitUntilAtLeastOneExists(hasTestTag("call-helper-status-card"), 5_000)
+
+        // 收下一通短通話：首頁整列不出現，但從設定進略過清單找得到且可救回。
+        val short = h.receive("hnd_548_rescue_short", phone = "0912-000-204", name = "王淑芬", seconds = 52)
+        assertTrue("短通話沒有送模型", h.cloud.judgements.isEmpty())
+        assertTrue("短通話沒有上傳", h.cloud.uploads.isEmpty())
+        click(hasContentDescription("返回") and hasClickAction())
+        compose.waitUntilAtLeastOneExists(hasTestTag("settings-call-helper"), 5_000)
+        click(hasContentDescription("返回") and hasClickAction())
+        compose.waitUntilAtLeastOneExists(hasContentDescription("設定"), 5_000)
+        compose.onAllNodes(hasTestTag("skipped-entry")).assertCountEquals(0)
+
+        click(hasContentDescription("設定") and hasClickAction())
+        compose.waitUntilAtLeastOneExists(hasTestTag("settings-call-helper"), 5_000)
+        click(hasTestTag("settings-call-helper"), scroll = true)
+        compose.waitUntilAtLeastOneExists(hasTestTag("call-helper-skipped"), 5_000)
+        click(hasTestTag("call-helper-skipped"), scroll = true)
+        compose.waitUntilAtLeastOneExists(hasText("王淑芬"), 5_000)
+        compose.waitUntilAtLeastOneExists(hasText("52 秒"), 5_000)
+        compose.waitUntilAtLeastOneExists(hasText("因短通話略過（65 秒以內）"), 5_000)
+
+        click(hasTestTag("skip-rescue:$short"), scroll = true)
+        awaitIdle { h.account.vault.callSkips.isRescuing(short) }
+        runBlocking { processingWork(h.app.accounts, HandoffFixtures.WORKSPACE, short) }
+        awaitIdle { h.account.vault.draftRow("draft_hnd_548_rescue_short") != null }
+        assertTrue("救回短通話照常上傳", h.cloud.uploads.isNotEmpty())
+        assertTrue("救回短通話不送模型判斷", h.cloud.judgements.isEmpty())
+        compose.waitUntilAtLeastOneExists(hasText("目前沒有略過的通話"), 5_000)
+
+        click(hasContentDescription("返回") and hasClickAction())
+        compose.waitUntilAtLeastOneExists(hasTestTag("call-helper-status-card"), 5_000)
+        assertEquals(T1Screen.CallRecording, presenter.ui.value.screen)
+        click(hasContentDescription("返回") and hasClickAction())
+        compose.waitUntilAtLeastOneExists(hasTestTag("settings-call-helper"), 5_000)
+        assertEquals(T1Screen.Settings, presenter.ui.value.screen)
     }
 
     private fun plain(text: String) = text.replace('\u00A0', ' ').replace("\u2060", "")

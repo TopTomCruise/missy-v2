@@ -96,7 +96,8 @@ class T1HomeProcessingCopyTest {
             node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.contains("等待中") } == true
         }
         compose.onAllNodes(waiting).assertCountEquals(0)
-        compose.onNode(hasText("刪除這筆") and hasClickAction()).performClick()
+        compose.openTopBarMenu()
+        compose.clickCardMenuItem("刪除")
         assertEquals("rec_1", deleted)
     }
 

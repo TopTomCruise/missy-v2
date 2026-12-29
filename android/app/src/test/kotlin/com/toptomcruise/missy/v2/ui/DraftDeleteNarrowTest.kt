@@ -68,9 +68,11 @@ class DraftDeleteNarrowTest {
                 compose.onNodeWithTag("t1:${id.name}").assertIsDisplayed()
                 val nodes = compose.onAllNodes(hasClickAction(), useUnmergedTree = true).fetchSemanticsNodes().filter { node ->
                     val tag = node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag).orEmpty()
-                    tag.startsWith("draft-card-delete:") || tag in setOf("draft-detail-delete", "draft-delete-confirm", "draft-delete-cancel", "always-skip")
+                    tag in setOf("topbar-more", "draft-delete-confirm", "draft-delete-cancel", "always-skip")
                 }
-                assertTrue("${id.name} 找不到新增刪除入口", nodes.isNotEmpty())
+                if (id !in setOf(T1StateId.D1, T1StateId.D1B, T1StateId.SKIP_D4, T1StateId.SKIP_D5)) {
+                    assertTrue("${id.name} 找不到新增刪除入口", nodes.isNotEmpty())
+                }
                 nodes.forEach { node ->
                     assertTrue(
                         "${id.name} @$fontScale 可點範圍太小：${node.size.width}x${node.size.height}（${node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)}）",

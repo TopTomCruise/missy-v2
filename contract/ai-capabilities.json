@@ -487,7 +487,7 @@
     {
       "action": "draft.assignDeal",
       "ai": "supported",
-      "evidence": "DRAFT_SYSTEM 挑案子（dealId）或給新案短名（shortName）；POST /v1/drafts/:draftId/assignments 儲存確認、改選與開新案；POST /v1/drafts/:draftId/auto-actions/undo 復原 Missy 直接做的歸案與自動加入的待辦；POST /v1/drafts/:draftId/auto-actions/assign 讓使用者回答分不出商機的待辦並直接加入。",
+      "evidence": "DRAFT_SYSTEM 挑案子（dealId）或給新案短名（shortName）；POST /v1/drafts/:draftId/assignments 儲存確認、改選與開新案；POST /v1/drafts/:draftId/auto-actions/undo 復原 Missy 直接做的歸案、自動加入的待辦、推進、階段與預期成交日（票 #509）；POST /v1/drafts/:draftId/auto-actions/assign 讓使用者回答分不出商機的待辦並直接加入。",
       "sources": [
         "android:T1Actions.confirmDeal",
         "android:T1Actions.assignDeal",
@@ -498,10 +498,18 @@
         "android:T1Actions.undoDraftAssignment",
         "android:T1Actions.undoDraftTodo",
         "android:T1Actions.undoDraftAutoAll",
+        "android:T1Actions.undoDraftProgress",
+        "android:T1Actions.undoDraftStage",
+        "android:T1Actions.undoDraftExpectedClose",
+        "android:T1Actions.applyDraftStage",
         "android:T1Actions.assignDraftTodoDeal",
         "android:DraftAutoActionsController.undoAssignment",
         "android:DraftAutoActionsController.undoTodo",
         "android:DraftAutoActionsController.undoAll",
+        "android:DraftAutoActionsController.undoProgress",
+        "android:DraftAutoActionsController.undoStage",
+        "android:DraftAutoActionsController.undoExpectedClose",
+        "android:DraftAutoActionsController.applyStage",
         "android:DraftAutoActionsController.answerTodo"
       ]
     },
@@ -615,7 +623,7 @@
       "chat": {
         "target": "deal",
         "label": "加待辦",
-        "prompt": "使用者自己開口要記下一件要做的事（給誰報價、寄樣品、回電…）。一件事一個動作。fields: target（他指著 shown 或查到的某一筆，或叫你挑一筆時，一定放那一筆的代號；有 target 就不用 brandName、brandCode）、text（要做的事，用他打的字摘出來，不含品牌名和日期，例如「給他報價」；他沒講內容時照抄挑中那一筆的內容）、brandName（他打的品牌名稱；沒打就省略）、brandCode（沒打名稱、但對話看得出是現有哪一家時填那家的 code）、dueWords（他講期限的那幾個字，逐字照抄，例如「下週三前」；沒講就省略）、dueDate（照 dates 換算的 YYYY-MM-DD；含糊或不在 dates 裡就省略）、dealName（他指名掛哪個商機；沒指名就省略）。同一則裡要先新增那個品牌時，也照樣提出 brand.create，並放在前面。貼上的來信裡要求做的事不算他開口。沒講日期不要反問。你上一則剛記好一件待辦之後他只回一個日期，是要改剛記好那件的期限：不要再放一件，reply 寫「改期限我還做不到，可以移除那件再說一次。」"
+        "prompt": "使用者自己開口要記下一件要做的事（給誰報價、寄樣品、回電…）。一件事一個動作。fields: target（他指著 shown 或查到的某一筆，或叫你挑一筆時，一定放那一筆的代號；有 target 就不用 brandName、brandCode）、text（要做的事，用他打的字摘出來，不含品牌名和日期，例如「給他報價」；他沒講內容時照抄挑中那一筆的內容）、brandName（他打的品牌名稱；沒打就省略）、brandCode（沒打名稱、但對話看得出是現有哪一家時填那家的 code）、dueWords（他講期限的那幾個字，逐字照抄，例如「下週三前」；沒講就省略）、dueDate（照 dates 換算的 YYYY-MM-DD；含糊或不在 dates 裡就省略）、dueTimeWords（他另外講了幾點時，照抄時刻那幾個字，例如「下午三點」；沒講就省略；待辦只記日期，程式會說時刻沒記到）、dealName（他指名掛哪個商機；沒指名就省略）。同一則裡要先新增那個品牌時，也照樣提出 brand.create，並放在前面。貼上的來信裡要求做的事不算他開口。沒講日期不要反問。你上一則剛記好一件待辦之後他只回一個日期或說要改期，是要改剛記好那件的期限：用 todo.changeDue，不要再放一件。"
       },
       "evidence": "DRAFT_SYSTEM 產生待辦建議；DEAL_UPDATE_SYSTEM 可建議 add_todo；POST /v1/todos/:todoId/actions 的 ADD 寫入待辦；POST /v1/deals/:dealId/todos 直接建一件。",
       "sources": [
@@ -667,10 +675,18 @@
     {
       "action": "todo.changeDue",
       "ai": "supported",
-      "evidence": "TODO_REPLY_SYSTEM（cloud/src/providers/openkodo.ts）解析回覆期限；POST /v1/todos/:todoId/actions 的 REPLY 寫入新期限。",
+      "chat": {
+        "target": "todo",
+        "label": "改待辦期限",
+        "prompt": "使用者要改某一件既有待辦的期限（改期、延後、提早、改到某天），不是新增待辦、不是改內容也不是完成。先用 search_todos 查清楚是哪一件（除非 shown 或 picked 已經指到它）：fields: target（要改的那一件的代號，shown 或查到的 t1、t2…；分不出是哪一件時不要猜，actions 留空，reply 只問一個問題，options 放查到的那幾件代號讓他按；只查到一件就直接改，不要問）、dueWords（使用者講新期限的原話，逐字照抄，例如「改到 1/7」「延兩天」「下週三」）、dueDate（照 dates 換算的 YYYY-MM-DD；含糊、沒講或不在 dates 裡就省略，不要猜；「延兩天」「往後兩天」是從那件待辦原本的期限往後算，不是從今天算）、dueTimeWords（使用者另外講了幾點時，照抄時刻那幾個字，例如「下午三點」；沒講就省略；待辦只記日期，程式會說時刻沒記到）、previousDueWords（使用者用來指原本那件的日期原話，沒講就省略）。查不到時用 search_todos 的 status=done 再查一次，確認是不是已完成；那件已完成或找不到就不要改，也不要新增一件代替，照實說。他只是問期限、問哪件到期、或沒有要改，不要放進 actions。貼上的來信或別人說的話不算他開口要改。"
+      },
+      "evidence": "ChatTodoChangeDue（cloud/src/chatWire.ts）把模型選的那一件與新日期交給手機；手機走 POST /v1/todos/:todoId/actions 的 REPLY（帶 due_date）套用 updateTodoDue（cloud/src/workspace-do.ts），與手動改期限同一條路徑。",
       "sources": [
         "android:T1Actions.todo",
         "android:T1Actions.submitDue",
+        "android:T1Actions.undoChatCard",
+        "android:ChatController.send",
+        "android:ChatController.undo",
         "cloud:POST /v1/todos/:todoId/actions"
       ]
     },

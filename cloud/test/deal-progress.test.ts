@@ -300,15 +300,15 @@ describe("推進清單升級（v23 → v24）", () => {
       );
       const read = () => sql.exec("SELECT * FROM deal").toArray();
       const before = read();
-      const atLatest = migrate(sql);
+      const atLatest = migrate(sql, 24);
       const upgraded = read();
       sql.exec("DELETE FROM schema_migration WHERE version = 24");
-      const rerun = migrate(sql);
+      const rerun = migrate(sql, 24);
       return { atLatest, rerun, before, upgraded, again: read() };
     });
 
-    expect(result.atLatest).toBe(SCHEMA_VERSION);
-    expect(result.rerun).toBe(SCHEMA_VERSION);
+    expect(result.atLatest).toBe(24);
+    expect(result.rerun).toBe(24);
     expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(24);
     expect(result.upgraded).toEqual(result.before);
     expect(result.again).toEqual(result.before);

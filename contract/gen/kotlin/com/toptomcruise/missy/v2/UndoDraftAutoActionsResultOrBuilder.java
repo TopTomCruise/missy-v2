@@ -61,4 +61,139 @@ public interface UndoDraftAutoActionsResultOrBuilder extends
    * @return The keptTodoCount.
    */
   int getKeptTodoCount();
+
+  /**
+   * <pre>
+   * 復原後的商機（沒有商機時省略）
+   * </pre>
+   *
+   * <code>.missy.v2.Deal deal = 4 [json_name = "deal"];</code>
+   * @return Whether the deal field is set.
+   */
+  boolean hasDeal();
+  /**
+   * <pre>
+   * 復原後的商機（沒有商機時省略）
+   * </pre>
+   *
+   * <code>.missy.v2.Deal deal = 4 [json_name = "deal"];</code>
+   * @return The deal.
+   */
+  com.toptomcruise.missy.v2.Deal getDeal();
+  /**
+   * <pre>
+   * 復原後的商機（沒有商機時省略）
+   * </pre>
+   *
+   * <code>.missy.v2.Deal deal = 4 [json_name = "deal"];</code>
+   */
+  com.toptomcruise.missy.v2.DealOrBuilder getDealOrBuilder();
+
+  /**
+   * <pre>
+   * 復原後的推進清單
+   * </pre>
+   *
+   * <code>.missy.v2.DealProgress progress = 5 [json_name = "progress"];</code>
+   * @return Whether the progress field is set.
+   */
+  boolean hasProgress();
+  /**
+   * <pre>
+   * 復原後的推進清單
+   * </pre>
+   *
+   * <code>.missy.v2.DealProgress progress = 5 [json_name = "progress"];</code>
+   * @return The progress.
+   */
+  com.toptomcruise.missy.v2.DealProgress getProgress();
+  /**
+   * <pre>
+   * 復原後的推進清單
+   * </pre>
+   *
+   * <code>.missy.v2.DealProgress progress = 5 [json_name = "progress"];</code>
+   */
+  com.toptomcruise.missy.v2.DealProgressOrBuilder getProgressOrBuilder();
+
+  /**
+   * <pre>
+   * 復原後的預期成交日
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+   * @return Whether the expectedClose field is set.
+   */
+  boolean hasExpectedClose();
+  /**
+   * <pre>
+   * 復原後的預期成交日
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+   * @return The expectedClose.
+   */
+  com.toptomcruise.missy.v2.ExpectedClose getExpectedClose();
+  /**
+   * <pre>
+   * 復原後的預期成交日
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+   */
+  com.toptomcruise.missy.v2.ExpectedCloseOrBuilder getExpectedCloseOrBuilder();
+
+  /**
+   * <pre>
+   * 這份草稿的自動項目狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.DraftAutoAction> 
+      getAutoActionsList();
+  /**
+   * <pre>
+   * 這份草稿的自動項目狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+   */
+  com.toptomcruise.missy.v2.DraftAutoAction getAutoActions(int index);
+  /**
+   * <pre>
+   * 這份草稿的自動項目狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+   */
+  int getAutoActionsCount();
+  /**
+   * <pre>
+   * 這份草稿的自動項目狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.DraftAutoActionOrBuilder> 
+      getAutoActionsOrBuilderList();
+  /**
+   * <pre>
+   * 這份草稿的自動項目狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+   */
+  com.toptomcruise.missy.v2.DraftAutoActionOrBuilder getAutoActionsOrBuilder(
+      int index);
+
+  /**
+   * <pre>
+   * 全部復原時因使用者改過而留下的總件數（含待辦）
+   * </pre>
+   *
+   * <code>int32 kept_count = 8 [json_name = "keptCount"];</code>
+   * @return The keptCount.
+   */
+  int getKeptCount();
 }

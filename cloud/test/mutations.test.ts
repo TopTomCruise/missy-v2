@@ -870,3 +870,165 @@ describe("整封信稿的段落", () => {
     expect(removed.map((item) => item.pendingId)).toEqual(["pd_budget", ""]);
   });
 });
+
+
+describe("待辦改期限（票 #521）：對話已讀懂的期限直接寫，與手動改期限同一條路徑", () => {
+  async function setupDirect() {
+    let modelCalls = 0;
+    const providers = createFakeProviders({
+      llm: {
+        todoReply: () => {
+          modelCalls += 1;
+          return { dueDate: "2026-12-14" };
+        },
+      },
+    });
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp({ providers });
+    const draft = await createDraft(app, token, RECORDING);
+    const todo = draft.todos[0];
+    if (!todo) throw new Error("草稿沒有待辦");
+    return { app, token, workspace, draft, todo, calls: () => modelCalls };
+  }
+
+  const dueBody = (
+    todoId: string,
+    workspace: string,
+    clientMutationId: string,
+    baseRevision: string,
+    extra: Record<string, unknown> = {},
+  ) => ({
+    mutation: mutation(todoId, workspace, clientMutationId, baseRevision),
+    kind: "TODO_ACTION_KIND_REPLY",
+    ...extra,
+  });
+
+  it("帶 due_date 就直接改，不叫期限解析模型；只換期限與來源、文字與狀態不動，日誌不記內容", async () => {
+    const { app, token, workspace, draft, todo, calls } = await setupDirect();
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => logs.push(String(line)));
+    let result: Awaited<ReturnType<typeof call<ReceiptJson>>>;
+    try {
+      result = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+        token,
+        json: dueBody(todo.todoId, workspace, "cm_direct_due", todo.revision, { due_date: "2026-12-23" }),
+      });
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(result.status).toBe(200);
+    expect(result.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(calls()).toBe(0);
+    expect(logs.join("\n")).not.toContain(todo.text);
+    const after = (await getDraft(app, token, draft.draftId)).todos.find((item) => item.todoId === todo.todoId);
+    expect(after?.text).toBe(todo.text);
+    expect(after?.state).toBe(todo.state);
+    expect(after?.revision).toBe("2");
+    expect(after?.due).toMatchObject({
+      state: "TODO_DUE_STATE_FIXED",
+      source: "TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY",
+      dueDate: "2026-12-23",
+    });
+  });
+
+  it("同一個 client_mutation_id 重放拿回同一張回執，只生效一次", async () => {
+    const { app, token, workspace, draft, todo, calls } = await setupDirect();
+    const body = dueBody(todo.todoId, workspace, "cm_direct_replay", todo.revision, { due_date: "2026-12-23" });
+
+    const first = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, { token, json: body });
+    const replay = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, { token, json: body });
+
+    expect(first.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(replay.body).toEqual(first.body);
+    expect(calls()).toBe(0);
+    const after = (await getDraft(app, token, draft.draftId)).todos.find((item) => item.todoId === todo.todoId);
+    expect(after?.revision).toBe("2");
+    expect(after?.due?.dueDate).toBe("2026-12-23");
+  });
+
+  it("別台先改過（版號對不上）：回衝突，不蓋掉新期限", async () => {
+    const { app, token, workspace, draft, todo } = await setupDirect();
+    const first = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: dueBody(todo.todoId, workspace, "cm_direct_first", todo.revision, { due_date: "2026-12-23" }),
+    });
+    expect(first.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    const stale = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: dueBody(todo.todoId, workspace, "cm_direct_stale", todo.revision, { due_date: "2026-12-30" }),
+    });
+
+    expect(stale.body.status).toBe("RECEIPT_STATUS_CONFLICT");
+    const after = (await getDraft(app, token, draft.draftId)).todos.find((item) => item.todoId === todo.todoId);
+    expect(after?.due?.dueDate).toBe("2026-12-23");
+    expect(after?.revision).toBe("2");
+  });
+
+  it("已完成的那件：版號剛好一樣也不改期限，回衝突", async () => {
+    const { app, token, workspace, draft, todo } = await setupDirect();
+    const completed = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: { mutation: mutation(todo.todoId, workspace, "cm_direct_done", todo.revision), kind: "TODO_ACTION_KIND_COMPLETE" },
+    });
+    expect(completed.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    const result = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: dueBody(todo.todoId, workspace, "cm_direct_after_done", "2", { due_date: "2026-12-30" }),
+    });
+
+    expect(result.body.status).toBe("RECEIPT_STATUS_CONFLICT");
+    const after = (await getDraft(app, token, draft.draftId)).todos.find((item) => item.todoId === todo.todoId);
+    expect(after?.state).toBe("TODO_STATE_DONE");
+    expect(after?.due).toEqual(todo.due);
+  });
+
+  it("clear_due 復原到原本沒有期限；due_at 寫入明確時刻", async () => {
+    const { app, token, workspace, draft, todo } = await setupDirect();
+    const dated = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: dueBody(todo.todoId, workspace, "cm_direct_set", todo.revision, { due_date: "2026-12-23" }),
+    });
+    expect(dated.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    const cleared = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: dueBody(todo.todoId, workspace, "cm_direct_clear", "2", { clear_due: true }),
+    });
+    expect(cleared.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const afterClear = (await getDraft(app, token, draft.draftId)).todos.find((item) => item.todoId === todo.todoId);
+    expect(afterClear?.due).toMatchObject({ state: "TODO_DUE_STATE_PENDING", source: "TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY" });
+    expect(afterClear?.due?.dueDate).toBeUndefined();
+    expect(afterClear?.due?.dueAt).toBeUndefined();
+
+    const timed = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: dueBody(todo.todoId, workspace, "cm_direct_time", "3", { due_at: "2026-12-25T07:00:00Z" }),
+    });
+    expect(timed.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const afterTime = (await getDraft(app, token, draft.draftId)).todos.find((item) => item.todoId === todo.todoId);
+    expect(afterTime?.due?.state).toBe("TODO_DUE_STATE_FIXED");
+    expect(Date.parse(afterTime?.due?.dueAt ?? "")).toBe(Date.parse("2026-12-25T07:00:00Z"));
+    expect(afterTime?.due?.dueDate).toBeUndefined();
+  });
+
+  it.each([
+    ["日期格式不對", { due_date: "2026-13-40" }],
+    ["同時給日期和時刻", { due_date: "2026-12-23", due_at: "2026-12-25T07:00:00Z" }],
+    ["清除又給日期", { clear_due: true, due_date: "2026-12-23" }],
+  ])("%s：400，期限與版號都不變", async (_case, extra) => {
+    const { app, token, workspace, draft, todo } = await setupDirect();
+    const result = await call<{ error?: { code?: string } }>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: dueBody(todo.todoId, workspace, "cm_direct_bad", todo.revision, extra),
+    });
+    expect(result.status).toBe(400);
+    expect(result.body.error?.code).toBe("bad_request");
+    const after = (await getDraft(app, token, draft.draftId)).todos.find((item) => item.todoId === todo.todoId);
+    expect(after?.revision).toBe(todo.revision);
+    expect(after?.due).toEqual(todo.due);
+  });
+});

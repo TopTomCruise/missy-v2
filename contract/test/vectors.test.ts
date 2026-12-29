@@ -38,10 +38,13 @@ import {
   SourceAvailabilitySchema,
 } from "../gen/ts/missy/v2/local_source_pb.js";
 import { DraftAutoAssignmentState, DraftSchema } from "../gen/ts/missy/v2/draft_pb.js";
+import { DraftAutoActionKind } from "../gen/ts/missy/v2/auto_action_pb.js";
+import { DraftAutoState } from "../gen/ts/missy/v2/auto_state_pb.js";
 import { TodoAutoState } from "../gen/ts/missy/v2/todo_pb.js";
 import { AssignDraftTodoDealResultSchema, AssignDraftTodoDealSchema, DraftAutoUndoScope, UndoDraftAutoActionsResultSchema, UndoDraftAutoActionsSchema } from "../gen/ts/missy/v2/draft_auto_pb.js";
 import {
   DealSchema,
+  DealSnapshotSchema,
   DraftAssignmentSource,
   DraftAssignmentStatus,
   DraftAssignmentTarget,
@@ -1228,4 +1231,63 @@ test("會後草稿自動歸案與加入待辦：新欄位 additive，舊版仍�
   assert.equal(assignResult.draft?.todos[0]?.autoState, TodoAutoState.ANSWERED);
   assert.equal(assignResult.draft?.todos[0]?.dealId, "deal_qinghe_web");
   assert.equal(assignResult.draft?.todos[0]?.dealShortName, "品牌官網改版");
+});
+
+
+test("會後直接記推進、階段與成交日：新欄位 additive、舊版仍能看與復原", () => {
+  const vector = read("deal-direct-record.json");
+  const expect = vector.expect as Record<string, unknown>;
+  const draft = fromJson(DraftSchema, vector.draft);
+  assert.equal(draft.autoActionsEnabled, true);
+  assert.equal(draft.autoActions.length, 3);
+  assert.deepEqual(draft.autoActions.map((action) => action.kind), [
+    DraftAutoActionKind.PROGRESS,
+    DraftAutoActionKind.STAGE,
+    DraftAutoActionKind.EXPECTED_CLOSE,
+  ]);
+  assert.equal(draft.autoActions[0]?.state, DraftAutoState.APPLIED);
+  assert.equal(draft.autoActions[0]?.itemId, "signing_date");
+  assert.equal(draft.autoActions[0]?.value.case, "term");
+  assert.equal(draft.autoActions[1]?.value.case, "stage");
+  assert.equal(draft.autoActions[2]?.value.case, "text");
+  assert.equal(expect["progress_auto_applied"], DraftAutoState.APPLIED);
+  assert.equal(expect["progress_auto_undone"], DraftAutoState.UNDONE);
+  assert.equal(DraftAutoUndoScope.PROGRESS, expect["scope_progress"]);
+  assert.equal(DraftAutoUndoScope.STAGE, expect["scope_stage"]);
+  assert.equal(DraftAutoUndoScope.EXPECTED_CLOSE, expect["scope_expected_close"]);
+
+  const legacy = fromJson(DraftSchema, vector.legacy_draft);
+  assert.equal(legacy.autoActionsEnabled, false);
+  assert.equal(legacy.autoActions.length, 0);
+  const legacyWithUnknown = fromJson(
+    DraftSchema,
+    { ...(vector.legacy_draft as Record<string, unknown>), futureField: "x" },
+    { ignoreUnknownFields: true },
+  );
+  assert.equal(legacyWithUnknown.autoActions.length, 0);
+  assert.equal(expect["legacy_ignores_new_fields"], true);
+
+  const snapshot = fromJson(DealSnapshotSchema, vector.snapshot);
+  assert.equal(snapshot.deal?.stage, 2);
+  assert.equal(snapshot.progress?.candidates[0]?.state, 2);
+  assert.equal(snapshot.progress?.candidates[0]?.autoState, DraftAutoState.APPLIED);
+  assert.equal(expect["old_app_progress_state"], "DEAL_PROGRESS_CANDIDATE_STATE_CONFIRMED");
+  assert.equal(expect["old_app_can_restore_with_legacy_endpoint"], true);
+  assert.deepEqual(snapshot.autoActions.map((action) => action.kind), [
+    DraftAutoActionKind.PROGRESS,
+    DraftAutoActionKind.STAGE,
+    DraftAutoActionKind.EXPECTED_CLOSE,
+  ]);
+
+  const request = fromJson(UndoDraftAutoActionsSchema, vector.undo_request);
+  assert.equal(request.scope, DraftAutoUndoScope.PROGRESS);
+  assert.equal(request.itemId, "signing_date");
+  const result = fromJson(UndoDraftAutoActionsResultSchema, vector.undo_result);
+  assert.equal(result.receipt?.status, ReceiptStatus.APPLIED);
+  assert.equal(result.draft?.autoActions[0]?.state, DraftAutoState.UNDONE);
+  assert.equal(result.draft?.autoActions[1]?.state, DraftAutoState.APPLIED);
+  assert.equal(result.progress?.candidates[0]?.autoState, DraftAutoState.UNDONE);
+  assert.equal(result.keptCount, 0);
+  const roundTrip = fromJson(UndoDraftAutoActionsResultSchema, toJson(UndoDraftAutoActionsResultSchema, result) as JsonValue);
+  assert.ok(equals(UndoDraftAutoActionsResultSchema, result, roundTrip));
 });

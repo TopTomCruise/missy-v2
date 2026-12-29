@@ -6,6 +6,7 @@
  * 模型只回行號；時間、講者與原話都由這裡查表，不信任模型自己編的時間碼。
  */
 
+import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { DRAFT_PROGRESS_RULES, parseDraftProgress } from "./dealUpdateProgress";
 
 export const MAX_SOURCE_EXCERPT_CHARS = 60;
@@ -74,6 +75,12 @@ export interface PlanParagraph {
  */
 export interface PlanExpectedClose {
   readonly date: string;
+  readonly sourceRef: PlanSourceRef;
+}
+
+/** 票 #509：會議明確講到這一案走到哪一階；成交／未成交仍由人確認。 */
+export interface PlanStage {
+  readonly stage: DealStage;
   readonly sourceRef: PlanSourceRef;
 }
 
@@ -196,6 +203,8 @@ export interface DraftPlan {
   readonly terminologySuggestions: readonly PlanTerminologySuggestion[];
   /** 這場講到的預期成交日和那一行；沒講清楚就沒有。 */
   readonly expectedClose?: PlanExpectedClose;
+  /** 這場明確講到走到哪一階和那一行；沒講清楚就沒有。 */
+  readonly stage?: PlanStage;
   /** 這場講定了清單上哪幾項（票 #413）；沒有就不帶。 */
   readonly progress?: readonly PlanProgress[];
   /** 模型從這個帳號既有品牌選的那一個；留空＝猜不出來（第一次見的品牌）。 */
@@ -252,13 +261,14 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
 - MEDDIC：M 量化指標、E 經濟決策者、D1 決策標準、D2 決策流程、I 痛點、C 內部推手。有原話支持的寫 evidence；會影響推進、但這場沒講清楚的寫 pending，並連到一題待查。
 - 待查：業務需要知道、但逐字稿沒有答案或說得含糊的事。只問真正影響成交或交付的，最重要的排前面；逐字稿已經有答案的不要問。每一題用 confirmable 標記：連到這題、摘要裡留給使用者確認的那一句，必須是「會議裡已經成立、按確認就能整句存成事實」的完整陳述才填 true。那句話只要是在說「尚未確認／待確認／不確定／還沒定」、是問句、占位字或只寫「待補」，都填 false（那句話本身不是事實）。例：「預算由總部核准，但沒說是誰」→ true；「預算與決策者尚未確認」→ false；「預算是誰核准的？」→ false。依語意判斷，不要只看問號。
 - 客戶希望：客戶明確表達希望、要求或期待的內容（例：「希望五店同月上線」）。只寫客戶那邊的期望，不要寫成確定發生的事實，也不要寫業務自己要做的事。一件一張，文字照客戶原意；lines 填最直接講出這件事的那一行。
-- 品牌：使用者訊息會列出這個帳號現有的品牌（id｜顯示名稱）。從裡面挑一個這場對話最相符的，brandId 填它的 id；對不上任何一個就留空字串，不要硬挑，也不要自己編 id。如果逐字稿從頭到尾沒有出現任何品牌或客戶名稱（只說「我們」、「客戶」或「公司」也算沒提到），一律把 brandId 留空字串，不要靠主題、專案名稱、商機名稱、事實內容或關鍵字反推；這時商機的 dealId 與每件待辦的 dealId 也一律留空字串。若這場看起來是第一次見到的新品牌，brandName 給一個 12 字以內的名字建議（客戶自己的名字，不要日期、不要專案名稱）；看不出來就留空字串。brandId 與 brandName 只填一個。
+- 品牌：使用者訊息會列出這個帳號現有的品牌（id｜顯示名稱）。從裡面挑一個這場對話最相符的，brandId 填它的 id；對不上任何一個就留空字串，不要硬挑，也不要自己編 id。如果逐字稿從頭到尾沒有出現任何品牌或客戶名稱（只說「我們」、「客戶」或「公司」也算沒提到），一律把 brandId 留空字串，不要靠主題、專案名稱、商機名稱、事實內容或關鍵字反推；這時商機的 dealId 與每件待辦的 dealId 也一律留空字串。即使待辦內容或商機名稱看起來很像（例如「五家門市」對到「五店擴點」），沒有品牌名時也不要填任何 dealId，不要用關鍵字反推。若這場看起來是第一次見到的新品牌，brandName 給一個 12 字以內的名字建議（客戶自己的名字，不要日期、不要專案名稱）；看不出來就留空字串。brandId 與 brandName 只填一個。
 - 商機：使用者訊息會列出商機（id｜所屬品牌｜短名稱）。從裡面挑一件這場對話最相符的，dealId 填它的 id；對不上任何一件就留空字串，不要硬挑，也不要自己編 id。商機必須屬於你選的那個品牌；選不到品牌就把商機也留空（逐字稿沒提到品牌名而把品牌留空時，即使商機名稱很像也不要選）。若這場看起來是一個新商機，給 shortName 一個 12 字以內的短名稱建議（不要公司名、不要日期）；看不出來就留空字串。
 - 案情：商機底下縮排的是那一案目前的事實（已確認／客戶希望），最新在前；沒有列事實的商機就是還沒有事實。只採用你挑中的那一案的事實，同品牌其他商機的事實不要混進來。客戶希望只是客戶說的期望，不是已確認的事實，不要說成確定會發生；同一件事以最新的那一筆為準，不要拿舊的蓋掉新的；沒列出來的不要自己補。
 - 已刪除待辦：商機底下若列出「已刪除（以後別推這類）」的項目，是使用者刪卡時說過這類不要再建議；只採用你挑中的那一案，新的待辦與重點不要再提同一類的事。其他刪除原因不會列出。
 - 記住的詞：只在逐字稿明顯聽錯專有名詞（品牌、產品、人名、公司名）時，建議使用者記住正確寫法。只建議專有名詞，不要建議一般用語；逐字稿聽得合理就不要建議。最多 3 個；使用者訊息「已記住的詞」清單裡有的不要重複建議。每筆給 term（正確寫法）、heardAs（逐字稿裡聽到／聽錯的寫法，必須出現在逐字稿）、line（寫出 heardAs 的那一行行號）；term 與 heardAs 不能一樣。
 
-- 預期成交日（expectedClose）：逐字稿明確講到這一案哪天成交、簽約或下單，就填日期和那一行：有日期照抄，「下個月中」是下個月 15 日，「一月底前」是一月最後一天，其他相對日期依會議當天換算。只講到月份、季度、年份、快了、再說，或否定、不確定，或是別的事的日期（上線、交貨、開會、寄件、付款），就填 null。這只是多回一個欄位，不影響其他欄位怎麼整理。
+- 預期成交日（expectedClose）：逐字稿明確講到這一案哪天成交、簽約或下單，就填日期和那一行：有日期照抄，「下個月中」是下個月 15 日，「一月底前」是一月最後一天，其他相對日期依會議當天換算。只講到月份、季度、年份、快了、再說，或否定、不確定，或是別的事的日期（上線、交貨、開會、寄件、付款），就填 null。客戶希望、還在考慮、口頭說會簽但沒有日期，都不算明確講到成交日。這只是多回一個欄位，不影響其他欄位怎麼整理。
+- 階段（stage）：只有逐字稿明確講到這一案走到哪一階，才填 stage 和那一行；「已經進入提案／報價階段」是 proposal，「已經進入議價階段」是 negotiation，「簽約了／成交了」是 won，「確定不做／流失了」是 lost。只是做完某個推進項目（例如送了報價、價格談好）不要自行推斷階段；打算、希望、還在考慮、問句、客戶口頭說會簽但沒有日期，也都不要填。階段和推進清單各自獨立：推進清單只記已經做完的項目，stage 只記整案明確講到的階段；看不出來就填 null。won／lost 雲端仍會先問，不會直接改。
 
 - ${DRAFT_PROGRESS_RULES}
 
@@ -280,6 +290,7 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
   "shortName": "",
   "terminologySuggestions": [{"term": "", "heardAs": "", "line": 1}],
   "expectedClose": {"date": "YYYY-MM-DD", "lines": [1]},
+  "stage": {"stage": "prospect|proposal|negotiation|won|lost", "lines": [1]},
   "progress": [{"itemId": "", "value": null, "quote": "", "lines": [1]}]
 }
 pendingKey 對到 pending 的 key；信裡若有一段要等待查才能定，就標上它。全部用台灣繁體中文。`;
@@ -989,6 +1000,28 @@ function parseExpectedClose(value: unknown, lines: readonly DraftTranscriptLine[
   return { date, sourceRef };
 }
 
+const STAGE_NAMES: Readonly<Record<string, DealStage>> = {
+  prospect: DealStage.PROSPECT,
+  proposal: DealStage.PROPOSAL,
+  negotiation: DealStage.NEGOTIATION,
+  won: DealStage.WON,
+  lost: DealStage.LOST,
+};
+
+/** 階段代號、行號都對才收；不擋整份草稿。 */
+function parseStage(value: unknown, lines: readonly DraftTranscriptLine[], dropped: DraftDrop[]): PlanStage | undefined {
+  const entry = asObject(value);
+  if (entry === null) return undefined;
+  const name = asText(entry["stage"])?.toLowerCase() ?? "";
+  const stage = STAGE_NAMES[name];
+  const sourceRef = firstRef(entry["lines"], lines);
+  if (stage === undefined || sourceRef === undefined) {
+    dropped.push({ kind: "stage", reason: stage === undefined ? "invalid_stage" : "missing_source" });
+    return undefined;
+  }
+  return { stage, sourceRef };
+}
+
 /** 和「更新狀況」同一套核對。收不下的只丟那一項。 */
 function parseProgress(value: unknown, lines: readonly DraftTranscriptLine[], dropped: DraftDrop[]): PlanProgress[] {
   const found: PlanProgress[] = [];
@@ -1135,6 +1168,7 @@ export function materializeDraftPlanWithDiagnostics(
   const customerHopes = parseCustomerHopes(root["customerHopes"], lines, dropped);
   const terminologySuggestions = parseTerminologySuggestions(root["terminologySuggestions"], lines, rememberedTerms, dropped);
   const expectedClose = parseExpectedClose(root["expectedClose"], lines, dropped);
+  const stage = parseStage(root["stage"], lines, dropped);
   const progress = parseProgress(root["progress"], lines, dropped);
   // 模型猜的品牌、案子與兩個名稱建議：不合法就當作沒給（丢那一欄），不丢整份草稿。
   const brandId = asText(root["brandId"]) ?? "";
@@ -1158,6 +1192,7 @@ export function materializeDraftPlanWithDiagnostics(
       customerHopes,
       terminologySuggestions,
       ...(expectedClose === undefined ? {} : { expectedClose }),
+      ...(stage === undefined ? {} : { stage }),
       ...(progress.length === 0 ? {} : { progress }),
       // 品牌與案子只收字串，不判斷對不對：由雲端對這個帳號的品牌與品牌底下的案子驗。
       ...(brandId.length === 0 ? {} : { brandId: clip(brandId, 200) }),
