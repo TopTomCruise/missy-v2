@@ -314,8 +314,10 @@ private fun PagerActions(
                 modifier = Modifier.testTag("todo-action:ADD:pager"),
             )
         } else if (unanswered) {
+            // allow-duplicate-button: open 成立時 todo 必不為 null，會進上方分支，不會與第 291 行同時出現
             SecondaryPillButton("結束", onClick = actions::nextPager, modifier = Modifier.testTag("pager-finish-outline"))
         } else {
+            // allow-duplicate-button: open 成立時 todo 必不為 null，會進上方分支，不會與第 291 行同時出現
             PrimaryPillButton("結束", onClick = actions::nextPager, modifier = Modifier.testTag("pager-finish-filled"))
         }
     }
