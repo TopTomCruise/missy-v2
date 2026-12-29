@@ -6,10 +6,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -23,11 +29,13 @@ import com.toptomcruise.missy.v2.data.domain.PROGRESS_ITEMS
 import com.toptomcruise.missy.v2.data.domain.progressTermDisplay
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.noOrphan
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.time.LocalDate
 
 /** 票 #509：會後直接記到商機的推進、階段、預期成交日共用同一張卡。 */
@@ -57,8 +65,7 @@ internal fun autoActionValue(action: DraftAutoAction): String = when (action.kin
         if (phase == null) "階段" else "改成「${phase.label()}」"
     }
     DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE -> {
-        val date = action.text.takeIf { it.isNotBlank() }?.let { runCatching { T1Format.date(LocalDate.parse(it)) }.getOrNull() } ?: action.text
-        "預期成交日：$date"
+        action.text.takeIf { it.isNotBlank() }?.let { runCatching { T1Format.date(LocalDate.parse(it)) }.getOrNull() } ?: action.text
     }
     else -> ""
 }
@@ -161,7 +168,7 @@ internal fun AutoActionCard(
     }
 }
 
-/** 商機頁的「Missy 直接記到這裡」：附原話、不對就一鍵復原。 */
+/** 商機頁的「Missy 直接記到商機」：平常收成一列，點開才看原話與復原；待確認的直接看得到。 */
 @Composable
 internal fun DealAutoActionsSection(deal: DealSummaryView, online: Boolean, busy: Boolean, actions: T1Actions) {
     val shown = deal.autoActions.filter {
@@ -175,11 +182,64 @@ internal fun DealAutoActionsSection(deal: DealSummaryView, online: Boolean, busy
             )
     }
     if (shown.isEmpty()) return
+    val pending = shown.filter { it.state == DraftAutoState.DRAFT_AUTO_STATE_PENDING }
+    val rest = shown.filter { it.state != DraftAutoState.DRAFT_AUTO_STATE_PENDING }
+    val applied = shown.count { it.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED }
+    var expanded by remember(deal.dealId) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().testTag("deal-auto-actions"),
-        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
-        T1Text("Missy 直接記到商機", MissyType.label, MissyColors.textSecondary, Modifier.padding(top = MissySpacing.x8))
-        shown.forEach { action -> AutoActionCard(action, online, busy, actions) }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(MissyRadii.card))
+                .background(MissyColors.raised)
+                .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
+                .padding(MissySpacing.x16)
+                .testTag("deal-auto-summary"),
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+                    T1Text("Missy 直接記到商機", MissyType.label, MissyColors.textSecondary)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+                    ) {
+                        if (applied > 0) {
+                            androidx.compose.foundation.layout.Box(Modifier.testTag("deal-auto-field-count")) {
+                                Chip("${numberWithUnit(applied, "項")}已記到商機", MissyColors.doneTint, MissyColors.done)
+                            }
+                        }
+                        if (pending.isNotEmpty()) {
+                            androidx.compose.foundation.layout.Box(Modifier.testTag("deal-auto-pending-count")) {
+                                Chip("${numberWithUnit(pending.size, "件")}待確認", MissyColors.highlighterTint, MissyColors.highlighterText)
+                            }
+                        }
+                    }
+                }
+                if (rest.isNotEmpty()) {
+                    SmallPillButton(
+                        if (expanded) "收起" else "看細節",
+                        onClick = { expanded = !expanded },
+                        modifier = Modifier.testTag("deal-auto-expand"),
+                    )
+                }
+            }
+        }
+        MissyFoldContainer(expanded = rest.isNotEmpty() && expanded) {
+            Column(
+                Modifier.fillMaxWidth().testTag("deal-auto-details"),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+            ) {
+                rest.forEach { action -> AutoActionCard(action, online, busy, actions) }
+            }
+        }
+        pending.forEach { action -> AutoActionCard(action, online, busy, actions) }
     }
 }

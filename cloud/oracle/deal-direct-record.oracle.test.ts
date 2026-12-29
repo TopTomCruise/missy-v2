@@ -291,7 +291,7 @@ const closeArb = fc.record({
   dealClosed: fc.boolean(),
   humanDateSet: fc.boolean(),
   currentMatchesEstimate: fc.boolean(),
-  alreadyAppliedAtRevision: fc.boolean(),
+  alreadyApplied: fc.boolean(),
 });
 
 type CloseInput = {
@@ -300,7 +300,7 @@ type CloseInput = {
   readonly dealClosed: boolean;
   readonly humanDateSet: boolean;
   readonly currentMatchesEstimate: boolean;
-  readonly alreadyAppliedAtRevision: boolean;
+  readonly alreadyApplied: boolean;
 };
 
 function closeReference(input: CloseInput): string {
@@ -310,7 +310,7 @@ function closeReference(input: CloseInput): string {
     !input.dealClosed &&
     !input.humanDateSet &&
     input.currentMatchesEstimate &&
-    !input.alreadyAppliedAtRevision;
+    !input.alreadyApplied;
   return apply ? "apply" : "skip";
 }
 

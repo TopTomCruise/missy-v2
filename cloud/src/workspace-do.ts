@@ -300,6 +300,7 @@ interface DealRow {
   shortName: string;
   stage: DealStage;
   stageHuman: boolean;
+  stageRevision: number;
   notesRevision: number;
   revision: number;
   createdAt: string;
@@ -3311,7 +3312,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const rows = this.sql()
       .exec(
         `SELECT deal.deal_id AS deal_id, deal.brand_id AS brand_id, deal.short_name AS short_name,
-                deal.stage AS stage, deal.stage_human AS stage_human, deal.notes_revision AS notes_revision, deal.revision AS revision,
+                deal.stage AS stage, deal.stage_human AS stage_human, deal.stage_revision AS stage_revision, deal.notes_revision AS notes_revision, deal.revision AS revision,
                 deal.created_at AS created_at, deal.updated_at AS updated_at
            FROM deal JOIN brand ON brand.brand_id = deal.brand_id
           ORDER BY brand.rowid, deal.rowid`,
@@ -3515,13 +3516,10 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (deal.stage === stage) {
         return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.appliedReceipt(mutation, deal.revision), deal));
       }
-      const updated: DealRow = { ...deal, stage, stageHuman: true, revision: deal.revision + 1, updatedAt: new Date().toISOString() };
+      const updated: DealRow = { ...deal, stage, stageHuman: true, stageRevision: deal.stageRevision + 1, revision: deal.revision + 1, updatedAt: new Date().toISOString() };
       this.sql().exec(
-        "UPDATE deal SET stage = ?, stage_human = 1, revision = ?, updated_at = ? WHERE deal_id = ?",
-        updated.stage,
-        updated.revision,
-        updated.updatedAt,
-        dealId,
+        "UPDATE deal SET stage = ?, stage_human = 1, stage_revision = ?, revision = ?, updated_at = ? WHERE deal_id = ?",
+        updated.stage, updated.stageRevision, updated.revision, updated.updatedAt, dealId,
       );
       this.sql().exec(
         "INSERT INTO deal_stage_change (deal_id, from_stage, to_stage, changed_at, actor) VALUES (?, ?, ?, ?, ?)",
@@ -3784,11 +3782,10 @@ export class WorkspaceDO extends DurableObject<Env> {
         staleReceipt: (revision) => this.receiptOf(this.staleReceipt(mutation, "revision", revision)),
         draftJson: () => this.draftJson(draftId),
         saveReceipt: (json) => this.saveReceipt("draft_auto_undo", mutation, json),
-        extras: (keptCount) =>
-          autoUndoExtras(this.sql(), draftId, keptCount, (dealId) => {
-            const deal = this.loadDeal(dealId);
-            return deal === null ? null : this.dealMessage(deal);
-          }),
+        extras: (keptCount) => autoUndoExtras(this.sql(), draftId, keptCount, (dealId) => {
+          const deal = this.loadDeal(dealId);
+          return deal === null ? null : this.dealMessage(deal);
+        }),
       }),
     );
   }
@@ -4271,6 +4268,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       shortName: text(row, "short_name"),
       stage: num(row, "stage"),
       stageHuman: num(row, "stage_human") === 1,
+      stageRevision: num(row, "stage_revision"),
       notesRevision: num(row, "notes_revision"),
       revision: num(row, "revision"),
       createdAt: text(row, "created_at"),
@@ -4306,14 +4304,14 @@ export class WorkspaceDO extends DurableObject<Env> {
       shortName,
       stage,
       stageHuman,
-      notesRevision: 0,
+      stageRevision: 0, notesRevision: 0,
       revision: 1,
       createdAt: now,
       updatedAt: now,
     };
     this.sql().exec(
-      `INSERT INTO deal (deal_id, brand_id, short_name, stage, stage_human, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      deal.dealId, deal.brandId, deal.shortName, deal.stage, stageHuman ? 1 : 0, deal.revision, deal.createdAt, deal.updatedAt,
+      `INSERT INTO deal (deal_id, brand_id, short_name, stage, stage_human, stage_revision, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      deal.dealId, deal.brandId, deal.shortName, deal.stage, stageHuman ? 1 : 0, 0, deal.revision, deal.createdAt, deal.updatedAt,
     );
     if (imported) this.sql().exec("INSERT INTO imported_deal (deal_id, imported_at) VALUES (?, ?)", deal.dealId, now);
     return deal;

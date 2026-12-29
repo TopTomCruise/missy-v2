@@ -7,7 +7,7 @@
  * 草稿不知道清單現在勾了什麼（已經是那樣的由雲端在讀取時濾掉），所以案例可另寫 `draftExpect`。
  * 長行案例另寫 `quoteHas`：附的那句話要看得到重點。
  *
- * 用法：OPENKODO_API_KEY=... node cloud/scripts/progressDraftEval.mjs <暫存資料夾> [--concurrency 4]
+ * 用法：OPENKODO_API_KEY=... flock /data/tmp/openkodo-eval.lock node cloud/scripts/progressDraftEval.mjs <暫存資料夾> [--concurrency 4]
  * 金鑰只由子行程從環境變數讀；資料全部虛構。
  */
 import { execFile } from "node:child_process";
@@ -16,6 +16,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { makeEvalBudget, probeDraftCredits } from "./evalBudget.mjs";
 
 const run = promisify(execFile);
 const draftEval = fileURLToPath(new URL("./draftEval.mjs", import.meta.url));
@@ -87,28 +88,66 @@ async function evaluate(item) {
     extra: extra.length > 0,
     pass: reached && extra.length === 0 && got.length === want.length && quoted(item, result),
     failure: result.ok ? "" : result.failure,
+    credits_remaining_micros: result.credits_remaining_micros ?? null,
     tokens: result.usage?.total_tokens ?? 0,
   };
 }
 
+const resultsPath = join(dir, "results.json");
 const rows = new Array(cases.length);
+const completed = new Map();
+try {
+  const saved = JSON.parse(await readFile(resultsPath, "utf8"));
+  for (const row of saved.results ?? []) {
+    const index = cases.findIndex((item) => item.id === row.id);
+    if (index >= 0) {
+      rows[index] = row;
+      completed.set(row.id, row);
+    }
+  }
+} catch {
+  // 第一次跑沒有進度檔。
+}
+const probe = await probeDraftCredits(draftEval);
+const budget = makeEvalBudget(probe.creditsRemaining);
+if (!probe.ok) budget.observe({ failure: probe.failure, credits_remaining_micros: probe.creditsRemaining });
+let saveChain = Promise.resolve();
+function saveProgress() {
+  const snapshot = {
+    results: rows.filter((row) => row !== undefined),
+    credits: budget.status(),
+    stopReason: budget.status().stopReason,
+  };
+  saveChain = saveChain.then(() => writeFile(resultsPath, JSON.stringify(snapshot, null, 2), "utf8"));
+  return saveChain;
+}
+await saveProgress();
 let next = 0;
 await Promise.all(
   Array.from({ length: concurrency }, async () => {
     while (next < cases.length) {
+      if (budget.status().stopReason !== null) return;
       const index = next++;
-      rows[index] = await evaluate(cases[index]);
+      if (rows[index] !== undefined) continue;
+      const row = await evaluate(cases[index]);
+      rows[index] = row;
+      budget.observe(row);
+      await saveProgress();
     }
   }),
 );
 
 process.stdout.write("| 案例 | 輸入 | 應得 | 實得 | 結果 |\n|---|---|---|---|---|\n");
-for (const row of rows) {
+for (const row of rows.filter((one) => one !== undefined)) {
   const verdict = row.pass ? "對" : row.extra ? "誤勾" : "漏";
   process.stdout.write(`| ${row.id} | ${row.text} | ${row.want} | ${row.got}${row.failure ? `（${row.failure}）` : ""} | ${verdict} |\n`);
 }
-const passed = rows.filter((row) => row.pass).length;
-const wrong = rows.filter((row) => row.extra).length;
-const tokens = rows.reduce((sum, row) => sum + row.tokens, 0);
+const doneRows = rows.filter((row) => row !== undefined);
+const passed = doneRows.filter((row) => row.pass).length;
+const wrong = doneRows.filter((row) => row.extra).length;
+const tokens = doneRows.reduce((sum, row) => sum + row.tokens, 0);
+const credits = budget.status();
 process.stdout.write(`\n通過 ${passed}/${rows.length}，誤勾 ${wrong}，用量 ${tokens} tokens\n`);
-process.exitCode = wrong === 0 && passed * 10 >= rows.length * 9 ? 0 : 1;
+process.stdout.write(`OpenKodo credits initial=${credits.initialMicros ?? "n/a"} last=${credits.lastMicros ?? "n/a"} spent=${credits.spentMicros ?? "n/a"} stop=${credits.stopReason ?? "none"}\n`);
+if (credits.stopReason !== null) process.stdout.write(`停止原因：${credits.stopReason}\n`);
+process.exitCode = credits.stopReason === null && wrong === 0 && passed * 10 >= rows.length * 9 ? 0 : 1;

@@ -47,12 +47,12 @@ export function planCloseAutoApply(input: {
   readonly dealClosed: boolean;
   readonly humanDateSet: boolean;
   readonly currentMatchesEstimate: boolean;
-  readonly alreadyAppliedAtRevision: boolean;
+  readonly alreadyApplied: boolean;
 }): CloseAutoDecision {
   if (!input.autoEnabled) return "skip";
   if (input.estimateUndone) return "skip";
   if (input.dealClosed || input.humanDateSet) return "skip";
   if (!input.currentMatchesEstimate) return "skip";
-  if (input.alreadyAppliedAtRevision) return "skip";
+  if (input.alreadyApplied) return "skip";
   return "apply";
 }

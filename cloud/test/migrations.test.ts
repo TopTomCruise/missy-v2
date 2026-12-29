@@ -1364,7 +1364,7 @@ describe("會後直接記到商機（v38 → v39）", () => {
          VALUES ('draft_old', 1, '2027-01-08', '1 月 8 日簽約', 'abc', '2026-12-01T00:00:00.000Z', '2026-12-31T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`,
       );
       const atLatest = migrate(sql);
-      const deal = sql.exec("SELECT stage, stage_human FROM deal WHERE deal_id = 'deal_old'").one();
+      const deal = sql.exec("SELECT stage, stage_human, stage_revision FROM deal WHERE deal_id = 'deal_old'").one();
       const candidate = sql.exec("SELECT auto_state, auto_revision FROM draft_progress_candidate WHERE draft_id = 'draft_old'").one();
       const estimate = sql.exec("SELECT auto_state, auto_revision FROM draft_close_estimate WHERE draft_id = 'draft_old'").one();
       const stageTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'draft_stage_candidate'").toArray();
@@ -1376,7 +1376,7 @@ describe("會後直接記到商機（v38 → v39）", () => {
     expect(result.atV38).toBe(38);
     expect(result.atLatest).toBe(SCHEMA_VERSION);
     expect(result.rerun).toBe(SCHEMA_VERSION);
-    expect(result.deal).toEqual({ stage: 3, stage_human: 1 });
+    expect(result.deal).toEqual({ stage: 3, stage_human: 1, stage_revision: 0 });
     expect(result.candidate).toEqual({ auto_state: 0, auto_revision: 0 });
     expect(result.estimate).toEqual({ auto_state: 0, auto_revision: 0 });
     expect(result.stageTable).toEqual([{ name: "draft_stage_candidate" }]);

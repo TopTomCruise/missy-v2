@@ -1233,4 +1233,76 @@ describe("票 #509：會後直接記階段、推進與成交日，同一份復�
     expect(stored).not.toContain("一月中簽約");
     expect(stored).not.toContain(created.draftId);
   });
+
+  it("只是改商機名稱不算改過階段：改名後階段仍可復原，改選商機也不留殘值", async () => {
+    const context = await setup();
+    const app = appWithPlan(directPlan(context.dealA.dealId, { progress: null, expectedClose: null }));
+    const created = await draft(context, app, "rec_stage_rename");
+    const deal = (await snapshot(app, context.token, context.dealA.dealId)).deal as { revision: string };
+    const renamed = await call<{ receipt: ReceiptJson }>(app, "POST", `/v1/deals/${context.dealA.dealId}/renames`, {
+      token: context.token,
+      json: {
+        mutation: { workspace_id: context.workspace, client_mutation_id: "cm_rename_after_stage", entity_id: context.dealA.dealId, base_revision: deal.revision },
+        short_name: "五店擴點二期",
+      },
+    });
+    expect(renamed.body.receipt.status).toBe(APPLIED);
+    expect(actionsOf(await readDraft(app, context.token, created.draftId))).toMatchObject([
+      { kind: "DRAFT_AUTO_ACTION_KIND_STAGE", state: "DRAFT_AUTO_STATE_APPLIED" },
+    ]);
+
+    const undone = await undoAuto(app, context, created.draftId, created.revision, "STAGE");
+    expect(undone.body.receipt.status).toBe(APPLIED);
+    expect(undone.body.deal?.stage).toBe("DEAL_STAGE_PROSPECT");
+    expect((await snapshot(app, context.token, context.dealA.dealId)).deal?.stage).toBe("DEAL_STAGE_PROSPECT");
+
+    // 另一場：改名後改選商機，原商機不能留下階段殘值。
+    const second = await draft(context, app, "rec_stage_rename_move");
+    const deal2 = (await snapshot(app, context.token, context.dealA.dealId)).deal as { revision: string };
+    const renamed2 = await call<{ receipt: ReceiptJson }>(app, "POST", `/v1/deals/${context.dealA.dealId}/renames`, {
+      token: context.token,
+      json: {
+        mutation: { workspace_id: context.workspace, client_mutation_id: "cm_rename_after_stage_move", entity_id: context.dealA.dealId, base_revision: deal2.revision },
+        short_name: "五店擴點三期",
+      },
+    });
+    expect(renamed2.body.receipt.status).toBe(APPLIED);
+    await assignDraft(app, context, second.draftId, second.revision, context.dealB.dealId, "cm_stage_rename_move");
+    const oldDeal = await snapshot(app, context.token, context.dealA.dealId);
+    expect(oldDeal.deal?.stage).toBe("DEAL_STAGE_PROSPECT");
+    expect(oldDeal.deal?.stageHistory ?? []).toEqual([]);
+    expect((await snapshot(app, context.token, context.dealB.dealId)).deal?.stage).toBe("DEAL_STAGE_PROPOSAL");
+  });
+
+  it("較舊的會議晚到：不讓較新的成交日與推進變成不能復原", async () => {
+    const context = await setup();
+    const newerApp = appWithPlan(directPlan(context.dealA.dealId, {
+      stage: null,
+      expectedClose: { date: "2030-01-31", sourceRef: { startMs: 0, endMs: 1000, excerpt: "一月底簽約" } },
+      progress: [{ itemId: "signing_date", valueJson: JSON.stringify({ date: "2030-01-31" }), sourceRef: { startMs: 0, endMs: 1000, excerpt: "1 月 31 日簽約" } }],
+    }));
+    const olderApp = appWithPlan(directPlan(context.dealA.dealId, {
+      stage: null,
+      expectedClose: { date: "2030-01-15", sourceRef: { startMs: 0, endMs: 1000, excerpt: "一月中簽約" } },
+      progress: [{ itemId: "signing_date", valueJson: JSON.stringify({ date: "2030-01-15" }), sourceRef: { startMs: 0, endMs: 1000, excerpt: "1 月 15 日簽約" } }],
+    }));
+    const newer = await draft(context, newerApp, "rec_late_order_newer", { startedAt: "2026-12-12T06:00:00.000Z" });
+    await draft(context, olderApp, "rec_late_order_older", { startedAt: "2026-12-11T06:00:00.000Z" });
+
+    expect(actionsOf(await readDraft(newerApp, context.token, newer.draftId))).toMatchObject([
+      { kind: "DRAFT_AUTO_ACTION_KIND_PROGRESS", state: "DRAFT_AUTO_STATE_APPLIED" },
+      { kind: "DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE", state: "DRAFT_AUTO_STATE_APPLIED" },
+    ]);
+    const closeUndo = await undoAuto(newerApp, context, newer.draftId, newer.revision, "EXPECTED_CLOSE");
+    expect(closeUndo.body.receipt.status).toBe(APPLIED);
+    // 較新那筆撤掉後回到較舊那場的估計，不會再做回較新的日期。
+    expect((await snapshot(newerApp, context.token, context.dealA.dealId)).expectedClose?.date).toBe("2030-01-15");
+    const recreated = await draft(context, newerApp, "rec_late_order_newer", { startedAt: "2026-12-12T06:00:00.000Z" });
+    expect(recreated.draftId).toBe(newer.draftId);
+    expect((await snapshot(newerApp, context.token, context.dealA.dealId)).expectedClose?.date).toBe("2030-01-15");
+    const afterClose = await readDraft(newerApp, context.token, newer.draftId);
+    const progressUndo = await undoAuto(newerApp, context, newer.draftId, afterClose.revision, "PROGRESS", { itemId: "signing_date" });
+    expect(progressUndo.body.receipt.status).toBe(APPLIED);
+    expect((await snapshot(newerApp, context.token, context.dealA.dealId)).progress?.entries ?? []).toEqual([]);
+  });
 });

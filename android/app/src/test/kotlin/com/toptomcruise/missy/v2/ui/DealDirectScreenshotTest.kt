@@ -107,6 +107,29 @@ class DealDirectScreenshotTest {
             compose.onNodeWithTag("deal-auto-actions").performScrollTo()
             compose.waitForIdle()
             capture("deal-direct-auto-${(fontScale * 100).toInt()}.png")
+            compose.onNodeWithTag("deal-auto-expand").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag("deal-auto-details").performScrollTo()
+            compose.waitForIdle()
+            capture("deal-direct-auto-open-${(fontScale * 100).toInt()}.png")
+        }
+    }
+
+    @Test
+    fun 商機頁_三場會議很多推進項目_百分百與一三零字級() {
+        scale.floatValue = 1f
+        setCatalog(T1StateId.S38)
+        for (fontScale in listOf(1f, 1.3f)) {
+            scale.floatValue = fontScale
+            compose.waitForIdle()
+            compose.onNodeWithTag("deal-auto-actions").performScrollTo()
+            compose.waitForIdle()
+            capture("deal-many-${(fontScale * 100).toInt()}.png")
+            compose.onNodeWithTag("deal-auto-expand").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag("deal-auto-details").performScrollTo()
+            compose.waitForIdle()
+            capture("deal-many-expanded-${(fontScale * 100).toInt()}.png")
         }
     }
 }

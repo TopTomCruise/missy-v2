@@ -189,7 +189,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
                 T1StateId.S8, T1StateId.S23, T1StateId.S24, T1StateId.S25,
                 T1StateId.K1, T1StateId.K2, T1StateId.G1, T1StateId.G3, T1StateId.G5,
-                T1StateId.S34, T1StateId.S35, T1StateId.S36, T1StateId.S37,
+                T1StateId.S34, T1StateId.S35, T1StateId.S36, T1StateId.S37, T1StateId.S38,
             ) -> T1Screen.Deal
             id in setOf(
                 T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10,
@@ -275,6 +275,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             T1StateId.S34, T1StateId.S35 -> catalogStagedDeal
             T1StateId.S36 -> catalogSuggestedDeal
             T1StateId.S37 -> catalogProgressDeal
+            T1StateId.S38 -> catalogManyMeetingsDeal
             else -> dealDetailFixture(id)
         },
         dealStagePanel = if (id == T1StateId.S34) {
@@ -1186,7 +1187,7 @@ internal val catalogMeddic: List<MeddicCell> by lazy {
     )
 }
 
-private val catalogCloseBasis = com.toptomcruise.missy.v2.ExpectedCloseBasis.newBuilder()
+internal val catalogCloseBasis = com.toptomcruise.missy.v2.ExpectedCloseBasis.newBuilder()
     .setDraftId("draft_catalog")
     .setQuote("預計 ${numberWithUnit(1, "月")} ${numberWithUnit(30, "日")}簽約")
     .setOccurredAt(com.google.protobuf.Timestamp.newBuilder().setSeconds(1_797_465_600L))
@@ -1224,7 +1225,7 @@ private val catalogSuggestedDeal = catalogStagedDeal.copy(
 )
 
 /** 票 #413：這一階做完了、有建議；勾選類帶備註、條件類有填值。 */
-private val catalogProgressDeal = catalogStagedDeal.copy(
+internal val catalogProgressDeal = catalogStagedDeal.copy(
     stage = DealPhase.NEGOTIATION,
     progress = DealProgressUi(
         revision = 3,

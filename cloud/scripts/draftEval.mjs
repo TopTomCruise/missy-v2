@@ -40,6 +40,7 @@ const { whitelistedSpecs } = await server.ssrLoadModule("/src/providers/zdr.ts")
 const IDLE_TIMEOUT_MS = 30_000;
 const TOTAL_TIMEOUT_MS = 240_000;
 const ATTEMPTS = 2;
+const CREDITS_HEADER = "x-openkodo-credits-remaining-micros";
 
 const SOURCE_KINDS = ["unspecified", "meeting", "phone_call", "line_call", "imported_audio"];
 
@@ -233,13 +234,19 @@ async function streamOnce(endpoint, apiKey, system, user) {
       redirect: "manual",
       signal: controller.signal,
     });
+    const creditsHeader = response.headers.get(CREDITS_HEADER);
+    const creditsRemaining = creditsHeader !== null && /^\d+$/.test(creditsHeader.trim()) ? creditsHeader.trim() : null;
+    if (response.status === 429) {
+      await response.body?.cancel();
+      return { ok: false, failure: "rate_limited_429", status: 429, creditsRemaining };
+    }
     if (response.status === 400 || response.status === 422) {
       await response.body?.cancel();
-      return { ok: false, failure: "input_rejected", status: response.status };
+      return { ok: false, failure: "input_rejected", status: response.status, creditsRemaining };
     }
     if (!response.ok || response.body === null) {
       await response.body?.cancel();
-      return { ok: false, failure: "upstream", status: response.status };
+      return { ok: false, failure: "upstream", status: response.status, creditsRemaining };
     }
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -291,13 +298,35 @@ async function streamOnce(endpoint, apiKey, system, user) {
       if (buffer.trim().length > 0) consume(buffer);
     }
     await reader.cancel();
-    return content.trim().length === 0 ? { ok: false, failure: "empty" } : { ok: true, content, usage };
+    return content.trim().length === 0
+      ? { ok: false, failure: "empty", creditsRemaining }
+      : { ok: true, content, usage, creditsRemaining };
   } catch (error) {
     return { ok: false, failure: controller.signal.aborted ? "timeout" : "network", detail: String(error) };
   } finally {
     if (idleTimer !== undefined) clearTimeout(idleTimer);
     if (totalTimer !== undefined) clearTimeout(totalTimer);
   }
+}
+
+async function probeCredits(endpoint, apiKey) {
+  const response = await fetch(`${endpoint.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+    redirect: "manual",
+    body: JSON.stringify({
+      model: "deepseek-v4.1-flash-1214",
+      messages: [{ role: "user", content: "只回 OK" }],
+      max_tokens: 1,
+      temperature: 0,
+      reasoning_effort: "low",
+      stream: false,
+    }),
+  });
+  const header = response.headers.get(CREDITS_HEADER);
+  const creditsRemaining = header !== null && /^\d+$/.test(header.trim()) ? header.trim() : null;
+  await response.body?.cancel().catch(() => undefined);
+  return { ok: response.status !== 429, status: response.status, creditsRemaining, failure: response.status === 429 ? "rate_limited_429" : null };
 }
 
 async function main() {
@@ -307,7 +336,7 @@ async function main() {
   const dropFacts = args.includes("--no-facts");
   const sourceIndex = args.indexOf("--source");
   const source = sourceIndex < 0 ? "unspecified" : args[sourceIndex + 1];
-  if (file === undefined || !SOURCE_KINDS.includes(source)) {
+  if (!args.includes("--probe") && (file === undefined || !SOURCE_KINDS.includes(source))) {
     usage();
     process.exit(2);
   }
@@ -318,6 +347,16 @@ async function main() {
   }
   const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
   if (spec === undefined) throw new Error("白名單缺少 LLM endpoint");
+  if (args.includes("--probe")) {
+    const probe = await probeCredits(spec.endpoint, apiKey);
+    process.stdout.write(`${JSON.stringify(probe)}\n`);
+    if (!probe.ok) process.exitCode = 1;
+    return;
+  }
+  if (file === undefined || !SOURCE_KINDS.includes(source)) {
+    usage();
+    process.exit(2);
+  }
 
   const document = JSON.parse(await readFile(file, "utf8"));
   const meetingInput = readTranscript(document);
@@ -337,7 +376,7 @@ async function main() {
   let last = null;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     last = await streamOnce(spec.endpoint, apiKey, draftSystemPrompt(source), user);
-    if (!last.ok && last.failure === "input_rejected") break;
+    if (!last.ok && (last.failure === "input_rejected" || last.failure === "rate_limited_429")) break;
     if (last.ok) break;
   }
   const elapsedMs = Math.round(performance.now() - started);
@@ -347,6 +386,7 @@ async function main() {
         ok: false,
         elapsed_ms: elapsedMs,
         failure: last === null ? "unknown" : last.failure,
+        credits_remaining_micros: last?.creditsRemaining ?? null,
         source,
         deal_count: deals.length,
         deal_fact_count: factCount,
@@ -361,7 +401,7 @@ async function main() {
   try {
     parsed = JSON.parse(last.content);
   } catch {
-    process.stdout.write(`${JSON.stringify({ ok: false, elapsed_ms: elapsedMs, failure: "invalid_json" })}\n`);
+    process.stdout.write(`${JSON.stringify({ ok: false, elapsed_ms: elapsedMs, failure: "invalid_json", credits_remaining_micros: last.creditsRemaining ?? null })}\n`);
     process.exitCode = 1;
     return;
   }
@@ -372,6 +412,7 @@ async function main() {
         ok: false,
         elapsed_ms: elapsedMs,
         failure: "no_usable_content",
+        credits_remaining_micros: last.creditsRemaining ?? null,
         dropped: result.dropped,
         usage: last.usage,
       })}\n`,
@@ -388,6 +429,7 @@ async function main() {
     ok: true,
     elapsed_ms: elapsedMs,
     usage: last.usage,
+    credits_remaining_micros: last.creditsRemaining ?? null,
     source,
     deal_count: deals.length,
     deal_fact_count: factCount,

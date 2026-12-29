@@ -7,6 +7,7 @@ export const V39: readonly MigrationStep[] = [
   { addColumn: ["draft_close_estimate", "auto_state"], sql: "ALTER TABLE draft_close_estimate ADD COLUMN auto_state INTEGER NOT NULL DEFAULT 0" },
   { addColumn: ["draft_close_estimate", "auto_revision"], sql: "ALTER TABLE draft_close_estimate ADD COLUMN auto_revision INTEGER NOT NULL DEFAULT 0" },
   { addColumn: ["deal", "stage_human"], sql: "ALTER TABLE deal ADD COLUMN stage_human INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["deal", "stage_revision"], sql: "ALTER TABLE deal ADD COLUMN stage_revision INTEGER NOT NULL DEFAULT 0" },
   `UPDATE deal SET stage_human = 1
     WHERE stage NOT IN (0, 1)
        OR EXISTS (SELECT 1 FROM deal_stage_change c WHERE c.deal_id = deal.deal_id AND c.actor = 1)`,

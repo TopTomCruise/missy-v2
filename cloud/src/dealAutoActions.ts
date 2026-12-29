@@ -48,15 +48,17 @@ function closeAction(sql: SqlExecutor, draftId: string, dealId: string | null, n
   if (storedState === DraftAutoState.UNSPECIFIED) return [];
   let state = storedState;
   if (storedState === DraftAutoState.APPLIED && dealId !== null) {
-    const stored = sql.exec("SELECT date, origin, basis_draft_id, revision FROM deal_expected_close WHERE deal_id = ?", dealId).toArray()[0];
+    const stored = sql.exec("SELECT date FROM deal_expected_close WHERE deal_id = ?", dealId).toArray()[0];
     const storedDate = stored === undefined ? null : maybeText(stored, "date");
-    const storedRevision = stored === undefined ? 0 : num(stored, "revision");
     const visible = sql
       .exec(
         `SELECT e.draft_id, e.date FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
-          WHERE d.deal_id = ? AND e.auto_state <> ? ORDER BY e.occurred_at DESC, e.seq DESC LIMIT 1`,
+          WHERE d.deal_id = ? AND e.auto_state <> ?
+            AND e.seq > COALESCE((SELECT set_seq FROM deal_expected_close WHERE deal_id = ?), 0)
+          ORDER BY e.occurred_at DESC, e.seq DESC LIMIT 1`,
         dealId,
         DraftAutoState.UNDONE,
+        dealId,
       )
       .toArray()[0];
     const visibleDraftId = visible === undefined ? null : maybeText(visible, "draft_id");
@@ -64,8 +66,7 @@ function closeAction(sql: SqlExecutor, draftId: string, dealId: string | null, n
     const matches =
       storedDate === null &&
       visibleDraftId === draftId &&
-      visibleDate === (maybeText(row, "date") ?? "") &&
-      storedRevision === num(row, "auto_revision");
+      visibleDate === (maybeText(row, "date") ?? "");
     if (!matches) state = DraftAutoState.KEPT;
   }
   return [
@@ -90,11 +91,11 @@ function stageActionFrom(
 ): DraftAutoAction {
   let state = candidate.autoState;
   if (state === DraftAutoState.APPLIED && dealId !== null) {
-    const deal = sql.exec("SELECT stage, revision FROM deal WHERE deal_id = ?", dealId).toArray()[0];
+    const deal = sql.exec("SELECT stage, stage_revision FROM deal WHERE deal_id = ?", dealId).toArray()[0];
     const matches =
       deal !== undefined &&
       (num(deal, "stage") as DealStage) === candidate.stage &&
-      num(deal, "revision") === candidate.autoRevision;
+      num(deal, "stage_revision") === candidate.autoRevision;
     if (!matches) state = DraftAutoState.KEPT;
   }
   return create(DraftAutoActionSchema, {

@@ -63,25 +63,25 @@ const isClosedStage = (stage: DealStage): boolean => stage === DealStage.WON || 
 interface DealStageRow {
   readonly stage: DealStage;
   readonly stageHuman: boolean;
-  readonly revision: number;
+  readonly stageRevision: number;
 }
 
 function loadDealStage(sql: SqlExecutor, dealId: string): DealStageRow | null {
-  const row = sql.exec("SELECT stage, stage_human, revision FROM deal WHERE deal_id = ?", dealId).toArray()[0];
+  const row = sql.exec("SELECT stage, stage_human, stage_revision FROM deal WHERE deal_id = ?", dealId).toArray()[0];
   if (row === undefined) return null;
   return {
     stage: num(row, "stage") as DealStage,
     stageHuman: num(row, "stage_human") === 1,
-    revision: num(row, "revision"),
+    stageRevision: num(row, "stage_revision"),
   };
 }
 
-function setDealStage(sql: SqlExecutor, dealId: string, stage: DealStage, stageHuman: boolean, revision: number, now: string): void {
+function setDealStage(sql: SqlExecutor, dealId: string, stage: DealStage, stageHuman: boolean, stageRevision: number, now: string): void {
   sql.exec(
-    "UPDATE deal SET stage = ?, stage_human = ?, revision = ?, updated_at = ? WHERE deal_id = ?",
+    "UPDATE deal SET stage = ?, stage_human = ?, stage_revision = ?, revision = revision + 1, updated_at = ? WHERE deal_id = ?",
     stage,
     stageHuman ? 1 : 0,
-    revision,
+    stageRevision,
     now,
     dealId,
   );
@@ -154,7 +154,7 @@ export function autoApplyDraftStage(sql: SqlExecutor, draftId: string, dealId: s
     return false;
   }
   const now = new Date().toISOString();
-  const nextRevision = deal.revision + 1;
+  const nextRevision = deal.stageRevision + 1;
   setDealStage(sql, dealId, candidate.stage, false, nextRevision, now);
   sql.exec(
     `INSERT INTO deal_stage_change (deal_id, from_stage, to_stage, changed_at, actor, draft_id, quote, expires_at)
@@ -198,10 +198,10 @@ export function moveDraftStage(sql: SqlExecutor, draftId: string, from: string |
   } else if (candidate.autoState === DraftAutoState.APPLIED) {
     const deal = from === null ? null : loadDealStage(sql, from);
     const untouched =
-      from !== null && deal !== null && deal.stage === candidate.stage && deal.revision === candidate.autoRevision;
+      from !== null && deal !== null && deal.stage === candidate.stage && deal.stageRevision === candidate.autoRevision;
     if (untouched) {
       const now = new Date().toISOString();
-      setDealStage(sql, from, candidate.previousStage, false, deal.revision + 1, now);
+      setDealStage(sql, from, candidate.previousStage, false, deal.stageRevision + 1, now);
       sql.exec(
         "DELETE FROM deal_stage_change WHERE deal_id = ? AND draft_id = ? AND from_stage = ? AND to_stage = ?",
         from,
@@ -249,13 +249,13 @@ export function undoDraftStageAuto(sql: SqlExecutor, draftId: string, includePen
   }
   const deal = loadDealStage(sql, dealId);
   const untouched =
-    deal !== null && deal.stage === candidate.stage && deal.revision === candidate.autoRevision;
+    deal !== null && deal.stage === candidate.stage && deal.stageRevision === candidate.autoRevision;
   if (!untouched) {
     sql.exec("UPDATE draft_stage_candidate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?", DraftAutoState.KEPT, draftId);
     return { changed: false, kept: 1, conflict: true };
   }
   const now = new Date().toISOString();
-  setDealStage(sql, dealId, candidate.previousStage, false, deal.revision + 1, now);
+  setDealStage(sql, dealId, candidate.previousStage, false, deal.stageRevision + 1, now);
   sql.exec(
     "DELETE FROM deal_stage_change WHERE deal_id = ? AND draft_id = ? AND from_stage = ? AND to_stage = ?",
     dealId,

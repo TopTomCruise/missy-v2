@@ -3683,12 +3683,17 @@ class T15DealJourneyTest {
         openDealPage(dealA)
 
         waitForTag("deal-auto-actions")
+        val summary = normalizedTexts("deal-auto-summary")
+        assertTrue(summary, summary.contains("Missy 直接記到商機") && summary.contains("3 項已記到商機"))
+        assertFalse("收起來時不看原話", summary.contains("講定 1 月 8 日簽約"))
+        clickScrolled("deal-auto-expand")
+        waitForTag("deal-auto-details")
         val block = normalizedTexts("deal-auto-actions")
-        assertTrue(block, block.contains("Missy 直接記到商機"))
         assertTrue(block, block.contains("「講定 1 月 8 日簽約」"))
         assertTrue(block, block.contains("「今天已經正式送提案了」"))
         assertTrue(block, block.contains("「一月中簽約」"))
         assertTrue(block, block.contains("已記到商機"))
+        assertFalse("小標已寫預期成交日，內容不重複", block.contains("預期成交日："))
 
         clickScrolled("auto-action-undo:progress:signing_date")
         awaitPresenter {
@@ -3708,6 +3713,18 @@ class T15DealJourneyTest {
             api.undoAutoCalls.lastOrNull()?.scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE &&
                 presenter.ui.value.dealPage?.expectedClose?.date.isNullOrEmpty()
         }
+    }
+
+    @Test
+    fun 商機頁_待確認的階段收起來也直接看得到() {
+        seedTwoDeals()
+        seedDirectDraft(listOf(autoStageAction("draft_direct", DealStage.DEAL_STAGE_WON, "合約今天簽回來了", DraftAutoState.DRAFT_AUTO_STATE_PENDING)))
+        openDealPage(dealA)
+        waitForTag("deal-auto-actions")
+        assertTrue(normalizedTexts("deal-auto-summary").contains("1 件待確認"))
+        waitForTag("auto-action:stage")
+        val card = normalizedTexts("auto-action:stage")
+        assertTrue(card, card.contains("合約今天簽回來了") && card.contains("先不要") && card.contains("確認"))
     }
 
     // ---------------------------------------------------------------- 種資料

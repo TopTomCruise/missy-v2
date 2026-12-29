@@ -418,6 +418,7 @@ export function recordDraftEstimate(sql: SqlExecutor, estimate: DraftEstimate): 
 
 interface DraftEstimateRow {
   readonly draftId: string;
+  readonly seq: number;
   readonly date: string;
   readonly quote: string;
   readonly quoteHash: string;
@@ -432,6 +433,7 @@ function loadEstimate(sql: SqlExecutor, draftId: string): DraftEstimateRow | nul
   if (row === undefined) return null;
   return {
     draftId,
+    seq: num(row, "seq"),
     date: maybeText(row, "date") ?? "",
     quote: maybeText(row, "quote") ?? "",
     quoteHash: maybeText(row, "quote_hash") ?? "",
@@ -460,7 +462,11 @@ export function autoApplyDraftClose(sql: SqlExecutor, draftId: string, dealId: s
       current.date === estimate.date &&
       current.origin === ExpectedCloseOrigin.MISSY &&
       current.basis?.draftId === draftId,
-    alreadyAppliedAtRevision: estimate.autoState === DraftAutoState.APPLIED && estimate.autoRevision === current.revision,
+    alreadyApplied:
+      estimate.autoState === DraftAutoState.APPLIED &&
+      current.date === estimate.date &&
+      current.origin === ExpectedCloseOrigin.MISSY &&
+      current.basis?.draftId === draftId,
   });
   if (decision === "skip") return false;
   sql.exec(
@@ -505,8 +511,7 @@ export function undoDraftCloseAuto(sql: SqlExecutor, draftId: string): CloseAuto
     stored.date === null &&
     current.date === estimate.date &&
     current.origin === ExpectedCloseOrigin.MISSY &&
-    current.basis?.draftId === draftId &&
-    current.revision === estimate.autoRevision;
+    current.basis?.draftId === draftId;
   if (!untouched) {
     sql.exec("UPDATE draft_close_estimate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?", DraftAutoState.KEPT, draftId);
     return { changed: false, kept: 1, conflict: true };
@@ -553,7 +558,7 @@ export function moveDraftEstimate(sql: SqlExecutor, draftId: string, from: strin
   if (estimate.autoState === DraftAutoState.APPLIED) {
     const storedFrom = from === null ? null : loadStored(sql, from);
     const untouched =
-      from !== null && storedFrom !== null && storedFrom.date === null && storedFrom.revision === estimate.autoRevision;
+      from !== null && storedFrom !== null && storedFrom.date === null && storedFrom.setSeq < estimate.seq;
     if (untouched) {
       sql.exec(
         "UPDATE draft_close_estimate SET auto_state = ?, auto_revision = 0 WHERE draft_id = ?",
