@@ -201,6 +201,120 @@ const ok = (cond, msg) => { if (!cond) failures.push(msg); };
     await reset();
   }
 
+  // ---------- 7. 對話順序：先記下、再問題、回答與結果接在最下面；隔天同樣 ----------
+  {
+    const orderInfo = async () => page.evaluate(() => {
+      const th = document.querySelector('#chatThread');
+      if (!th) return null;
+      const els = [...th.querySelectorAll('.msg-missy-bubble,.qcard,[data-result-card],.msg-tom,.meeting-card')];
+      const idx = el => els.indexOf(el);
+      const summary = els.find(el => el.classList.contains('msg-missy-bubble') && el.textContent.includes('剛整理完'));
+      const q = th.querySelector('[data-question="q-quote"]');
+      const res = th.querySelector('[data-result-card]');
+      const toms = [...th.querySelectorAll('.msg-tom')];
+      const scrollGap = th.scrollHeight - th.clientHeight - th.scrollTop;
+      return {
+        hasSummary: !!summary, hasQ: !!q,
+        summaryBeforeQ: !!summary && !!q && idx(summary) < idx(q),
+        qBeforeRes: !res || (!!q && idx(q) < idx(res)),
+        resultAfterAll: !res || els.indexOf(res) > (summary ? idx(summary) : -1),
+        qRect: q ? (() => { const r = q.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })() : null,
+        threadRect: (() => { const r = th.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, scrollTop: th.scrollTop, scrollHeight: th.scrollHeight, clientHeight: th.clientHeight }; })(),
+        optionRects: [...(q ? q.querySelectorAll('[data-act="answer"]') : [])].map(o => { const r = o.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; }),
+        scrollGap
+      };
+    });
+    await reset();
+    await go('ask');
+    let info = await orderInfo();
+    ok(info && info.hasSummary && info.hasQ && info.summaryBeforeQ, '會後對話不是先「剛整理完」再問問題');
+    ok(info && info.qBeforeRes, '會後對話問題與結果順序不對');
+    const thInfo = await page.locator('#chatThread').evaluate(th => ({ gap: th.scrollHeight - th.clientHeight - th.scrollTop }));
+    ok(thInfo.gap <= 4, `會後對話沒有自動捲到最下面（差 ${thInfo.gap}px）`);
+    await page.locator('[data-act="answer"][data-intent="sent"]').click();
+    await page.waitForTimeout(150);
+    info = await orderInfo();
+    ok(info && info.summaryBeforeQ && info.qBeforeRes && info.resultAfterAll, '按了送了之後結果沒有接在原題下面（或前面的對話順序跑掉）');
+    const thInfo2 = await page.locator('#chatThread').evaluate(th => ({ gap: th.scrollHeight - th.clientHeight - th.scrollTop }));
+    ok(thInfo2.gap <= 4, `按了送了之後沒有自動捲到最下面（差 ${thInfo2.gap}px）`);
+    // 隔天回來同樣：先記下、再問題、結果接下面
+    await reset();
+    await go('nextday');
+    info = await orderInfo();
+    ok(info && info.hasSummary && info.hasQ && info.summaryBeforeQ, '隔天回來不是先「剛整理完」再問問題');
+    await page.locator('[data-act="answer"][data-intent="sent"]').click();
+    await page.waitForTimeout(150);
+    info = await orderInfo();
+    ok(info && info.summaryBeforeQ && info.qBeforeRes && info.resultAfterAll, '隔天回答後結果沒有接在原題下面');
+    // 360x740 130% 一打開就看得到問題和選項（靠自動捲到底，不是把問題搬上面）
+    const pSmall = await browser.newPage({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 1 });
+    await pSmall.goto(URL); await pSmall.waitForTimeout(150);
+    await pSmall.click('#switchBtn'); await pSmall.locator('#panel [data-gact="font"][data-k="1.3"]').click(); await pSmall.waitForTimeout(150);
+    const fitSmall = await pSmall.evaluate(() => {
+      const th = document.querySelector('#chatThread');
+      const card = th.querySelector('[data-question="q-quote"]');
+      const title = card && card.querySelector('.qcard-title');
+      const opts = [...(card ? card.querySelectorAll('[data-act="answer"]') : [])];
+      const tr = th.getBoundingClientRect();
+      const cr = card ? card.getBoundingClientRect() : null;
+      const tit = title ? title.getBoundingClientRect() : null;
+      const ob = opts.map(o => o.getBoundingClientRect());
+      const bubbles = [...th.querySelectorAll('.msg-missy-bubble')];
+      const summary = bubbles.find(b => b.textContent.includes('剛整理完'));
+      const qIndex = card ? [...th.children].indexOf(card.closest('.msg-missy')) : -1;
+      return {
+        scrollGap: th.scrollHeight - th.clientHeight - th.scrollTop,
+        cardTop: cr && cr.top, cardBottom: cr && cr.bottom,
+        titleTop: tit && tit.top, titleBottom: tit && tit.bottom,
+        opts: ob.map(r => ({ top: r.top, bottom: r.bottom, left: r.left, right: r.right })),
+        threadTop: tr.top, threadBottom: tr.bottom, w: innerWidth, h: innerHeight,
+        hasSummaryBeforeQ: !!summary && !!card && bubbles.indexOf(summary) >= 0 && !!(summary.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING),
+        qAfterSummary: !!summary && !!card && summary.getBoundingClientRect().top < card.getBoundingClientRect().top
+      };
+    });
+    ok(fitSmall.scrollGap <= 4, `360×740 130% 沒有自動捲到最下面（差 ${fitSmall.scrollGap}px）`);
+    ok(fitSmall.qAfterSummary, '360×740 130% 問題不在「剛整理完」下面');
+    ok(fitSmall.titleTop >= fitSmall.threadTop - 1 && fitSmall.cardBottom <= fitSmall.threadBottom + 1, `360×740 130% 問題卡沒有一打開完整在畫面內：${JSON.stringify(fitSmall)}`);
+    ok(fitSmall.opts.length === 3 && fitSmall.opts.every(o => o.top >= fitSmall.threadTop - 1 && o.bottom <= fitSmall.threadBottom + 1 && o.left >= 0 && o.right <= fitSmall.w), `360×740 130% 選項沒有一打開完整看得到：${JSON.stringify(fitSmall)}`);
+    await pSmall.click('#switchBtn'); await pSmall.locator('#panel [data-gact="scene"][data-scene="nextday"]').click(); await pSmall.waitForTimeout(150);
+    const fitNext = await pSmall.evaluate(() => {
+      const th = document.querySelector('#chatThread');
+      const card = th.querySelector('[data-question="q-quote"]');
+      const tr = th.getBoundingClientRect();
+      const cr = card ? card.getBoundingClientRect() : null;
+      return { gap: th.scrollHeight - th.clientHeight - th.scrollTop, top: cr && cr.top, bottom: cr && cr.bottom, tt: tr.top, tb: tr.bottom };
+    });
+    ok(fitNext.gap <= 4 && fitNext.top >= fitNext.tt - 1 && fitNext.bottom <= fitNext.tb + 1, `360×740 130% 隔天回來看不到問題：${JSON.stringify(fitNext)}`);
+    await pSmall.close();
+    await reset();
+  }
+
+  // ---------- 8. 商機頁：沒送報價停在 12/29；送了才有 1/8 與待你決定 ----------
+  {
+    await reset();
+    await go('ask');
+    await page.locator('[data-act="answer"][data-intent="not_yet"]').click();
+    await page.waitForTimeout(140);
+    await go('deal');
+    let dealText = await page.locator('.pscr').innerText();
+    ok(dealText.includes('寄五店導入報價給林經理') && dealText.includes('1月4日（一）'), '按還沒後商機頁待辦沒有報價那筆');
+    let tlDates = await page.locator('.tl-row .tl-date').allInnerTexts();
+    ok(tlDates.length === 1 && tlDates[0].trim() === '12/29', `按還沒後商機頁往來應停在 12/29，現在 ${tlDates.join(', ')}`);
+    ok(!dealText.includes('合約簽回了') && !dealText.includes('標成成交'), '按還沒後商機頁仍有 1/8 合約簽回與標成交');
+    ok(await page.locator('[data-pending-update]').count() === 0, '按還沒後仍有待你決定的標成交卡');
+    await reset();
+    await go('ask');
+    await page.locator('[data-act="answer"][data-intent="sent"]').click();
+    await page.waitForTimeout(140);
+    await go('deal');
+    dealText = await page.locator('.pscr').innerText();
+    tlDates = await page.locator('.tl-row .tl-date').allInnerTexts();
+    ok(tlDates.length >= 2 && tlDates[0].trim() === '1/8' && tlDates[1].trim() === '12/29', `送了才有 1/8 來電且新的在上，現在 ${tlDates.join(', ')}`);
+    ok(dealText.includes('林經理來電：合約簽回了') && dealText.includes('要標成成交嗎？'), '送了之後商機頁沒有 1/8 合約簽回與標成交');
+    ok(await page.locator('[data-pending-update]').count() === 1, '送了之後沒有待你決定的更新卡');
+    await reset();
+  }
+
   // ---------- 6. 小地方：360×740 130% 直接看得到問題、上限安靜、波浪時間軸排序、問題卡同底色 ----------
   {
     // 問題卡底色一致 + 時間軸

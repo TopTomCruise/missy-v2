@@ -159,8 +159,9 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .stage-name-strong { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 600; color: var(--ink); }
 .example-bar { flex: none; padding: 6px 12px 6px; border-top: 1px solid var(--border-subtle); background: var(--raised); display: flex; flex-direction: column; gap: 6px; }
 .example-label { font-size: calc(11px * var(--k)); line-height: 1.3; font-weight: 700; color: var(--mut); }
-.example-chips { display: flex; flex-wrap: wrap; gap: 6px 8px; }
-.example-chip { flex: 0 1 auto; min-height: 44px; border-radius: 999px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); padding: 6px 12px; font-size: calc(13px * var(--k)); line-height: 1.35; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.example-chips { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.example-chips::-webkit-scrollbar { display: none; }
+.example-chip { flex: none; min-height: 44px; border-radius: 999px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); padding: 6px 12px; font-size: calc(13px * var(--k)); line-height: 1.35; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .example-chip:active { transform: scale(0.97); }
 .chat-input-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-subtle); background: var(--raised); }
 .chat-input { flex: 1; min-width: 0; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 24px; background: var(--raised); padding: 10px 16px; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); }
@@ -955,6 +956,9 @@ function chatQuoteView(opts = {}) {
   const open = isOpen('q-quote', state);
   const thread = [];
   if (opts.dateLabel) thread.push(`<div class="date-sep tnum">${esc(opts.dateLabel)}</div>`);
+  if (opts.summary !== false) {
+    thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col"><div class="msg-missy-bubble">剛整理完那場會議，這幾件不用問，我直接記下了：</div>${meetingRecordsHTML(state)}</div></div>`);
+  }
   thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${questionCardHTML('q-quote', { state, stale: opts.stale })}</div></div>`);
   if (ans) {
     thread.push(`<div class="msg-tom">${esc(ans.displayText)}</div>`);
@@ -963,9 +967,6 @@ function chatQuoteView(opts = {}) {
   }
   if (app.undoNotice) thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${resultCardHTML(app.undoNotice, state)}</div></div>`);
   if (app.notice) thread.push(`<div class="chat-notice" role="status">${esc(app.notice)}</div>`);
-  if (opts.summary !== false) {
-    thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col"><div class="msg-missy-bubble">剛整理完那場會議，這幾件不用問，我直接記下了：</div>${meetingRecordsHTML(state)}</div></div>`);
-  }
   const composer = `${open && opts.examples !== false ? exampleBarHTML() : ''}${chatInputBarHTML()}`;
   return `<div class="screen chat-bg">
     ${sbar(opts.time || '11:05')}
@@ -1060,6 +1061,7 @@ function renderCap() {
   const state = activeState();
   const q1 = 'q-quote', q2 = 'q-website';
   const thread = [`<div class="date-sep tnum">12月29日（二）11:30</div>`];
+  thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col"><div class="msg-missy-bubble">剛整理完那場會議，這幾件不用問，我直接記下了：</div>${meetingRecordsHTML(state)}</div></div>`);
   const a1 = answerData(q1, state);
   if (a1) {
     thread.push(`<div class="msg-missy"><span class="m-av">${missySvg(24)}</span><div class="msg-missy-col">${questionCardHTML(q1, { state })}</div></div>`);
@@ -1171,7 +1173,8 @@ function meddicHTML() {
 }
 function dealHTML() {
   const state = storyState;
-  const pending = state.stage === 2 ? PENDING_UPDATE : null;
+  const quoteSent = Boolean(state.answers && state.answers['q-quote'] && state.answers['q-quote'].intent === 'sent' && state.stage >= 2);
+  const pending = quoteSent && state.stage === 2 ? PENDING_UPDATE : null;
   const pendingOpen = pending && !app.pendingResolved;
   const pendingBlock = pendingOpen
     ? `<section class="pending-card" data-pending-update>
@@ -1198,13 +1201,13 @@ function dealHTML() {
         <div class="source-line">${sourceChip(WATCH_ITEM.sourceIds)}${sourceMeta(WATCH_ITEM.sourceIds)}</div>
         <div><button class="pill sm" type="button" data-act="stopWatch">停掉</button></div>
       </section>`;
-  const timelineRows = [
-    { dateLabel: '1/8', gap: '10 天', kindLabel: '對話紀錄', title: '林經理來電：合約簽回了', meta: '通話 8 分鐘 有逐字稿', sourceIds: ['s-0108'] },
-    { dateLabel: '12/29', gap: '', kindLabel: '對話紀錄', title: '五店導入討論', meta: '會議 45 分鐘 有逐字稿', sourceIds: ['s-1229', 's-1229-budget'] }
-  ];
+  const baseMeetingRow = { dateLabel: '12/29', gap: '', kindLabel: '對話紀錄', title: '五店導入討論', meta: '會議 45 分鐘 有逐字稿', sourceIds: ['s-1229', 's-1229-budget'] };
+  const timelineRows = quoteSent
+    ? [{ dateLabel: '1/8', gap: '10 天', kindLabel: '對話紀錄', title: '林經理來電：合約簽回了', meta: '通話 8 分鐘 有逐字稿', sourceIds: ['s-0108'] }, baseMeetingRow]
+    : [baseMeetingRow];
   const timeline = timelineRows.map((t, i) => `<button class="tl-row ${i === 0 ? 'first' : i === timelineRows.length - 1 ? 'last' : ''}" type="button" data-act="source" data-ids="${esc(t.sourceIds.join(','))}">
       <span class="tl-datecol"><span class="tl-date tnum">${esc(t.dateLabel)}</span>${t.gap ? `<span class="tl-gap">${esc(t.gap)}</span>` : ''}</span>
-      <span class="tl-rail"><span class="tl-wave" style="${i === 0 ? 'top:30px;bottom:-12px' : 'top:0;height:11px'}"></span><span class="tl-node"></span></span>
+      <span class="tl-rail"><span class="tl-wave" style="${timelineRows.length === 1 ? 'display:none' : i === 0 ? 'top:30px;bottom:-12px' : 'top:0;height:11px'}"></span><span class="tl-node"></span></span>
       <span class="tl-body"><span class="t-micro">${esc(t.kindLabel)}</span><span class="tl-title">${esc(t.title)}</span><span class="t-meta">${esc(t.meta)}</span></span>
     </button>`).join('');
   const concernSources = [
@@ -1279,6 +1282,10 @@ function screenHTML() {
 
 /* ======================= 重繪與面板 ======================= */
 function render() {
+  const appEl = document.getElementById('app');
+  appEl.style.setProperty('--k', String(app.k));
+  document.documentElement.style.setProperty('--k', String(app.k));
+  appEl.classList.toggle('lock-mode', app.scene === 'notify' && !app.lockOpened);
   const screenEl = document.getElementById('screen');
   const prevScroll = screenEl.querySelector('.pscr')?.scrollTop || 0;
   const prevSheetScroll = screenEl.querySelector('.sheet-body')?.scrollTop || 0;
@@ -1286,7 +1293,7 @@ function render() {
   const isChat = ['ask','sent','notyet','skip','type','nextday','cap'].includes(app.scene) || (app.scene === 'notify' && app.lockOpened);
   if (isChat) {
     const th = screenEl.querySelector('#chatThread');
-    if (th) th.scrollTop = app.resetScroll ? 0 : th.scrollTop;
+    if (th) th.scrollTop = th.scrollHeight;
   } else {
     const p = screenEl.querySelector('.pscr');
     if (p) p.scrollTop = app.resetScroll ? 0 : prevScroll;
@@ -1294,10 +1301,6 @@ function render() {
   const sb = screenEl.querySelector('.sheet-body');
   if (sb) sb.scrollTop = prevSheetScroll;
   app.resetScroll = false;
-  const appEl = document.getElementById('app');
-  appEl.classList.toggle('lock-mode', app.scene === 'notify' && !app.lockOpened);
-  appEl.style.setProperty('--k', String(app.k));
-  document.documentElement.style.setProperty('--k', String(app.k));
   if (app.snack) {
     const s = document.createElement('div');
     s.className = 'snack-wrap';
