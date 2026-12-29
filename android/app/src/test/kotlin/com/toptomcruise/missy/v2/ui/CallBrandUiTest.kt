@@ -584,17 +584,28 @@ class CallBrandUiTest : AccountSwitchTestBase() {
         val reopened = launchApp().also { appRef = it }
         reopened.awaitAccount(HandoffFixtures.WORKSPACE)
         val reopenedAccount = reopened.currentAccount()
-        comeBack(presenter(reopened), id)
+        val firstPresenter = T1Presenter(reopened.account?.repository, reopened.auth, context, presenterScope)
+        val holder = mutableStateOf(firstPresenter)
+        compose.setContent { MissyTheme { T1AccountHost(reopened.accounts, holder.value) } }
+        compose.waitForIdle()
+        comeBack(firstPresenter, id)
         awaitTag("call-match-card")
         assertFalse("重開後不應忘掉品牌", textExists("這通電話是哪個品牌？"))
         awaitText("晴禾選品")
         awaitTag("call-deal-question")
         awaitTag("call-brand-retry")
         assertNull("重開不應當成已確認", reopenedAccount.vault.localCallMatch(stored.recordingId)?.chosenBrandId)
-        // 重開後不會自動重送，按放棄則回到第一步並清掉暫存失敗。
+        // 重開後不會自動重送，按放棄後再重開也不再出現重試。
         clickTag("call-brand-discard")
         awaitTag("call-brand-question")
-        assertNull(reopenedAccount.vault.setting("call_brand_failed:$id"))
+        val again = launchApp().also { appRef = it }
+        again.awaitAccount(HandoffFixtures.WORKSPACE)
+        val againPresenter = T1Presenter(again.account?.repository, again.auth, context, presenterScope)
+        compose.runOnUiThread { holder.value = againPresenter }
+        compose.waitForIdle()
+        comeBack(againPresenter, id)
+        awaitTag("call-brand-question")
+        assertTrue("放棄後重開不應再出現重試", compose.onAllNodesWithTag("call-brand-retry").fetchSemanticsNodes().isEmpty())
     }
 
     @Test
@@ -695,6 +706,74 @@ class CallBrandUiTest : AccountSwitchTestBase() {
         runBlocking { account.repository.flushOnlineAssignments() }
         assertEquals("會員二期", account.vault.draft(id).dealShortName)
         assertEquals(brandB, account.vault.draft(id).brandId)
+    }
+
+    @Test
+    fun reviewSuggestedChangeToNewDeal() {
+        val app = launchApp().also { appRef = it }
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        seedBrandsAndDeals(account)
+        val (stored, id) = accept(
+            account, "hnd_546_suggestnew", phone = "0900-000-211",
+            draftBrandId = brandA, draftBrandName = "晴禾選品", suggested = true,
+            dealStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
+            draftDealId = dealA1, draftDealShortName = "五店擴點",
+        )
+        finishProcessing(account, stored.recordingId)
+        comeBack(presenter(app), id)
+        awaitText("已先幫你填好")
+        clickTag("call-change-brand")
+        awaitTag("brand-picker-search")
+        assertFalse("品牌尚未確認時改選面板不應顯示新增商機", textExists("新增商機"))
+        assertTrue(compose.onAllNodesWithTag("brand-picker-new-deal").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun reviewSuggestedBrandMenu() {
+        val app = launchApp().also { appRef = it }
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        seedBrandsAndDeals(account)
+        val (stored, id) = accept(
+            account, "hnd_546_menu", phone = "0900-000-211",
+            draftBrandId = brandA, draftBrandName = "晴禾選品", suggested = true,
+            dealStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
+        )
+        finishProcessing(account, stored.recordingId)
+        comeBack(presenter(app), id)
+        awaitTag("call-brand-question")
+        compose.openTopBarMenu()
+        compose.clickCardMenuItem("改歸到別的商機")
+        awaitTag("brand-picker-search")
+        assertFalse("只有品牌建議、尚未確認時不應顯示新增商機", textExists("新增商機"))
+        assertTrue(compose.onAllNodesWithTag("brand-picker-new-deal").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun reviewAutoMenu() {
+        val app = launchApp().also { appRef = it }
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        seedBrandsAndDeals(account)
+        val (stored, id) = accept(
+            account, "hnd_546_automenu", phone = "0900-000-211",
+            draftBrandId = brandA, draftBrandName = "晴禾選品", suggested = true,
+            dealStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
+            draftDealId = dealA1, draftDealShortName = "五店擴點",
+        )
+        val api = cloud(account.workspaceId).reference.fallback
+        api.draft = requireNotNull(api.draft).toBuilder()
+            .setAutoAssignmentState(com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED)
+            .build()
+        finishProcessing(account, stored.recordingId)
+        comeBack(presenter(app), id)
+        awaitTag("call-match-card")
+        compose.openTopBarMenu()
+        compose.clickCardMenuItem("改歸到別的商機")
+        awaitTag("brand-picker-search")
+        assertFalse("自動歸案且合併卡未出現時不應顯示新增商機", textExists("新增商機"))
+        assertTrue(compose.onAllNodesWithTag("brand-picker-new-deal").fetchSemanticsNodes().isEmpty())
     }
 
     private fun seedBrands(account: com.toptomcruise.missy.v2.data.account.AccountData) {

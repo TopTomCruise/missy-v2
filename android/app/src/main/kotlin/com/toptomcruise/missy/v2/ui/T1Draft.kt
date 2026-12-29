@@ -297,6 +297,10 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
     val callMatch = draft.callMatch
     var dealPickerOpen by remember(draft.draftId) { mutableStateOf(false) }
     var callNewDealKey by remember(draft.draftId) { mutableIntStateOf(0) }
+    val autoAssigned = draft.deal?.autoAssigned == true
+    val useUnifiedCard = callMatch != null && draft.deal != null && !autoAssigned
+    // 「改選」面板的「新增商機」與輸入框共用這一個條件：品牌已確認且合併卡在畫面上才出現。
+    val onCallNewDeal: (() -> Unit)? = if (useUnifiedCard && !callMatch?.chosenBrandId.isNullOrBlank()) ({ callNewDealKey++ }) else null
     var callSheet by remember(draft.draftId) {
         mutableStateOf<CallSheetKind?>(
             if (brandPickerSeed != null && callMatch?.chosenBrandId == null) CallSheetKind.Brand else null,
@@ -398,9 +402,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                     .padding(horizontal = MissySpacing.pageGutter)
                     .padding(bottom = 112.dp),
             ) {
-                val autoAssigned = draft.deal?.autoAssigned == true
                 if (callMatch != null) {
-                    val useUnifiedCard = draft.deal != null && !autoAssigned
                     CallMatchCard(
                         draft, callMatch, onOpenName = { callSheet = CallSheetKind.Name },
                         onChangeBrand = { callSheet = CallSheetKind.ChangeBrand }, onOpenPager = { actions.openPagerById(draft.draftId) },
@@ -523,7 +525,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
             )
         }
         if (callMatch != null) {
-            CallMatchSheets(ui, draft, callSheet, { callSheet = it }, actions, onNewDeal = { callNewDealKey++ })
+            CallMatchSheets(ui, draft, callSheet, { callSheet = it }, actions, onNewDeal = onCallNewDeal)
         }
         session.notice?.let { notice ->
             MissySnackbarSlot {

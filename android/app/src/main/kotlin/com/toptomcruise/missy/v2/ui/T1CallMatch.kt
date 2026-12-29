@@ -167,14 +167,12 @@ fun CallMatchSheets(
             val seed = if (draft.deal?.newBrandName?.isNotBlank() == true || draft.deal?.newBrandError != null) {
                 BrandPickerSeed(draft.deal?.newBrandName.orEmpty(), draft.deal?.newBrandName?.isNotBlank() == true, draft.deal?.newBrandError)
             } else null
-            val canAddSameBrandDeal = changing && onNewDeal != null && draft.deal != null &&
-                (match.chosenBrandId != null || (draft.deal.brandId.isNotBlank() && draft.deal.brandDisplayName != "未命名品牌"))
             BrandPickerSheet(
                 brands = pickerBrands, currentBrandId = match.chosenBrandId ?: draft.deal?.brandId.orEmpty(),
                 online = ui.sync.online, sameBrandEnabled = !changing,
                 sameDealEnabled = !changing || draft.deal?.actions?.pick == true,
                 allowPickBrandWithDeals = draft.deal != null,
-                onNewDeal = if (canAddSameBrandDeal) ({ onSheet(null); onNewDeal?.invoke() }) else null,
+                onNewDeal = if (changing && onNewDeal != null) ({ onSheet(null); onNewDeal() }) else null,
                 onPickBrand = { brandId -> onSheet(null); if (changing) actions.changeCallBrand(draft.draftId, brandId) else actions.pickCallBrand(draft.draftId, brandId) },
                 onPickDeal = { brandId, dealId ->
                     onSheet(null)
