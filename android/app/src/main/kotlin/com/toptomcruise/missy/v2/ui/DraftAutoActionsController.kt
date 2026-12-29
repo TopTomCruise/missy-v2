@@ -268,11 +268,12 @@ internal class DraftAutoActionsController(
                         result.keptCount <= 0 && (result.removedBrandId.isNotBlank() || result.removedDealId.isNotBlank()) ->
                             "已復原並移除空的品牌與商機"
                         result.keptCount <= 0 -> doneMessage
-                        scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT ->
-                            "已復原歸屬，留下 ${numberWithUnit(result.keptCount, "件")}你改過的內容"
-                        result.keptCount == result.keptTodoCount ->
-                            "已全部復原，留下 ${numberWithUnit(result.keptCount, "件")}你改過的待辦"
-                        else -> "已全部復原，留下 ${numberWithUnit(result.keptCount, "件")}你改過的內容"
+                        else -> {
+                            val undone = if (scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT) "已復原歸屬" else "已全部復原"
+                            // 留下的全是待辦才說「待辦」。
+                            val what = if (result.keptCount == result.keptTodoCount) "待辦" else "內容"
+                            "$undone，留下 ${numberWithUnit(result.keptCount, "件")}你改過的$what"
+                        }
                     },
                 )
                 is DraftAutoUndoOutcome.Conflict -> notify(conflictMessage)
