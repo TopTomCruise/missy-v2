@@ -296,6 +296,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
     SaveLetterEditsOnLeave(session.editor, actions) { session.pickingFile }
     val callMatch = draft.callMatch
     var dealPickerOpen by remember(draft.draftId) { mutableStateOf(false) }
+    var callNewDealKey by remember(draft.draftId) { mutableIntStateOf(0) }
     var callSheet by remember(draft.draftId) {
         mutableStateOf<CallSheetKind?>(
             if (brandPickerSeed != null && callMatch?.chosenBrandId == null) CallSheetKind.Brand else null,
@@ -412,6 +413,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                             online = ui.sync.online, autoBusy = draft.autoBusy, actions = actions,
                             onOpenBrandPicker = { callSheet = CallSheetKind.Brand; actions.loadAllDeals() },
                             onChangeBrandPicker = { callSheet = CallSheetKind.ChangeBrand; actions.loadAllDeals() },
+                            newDealRequestKey = callNewDealKey,
                         )
                     } else {
                         if (callMatch.chosenBrandId == null) {
@@ -521,7 +523,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
             )
         }
         if (callMatch != null) {
-            CallMatchSheets(ui, draft, callSheet, { callSheet = it }, actions)
+            CallMatchSheets(ui, draft, callSheet, { callSheet = it }, actions, onNewDeal = { callNewDealKey++ })
         }
         session.notice?.let { notice ->
             MissySnackbarSlot {

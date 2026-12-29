@@ -53,23 +53,32 @@ internal fun resolveCallBrandDealState(match: CallMatchView, deal: DraftDealView
     val confirmedId = match.chosenBrandId?.takeIf { it.isNotBlank() }
     val pendingId = match.pendingBrandId?.takeIf { it.isNotBlank() }
     val hasPendingBrand = !match.pendingBrandName.isNullOrBlank()
-    val brandId = if (hasPendingBrand) pendingId.orEmpty() else confirmedId.orEmpty()
-    val brandName = if (hasPendingBrand) {
-        match.pendingBrandName.orEmpty()
-    } else {
-        match.chosenBrandName?.takeIf { it.isNotBlank() }
-            ?: deal.brandDisplayName.takeIf { brandId.isNotBlank() && it.isNotBlank() && it != "未命名品牌" }
-            .orEmpty()
-    }
     val hasBrand = hasPendingBrand || confirmedId != null
+    val suggestedBrand = match.suggestedBrandName?.takeIf { it.isNotBlank() && it != "未命名品牌" }
+    val bothSuggested = !hasBrand && suggestedBrand != null &&
+        deal.status == DealAssignmentStateUi.SUGGESTED && deal.dealId.isNotBlank() && deal.shortName.isNotBlank()
+    val brandId = when {
+        hasPendingBrand -> pendingId.orEmpty()
+        confirmedId != null -> confirmedId
+        bothSuggested -> deal.brandId
+        else -> ""
+    }
+    val brandName = when {
+        hasPendingBrand -> match.pendingBrandName.orEmpty()
+        confirmedId != null -> match.chosenBrandName?.takeIf { it.isNotBlank() }
+            ?: deal.brandDisplayName.takeIf { it.isNotBlank() && it != "未命名品牌" }.orEmpty()
+        bothSuggested -> suggestedBrand.orEmpty()
+        else -> ""
+    }
     val brandConfirmed = !hasPendingBrand && confirmedId != null
     val brandPending = hasPendingBrand
     // 換品牌還沒收到雲端回覆（或失敗）時，絕不能把新品牌配到舊品牌的商機名稱上。
     val dealMatchesBrand = !hasPendingBrand || (pendingId != null && deal.brandId == pendingId)
     val step = when {
+        bothSuggested -> CallBrandDealStep.Suggested
         !hasBrand -> CallBrandDealStep.Brand
         deal.snoozedLabel != null -> CallBrandDealStep.Snoozed
-        dealMatchesBrand && deal.status == DealAssignmentStateUi.CONFIRMED && deal.dealId.isNotBlank() -> CallBrandDealStep.Confirmed
+        dealMatchesBrand && deal.status == DealAssignmentStateUi.CONFIRMED && (deal.dealId.isNotBlank() || deal.shortName.isNotBlank()) -> CallBrandDealStep.Confirmed
         dealMatchesBrand && deal.status == DealAssignmentStateUi.SUGGESTED && deal.dealId.isNotBlank() -> CallBrandDealStep.Suggested
         else -> CallBrandDealStep.Deal
     }
@@ -104,16 +113,26 @@ fun CallBrandDealCard(
     actions: T1Actions,
     onOpenBrandPicker: () -> Unit,
     onChangeBrandPicker: () -> Unit,
+    newDealRequestKey: Int = 0,
 ) {
     val state = resolveCallBrandDealState(match, deal)
     var expand by remember(draftId) { mutableStateOf<String?>(null) }
     var newName by remember(draftId) { mutableStateOf(deal.newDealName) }
-    LaunchedEffect(state.step, deal.dealId) {
-        if (state.step != CallBrandDealStep.Deal) expand = null
-    }
     fun rememberName(name: String) {
         newName = name
         actions.rememberDealName(draftId, name)
+    }
+    LaunchedEffect(newDealRequestKey) {
+        if (newDealRequestKey > 0) {
+            expand = "new"
+            if (newName.isBlank()) rememberName(deal.suggestedShortName)
+        }
+    }
+    LaunchedEffect(deal.dealId) {
+        if (deal.dealId.isNotBlank()) expand = null
+    }
+    LaunchedEffect(state.step) {
+        if (state.step == CallBrandDealStep.Brand) expand = null
     }
     val line = match.source == CallSource.LINE_CALL
     val crossWaiting = match.brandSync?.state == MutationSyncStateUi.WAITING
@@ -417,6 +436,29 @@ fun CallBrandDealCard(
                     SmallPillButton("改選", onClick = onChangeBrandPicker, modifier = Modifier.testTag("call-change-brand"))
                 }
                 CallBrandDealSync(match, deal, actions, online)
+            }
+        }
+    }
+    if (state.step != CallBrandDealStep.Brand && state.step != CallBrandDealStep.Deal) {
+        MissyFoldContainer(expanded = expand == "new") {
+            Column(
+                Modifier.fillMaxWidth().padding(bottom = MissySpacing.x12)
+                    .clip(RoundedCornerShape(MissyRadii.card))
+                    .background(MissyColors.raised)
+                    .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
+                    .padding(MissySpacing.x16),
+            ) {
+                DealNewPanel(
+                    deal = deal,
+                    draftId = draftId,
+                    newName = newName,
+                    enabled = deal.actions.allows(DealAssignKind.NEW, newName),
+                    onNameChange = { rememberName(it) },
+                    onSuggestion = { rememberName(it) },
+                    onClose = { expand = null },
+                    onCreate = { actions.createDealForDraft(draftId, newName) },
+                    unassigned = false,
+                )
             }
         }
     }

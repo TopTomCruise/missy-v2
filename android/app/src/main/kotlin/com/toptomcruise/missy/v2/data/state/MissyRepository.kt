@@ -1723,7 +1723,7 @@ class MissyRepository(
         // 跨品牌選案只存在記憶體：4 秒內收掉，或送出後送反向指令。
         val cross = deals?.crossBrandActionById(clientMutationId)
         if (deals?.undoCrossBrand(clientMutationId) == true) {
-            if (cross != null) clearCallMatchChoiceFor(cross)
+            if (cross != null && deals.crossBrandAction(cross.draftId) == null) clearCallMatchChoiceFor(cross)
             return true
         }
         if (deals?.brief?.undo(clientMutationId) == true || deals?.opportunities?.undo(clientMutationId) == true) return true

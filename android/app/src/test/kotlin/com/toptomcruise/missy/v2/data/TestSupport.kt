@@ -1478,7 +1478,13 @@ class FakeCloudApi : CloudApi {
             targetBrandName = brands[targetBrandId]?.displayName?.takeIf { it.isNotBlank() } ?: current.brandDisplayName
         }
         val nextRevision = current.revision + 1
-        val nextDealId = if (isNew) "" else body.restoreDealId
+        val brandChanged = targetBrandId != previousBrandId
+        val nextDealId = when {
+            isNew -> ""
+            body.restoreDealId.isNotBlank() -> body.restoreDealId
+            brandChanged -> ""
+            else -> current.dealId
+        }
         val nextDeal = nextDealId.takeIf { it.isNotBlank() }?.let { deals[it] }
         draft = current.toBuilder()
             .setBrandId(targetBrandId)
@@ -1488,8 +1494,11 @@ class FakeCloudApi : CloudApi {
             .setDealId(nextDealId)
             .setDealShortName(nextDeal?.shortName ?: if (nextDealId.isBlank()) "" else current.dealShortName)
             .setAssignmentStatus(
-                if (nextDealId.isBlank()) com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED
-                else com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+                when {
+                    nextDealId.isBlank() -> com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED
+                    body.restoreDealId.isNotBlank() || brandChanged -> com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+                    else -> current.assignmentStatus
+                },
             )
             .setRevision(nextRevision)
             .build()

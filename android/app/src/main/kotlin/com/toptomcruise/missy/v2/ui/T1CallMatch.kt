@@ -134,7 +134,10 @@ fun CallMatchSync(match: CallMatchView, actions: T1Actions, online: Boolean) {
     }
 }
 @Composable
-fun CallMatchSheets(ui: T1Ui, draft: DraftView, sheet: CallSheetKind?, onSheet: (CallSheetKind?) -> Unit, actions: T1Actions) {
+fun CallMatchSheets(
+    ui: T1Ui, draft: DraftView, sheet: CallSheetKind?, onSheet: (CallSheetKind?) -> Unit, actions: T1Actions,
+    onNewDeal: (() -> Unit)? = null,
+) {
     val match = draft.callMatch ?: return
     // 姓名還沒存好（等雲端或失敗）時面板不收：畫面重建也要接得回來。
     val nameSave = ui.callNameSave?.takeIf { it.draftId == draft.draftId }
@@ -164,11 +167,14 @@ fun CallMatchSheets(ui: T1Ui, draft: DraftView, sheet: CallSheetKind?, onSheet: 
             val seed = if (draft.deal?.newBrandName?.isNotBlank() == true || draft.deal?.newBrandError != null) {
                 BrandPickerSeed(draft.deal?.newBrandName.orEmpty(), draft.deal?.newBrandName?.isNotBlank() == true, draft.deal?.newBrandError)
             } else null
+            val canAddSameBrandDeal = changing && onNewDeal != null && draft.deal != null &&
+                (match.chosenBrandId != null || (draft.deal.brandId.isNotBlank() && draft.deal.brandDisplayName != "未命名品牌"))
             BrandPickerSheet(
                 brands = pickerBrands, currentBrandId = match.chosenBrandId ?: draft.deal?.brandId.orEmpty(),
                 online = ui.sync.online, sameBrandEnabled = !changing,
                 sameDealEnabled = !changing || draft.deal?.actions?.pick == true,
                 allowPickBrandWithDeals = draft.deal != null,
+                onNewDeal = if (canAddSameBrandDeal) ({ onSheet(null); onNewDeal?.invoke() }) else null,
                 onPickBrand = { brandId -> onSheet(null); if (changing) actions.changeCallBrand(draft.draftId, brandId) else actions.pickCallBrand(draft.draftId, brandId) },
                 onPickDeal = { brandId, dealId ->
                     onSheet(null)
