@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.db
 
+import com.toptomcruise.missy.v2.data.dropCallPrefillColumns
 import com.toptomcruise.missy.v2.data.dropDealStageColumns
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
@@ -71,6 +72,7 @@ class CallSkipMigrationTest {
         )
         driver.execute(null, "ALTER TABLE skip_rule DROP COLUMN local_alias", 0)
         driver.execute(null, "ALTER TABLE deleted_draft DROP COLUMN deletion_kind", 0)
+        driver.dropCallPrefillColumns()
         driver.execute(null, "PRAGMA user_version = 18", 0)
 
         MissyDatabase.Schema.migrate(driver, 18, MissyDatabase.Schema.version).value
@@ -81,7 +83,7 @@ class CallSkipMigrationTest {
         assertEquals("0912345678", rule.phoneNorm)
         assertEquals(null, rule.localAlias)
         assertEquals("0912345678", rule.displayLabel)
-        assertEquals(20, MissyDatabase.Schema.version)
+        assertEquals(21, MissyDatabase.Schema.version)
     }
 
     @Test
@@ -99,6 +101,7 @@ class CallSkipMigrationTest {
         }
         driver.execute(null, "ALTER TABLE skip_rule DROP COLUMN local_alias", 0)
         driver.execute(null, "ALTER TABLE deleted_draft DROP COLUMN deletion_kind", 0)
+        driver.dropCallPrefillColumns()
         driver.execute(null, "PRAGMA user_version = 18", 0)
 
         MissyDatabase.Schema.migrate(driver, 18, MissyDatabase.Schema.version).value

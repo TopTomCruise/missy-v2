@@ -1,5 +1,6 @@
 import { RememberedTermsSchema, type RememberedTerms } from "../../contract/gen/ts/missy/v2/terminology_pb.js";
-import type { AsyncDraftContext } from "./asyncTranscriptionRules";
+import { MAX_LINE_NAME_CHARS, MAX_LINE_NAME_HEADER_BYTES, type AsyncDraftContext } from "./asyncTranscriptionRules";
+import type { DraftSourceKind } from "./draftProtocol";
 import { base64UrlDecode } from "./auth";
 import { decodeJson, parseJson } from "./body";
 import { ApiError } from "./errors";
@@ -36,6 +37,26 @@ export function termHintsFromHeader(raw: string | undefined): string[] {
     hints.push(replacement);
   }
   return hints;
+}
+
+/** 票 #541：整理 LINE 名稱（去頭尾空白、壓縮空白、禁控制字元、上限 64 字）。 */
+export function cleanCounterpartLineName(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined;
+  const cleaned = [...raw.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim()]
+    .slice(0, MAX_LINE_NAME_CHARS)
+    .join("");
+  return cleaned.length === 0 ? undefined : cleaned;
+}
+
+/** 票 #541：`x-line-name` 只在 line_call 讀取（base64url UTF-8）；錯誤訊息永不回顯原值。 */
+export function lineNameFromHeader(raw: string | undefined, source: DraftSourceKind): string | undefined {
+  if (source !== "line_call" || raw === undefined || raw.length === 0) return undefined;
+  if (new TextEncoder().encode(raw).byteLength > MAX_LINE_NAME_HEADER_BYTES) {
+    throw ApiError.badRequest("x-line-name 長度超過上限");
+  }
+  const bytes = base64UrlDecode(raw);
+  if (bytes === null) throw ApiError.badRequest("x-line-name 必須是 base64url");
+  return cleanCounterpartLineName(new TextDecoder().decode(bytes));
 }
 
 /** 票 #486：上傳時一併帶上會議整理上下文；舊客戶端沒帶就用安全預設，不猜客戶資料。 */
@@ -79,6 +100,7 @@ export function asyncDraftContextFromHeaders(
       : "meeting";
   const durationMs = intHeaderOr("x-duration-ms", endMs);
   const segmentCount = intHeaderOr("x-segment-count", 0);
+  const counterpartLineName = lineNameFromHeader(headers.header("x-line-name"), source);
   return {
     brandId,
     dealId,
@@ -87,5 +109,6 @@ export function asyncDraftContextFromHeaders(
     durationMs,
     segmentCount,
     source,
+    ...(counterpartLineName === undefined ? {} : { counterpartLineName }),
   };
 }

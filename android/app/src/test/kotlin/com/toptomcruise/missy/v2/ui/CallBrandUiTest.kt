@@ -34,6 +34,7 @@ import com.toptomcruise.missy.v2.data.handoff.HandoffIntake
 import com.toptomcruise.missy.v2.data.handoff.HandoffProtocol
 import com.toptomcruise.missy.v2.data.handoff.VerifiedCallerName
 import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.state.undoCallPrefill
 import com.toptomcruise.missy.v2.data.upload.processingWork
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.recordingSegment
@@ -152,7 +153,7 @@ class CallBrandUiTest : AccountSwitchTestBase() {
     }
 
     @Test
-    fun LINE未存名稱記住LINE名稱_不送名稱到雲端() {
+    fun LINE未存名稱只帶進整理草稿請求_不進歸品牌或雲端聯絡人() {
         val app = launchApp().also { appRef = it }
         app.signIn(HandoffFixtures.WORKSPACE)
         val account = app.currentAccount()
@@ -180,8 +181,8 @@ class CallBrandUiTest : AccountSwitchTestBase() {
         assertEquals(ContactOrigin.LINE_REMEMBER, contact.origin)
         assertEquals(listOf(brandA), contact.brandIds)
         val fallback = cloud(HandoffFixtures.WORKSPACE).reference.fallback
-        assertTrue(fallback.brandAssignCalls.none { it.bodyJson.contains(secretLine) })
-        assertTrue(fallback.draftCalls.none { it.toString().contains(secretLine) })
+        assertTrue("歸品牌請求不得帶 LINE 名稱", fallback.brandAssignCalls.none { it.bodyJson.contains(secretLine) })
+        assertTrue("整理草稿請求只在 line_call 暫時帶 LINE 名稱", fallback.draftCalls.all { it.source == "line_call" && it.counterpartLineName == secretLine })
     }
 
     @Test
@@ -295,7 +296,7 @@ class CallBrandUiTest : AccountSwitchTestBase() {
     }
 
     @Test
-    fun 找不到時用內容建議品牌_確認後只問一次記住() {
+    fun 找不到時模型有把握品牌_自動歸好不用按確認並可復原() {
         val app = launchApp().also { appRef = it }
         app.signIn(HandoffFixtures.WORKSPACE)
         val account = app.currentAccount()
@@ -307,17 +308,156 @@ class CallBrandUiTest : AccountSwitchTestBase() {
         )
         val presenter = presenter(app)
         finishProcessing(account, stored.recordingId)
-        comeBack(presenter, draftId)
-        awaitTag("call-match-card")
-        awaitText("Missy 建議")
-        awaitText("晴禾選品")
-        clickTag("call-confirm-brand")
         clock.now += 4_000
         runBlocking { account.repository.flushCrossBrandAssignments() }
+        comeBack(presenter, draftId)
+        awaitTag("call-match-card")
+        awaitText("晴禾選品")
+        assertTrue("自動歸好後不再需要按確認", compose.onAllNodesWithTag("call-confirm-brand").fetchSemanticsNodes().isEmpty())
+        assertEquals(brandA, account.vault.localCallMatch(stored.recordingId)?.chosenBrandId)
+        assertTrue(account.vault.localCallMatch(stored.recordingId)?.brandAutoPrefilled == true)
         awaitText("記住這支電話？")
         clickTag("call-remember-confirm")
         awaitIdle { account.vault.allContacts().size == 1 }
         assertEquals(brandA, account.vault.allContacts().single().brandIds.single())
+        // 電話號碼絕不上雲。
+        val fallback = cloud(HandoffFixtures.WORKSPACE).reference.fallback
+        assertTrue(fallback.draftCalls.none { it.toString().contains(phone) || it.toString().contains("0900000777") })
+    }
+
+    @Test
+    fun 自動預填品牌商機與對方姓名_標明Missy填的_復原後重開不填回() {
+        val app = launchApp().also { appRef = it }
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        seedBrandsAndDeals(account)
+        val counterpart = com.toptomcruise.missy.v2.SuggestedCounterpart.newBuilder()
+            .setName("陳怡君")
+            .setConfidence(com.toptomcruise.missy.v2.CounterpartConfidence.COUNTERPART_CONFIDENCE_HIGH)
+            .build()
+        val (stored, draftId) = accept(
+            account, "hnd_541_full_prefill", lineName = "晴禾-陳怡君",
+            draftBrandId = brandA, draftBrandName = "晴禾選品", suggested = true,
+            dealStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
+            draftDealId = dealA1, draftDealShortName = "五店擴點",
+            counterpart = counterpart,
+        )
+        finishProcessing(account, stored.recordingId)
+        clock.now += 4_000
+        runBlocking { account.repository.flushCrossBrandAssignments() }
+        val presenter = presenter(app)
+        comeBack(presenter, draftId)
+        awaitTag("call-match-card")
+        awaitText("陳怡君")
+        awaitText("Missy 填的")
+        awaitText("Missy 建議")
+        assertTrue("商機只是建議時保留確認鈕", compose.onAllNodesWithTag("call-confirm-brand").fetchSemanticsNodes().isNotEmpty())
+        assertTrue("單一復原鈕不重複", compose.onAllNodesWithTag("call-prefill-undo").fetchSemanticsNodes().size == 1)
+        assertEquals(1, account.vault.allContacts().size)
+        val contact = account.vault.allContacts().single()
+        assertEquals("陳怡君", contact.name)
+        assertEquals("晴禾-陳怡君", contact.lineName)
+        assertEquals(listOf(brandA), contact.brandIds)
+
+        // 按復原 → 未改過的自動聯絡人與歸屬一起收回，重開不再填回。
+        clickTag("call-prefill-undo")
+        awaitIdle { account.vault.allContacts().isEmpty() }
+        assertEquals(com.toptomcruise.missy.v2.data.contact.CallPrefillState.USER_UNDONE, account.vault.localCallMatch(stored.recordingId)?.prefillState)
+        presenter.backHome()
+        comeBack(presenter, draftId)
+        awaitTag("call-match-card")
+        assertTrue("重開不再建回聯絡人", account.vault.allContacts().isEmpty())
+    }
+
+    @Test
+    fun 同一品牌已有同名聯絡人_不新建改問是不是這一位與另一個人() {
+        val app = launchApp().also { appRef = it }
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        seedBrandsAndDeals(account)
+        val existing = (account.vault.createContact(ContactDraft(name = "林經理", brandIds = listOf(brandA), phone = "0911-000-001", title = "採購")) as ContactWriteResult.Saved).contact
+        val counterpart = com.toptomcruise.missy.v2.SuggestedCounterpart.newBuilder()
+            .setName("林經理")
+            .setConfidence(com.toptomcruise.missy.v2.CounterpartConfidence.COUNTERPART_CONFIDENCE_HIGH)
+            .build()
+        val (stored, draftId) = accept(
+            account, "hnd_541_same_name", phone = "0922-000-002",
+            draftBrandId = brandA, draftBrandName = "晴禾選品", suggested = true,
+            counterpart = counterpart,
+        )
+        finishProcessing(account, stored.recordingId)
+        clock.now += 4_000
+        runBlocking { account.repository.flushCrossBrandAssignments() }
+        val presenter = presenter(app)
+        comeBack(presenter, draftId)
+        awaitTag("call-disambiguate")
+        awaitText("是不是這一位？")
+        assertEquals("不新建也不合併", 1, account.vault.allContacts().size)
+        clickTag("call-disambiguate:${existing.id}")
+        awaitIdle { account.vault.localCallMatch(stored.recordingId)?.matchedContactId == existing.id }
+        assertEquals(1, account.vault.allContacts().size)
+    }
+
+    @Test
+    fun 矛盾選項留空並顯示可按選項_點了直接建立聯絡人() {
+        val app = launchApp().also { appRef = it }
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        seedBrandsAndDeals(account)
+        val counterpart = com.toptomcruise.missy.v2.SuggestedCounterpart.newBuilder()
+            .setConfidence(com.toptomcruise.missy.v2.CounterpartConfidence.COUNTERPART_CONFIDENCE_LOW)
+            .addAllOptions(listOf("陳怡君", "王大明"))
+            .build()
+        val (stored, draftId) = accept(
+            account, "hnd_541_conflict", lineName = "王大明",
+            draftBrandId = brandA, draftBrandName = "晴禾選品", suggested = true,
+            counterpart = counterpart,
+        )
+        finishProcessing(account, stored.recordingId)
+        clock.now += 4_000
+        runBlocking { account.repository.flushCrossBrandAssignments() }
+        val presenter = presenter(app)
+        comeBack(presenter, draftId)
+        awaitTag("call-counterpart-options")
+        awaitText("不確定是哪一位")
+        assertTrue("矛盾時不硬建", account.vault.allContacts().isEmpty())
+        clickTag("call-option:0")
+        awaitIdle { account.vault.allContacts().size == 1 }
+        assertEquals("陳怡君", account.vault.allContacts().single().name)
+    }
+
+    @Test
+    fun 改過Missy填的姓名後按復原_保留聯絡人只收回自動歸屬() {
+        val app = launchApp().also { appRef = it }
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        seedBrandsAndDeals(account)
+        val counterpart = com.toptomcruise.missy.v2.SuggestedCounterpart.newBuilder()
+            .setName("周明德")
+            .setConfidence(com.toptomcruise.missy.v2.CounterpartConfidence.COUNTERPART_CONFIDENCE_HIGH)
+            .build()
+        val (stored, draftId) = accept(
+            account, "hnd_541_edit_undo", phone = "0933-111-222",
+            draftBrandId = brandA, draftBrandName = "晴禾選品", suggested = true,
+            counterpart = counterpart,
+        )
+        finishProcessing(account, stored.recordingId)
+        clock.now += 4_000
+        runBlocking { account.repository.flushCrossBrandAssignments() }
+        val presenter = presenter(app)
+        comeBack(presenter, draftId)
+        awaitTag("call-match-card")
+        awaitText("周明德")
+        clickTag("call-name-open")
+        awaitTag("call-name-input")
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("call-name-input"))).performTextReplacement("周明德（總監）")
+        compose.waitForIdle()
+        clickTag("call-name-save")
+        awaitIdle { account.vault.allContacts().singleOrNull()?.name == "周明德（總監）" }
+        // 使用者改過名字後就變成 USER_OVERRIDDEN；按資料層復原也必保留該聯絡人。
+        val undoRes = account.repository.undoCallPrefill(draftId)
+        assertTrue(undoRes.undone)
+        assertEquals("周明德（總監）", account.vault.allContacts().single().name)
     }
 
     @Test
@@ -649,7 +789,7 @@ class CallBrandUiTest : AccountSwitchTestBase() {
         comeBack(presenter(app), id)
         awaitText("五店擴點")
         assertFalse("兩欄都已預填仍問品牌", textExists("這通電話是哪個品牌？"))
-        awaitText("已先幫你填好")
+        awaitText("Missy 填的")
         awaitText("改選")
     }
 
@@ -722,7 +862,7 @@ class CallBrandUiTest : AccountSwitchTestBase() {
         )
         finishProcessing(account, stored.recordingId)
         comeBack(presenter(app), id)
-        awaitText("已先幫你填好")
+        awaitText("Missy 填的")
         clickTag("call-change-brand")
         awaitTag("brand-picker-search")
         assertFalse("品牌尚未確認時改選面板不應顯示新增商機", textExists("新增商機"))
@@ -742,12 +882,12 @@ class CallBrandUiTest : AccountSwitchTestBase() {
         )
         finishProcessing(account, stored.recordingId)
         comeBack(presenter(app), id)
-        awaitTag("call-brand-question")
+        awaitTag("call-deal-question")
         compose.openTopBarMenu()
         compose.clickCardMenuItem("改歸到別的商機")
         awaitTag("brand-picker-search")
-        assertFalse("只有品牌建議、尚未確認時不應顯示新增商機", textExists("新增商機"))
-        assertTrue(compose.onAllNodesWithTag("brand-picker-new-deal").fetchSemanticsNodes().isEmpty())
+        // 票 #541：品牌已自動填好、進入第 2 步問商機時，改選面板（brand-picker-new-deal）在雲端確認前仍不顯示新增商機。
+        assertTrue("只有品牌建議、尚未確認時改選面板不應顯示新增商機", compose.onAllNodesWithTag("brand-picker-new-deal").fetchSemanticsNodes().isEmpty())
     }
 
     @Test
@@ -814,6 +954,7 @@ class CallBrandUiTest : AccountSwitchTestBase() {
         dealStatus: DraftAssignmentStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNSPECIFIED,
         draftDealId: String? = null,
         draftDealShortName: String? = null,
+        counterpart: com.toptomcruise.missy.v2.SuggestedCounterpart? = null,
     ): Pair<CallHandoffResult.Stored, String> {
         val draftId = "draft_${handoffId}"
         val recordingId = HandoffProtocol.recordingIdFor(handoffId)
@@ -855,6 +996,7 @@ class CallBrandUiTest : AccountSwitchTestBase() {
             .apply {
                 if (!draftDealId.isNullOrBlank()) setDealId(draftDealId)
                 if (!draftDealShortName.isNullOrBlank()) setDealShortName(draftDealShortName)
+                if (counterpart != null) setSuggestedCounterpart(counterpart)
             }
             .build()
         var payload = HandoffFixtures.payload(handoffId = handoffId, segments = 1)

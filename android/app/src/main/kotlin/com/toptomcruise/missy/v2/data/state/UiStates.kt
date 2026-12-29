@@ -429,7 +429,9 @@ data class BrandPageUi(
 
 data class CallBrandUi(val brandId: String, val displayName: String)
 
-/** 票 #232：通話品牌配對投影；電話正規化值與待記住內容不上畫面，LINE 名稱只顯示給 LINE 通話。 */
+data class CallContactOptionUi(val contactId: String, val name: String, val title: String? = null)
+
+/** 票 #232／#541：通話品牌配對與預填投影；電話正規化值與待記住內容不上畫面，LINE 名稱只顯示給 LINE 通話。 */
 data class CallMatchUi(
     val source: com.toptomcruise.missy.v2.data.contact.CallSource,
     val lineName: String? = null,
@@ -451,6 +453,10 @@ data class CallMatchUi(
     val brandError: String? = null,
     val pendingBrandId: String? = null,
     val pendingBrandName: String? = null,
+    val prefillState: com.toptomcruise.missy.v2.data.contact.CallPrefillState = com.toptomcruise.missy.v2.data.contact.CallPrefillState.NONE,
+    val brandAutoPrefilled: Boolean = false,
+    val suggestedOptions: List<String> = emptyList(),
+    val disambiguationContacts: List<CallContactOptionUi> = emptyList(),
 )
 
 data class DraftUi(

@@ -41,6 +41,9 @@ message CreateDraftRequest {
   string revoke_private_deletion_id = 10;
   // 票 #435：使用者已確認這一場會議對應的商機；雲端驗過屬於本帳號與同一品牌才當 HUMAN/CONFIRMED。
   string deal_id = 11;
+  // 票 #541：僅在 source = DRAFT_SOURCE_LINE_CALL、非私人且本機聯絡人比對不到時帶上。
+  // 只在這次整理請求給模型判斷一次，不落地到聯絡人／草稿、不進日誌或錯誤訊息。電話號碼永不放在這裡。
+  string counterpart_line_name = 12;
 }
 
 // 票 #484：一般草稿刪除與 #415 整場私人通話刪除走不同路由，舊雲端不認得新路由時才不會誤執整場刪。

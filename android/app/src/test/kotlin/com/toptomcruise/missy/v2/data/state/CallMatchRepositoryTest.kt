@@ -268,7 +268,7 @@ class CallMatchRepositoryTest {
         assertEquals(listOf(brandA), contact.brandIds)
         assertNull(vault.localCallMatch(stored.recordingId)?.lineNameNorm)
         assertTrue(api.brandAssignCalls.none { it.bodyJson.contains(secretLine) })
-        assertTrue(api.draftCalls.none { it.toString().contains(secretLine) })
+        assertTrue(api.draftCalls.all { it.source == "line_call" && it.counterpartLineName == secretLine })
     }
 
 
@@ -530,20 +530,24 @@ class CallMatchRepositoryTest {
         val stored = acceptPhone("hnd_232_suggest", "0900-000-654")
         runBlocking { processing.process(stored.recordingId) }
         val draftId = "draft_suggest"
+        // 票 #541：對不到但模型有把握是既有品牌時，自動歸好並標明 Missy 填的，不需使用者按確認。
         val ui = runBlocking { firstNotNullOfDraft(draftId) }
-        assertEquals("晴禾選品", ui.callMatch?.suggestedBrandName)
-        assertEquals(null, ui.callMatch?.chosenBrandId)
-        assertNotNull(repository.confirmSuggestedCallBrand(draftId))
-        assertNull("確認也要等雲端回覆才寫 chosenBrandId", vault.localCallMatch(stored.recordingId)?.chosenBrandId)
+        assertEquals(brandA, ui.callMatch?.chosenBrandId)
+        assertTrue(ui.callMatch?.brandAutoPrefilled == true)
         clock.now += 4_000
         runBlocking { repository.flushCrossBrandAssignments() }
         val after = runBlocking { firstNotNullOfDraft(draftId) }
+        // 票 #541 退修 #1：純自動預填不主動送 AssignDraftBrand 蓋掉雲端 SUGGESTED／#508 自動歸屬狀態，停在「Missy 填的」待檢視。
+        assertTrue("未經使用者確認前不應主動送 AssignDraftBrand", api.brandAssignCalls.isEmpty())
         assertTrue(after.callMatch?.awaitingRemember == true)
+        assertNotNull(repository.rememberCallContact(draftId))
+        assertEquals(1, vault.allContacts().size)
+        assertNotNull(repository.confirmSuggestedCallBrand(draftId))
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
         val body = AssignDraftBrand.newBuilder().also { ProtoJson.parseInto(api.brandAssignCalls.last().bodyJson, it) }.build()
         assertEquals(BrandAssignmentTarget.BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND, body.target)
         assertEquals(brandA, body.brandId)
-        assertNotNull(repository.rememberCallContact(draftId))
-        assertEquals(1, vault.allContacts().size)
     }
 
 

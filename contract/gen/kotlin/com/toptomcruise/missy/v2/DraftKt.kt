@@ -1433,6 +1433,45 @@ public object DraftKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftSimilarCandidate, SimilarDealsProxy>.clear() {
       _builder.clearSimilarDeals()
     }
+
+    /**
+     * ```
+     * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+     * ```
+     *
+     * `.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];`
+     */
+    public var suggestedCounterpart: com.toptomcruise.missy.v2.SuggestedCounterpart
+      @kotlin.jvm.JvmName("getSuggestedCounterpart")
+        get() = _builder.suggestedCounterpart
+      @kotlin.jvm.JvmName("setSuggestedCounterpart")
+        set(value) {
+        _builder.suggestedCounterpart = value
+      }
+    /**
+     * ```
+     * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+     * ```
+     *
+     * `.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];`
+     */
+    public fun clearSuggestedCounterpart() {
+      _builder.clearSuggestedCounterpart()
+    }
+    /**
+     * ```
+     * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+     * ```
+     *
+     * `.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];`
+     * @return Whether the suggestedCounterpart field is set.
+     */
+    public fun hasSuggestedCounterpart(): kotlin.Boolean {
+      return _builder.hasSuggestedCounterpart()
+    }
+
+    public val DraftKt.Dsl.suggestedCounterpartOrNull: com.toptomcruise.missy.v2.SuggestedCounterpart?
+      get() = _builder.suggestedCounterpartOrNull
   }
 }
 @kotlin.jvm.JvmSynthetic
@@ -1453,4 +1492,7 @@ public val com.toptomcruise.missy.v2.DraftOrBuilder.transcriptOrNull: com.toptom
 
 public val com.toptomcruise.missy.v2.DraftOrBuilder.occurredAtOrNull: com.google.protobuf.Timestamp?
   get() = if (hasOccurredAt()) getOccurredAt() else null
+
+public val com.toptomcruise.missy.v2.DraftOrBuilder.suggestedCounterpartOrNull: com.toptomcruise.missy.v2.SuggestedCounterpart?
+  get() = if (hasSuggestedCounterpart()) getSuggestedCounterpart() else null
 

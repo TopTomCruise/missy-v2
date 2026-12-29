@@ -28,7 +28,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/draft.proto.
  */
 export const file_missy_v2_draft: GenFile = /*@__PURE__*/
-  fileDesc("ChRtaXNzeS92Mi9kcmFmdC5wcm90bxIIbWlzc3kudjIiQwoJRHJhZnRJdGVtEiUKBGtpbmQYASABKA4yFy5taXNzeS52Mi5EcmFmdEl0ZW1LaW5kEg8KB2l0ZW1faWQYAiABKAkiRQoVVGVybWlub2xvZ3lTdWdnZXN0aW9uEgwKBHRlcm0YASABKAkSEAoIaGVhcmRfYXMYAiABKAkSDAoEbGluZRgDIAEoBSJuChVEcmFmdFNpbWlsYXJDYW5kaWRhdGUSEQoJZW50aXR5X2lkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIQCghicmFuZF9pZBgDIAEoCRIaChJicmFuZF9kaXNwbGF5X25hbWUYBCABKAkinwoKBURyYWZ0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIQCghkcmFmdF9pZBgCIAEoCRIUCgxyZWNvcmRpbmdfaWQYAyABKAkSEAoIcmV2aXNpb24YBCABKAMSIwoFc3RhdGUYBSABKA4yFC5taXNzeS52Mi5EcmFmdFN0YXRlEisKB3JlYWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiIKB3N1bW1hcnkYByABKAsyES5taXNzeS52Mi5TdW1tYXJ5EioKB3BlbmRpbmcYCCADKAsyGS5taXNzeS52Mi5QZW5kaW5nUXVlc3Rpb24SIQoFdG9kb3MYCSADKAsyEi5taXNzeS52Mi5Ub2RvQ2FyZBIhCgdsZXR0ZXJzGAogAygLMhAubWlzc3kudjIuTGV0dGVyEiwKCWZyYW1ld29yaxgLIAEoCzIZLm1pc3N5LnYyLk1lZGRpY0ZyYW1ld29yaxIpCghldmlkZW5jZRgMIAMoCzIXLm1pc3N5LnYyLkZhY2V0RXZpZGVuY2USLAoKdHJhbnNjcmlwdBgNIAEoCzIYLm1pc3N5LnYyLlRyYW5zY3JpcHRNZXRhEiIKBWl0ZW1zGA4gAygLMhMubWlzc3kudjIuRHJhZnRJdGVtEigKC2JyYW5kX2ZhY3RzGA8gAygLMhMubWlzc3kudjIuQnJhbmRGYWN0Eg8KB2RlYWxfaWQYECABKAkSOgoRYXNzaWdubWVudF9zdGF0dXMYESABKA4yHy5taXNzeS52Mi5EcmFmdEFzc2lnbm1lbnRTdGF0dXMSOgoRYXNzaWdubWVudF9zb3VyY2UYEiABKA4yHy5taXNzeS52Mi5EcmFmdEFzc2lnbm1lbnRTb3VyY2USIQoZc3VnZ2VzdGVkX2RlYWxfc2hvcnRfbmFtZRgTIAEoCRIXCg9kZWFsX3Nob3J0X25hbWUYFCABKAkSEAoIYnJhbmRfaWQYFSABKAkSGgoSYnJhbmRfZGlzcGxheV9uYW1lGBYgASgJEkAKF2JyYW5kX2Fzc2lnbm1lbnRfc3RhdHVzGBcgASgOMh8ubWlzc3kudjIuRHJhZnRBc3NpZ25tZW50U3RhdHVzEkAKF2JyYW5kX2Fzc2lnbm1lbnRfc291cmNlGBggASgOMh8ubWlzc3kudjIuRHJhZnRBc3NpZ25tZW50U291cmNlEhwKFHN1Z2dlc3RlZF9icmFuZF9uYW1lGBkgASgJEkAKF3Rlcm1pbm9sb2d5X3N1Z2dlc3Rpb25zGBogAygLMh8ubWlzc3kudjIuVGVybWlub2xvZ3lTdWdnZXN0aW9uEi8KC29jY3VycmVkX2F0GBsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBJBChVhdXRvX2Fzc2lnbm1lbnRfc3RhdGUYHCABKA4yIi5taXNzeS52Mi5EcmFmdEF1dG9Bc3NpZ25tZW50U3RhdGUSHAoUYXV0b19hY3Rpb25zX2VuYWJsZWQYHSABKAgSLwoMYXV0b19hY3Rpb25zGB4gAygLMhkubWlzc3kudjIuRHJhZnRBdXRvQWN0aW9uEjcKDnNpbWlsYXJfYnJhbmRzGB8gAygLMh8ubWlzc3kudjIuRHJhZnRTaW1pbGFyQ2FuZGlkYXRlEjYKDXNpbWlsYXJfZGVhbHMYICADKAsyHy5taXNzeS52Mi5EcmFmdFNpbWlsYXJDYW5kaWRhdGUqWQoKRHJhZnRTdGF0ZRIbChdEUkFGVF9TVEFURV9VTlNQRUNJRklFRBAAEhUKEURSQUZUX1NUQVRFX1JFQURZEAESFwoTRFJBRlRfU1RBVEVfSEFORExFRBACKoMBCg1EcmFmdEl0ZW1LaW5kEh8KG0RSQUZUX0lURU1fS0lORF9VTlNQRUNJRklFRBAAEhsKF0RSQUZUX0lURU1fS0lORF9QRU5ESU5HEAESGAoURFJBRlRfSVRFTV9LSU5EX1RPRE8QAhIaChZEUkFGVF9JVEVNX0tJTkRfTEVUVEVSEAMqxAEKGERyYWZ0QXV0b0Fzc2lnbm1lbnRTdGF0ZRIrCidEUkFGVF9BVVRPX0FTU0lHTk1FTlRfU1RBVEVfVU5TUEVDSUZJRUQQABInCiNEUkFGVF9BVVRPX0FTU0lHTk1FTlRfU1RBVEVfQVBQTElFRBABEiYKIkRSQUZUX0FVVE9fQVNTSUdOTUVOVF9TVEFURV9VTkRPTkUQAhIqCiZEUkFGVF9BVVRPX0FTU0lHTk1FTlRfU1RBVEVfU1VQRVJTRURFRBADQm4KH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCCkRyYWZ0UHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_deal, file_missy_v2_letter, file_missy_v2_meddic, file_missy_v2_pending, file_missy_v2_summarization, file_missy_v2_todo, file_missy_v2_transcript, file_missy_v2_auto_action]);
+  fileDesc("ChRtaXNzeS92Mi9kcmFmdC5wcm90bxIIbWlzc3kudjIiQwoJRHJhZnRJdGVtEiUKBGtpbmQYASABKA4yFy5taXNzeS52Mi5EcmFmdEl0ZW1LaW5kEg8KB2l0ZW1faWQYAiABKAkiRQoVVGVybWlub2xvZ3lTdWdnZXN0aW9uEgwKBHRlcm0YASABKAkSEAoIaGVhcmRfYXMYAiABKAkSDAoEbGluZRgDIAEoBSJuChVEcmFmdFNpbWlsYXJDYW5kaWRhdGUSEQoJZW50aXR5X2lkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIQCghicmFuZF9pZBgDIAEoCRIaChJicmFuZF9kaXNwbGF5X25hbWUYBCABKAkiagoUU3VnZ2VzdGVkQ291bnRlcnBhcnQSDAoEbmFtZRgBIAEoCRIzCgpjb25maWRlbmNlGAIgASgOMh8ubWlzc3kudjIuQ291bnRlcnBhcnRDb25maWRlbmNlEg8KB29wdGlvbnMYAyADKAki3goKBURyYWZ0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIQCghkcmFmdF9pZBgCIAEoCRIUCgxyZWNvcmRpbmdfaWQYAyABKAkSEAoIcmV2aXNpb24YBCABKAMSIwoFc3RhdGUYBSABKA4yFC5taXNzeS52Mi5EcmFmdFN0YXRlEisKB3JlYWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiIKB3N1bW1hcnkYByABKAsyES5taXNzeS52Mi5TdW1tYXJ5EioKB3BlbmRpbmcYCCADKAsyGS5taXNzeS52Mi5QZW5kaW5nUXVlc3Rpb24SIQoFdG9kb3MYCSADKAsyEi5taXNzeS52Mi5Ub2RvQ2FyZBIhCgdsZXR0ZXJzGAogAygLMhAubWlzc3kudjIuTGV0dGVyEiwKCWZyYW1ld29yaxgLIAEoCzIZLm1pc3N5LnYyLk1lZGRpY0ZyYW1ld29yaxIpCghldmlkZW5jZRgMIAMoCzIXLm1pc3N5LnYyLkZhY2V0RXZpZGVuY2USLAoKdHJhbnNjcmlwdBgNIAEoCzIYLm1pc3N5LnYyLlRyYW5zY3JpcHRNZXRhEiIKBWl0ZW1zGA4gAygLMhMubWlzc3kudjIuRHJhZnRJdGVtEigKC2JyYW5kX2ZhY3RzGA8gAygLMhMubWlzc3kudjIuQnJhbmRGYWN0Eg8KB2RlYWxfaWQYECABKAkSOgoRYXNzaWdubWVudF9zdGF0dXMYESABKA4yHy5taXNzeS52Mi5EcmFmdEFzc2lnbm1lbnRTdGF0dXMSOgoRYXNzaWdubWVudF9zb3VyY2UYEiABKA4yHy5taXNzeS52Mi5EcmFmdEFzc2lnbm1lbnRTb3VyY2USIQoZc3VnZ2VzdGVkX2RlYWxfc2hvcnRfbmFtZRgTIAEoCRIXCg9kZWFsX3Nob3J0X25hbWUYFCABKAkSEAoIYnJhbmRfaWQYFSABKAkSGgoSYnJhbmRfZGlzcGxheV9uYW1lGBYgASgJEkAKF2JyYW5kX2Fzc2lnbm1lbnRfc3RhdHVzGBcgASgOMh8ubWlzc3kudjIuRHJhZnRBc3NpZ25tZW50U3RhdHVzEkAKF2JyYW5kX2Fzc2lnbm1lbnRfc291cmNlGBggASgOMh8ubWlzc3kudjIuRHJhZnRBc3NpZ25tZW50U291cmNlEhwKFHN1Z2dlc3RlZF9icmFuZF9uYW1lGBkgASgJEkAKF3Rlcm1pbm9sb2d5X3N1Z2dlc3Rpb25zGBogAygLMh8ubWlzc3kudjIuVGVybWlub2xvZ3lTdWdnZXN0aW9uEi8KC29jY3VycmVkX2F0GBsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBJBChVhdXRvX2Fzc2lnbm1lbnRfc3RhdGUYHCABKA4yIi5taXNzeS52Mi5EcmFmdEF1dG9Bc3NpZ25tZW50U3RhdGUSHAoUYXV0b19hY3Rpb25zX2VuYWJsZWQYHSABKAgSLwoMYXV0b19hY3Rpb25zGB4gAygLMhkubWlzc3kudjIuRHJhZnRBdXRvQWN0aW9uEjcKDnNpbWlsYXJfYnJhbmRzGB8gAygLMh8ubWlzc3kudjIuRHJhZnRTaW1pbGFyQ2FuZGlkYXRlEjYKDXNpbWlsYXJfZGVhbHMYICADKAsyHy5taXNzeS52Mi5EcmFmdFNpbWlsYXJDYW5kaWRhdGUSPQoVc3VnZ2VzdGVkX2NvdW50ZXJwYXJ0GCEgASgLMh4ubWlzc3kudjIuU3VnZ2VzdGVkQ291bnRlcnBhcnQqWQoKRHJhZnRTdGF0ZRIbChdEUkFGVF9TVEFURV9VTlNQRUNJRklFRBAAEhUKEURSQUZUX1NUQVRFX1JFQURZEAESFwoTRFJBRlRfU1RBVEVfSEFORExFRBACKoMBCg1EcmFmdEl0ZW1LaW5kEh8KG0RSQUZUX0lURU1fS0lORF9VTlNQRUNJRklFRBAAEhsKF0RSQUZUX0lURU1fS0lORF9QRU5ESU5HEAESGAoURFJBRlRfSVRFTV9LSU5EX1RPRE8QAhIaChZEUkFGVF9JVEVNX0tJTkRfTEVUVEVSEAMqxAEKGERyYWZ0QXV0b0Fzc2lnbm1lbnRTdGF0ZRIrCidEUkFGVF9BVVRPX0FTU0lHTk1FTlRfU1RBVEVfVU5TUEVDSUZJRUQQABInCiNEUkFGVF9BVVRPX0FTU0lHTk1FTlRfU1RBVEVfQVBQTElFRBABEiYKIkRSQUZUX0FVVE9fQVNTSUdOTUVOVF9TVEFURV9VTkRPTkUQAhIqCiZEUkFGVF9BVVRPX0FTU0lHTk1FTlRfU1RBVEVfU1VQRVJTRURFRBADKoABChVDb3VudGVycGFydENvbmZpZGVuY2USJgoiQ09VTlRFUlBBUlRfQ09ORklERU5DRV9VTlNQRUNJRklFRBAAEh8KG0NPVU5URVJQQVJUX0NPTkZJREVOQ0VfSElHSBABEh4KGkNPVU5URVJQQVJUX0NPTkZJREVOQ0VfTE9XEAJCbgofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIKRHJhZnRQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_deal, file_missy_v2_letter, file_missy_v2_meddic, file_missy_v2_pending, file_missy_v2_summarization, file_missy_v2_todo, file_missy_v2_transcript, file_missy_v2_auto_action]);
 
 /**
  * 首頁合併卡只讀 items 與 read_at，不必載入整份草稿；
@@ -128,6 +128,37 @@ export type DraftSimilarCandidate = Message<"missy.v2.DraftSimilarCandidate"> & 
  */
 export const DraftSimilarCandidateSchema: GenMessage<DraftSimilarCandidate> = /*@__PURE__*/
   messageDesc(file_missy_v2_draft, 2);
+
+/**
+ * @generated from message missy.v2.SuggestedCounterpart
+ */
+export type SuggestedCounterpart = Message<"missy.v2.SuggestedCounterpart"> & {
+  /**
+   * 聽到的姓名或稱呼（如「陳怡君」「林經理」），不補猜全名，上限 40 字
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: missy.v2.CounterpartConfidence confidence = 2;
+   */
+  confidence: CounterpartConfidence;
+
+  /**
+   * 矛盾或有多個可能稱呼時給的可按選項，最多 4 個
+   *
+   * @generated from field: repeated string options = 3;
+   */
+  options: string[];
+};
+
+/**
+ * Describes the message missy.v2.SuggestedCounterpart.
+ * Use `create(SuggestedCounterpartSchema)` to create a new message.
+ */
+export const SuggestedCounterpartSchema: GenMessage<SuggestedCounterpart> = /*@__PURE__*/
+  messageDesc(file_missy_v2_draft, 3);
 
 /**
  * @generated from message missy.v2.Draft
@@ -323,6 +354,13 @@ export type Draft = Message<"missy.v2.Draft"> & {
    * @generated from field: repeated missy.v2.DraftSimilarCandidate similar_deals = 32;
    */
   similarDeals: DraftSimilarCandidate[];
+
+  /**
+   * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+   *
+   * @generated from field: missy.v2.SuggestedCounterpart suggested_counterpart = 33;
+   */
+  suggestedCounterpart?: SuggestedCounterpart | undefined;
 };
 
 /**
@@ -330,7 +368,7 @@ export type Draft = Message<"missy.v2.Draft"> & {
  * Use `create(DraftSchema)` to create a new message.
  */
 export const DraftSchema: GenMessage<Draft> = /*@__PURE__*/
-  messageDesc(file_missy_v2_draft, 3);
+  messageDesc(file_missy_v2_draft, 4);
 
 /**
  * @generated from enum missy.v2.DraftState
@@ -431,4 +469,37 @@ export enum DraftAutoAssignmentState {
  */
 export const DraftAutoAssignmentStateSchema: GenEnum<DraftAutoAssignmentState> = /*@__PURE__*/
   enumDesc(file_missy_v2_draft, 2);
+
+/**
+ * 票 #541：模型從逐字稿與（僅 LINE 通話）LINE 名稱推測的對方姓名／稱呼與把握程度。
+ * 不含電話號碼或原始 LINE 名稱；聯絡人由手機用既有路徑建立。
+ *
+ * @generated from enum missy.v2.CounterpartConfidence
+ */
+export enum CounterpartConfidence {
+  /**
+   * @generated from enum value: COUNTERPART_CONFIDENCE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * 清楚聽到且無矛盾，手機可直接預填／建立
+   *
+   * @generated from enum value: COUNTERPART_CONFIDENCE_HIGH = 1;
+   */
+  HIGH = 1,
+
+  /**
+   * 沒把握、只有暱稱或與內容矛盾，不自動建
+   *
+   * @generated from enum value: COUNTERPART_CONFIDENCE_LOW = 2;
+   */
+  LOW = 2,
+}
+
+/**
+ * Describes the enum missy.v2.CounterpartConfidence.
+ */
+export const CounterpartConfidenceSchema: GenEnum<CounterpartConfidence> = /*@__PURE__*/
+  enumDesc(file_missy_v2_draft, 3);
 

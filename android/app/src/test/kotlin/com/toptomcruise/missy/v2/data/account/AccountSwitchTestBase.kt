@@ -263,6 +263,8 @@ abstract class AccountSwitchTestBase {
             rememberedTerms: List<String>,
             revokePrivateDeletionId: String,
             dealId: String,
+            source: String,
+            counterpartLineName: String,
         ): com.toptomcruise.missy.v2.Draft = request { token ->
             drafts += Received(workspaceId, token, recordingId)
             revocations += revokePrivateDeletionId
@@ -271,7 +273,7 @@ abstract class AccountSwitchTestBase {
             draftGate?.await()
             reference.createDraft(
                 recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges,
-                rememberedTerms,
+                rememberedTerms, revokePrivateDeletionId, dealId, source, counterpartLineName,
             )
         }
 
