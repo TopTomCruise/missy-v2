@@ -1,0 +1,8 @@
+-- 票 #541：通話草稿自動預填品牌／商機／對方聯絡人的本機狀態（只存在手機，不進雲端草稿或雲端聯絡人）。
+ALTER TABLE local_call_match ADD COLUMN prefill_state TEXT NOT NULL DEFAULT '';
+ALTER TABLE local_call_match ADD COLUMN brand_auto_prefilled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE local_call_match ADD COLUMN suggested_name TEXT;
+ALTER TABLE local_call_match ADD COLUMN suggested_options TEXT NOT NULL DEFAULT '';
+ALTER TABLE local_call_match ADD COLUMN candidate_contact_ids TEXT NOT NULL DEFAULT '';
+ALTER TABLE local_call_match ADD COLUMN contact_initial_name TEXT;
+ALTER TABLE local_call_match ADD COLUMN contact_initial_hash TEXT;

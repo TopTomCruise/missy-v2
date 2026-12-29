@@ -16,7 +16,14 @@ import {
   type DealUpdateSuggestion,
 } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { applySkipReason, dealUpdateItemMessage } from "./dealUpdateMessages";
-import { DraftItemKind, DraftSchema, DraftState } from "../../contract/gen/ts/missy/v2/draft_pb.js";
+import {
+  CounterpartConfidence,
+  DraftItemKind,
+  DraftSchema,
+  DraftState,
+  SuggestedCounterpartSchema,
+  type SuggestedCounterpart,
+} from "../../contract/gen/ts/missy/v2/draft_pb.js";
 import { assignDraftTodoDealResult, AssignDraftTodoDealSchema, autoAddTodosOnAssign, createTodoAutoPlan, draftAutoAssignmentStateMessage, undoDraftAutoActionsResult, UndoDraftAutoActionsSchema } from "./draftAutoActions";
 import { insertTodoRow, todoCardMessage, type InsertTodoInput } from "./workspaceTodos";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
@@ -1925,6 +1932,19 @@ export class WorkspaceDO extends DurableObject<Env> {
         resolved.autoAssignmentState,
       );
       recordDraftAutoEntityFacts(this.sql(), draftId, resolved);
+      if (input.plan.isBusiness !== false && input.plan.suggestedCounterpart !== undefined) {
+        const sc = input.plan.suggestedCounterpart;
+        const message = create(SuggestedCounterpartSchema, {
+          name: sc.name,
+          confidence: sc.confidence === "high" ? CounterpartConfidence.HIGH : CounterpartConfidence.LOW,
+          ...(sc.options === undefined || sc.options.length === 0 ? {} : { options: [...sc.options] }),
+        });
+        this.sql().exec(
+          "INSERT OR REPLACE INTO draft_suggested_counterpart (draft_id, payload_json) VALUES (?, ?)",
+          draftId,
+          JSON.stringify(toJson(SuggestedCounterpartSchema, message)),
+        );
+      }
       this.sql().exec("INSERT INTO summary (draft_id, conclusion) VALUES (?, ?)", draftId, input.plan.summary.conclusion);
       dealClose.recordPlannedClose(this.sql(), draftId, guess, input);
       recordDraftProgress(this.sql(), draftId, guess, input);
@@ -4612,6 +4632,13 @@ export class WorkspaceDO extends DurableObject<Env> {
     const brand = this.loadBrand(brandId);
     const suggestedBrandName = maybeText(row, "suggested_brand_name");
     const terminologySuggestions = parseStoredTerminologySuggestions(maybeText(row, "terminology_suggestions_json"));
+    const counterpartRow = this.sql()
+      .exec("SELECT payload_json FROM draft_suggested_counterpart WHERE draft_id = ?", draftId)
+      .toArray()[0];
+    const suggestedCounterpart: SuggestedCounterpart | undefined =
+      counterpartRow === undefined
+        ? undefined
+        : fromJson(SuggestedCounterpartSchema, JSON.parse(text(counterpartRow, "payload_json")) as JsonValue);
 
     return JSON.stringify(
       toJson(
@@ -4652,6 +4679,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           ...(terminologySuggestions.length === 0 ? {} : { terminologySuggestions }),
           autoActions: draftAutoActions(this.sql(), draftId),
           ...loadSimilarCandidates(this.sql(), draftId),
+          ...(suggestedCounterpart === undefined ? {} : { suggestedCounterpart }),
         }),
       ),
     );

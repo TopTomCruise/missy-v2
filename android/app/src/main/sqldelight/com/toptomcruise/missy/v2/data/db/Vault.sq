@@ -803,6 +803,7 @@ UPDATE deleted_draft SET cloud_state = ? WHERE draft_id = ? AND deleted_at = ?;
 
 
 -- 票 #232：通話與 LINE 名稱配對只存在手機、只用於比對，不進雲端草稿。
+-- 票 #541：新增本機預填狀態與復原快照指紋（只留手機）。
 CREATE TABLE local_call_match (
   recording_id TEXT NOT NULL PRIMARY KEY,
   source TEXT NOT NULL,
@@ -814,13 +815,22 @@ CREATE TABLE local_call_match (
   chosen_brand_id TEXT,
   remember_prompted INTEGER NOT NULL DEFAULT 0,
   remembered_contact_id TEXT,
-  brand_override_from TEXT
+  brand_override_from TEXT,
+  prefill_state TEXT NOT NULL DEFAULT '',
+  brand_auto_prefilled INTEGER NOT NULL DEFAULT 0,
+  suggested_name TEXT,
+  suggested_options TEXT NOT NULL DEFAULT '',
+  candidate_contact_ids TEXT NOT NULL DEFAULT '',
+  contact_initial_name TEXT,
+  contact_initial_hash TEXT
 );
 
 insertLocalCallMatchIfAbsent:
 INSERT OR IGNORE INTO local_call_match(recording_id, source, matched_contact_id, matched_by, phone_norm, line_name_norm,
-  candidate_brand_ids, chosen_brand_id, remember_prompted, remembered_contact_id, brand_override_from)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+  candidate_brand_ids, chosen_brand_id, remember_prompted, remembered_contact_id, brand_override_from,
+  prefill_state, brand_auto_prefilled, suggested_name, suggested_options, candidate_contact_ids,
+  contact_initial_name, contact_initial_hash)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 selectLocalCallMatch:
 SELECT * FROM local_call_match WHERE recording_id = ?;
@@ -830,7 +840,9 @@ SELECT * FROM local_call_match ORDER BY recording_id;
 
 updateLocalCallMatch:
 UPDATE local_call_match SET matched_contact_id = ?, matched_by = ?, phone_norm = ?, line_name_norm = ?,
-  candidate_brand_ids = ?, chosen_brand_id = ?, remember_prompted = ?, remembered_contact_id = ?, brand_override_from = ?
+  candidate_brand_ids = ?, chosen_brand_id = ?, remember_prompted = ?, remembered_contact_id = ?, brand_override_from = ?,
+  prefill_state = ?, brand_auto_prefilled = ?, suggested_name = ?, suggested_options = ?, candidate_contact_ids = ?,
+  contact_initial_name = ?, contact_initial_hash = ?
 WHERE recording_id = ?;
 
 clearExpiredLocalCallMatchPending:

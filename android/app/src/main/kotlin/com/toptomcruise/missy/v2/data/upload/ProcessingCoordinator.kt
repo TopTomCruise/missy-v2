@@ -6,6 +6,8 @@ import com.toptomcruise.missy.v2.SegmentState
 import com.toptomcruise.missy.v2.TranscriptionFailure
 import com.toptomcruise.missy.v2.TranscriptionJob
 import com.toptomcruise.missy.v2.TranscriptSegment
+import com.toptomcruise.missy.v2.data.contact.CallPrefillRules
+import com.toptomcruise.missy.v2.data.contact.CallSource
 import com.toptomcruise.missy.v2.data.db.TranscriptLineInput
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
@@ -239,6 +241,8 @@ class ProcessingCoordinator(
                 rememberedTerms = rememberedTermsForDraft(),
                 revokePrivateDeletionId = vault.cloudDeletions.revocation(recordingId),
                 dealId = confirmedDealId,
+                source = draftContext.source,
+                counterpartLineName = draftContext.counterpartLineName,
             )
             vault.saveDraft(draft)
             draftRounds.reset(recordingId)
@@ -522,14 +526,30 @@ class ProcessingCoordinator(
         recordingId: String,
         session: com.toptomcruise.missy.v2.data.db.Recording_session,
         dealId: String,
-    ): UploadDraftContext = UploadDraftContext(
-        startedAtMs = session.started_at,
-        timezone = timezone(),
-        durationMs = session.duration_ms,
-        segmentCount = vault.segments(recordingId).size,
-        brandId = session.brand_id,
-        dealId = dealId,
-    )
+    ): UploadDraftContext {
+        val match = vault.localCallMatch(recordingId)
+        val source = when (match?.source) {
+            CallSource.PHONE_CALL -> "phone_call"
+            CallSource.LINE_CALL -> "line_call"
+            null -> ""
+        }
+        val lineName = CallPrefillRules.lineNameForDraftRequest(
+            match = match,
+            judgementOutcome = vault.callJudgement(recordingId)?.result,
+            draftDeleted = vault.isRecordingDraftDeleted(recordingId),
+            skipHeld = vault.callSkips.isHeld(recordingId),
+        ).orEmpty()
+        return UploadDraftContext(
+            startedAtMs = session.started_at,
+            timezone = timezone(),
+            durationMs = session.duration_ms,
+            segmentCount = vault.segments(recordingId).size,
+            brandId = session.brand_id,
+            dealId = dealId,
+            source = source,
+            counterpartLineName = lineName,
+        )
+    }
 
     /** 雲端回每段狀態時同步到本機；已略過的段是最終決定， stale 回覆不能再改回來。 */
     private fun applyCloudJobStates(recordingId: String, job: TranscriptionJob) {

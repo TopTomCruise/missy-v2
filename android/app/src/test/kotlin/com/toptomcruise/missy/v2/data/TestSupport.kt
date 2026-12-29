@@ -120,7 +120,22 @@ fun app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver.resetLegacyWriteToMu
     execute(null, LEGACY_MUTATION_TABLE_SQL, 0)
 }
 
-/** 後來的 .sqm 才加的欄位（15、16 的商機欄、17 的私人刪除進度）：拿最新 schema 模擬更舊的資料庫時要一起拿掉。 */
+/** 20.sqm 才加的通話預填本機欄：拿最新 schema 模擬第 20 版以前的資料庫時要先拿掉。 */
+fun app.cash.sqldelight.db.SqlDriver.dropCallPrefillColumns() {
+    listOf(
+        "prefill_state",
+        "brand_auto_prefilled",
+        "suggested_name",
+        "suggested_options",
+        "candidate_contact_ids",
+        "contact_initial_name",
+        "contact_initial_hash",
+    ).forEach { column ->
+        execute(null, "ALTER TABLE local_call_match DROP COLUMN $column", 0)
+    }
+}
+
+/** 後來的 .sqm 才加的欄位（15、16 的商機欄、17 與 19 的刪除記號、20 的通話預填）：拿最新 schema 模擬更舊的資料庫時要一起拿掉。 */
 fun app.cash.sqldelight.db.SqlDriver.dropDealStageColumns() {
     execute(null, "ALTER TABLE deal DROP COLUMN stage", 0)
     execute(null, "ALTER TABLE deal DROP COLUMN stage_history_json", 0)
@@ -128,6 +143,7 @@ fun app.cash.sqldelight.db.SqlDriver.dropDealStageColumns() {
     execute(null, "ALTER TABLE deal DROP COLUMN last_note_on", 0)
     execute(null, "ALTER TABLE deleted_draft DROP COLUMN cloud_state", 0)
     execute(null, "ALTER TABLE deleted_draft DROP COLUMN deletion_kind", 0)
+    dropCallPrefillColumns()
 }
 
 /** 測試資料庫與它的 driver：模擬舊列時要直接寫 legacy_write（見 [seedLegacyWrite]）。 */
@@ -1150,6 +1166,24 @@ class FakeCloudApi : CloudApi {
         return result
     }
 
+    // ---------------------------------------------------------------- 票 #541 撤回自動歸屬（假雲端）
+    /** 預設跟舊雲端一樣不收；開了才真的撤回目前這份草稿的自動歸屬。 */
+    var autoUndoApplies = false
+    var autoUndoCalls = 0
+
+    override suspend fun undoDraftAutoActions(draftId: String, bodyJson: String): com.toptomcruise.missy.v2.UndoDraftAutoActionsResult {
+        if (!autoUndoApplies) return super.undoDraftAutoActions(draftId, bodyJson)
+        autoUndoCalls++
+        val current = checkNotNull(draft)
+        val next = current.toBuilder().setRevision(current.revision + 1)
+            .setAutoAssignmentState(com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE)
+            .build()
+        draft = next
+        return com.toptomcruise.missy.v2.UndoDraftAutoActionsResult.newBuilder().setDraft(next)
+            .setReceipt(Receipt.newBuilder().setStatus(ReceiptStatus.RECEIPT_STATUS_APPLIED).setRevision(next.revision))
+            .build()
+    }
+
     // ---------------------------------------------------------------- 票 #60 Gmail 連接（假雲端）
     data class GmailConnectCall(val clientMutationId: String, val serverAuthCode: String)
     val gmailConnectCalls = mutableListOf<GmailConnectCall>()
@@ -1285,6 +1319,8 @@ class FakeCloudApi : CloudApi {
         val missingRanges: List<TimeRange>,
         val rememberedTerms: List<String> = emptyList(),
         val dealId: String = "",
+        val source: String = "",
+        val counterpartLineName: String = "",
     )
 
     data class UploadCall(
@@ -1419,10 +1455,12 @@ class FakeCloudApi : CloudApi {
         rememberedTerms: List<String>,
         revokePrivateDeletionId: String,
         dealId: String,
+        source: String,
+        counterpartLineName: String,
     ): Draft {
         failIfExpired()
         draftCalls += DraftCall(
-            recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges, rememberedTerms, dealId,
+            recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges, rememberedTerms, dealId, source, counterpartLineName,
         )
         draftFailure?.let { throw it }
         return draft ?: error("沒有設定草稿")

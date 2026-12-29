@@ -62,7 +62,7 @@ class ArmedVaultUpgradeTest {
         )
         val event = CalendarEvent("work", "ev1", 0, "升級前的行程", started + 1_000, started + 2_000, false)
         CalendarStore(vault).saveSuccess(mapOf("work" to CalendarSourceIdentity("tom@example.invalid", "com.google", null)), emptyList(), listOf(event), started)
-        assertEquals(20, MissyDatabase.Schema.version, "目前最新版是第 20 版（票 #484 刪除記號加種類）")
+        assertEquals(21, MissyDatabase.Schema.version, "目前最新版是第 21 版（票 #541 通話預填狀態）")
 
         // 模擬舊的第 8 版資料庫升級到現在版本（8→11 遷移後既有資料不變）。
         driver.dropDealStageColumns()

@@ -23,10 +23,13 @@ private fun openItemCount(draft: DraftView): Int = draft.pending.count { it.stat
         it.state != TodoState.TODO_STATE_ADDED && it.state != TodoState.TODO_STATE_DISMISSED &&
             it.state != TodoState.TODO_STATE_SNOOZED && it.state != TodoState.TODO_STATE_DONE
     } + draft.letters.size
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CallMatchCard(
     draft: DraftView, match: CallMatchView, onOpenName: () -> Unit, onChangeBrand: () -> Unit, onOpenPager: () -> Unit,
     showChangeBrand: Boolean = true,
+    showUndoPrefill: Boolean = true,
+    actions: T1Actions = object : T1Actions {},
 ) {
     val line = match.source == CallSource.LINE_CALL
     val brandResolved = match.chosenBrandId != null
@@ -64,14 +67,74 @@ fun CallMatchCard(
                 if (meta.isNotEmpty()) Meta(metaLine(meta))
             }
             if (pendingName) SmallPillButton("補姓名", onClick = onOpenName, modifier = Modifier.testTag("call-name-open"))
+            else if (match.contactAutoFilled) SmallPillButton("改名", onClick = onOpenName, modifier = Modifier.testTag("call-name-open"))
         }
-        if (match.remembered || draft.personalCall || (showChangeBrand && match.canChangeBrand && !match.remembered)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8), verticalAlignment = Alignment.CenterVertically) {
-                if (match.remembered) Chip("已記住", MissyColors.doneTint, MissyColors.done, icon = Icons.Rounded.Check)
+        if (match.remembered || draft.personalCall || (showChangeBrand && match.canChangeBrand && !match.remembered) || (showUndoPrefill && match.contactAutoFilled)) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (match.contactAutoFilled) Chip("Missy 填的", MissyColors.sunken, MissyColors.textPrimary)
+                else if (match.remembered) Chip("已記住", MissyColors.doneTint, MissyColors.done, icon = Icons.Rounded.Check)
                 if (draft.personalCall) SuspectedPrivateChip()
+                if (showUndoPrefill && match.contactAutoFilled) {
+                    SmallPillButton("復原", onClick = { actions.undoCallPrefill(draft.draftId) }, modifier = Modifier.testTag("call-prefill-undo"))
+                }
                 if (showChangeBrand && match.canChangeBrand && !match.remembered) {
-                    Spacer(Modifier.weight(1f))
                     SmallPillButton("改品牌", onClick = onChangeBrand, modifier = Modifier.testTag("call-change-brand"))
+                }
+            }
+        }
+        if (match.prefillState == com.toptomcruise.missy.v2.data.contact.CallPrefillState.AUTO_DISAMBIGUATE && match.disambiguationContacts.isNotEmpty()) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(MissyRadii.compactMin))
+                    .background(MissyColors.sunken).padding(MissySpacing.x12).testTag("call-disambiguate"),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            ) {
+                T1Text("是不是這一位？", MissyType.label, MissyColors.textPrimary)
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                ) {
+                    match.disambiguationContacts.forEach { option ->
+                        val label = listOfNotNull(option.name, option.title?.takeIf { it.isNotBlank() }).joinToString("（")
+                            .let { if (option.title.isNullOrBlank()) it else "$it）" }
+                        SmallPillButton(
+                            label,
+                            onClick = { actions.confirmDisambiguatedContact(draft.draftId, option.id) },
+                            modifier = Modifier.testTag("call-disambiguate:${option.id}"),
+                        )
+                    }
+                    val fallbackName = match.disambiguationContacts.first().name
+                    SmallPillButton(
+                        "另一個人",
+                        onClick = { actions.createSeparateCallContact(draft.draftId, fallbackName) },
+                        modifier = Modifier.testTag("call-disambiguate-new"),
+                    )
+                }
+            }
+        } else if (match.suggestedOptions.isNotEmpty() && !match.remembered && match.chosenBrandId != null) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(MissyRadii.compactMin))
+                    .background(MissyColors.sunken).padding(MissySpacing.x12).testTag("call-counterpart-options"),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            ) {
+                T1Text("不確定是哪一位", MissyType.label, MissyColors.textPrimary)
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                ) {
+                    match.suggestedOptions.forEachIndexed { index, option ->
+                        SmallPillButton(
+                            option,
+                            onClick = { actions.pickSuggestedCounterpartOption(draft.draftId, option) },
+                            modifier = Modifier.testTag("call-option:$index"),
+                        )
+                    }
                 }
             }
         }
@@ -215,10 +278,11 @@ fun CallMatchSheets(
             }
         }
         CallSheetKind.Name -> {
-            var name by remember(draft.draftId) { mutableStateOf(nameSave?.name.orEmpty()) }
+            var name by remember(draft.draftId) { mutableStateOf(nameSave?.name ?: match.contactName.orEmpty()) }
+            val editing = !match.contactName.isNullOrBlank()
             val close = { actions.dismissCallNameSave(); onSheet(null) }
             MissyBottomSheet(
-                title = "補姓名", onDismissRequest = close,
+                title = if (editing) "改名字" else "補姓名", onDismissRequest = close,
                 actions = {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8), verticalAlignment = Alignment.CenterVertically) {
                         SmallPillButton("取消", onClick = close, modifier = Modifier.weight(1f).testTag("call-name-cancel"))

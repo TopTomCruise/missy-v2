@@ -18,7 +18,7 @@ import { logMeetingTiming } from "./log";
 import type { PlanBrand, PlanDeal } from "./providers/llm";
 import type { ContactCandidate } from "./contacts";
 import { maybeNum, maybeText, num, text } from "./rows";
-import { expireTranscriptIfDue, parseDraftContext, parseSegments, segmentRow, transcriptionTransition } from "./asyncTranscriptionStore";
+import { expireTranscriptIfDue, parseDraftContext, parseSegments, segmentRow, stripLineNameFromContext, transcriptionTransition } from "./asyncTranscriptionStore";
 import {
   ASYNC_DRAFT_CLAIM_PREFIX,
   INITIAL_POLL_DELAY_MS,
@@ -445,8 +445,9 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
     if (transcriptParts.length === 0) {
       deps.transaction(() => {
         sql.exec(
-          "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
+          "UPDATE transcription_job SET job_failure = ?, draft_context_json = ?, updated_at = ? WHERE recording_id = ?",
           TranscriptionFailure.EMPTY_TRANSCRIPT,
+          stripLineNameFromContext(maybeText(job, "draft_context_json")),
           nowIso,
           recordingId,
         );
@@ -490,6 +491,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       contacts = [];
     }
     if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") continue;
+    const counterpartLineName = context.source === "line_call" ? context.counterpartLineName : undefined;
     const profile = readProfile(sql);
     const companyInfo = searchCompanyInfo(sql, { limit: 20 });
     const reservedTokens = estimateDraftTokens(
@@ -501,6 +503,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       [],
       contacts,
       profile,
+      counterpartLineName,
       companyInfo,
     );
     const directory = deps.env.DIRECTORY.get(deps.env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
@@ -515,8 +518,9 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       if (transcriptionTransition(sql, recordingId, "alarm") === "allow") {
         deps.transaction(() => {
           sql.exec(
-            "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
+            "UPDATE transcription_job SET job_failure = ?, draft_context_json = ?, updated_at = ? WHERE recording_id = ?",
             TranscriptionFailure.DRAFT_UNAVAILABLE,
+            stripLineNameFromContext(maybeText(job, "draft_context_json")),
             nowIso,
             recordingId,
           );
@@ -560,6 +564,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
         contacts,
         profile,
         companyInfo,
+        ...(counterpartLineName === undefined ? {} : { counterpartLineName }),
       });
     } catch {
       drafted = { ok: false as const, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
@@ -574,9 +579,10 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       deps.transaction(() => {
         if (draftAttemptsExhausted(attempts)) {
           sql.exec(
-            "UPDATE transcription_job SET draft_attempts = ?, job_failure = ?, updated_at = ? WHERE recording_id = ?",
+            "UPDATE transcription_job SET draft_attempts = ?, job_failure = ?, draft_context_json = ?, updated_at = ? WHERE recording_id = ?",
             attempts,
             TranscriptionFailure.DRAFT_UNAVAILABLE,
+            stripLineNameFromContext(maybeText(job, "draft_context_json")),
             nowIso,
             recordingId,
           );
@@ -661,8 +667,9 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       if (transcriptionTransition(sql, recordingId, "alarm") === "allow") {
         deps.transaction(() => {
           sql.exec(
-            "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
+            "UPDATE transcription_job SET job_failure = ?, draft_context_json = ?, updated_at = ? WHERE recording_id = ?",
             TranscriptionFailure.DRAFT_UNAVAILABLE,
+            stripLineNameFromContext(maybeText(job, "draft_context_json")),
             nowIso,
             recordingId,
           );

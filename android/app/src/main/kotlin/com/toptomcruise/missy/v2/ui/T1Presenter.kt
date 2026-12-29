@@ -28,6 +28,9 @@ import com.toptomcruise.missy.v2.data.contact.ContactRules
 import com.toptomcruise.missy.v2.data.contact.ContactStore
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.contact.CallSource
+import com.toptomcruise.missy.v2.data.state.confirmDisambiguatedContact
+import com.toptomcruise.missy.v2.data.state.createCallContactWithName
+import com.toptomcruise.missy.v2.data.state.undoCallPrefillOnline
 import com.toptomcruise.missy.v2.data.contact.maskPhone
 import com.toptomcruise.missy.v2.data.draft.RewriteChoice
 import org.json.JSONArray
@@ -380,9 +383,7 @@ class T1Presenter(
     private val segmentActions = ProcessingSegmentActions({ this.repository }, { block -> boundScope.launch { block() } }, { rebuild() }, ::notice)
     private val watches = WatchController { this.repository }; override fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = repository.startBrief(itemId, kind, ::noticeWithUndo); override fun retryBrief(clientMutationId: String) = repository.retryBrief(clientMutationId, scope); override fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String, brandName: String) = repository.actOnPendingMail(mailId, kind, brandId, brandName, scope, ::notice); override fun ackGmailExpiryNotice() = repository.ackGmailExpiryNotice(scope); override fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = repository.startImportOpportunity(opportunityId, kind, ::noticeWithUndo); override fun retryImportOpportunity(clientMutationId: String) = repository.retryImportOpportunity(clientMutationId, scope); override fun updateWatch(watchId: String, request: com.toptomcruise.missy.v2.UpdateWatchRequest) { scope.launch { watches.update(watchId, request).onFailure { notice(it.message ?: "更新失敗，請稍後再試") }; rebuild() } }; override fun stopWatch(watchId: String) { scope.launch { watches.stop(watchId).onFailure { notice(it.message ?: "停掉失敗，請稍後再試") }; rebuild() } }; override fun resumeWatch(watchId: String) { scope.launch { watches.resume(watchId).onFailure { notice(it.message ?: "復原失敗，請稍後再試") }; rebuild() } }
     /** 票 #495：自我介紹；收音畫面與改內容面板也走它。 */
-    private val profile = ChatProfile({ this.repository }, { sync.online }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() }
-    /** 票 #463：公司與產品資料。 */
-    private val companyInfo = ChatCompanyInfo({ this.repository }, { sync.online }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() }
+    private val profile = ChatProfile({ this.repository }, { sync.online }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() }; private val companyInfo = ChatCompanyInfo({ this.repository }, { sync.online }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() }
     private var profileMicPending = false
     private val chat = ChatController(
         repository = { this.repository }, brandNames = brandNames,
@@ -2052,6 +2053,39 @@ class T1Presenter(
 
     override fun declineRememberCall(draftId: String) { if (repository?.declineRememberCall(draftId) == true) notice("沒有記住") }
 
+    override fun undoCallPrefill(draftId: String) {
+        val data = repository ?: return
+        scope.launch {
+            val outcome = data.undoCallPrefillOnline(draftId)
+            if (repository !== data) return@launch
+            if (!outcome.undone) { notice(outcome.errorMessage ?: "沒有東西可以復原"); return@launch }
+            notice(when {
+                outcome.keptContact -> "已復原歸屬，你改過的聯絡人留著"
+                outcome.deletedContact && outcome.clearedBrand -> "已復原 Missy 填的品牌與聯絡人"
+                outcome.deletedContact -> "已移除 Missy 建的聯絡人"
+                else -> "已復原 Missy 填的歸屬"
+            })
+        }
+    }
+
+    override fun confirmDisambiguatedContact(draftId: String, contactId: String) {
+        val data = repository ?: return
+        if (data.confirmDisambiguatedContact(draftId, contactId) == null) { notice("沒有存好，再試一次"); return }
+        notice("已對應到這位聯絡人")
+    }
+
+    override fun createSeparateCallContact(draftId: String, name: String) {
+        val data = repository ?: return
+        if (data.createCallContactWithName(draftId, name) == null) { notice("沒有建好，再試一次"); return }
+        notice("已新增另一位聯絡人")
+    }
+
+    override fun pickSuggestedCounterpartOption(draftId: String, optionName: String) {
+        val data = repository ?: return
+        if (data.createCallContactWithName(draftId, optionName) == null) { notice("沒有記住，再試一次"); return }
+        notice("已記住「$optionName」")
+    }
+
     override fun saveCallContactName(draftId: String, name: String) {
         val data = repository ?: return
         if (_ui.value.callNameSave?.saving == true) return
@@ -2342,12 +2376,7 @@ class T1Presenter(
     override fun saveProfile(values: List<String>) = profile.form.saveEditor(values)
     override fun finishProfileRecording() = chat.finishProfileRecording()
     override fun cancelProfileRecording() = profile.form.cancelRecording()
-    override fun discardProfileRecording(entryId: String) = profile.discard(entryId)
-    override fun openCompanyInfoEditor(entryId: String, infoId: String) = companyInfo.openEditor(entryId, infoId)
-    override fun closeCompanyInfoEditor() = companyInfo.closeEditor()
-    override fun saveCompanyInfoEdit(category: String, content: String) = companyInfo.saveEditor(category, content)
-    override fun openCompanyCitation(citationId: String) = companyInfo.openCitation(citationId)
-    override fun closeCompanyCitation() = companyInfo.closeCitation()
+    override fun discardProfileRecording(entryId: String) = profile.discard(entryId); override fun openCompanyInfoEditor(entryId: String, infoId: String) = companyInfo.openEditor(entryId, infoId); override fun closeCompanyInfoEditor() = companyInfo.closeEditor(); override fun saveCompanyInfoEdit(category: String, content: String) = companyInfo.saveEditor(category, content); override fun openCompanyCitation(citationId: String) = companyInfo.openCitation(citationId); override fun closeCompanyCitation() = companyInfo.closeCitation()
     override fun startProfileRecording() {
         val data = repository ?: return
         if (data.hasMicrophonePermission()) return chat.startProfileRecording()
@@ -4374,6 +4403,10 @@ class T1Presenter(
         brandError = match.brandError,
         pendingBrandId = match.pendingBrandId,
         pendingBrandName = match.pendingBrandName,
+        prefillState = match.prefillState,
+        brandAutoPrefilled = match.brandAutoPrefilled,
+        suggestedOptions = match.suggestedOptions,
+        disambiguationContacts = match.disambiguationContacts.map { CallContactOptionView(it.contactId, it.name, it.title) },
     )
 
     private fun toDealSummary(summary: DealSummaryUi): DealSummaryView =

@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.data.db
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.dropCallPrefillColumns
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
@@ -18,6 +19,7 @@ class PrivateDeletionMigrationTest {
         MissyDatabase.Schema.create(driver).value
         driver.execute(null, "ALTER TABLE deleted_draft DROP COLUMN cloud_state", 0)
         driver.execute(null, "ALTER TABLE deleted_draft DROP COLUMN deletion_kind", 0)
+        driver.dropCallPrefillColumns()
         driver.execute(
             null,
             "INSERT INTO deleted_draft(draft_id, recording_id, deleted_at, identifiers) " +

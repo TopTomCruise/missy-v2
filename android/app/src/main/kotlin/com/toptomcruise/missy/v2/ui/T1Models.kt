@@ -878,8 +878,9 @@ data class TerminologySuggestionView(
 )
 
 data class CallBrandOptionView(val id: String, val name: String)
+data class CallContactOptionView(val id: String, val name: String, val title: String? = null)
 
-/** 票 #232：通話草稿頁的品牌配對狀態；電話號碼不上畫面。 */
+/** 票 #232／#541：通話草稿頁的品牌配對與預填狀態；電話號碼不上畫面。 */
 data class CallMatchView(
     val source: com.toptomcruise.missy.v2.data.contact.CallSource,
     val lineName: String? = null,
@@ -899,7 +900,14 @@ data class CallMatchView(
     val brandError: String? = null,
     val pendingBrandId: String? = null,
     val pendingBrandName: String? = null,
-)
+    val prefillState: com.toptomcruise.missy.v2.data.contact.CallPrefillState = com.toptomcruise.missy.v2.data.contact.CallPrefillState.NONE,
+    val brandAutoPrefilled: Boolean = false,
+    val suggestedOptions: List<String> = emptyList(),
+    val disambiguationContacts: List<CallContactOptionView> = emptyList(),
+) {
+    val contactAutoFilled: Boolean get() = prefillState == com.toptomcruise.missy.v2.data.contact.CallPrefillState.AUTO_CREATED
+    val canUndoPrefill: Boolean get() = brandAutoPrefilled || contactAutoFilled
+}
 
 /** 停住的待辦 id：只要佇列還有被拒絕的修改，不論本機狀態都要留在清單裡。 */
 internal fun DraftView.stoppedTodoIds(): Set<String> =

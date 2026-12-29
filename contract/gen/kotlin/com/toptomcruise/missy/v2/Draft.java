@@ -1276,6 +1276,44 @@ private static final long serialVersionUID = 0L;
     return similarDeals_.get(index);
   }
 
+  public static final int SUGGESTED_COUNTERPART_FIELD_NUMBER = 33;
+  private com.toptomcruise.missy.v2.SuggestedCounterpart suggestedCounterpart_;
+  /**
+   * <pre>
+   * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+   * </pre>
+   *
+   * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
+   * @return Whether the suggestedCounterpart field is set.
+   */
+  @java.lang.Override
+  public boolean hasSuggestedCounterpart() {
+    return ((bitField0_ & 0x00000020) != 0);
+  }
+  /**
+   * <pre>
+   * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+   * </pre>
+   *
+   * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
+   * @return The suggestedCounterpart.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.SuggestedCounterpart getSuggestedCounterpart() {
+    return suggestedCounterpart_ == null ? com.toptomcruise.missy.v2.SuggestedCounterpart.getDefaultInstance() : suggestedCounterpart_;
+  }
+  /**
+   * <pre>
+   * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+   * </pre>
+   *
+   * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.SuggestedCounterpartOrBuilder getSuggestedCounterpartOrBuilder() {
+    return suggestedCounterpart_ == null ? com.toptomcruise.missy.v2.SuggestedCounterpart.getDefaultInstance() : suggestedCounterpart_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -1385,6 +1423,9 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < similarDeals_.size(); i++) {
       output.writeMessage(32, similarDeals_.get(i));
+    }
+    if (((bitField0_ & 0x00000020) != 0)) {
+      output.writeMessage(33, getSuggestedCounterpart());
     }
     getUnknownFields().writeTo(output);
   }
@@ -1514,6 +1555,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(32, similarDeals_.get(i));
     }
+    if (((bitField0_ & 0x00000020) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(33, getSuggestedCounterpart());
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -1602,6 +1647,11 @@ private static final long serialVersionUID = 0L;
         .equals(other.getSimilarBrandsList())) return false;
     if (!getSimilarDealsList()
         .equals(other.getSimilarDealsList())) return false;
+    if (hasSuggestedCounterpart() != other.hasSuggestedCounterpart()) return false;
+    if (hasSuggestedCounterpart()) {
+      if (!getSuggestedCounterpart()
+          .equals(other.getSuggestedCounterpart())) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -1708,6 +1758,10 @@ private static final long serialVersionUID = 0L;
     if (getSimilarDealsCount() > 0) {
       hash = (37 * hash) + SIMILAR_DEALS_FIELD_NUMBER;
       hash = (53 * hash) + getSimilarDealsList().hashCode();
+    }
+    if (hasSuggestedCounterpart()) {
+      hash = (37 * hash) + SUGGESTED_COUNTERPART_FIELD_NUMBER;
+      hash = (53 * hash) + getSuggestedCounterpart().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -1854,12 +1908,14 @@ private static final long serialVersionUID = 0L;
         internalGetAutoActionsFieldBuilder();
         internalGetSimilarBrandsFieldBuilder();
         internalGetSimilarDealsFieldBuilder();
+        internalGetSuggestedCounterpartFieldBuilder();
       }
     }
     @java.lang.Override
     public Builder clear() {
       super.clear();
       bitField0_ = 0;
+      bitField1_ = 0;
       workspaceId_ = "";
       draftId_ = "";
       recordingId_ = "";
@@ -1972,6 +2028,11 @@ private static final long serialVersionUID = 0L;
         similarDealsBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x80000000);
+      suggestedCounterpart_ = null;
+      if (suggestedCounterpartBuilder_ != null) {
+        suggestedCounterpartBuilder_.dispose();
+        suggestedCounterpartBuilder_ = null;
+      }
       return this;
     }
 
@@ -2000,6 +2061,7 @@ private static final long serialVersionUID = 0L;
       com.toptomcruise.missy.v2.Draft result = new com.toptomcruise.missy.v2.Draft(this);
       buildPartialRepeatedFields(result);
       if (bitField0_ != 0) { buildPartial0(result); }
+      if (bitField1_ != 0) { buildPartial1(result); }
       onBuilt();
       return result;
     }
@@ -2180,6 +2242,18 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x10000000) != 0)) {
         result.autoActionsEnabled_ = autoActionsEnabled_;
+      }
+      result.bitField0_ |= to_bitField0_;
+    }
+
+    private void buildPartial1(com.toptomcruise.missy.v2.Draft result) {
+      int from_bitField1_ = bitField1_;
+      int to_bitField0_ = 0;
+      if (((from_bitField1_ & 0x00000001) != 0)) {
+        result.suggestedCounterpart_ = suggestedCounterpartBuilder_ == null
+            ? suggestedCounterpart_
+            : suggestedCounterpartBuilder_.build();
+        to_bitField0_ |= 0x00000020;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -2540,6 +2614,9 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (other.hasSuggestedCounterpart()) {
+        mergeSuggestedCounterpart(other.getSuggestedCounterpart());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -2816,6 +2893,13 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 258
+            case 266: {
+              input.readMessage(
+                  internalGetSuggestedCounterpartFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField1_ |= 0x00000001;
+              break;
+            } // case 266
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2832,6 +2916,7 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     private int bitField0_;
+    private int bitField1_;
 
     private java.lang.Object workspaceId_ = "";
     /**
@@ -7443,6 +7528,163 @@ private static final long serialVersionUID = 0L;
         similarDeals_ = null;
       }
       return similarDealsBuilder_;
+    }
+
+    private com.toptomcruise.missy.v2.SuggestedCounterpart suggestedCounterpart_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.SuggestedCounterpart, com.toptomcruise.missy.v2.SuggestedCounterpart.Builder, com.toptomcruise.missy.v2.SuggestedCounterpartOrBuilder> suggestedCounterpartBuilder_;
+    /**
+     * <pre>
+     * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+     * </pre>
+     *
+     * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
+     * @return Whether the suggestedCounterpart field is set.
+     */
+    public boolean hasSuggestedCounterpart() {
+      return ((bitField1_ & 0x00000001) != 0);
+    }
+    /**
+     * <pre>
+     * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+     * </pre>
+     *
+     * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
+     * @return The suggestedCounterpart.
+     */
+    public com.toptomcruise.missy.v2.SuggestedCounterpart getSuggestedCounterpart() {
+      if (suggestedCounterpartBuilder_ == null) {
+        return suggestedCounterpart_ == null ? com.toptomcruise.missy.v2.SuggestedCounterpart.getDefaultInstance() : suggestedCounterpart_;
+      } else {
+        return suggestedCounterpartBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+     * </pre>
+     *
+     * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
+     */
+    public Builder setSuggestedCounterpart(com.toptomcruise.missy.v2.SuggestedCounterpart value) {
+      if (suggestedCounterpartBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        suggestedCounterpart_ = value;
+      } else {
+        suggestedCounterpartBuilder_.setMessage(value);
+      }
+      bitField1_ |= 0x00000001;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+     * </pre>
+     *
+     * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
+     */
+    public Builder setSuggestedCounterpart(
+        com.toptomcruise.missy.v2.SuggestedCounterpart.Builder builderForValue) {
+      if (suggestedCounterpartBuilder_ == null) {
+        suggestedCounterpart_ = builderForValue.build();
+      } else {
+        suggestedCounterpartBuilder_.setMessage(builderForValue.build());
+      }
+      bitField1_ |= 0x00000001;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+     * </pre>
+     *
+     * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
+     */
+    public Builder mergeSuggestedCounterpart(com.toptomcruise.missy.v2.SuggestedCounterpart value) {
+      if (suggestedCounterpartBuilder_ == null) {
+        if (((bitField1_ & 0x00000001) != 0) &&
+          suggestedCounterpart_ != null &&
+          suggestedCounterpart_ != com.toptomcruise.missy.v2.SuggestedCounterpart.getDefaultInstance()) {
+          getSuggestedCounterpartBuilder().mergeFrom(value);
+        } else {
+          suggestedCounterpart_ = value;
+        }
+      } else {
+        suggestedCounterpartBuilder_.mergeFrom(value);
+      }
+      if (suggestedCounterpart_ != null) {
+        bitField1_ |= 0x00000001;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+     * </pre>
+     *
+     * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
+     */
+    public Builder clearSuggestedCounterpart() {
+      bitField1_ = (bitField1_ & ~0x00000001);
+      suggestedCounterpart_ = null;
+      if (suggestedCounterpartBuilder_ != null) {
+        suggestedCounterpartBuilder_.dispose();
+        suggestedCounterpartBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+     * </pre>
+     *
+     * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
+     */
+    public com.toptomcruise.missy.v2.SuggestedCounterpart.Builder getSuggestedCounterpartBuilder() {
+      bitField1_ |= 0x00000001;
+      onChanged();
+      return internalGetSuggestedCounterpartFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+     * </pre>
+     *
+     * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
+     */
+    public com.toptomcruise.missy.v2.SuggestedCounterpartOrBuilder getSuggestedCounterpartOrBuilder() {
+      if (suggestedCounterpartBuilder_ != null) {
+        return suggestedCounterpartBuilder_.getMessageOrBuilder();
+      } else {
+        return suggestedCounterpart_ == null ?
+            com.toptomcruise.missy.v2.SuggestedCounterpart.getDefaultInstance() : suggestedCounterpart_;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+     * </pre>
+     *
+     * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.SuggestedCounterpart, com.toptomcruise.missy.v2.SuggestedCounterpart.Builder, com.toptomcruise.missy.v2.SuggestedCounterpartOrBuilder> 
+        internalGetSuggestedCounterpartFieldBuilder() {
+      if (suggestedCounterpartBuilder_ == null) {
+        suggestedCounterpartBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.SuggestedCounterpart, com.toptomcruise.missy.v2.SuggestedCounterpart.Builder, com.toptomcruise.missy.v2.SuggestedCounterpartOrBuilder>(
+                getSuggestedCounterpart(),
+                getParentForChildren(),
+                isClean());
+        suggestedCounterpart_ = null;
+      }
+      return suggestedCounterpartBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.Draft)

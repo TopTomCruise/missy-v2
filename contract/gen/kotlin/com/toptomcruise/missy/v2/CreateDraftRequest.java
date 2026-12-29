@@ -43,6 +43,7 @@ private static final long serialVersionUID = 0L;
         com.google.protobuf.LazyStringArrayList.emptyList();
     revokePrivateDeletionId_ = "";
     dealId_ = "";
+    counterpartLineName_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -472,6 +473,55 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int COUNTERPART_LINE_NAME_FIELD_NUMBER = 12;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object counterpartLineName_ = "";
+  /**
+   * <pre>
+   * 票 #541：僅在 source = DRAFT_SOURCE_LINE_CALL、非私人且本機聯絡人比對不到時帶上。
+   * 只在這次整理請求給模型判斷一次，不落地到聯絡人／草稿、不進日誌或錯誤訊息。電話號碼永不放在這裡。
+   * </pre>
+   *
+   * <code>string counterpart_line_name = 12 [json_name = "counterpartLineName"];</code>
+   * @return The counterpartLineName.
+   */
+  @java.lang.Override
+  public java.lang.String getCounterpartLineName() {
+    java.lang.Object ref = counterpartLineName_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      counterpartLineName_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 票 #541：僅在 source = DRAFT_SOURCE_LINE_CALL、非私人且本機聯絡人比對不到時帶上。
+   * 只在這次整理請求給模型判斷一次，不落地到聯絡人／草稿、不進日誌或錯誤訊息。電話號碼永不放在這裡。
+   * </pre>
+   *
+   * <code>string counterpart_line_name = 12 [json_name = "counterpartLineName"];</code>
+   * @return The bytes for counterpartLineName.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getCounterpartLineNameBytes() {
+    java.lang.Object ref = counterpartLineName_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      counterpartLineName_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -518,6 +568,9 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 11, dealId_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(counterpartLineName_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 12, counterpartLineName_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -572,6 +625,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(11, dealId_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(counterpartLineName_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(12, counterpartLineName_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -611,6 +667,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getRevokePrivateDeletionId())) return false;
     if (!getDealId()
         .equals(other.getDealId())) return false;
+    if (!getCounterpartLineName()
+        .equals(other.getCounterpartLineName())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -653,6 +711,8 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getRevokePrivateDeletionId().hashCode();
     hash = (37 * hash) + DEAL_ID_FIELD_NUMBER;
     hash = (53 * hash) + getDealId().hashCode();
+    hash = (37 * hash) + COUNTERPART_LINE_NAME_FIELD_NUMBER;
+    hash = (53 * hash) + getCounterpartLineName().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -826,6 +886,7 @@ private static final long serialVersionUID = 0L;
           com.google.protobuf.LazyStringArrayList.emptyList();
       revokePrivateDeletionId_ = "";
       dealId_ = "";
+      counterpartLineName_ = "";
       return this;
     }
 
@@ -912,6 +973,9 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000400) != 0)) {
         result.dealId_ = dealId_;
+      }
+      if (((from_bitField0_ & 0x00000800) != 0)) {
+        result.counterpartLineName_ = counterpartLineName_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -1022,6 +1086,11 @@ private static final long serialVersionUID = 0L;
         bitField0_ |= 0x00000400;
         onChanged();
       }
+      if (!other.getCounterpartLineName().isEmpty()) {
+        counterpartLineName_ = other.counterpartLineName_;
+        bitField0_ |= 0x00000800;
+        onChanged();
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -1122,6 +1191,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000400;
               break;
             } // case 90
+            case 98: {
+              counterpartLineName_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000800;
+              break;
+            } // case 98
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2431,6 +2505,103 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       dealId_ = value;
       bitField0_ |= 0x00000400;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object counterpartLineName_ = "";
+    /**
+     * <pre>
+     * 票 #541：僅在 source = DRAFT_SOURCE_LINE_CALL、非私人且本機聯絡人比對不到時帶上。
+     * 只在這次整理請求給模型判斷一次，不落地到聯絡人／草稿、不進日誌或錯誤訊息。電話號碼永不放在這裡。
+     * </pre>
+     *
+     * <code>string counterpart_line_name = 12 [json_name = "counterpartLineName"];</code>
+     * @return The counterpartLineName.
+     */
+    public java.lang.String getCounterpartLineName() {
+      java.lang.Object ref = counterpartLineName_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        counterpartLineName_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #541：僅在 source = DRAFT_SOURCE_LINE_CALL、非私人且本機聯絡人比對不到時帶上。
+     * 只在這次整理請求給模型判斷一次，不落地到聯絡人／草稿、不進日誌或錯誤訊息。電話號碼永不放在這裡。
+     * </pre>
+     *
+     * <code>string counterpart_line_name = 12 [json_name = "counterpartLineName"];</code>
+     * @return The bytes for counterpartLineName.
+     */
+    public com.google.protobuf.ByteString
+        getCounterpartLineNameBytes() {
+      java.lang.Object ref = counterpartLineName_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        counterpartLineName_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #541：僅在 source = DRAFT_SOURCE_LINE_CALL、非私人且本機聯絡人比對不到時帶上。
+     * 只在這次整理請求給模型判斷一次，不落地到聯絡人／草稿、不進日誌或錯誤訊息。電話號碼永不放在這裡。
+     * </pre>
+     *
+     * <code>string counterpart_line_name = 12 [json_name = "counterpartLineName"];</code>
+     * @param value The counterpartLineName to set.
+     * @return This builder for chaining.
+     */
+    public Builder setCounterpartLineName(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      counterpartLineName_ = value;
+      bitField0_ |= 0x00000800;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #541：僅在 source = DRAFT_SOURCE_LINE_CALL、非私人且本機聯絡人比對不到時帶上。
+     * 只在這次整理請求給模型判斷一次，不落地到聯絡人／草稿、不進日誌或錯誤訊息。電話號碼永不放在這裡。
+     * </pre>
+     *
+     * <code>string counterpart_line_name = 12 [json_name = "counterpartLineName"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearCounterpartLineName() {
+      counterpartLineName_ = getDefaultInstance().getCounterpartLineName();
+      bitField0_ = (bitField0_ & ~0x00000800);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #541：僅在 source = DRAFT_SOURCE_LINE_CALL、非私人且本機聯絡人比對不到時帶上。
+     * 只在這次整理請求給模型判斷一次，不落地到聯絡人／草稿、不進日誌或錯誤訊息。電話號碼永不放在這裡。
+     * </pre>
+     *
+     * <code>string counterpart_line_name = 12 [json_name = "counterpartLineName"];</code>
+     * @param value The bytes for counterpartLineName to set.
+     * @return This builder for chaining.
+     */
+    public Builder setCounterpartLineNameBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      counterpartLineName_ = value;
+      bitField0_ |= 0x00000800;
       onChanged();
       return this;
     }

@@ -20,6 +20,29 @@ data class ContactCloudBase(
             draft.brandIds.toSet() == brandIds.toSet()
 }
 
+/** 會上雲的四個欄位；還沒有雲端版本時版號是 0。 */
+fun ContactDraft.cloudFields(revision: Long = 0): ContactCloudBase =
+    ContactCloudBase(revision, name, email.orEmpty(), title.orEmpty(), brandIds)
+
+/** 本機欄位照手機現值，只把會上雲的四個欄位換成 [fields]。 */
+fun Contact.toDraft(fields: ContactCloudBase = ContactCloudBase(cloudRevision, name, email.orEmpty(), title.orEmpty(), brandIds)) =
+    ContactDraft(
+        name = fields.name, brandIds = fields.brandIds, phone = phone, companyPhone = companyPhone,
+        phoneExtension = phoneExtension, lineName = lineName, email = fields.email.ifBlank { null },
+        company = company, title = fields.title.ifBlank { null }, taxId = taxId, origin = origin,
+        cloudContactId = cloudContactId, cloudRevision = cloudRevision, cloudSyncProblem = cloudSyncProblem,
+    )
+
+/** 別的手機先改過（票 #541）：手機動過的欄位照手機，其他照雲端現在的內容；品牌逐個加減，兩邊各自加的都留著。 */
+fun ContactCloudBase.rebasedOn(cloud: ContactCloudBase, base: ContactCloudBase): ContactCloudBase = ContactCloudBase(
+    revision = cloud.revision,
+    name = if (name == base.name) cloud.name else name,
+    email = if (email == base.email) cloud.email else email,
+    title = if (title == base.title) cloud.title else title,
+    brandIds = (cloud.brandIds - (base.brandIds - brandIds.toSet()).toSet() + (brandIds - base.brandIds.toSet()))
+        .distinct().sorted().ifEmpty { brandIds },
+)
+
 /** 沒有雲端編號就沒有 base：那些聯絡人的修改、刪除只動手機。 */
 fun Contact.cloudBase(): ContactCloudBase? = cloudContactId?.let {
     ContactCloudBase(cloudRevision, name, email.orEmpty(), title.orEmpty(), brandIds)

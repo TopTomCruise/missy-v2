@@ -109,6 +109,8 @@ export interface DraftRequest {
   readonly profile?: ProfileFields;
   /** 票 #463：啟用中的公司與產品資料（與對話共用同一份）。 */
   readonly companyInfo?: readonly CompanyInfoRecord[];
+  /** 票 #541：僅在 source = line_call、非私人且比對不到聯絡人時帶給模型判斷一次，不落地、不進日誌。 */
+  readonly counterpartLineName?: string;
 }
 
 export interface RewriteRequest {

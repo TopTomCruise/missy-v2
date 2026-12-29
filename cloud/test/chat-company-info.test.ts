@@ -228,6 +228,7 @@ describe("對話裡的公司資料（#463）", () => {
       [],
       [],
       undefined,
+      undefined,
       [
         {
           infoId: "ci_1",

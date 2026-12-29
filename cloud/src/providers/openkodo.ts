@@ -683,6 +683,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
         rememberedTerms,
         request.contacts ?? [],
         request.profile,
+        request.counterpartLineName,
         request.companyInfo,
       );
       const { result, run } = await complete(

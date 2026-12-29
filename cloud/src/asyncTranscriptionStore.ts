@@ -45,6 +45,13 @@ import {
 type Row = Record<string, unknown>;
 
 
+export function stripLineNameFromContext(raw: string | null): string | null {
+  const parsed = parseDraftContext(raw);
+  if (parsed === null || parsed.counterpartLineName === undefined) return raw;
+  const { counterpartLineName: _removed, ...rest } = parsed;
+  return JSON.stringify(rest);
+}
+
 export function parseDraftContext(raw: string | null): AsyncDraftContext | null {
   if (raw === null || raw.length === 0) return null;
   try {
@@ -60,9 +67,23 @@ export function parseDraftContext(raw: string | null): AsyncDraftContext | null 
     const sourceRaw = record["source"];
     const source: DraftSourceKind =
       sourceRaw === "phone_call" || sourceRaw === "line_call" || sourceRaw === "imported_audio" || sourceRaw === "meeting" ? sourceRaw : "unspecified";
+    const lineNameRaw = record["counterpartLineName"];
+    const counterpartLineName =
+      source === "line_call" && typeof lineNameRaw === "string" && lineNameRaw.trim().length > 0
+        ? lineNameRaw.trim()
+        : undefined;
     if (brandId.length === 0 || startedAt.length === 0 || timezone.length === 0) return null;
     if (!Number.isFinite(Date.parse(startedAt))) return null;
-    return { brandId, dealId, startedAt, timezone, durationMs, segmentCount, source };
+    return {
+      brandId,
+      dealId,
+      startedAt,
+      timezone,
+      durationMs,
+      segmentCount,
+      source,
+      ...(counterpartLineName === undefined ? {} : { counterpartLineName }),
+    };
   } catch {
     return null;
   }
@@ -667,11 +688,14 @@ export function expireTranscriptIfDue(sql: SqlExecutor, recordingId: string, now
   if (!expired) {
     // 已確認、整場失敗或已刪除不轉成 EXPIRED；但到期的正文仍要清掉，不能越界留存。
     sql.exec("DELETE FROM pending_transcript WHERE recording_id = ? AND expires_at <= ?", recordingId, nowIso);
+    if (isPrivatelyDeleted(sql, recordingId)) {
+      sql.exec("UPDATE transcription_job SET draft_context_json = NULL WHERE recording_id = ? AND draft_context_json IS NOT NULL", recordingId);
+    }
     return false;
   }
   sql.exec("DELETE FROM pending_transcript WHERE recording_id = ?", recordingId);
   if (num(job, "expired") !== 1) {
-    sql.exec("UPDATE transcription_job SET expired = 1, updated_at = ? WHERE recording_id = ?", nowIso, recordingId);
+    sql.exec("UPDATE transcription_job SET expired = 1, draft_context_json = NULL, updated_at = ? WHERE recording_id = ?", nowIso, recordingId);
   }
   return true;
 }
