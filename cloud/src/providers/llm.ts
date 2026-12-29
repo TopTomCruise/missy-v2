@@ -1,5 +1,6 @@
 import type { Ephemeral } from "../ephemeral";
 import type { ChatContext } from "../chatProtocol";
+import type { ProfileFields } from "../userProfile";
 import type { ChatToolSpec } from "../chatTools";
 import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtocol";
 import { materializeDealUpdatePlan } from "../dealUpdateProtocol";
@@ -103,6 +104,8 @@ export interface DraftRequest {
   readonly contacts?: readonly PlanContact[];
   /** 手機目前已記住的詞（只帶正確寫法，最多 200 個）：只用於這次 prompt 與過濾重複建議，不落地。 */
   readonly rememberedTerms?: readonly string[];
+  /** 票 #495：業務本人的自我介紹。 */
+  readonly profile?: ProfileFields;
   /** 票 #541：僅在 source = line_call、非私人且比對不到聯絡人時帶給模型判斷一次，不落地、不進日誌。 */
   readonly counterpartLineName?: string;
 }
@@ -190,6 +193,7 @@ export interface MorningBriefRequest {
   /** YYYY-MM-DD（台北）。 */
   readonly today: string;
   readonly candidates: readonly BriefCandidate[];
+  readonly profile?: ProfileFields;
 }
 
 /** 「今天先追」挑哪幾家（票 #431）。只有半夜的鬧鐘用，回傳還要經過 `materializeBrief` 對事實。 */

@@ -59,6 +59,8 @@ private static final long serialVersionUID = 0L;
     TODO_ADD(8),
     WATCH_CREATE(9),
     TODO_CHANGE_DUE(10),
+    PROFILE_SHOW(11),
+    PROFILE_UPDATE(12),
     FIELDS_NOT_SET(0);
     private final int value;
     private FieldsCase(int value) {
@@ -85,6 +87,8 @@ private static final long serialVersionUID = 0L;
         case 8: return TODO_ADD;
         case 9: return WATCH_CREATE;
         case 10: return TODO_CHANGE_DUE;
+        case 11: return PROFILE_SHOW;
+        case 12: return PROFILE_UPDATE;
         case 0: return FIELDS_NOT_SET;
         default: return null;
       }
@@ -426,6 +430,68 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.ChatTodoChangeDue.getDefaultInstance();
   }
 
+  public static final int PROFILE_SHOW_FIELD_NUMBER = 11;
+  /**
+   * <code>.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];</code>
+   * @return Whether the profileShow field is set.
+   */
+  @java.lang.Override
+  public boolean hasProfileShow() {
+    return fieldsCase_ == 11;
+  }
+  /**
+   * <code>.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];</code>
+   * @return The profileShow.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatProfileShow getProfileShow() {
+    if (fieldsCase_ == 11) {
+       return (com.toptomcruise.missy.v2.ChatProfileShow) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatProfileShow.getDefaultInstance();
+  }
+  /**
+   * <code>.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatProfileShowOrBuilder getProfileShowOrBuilder() {
+    if (fieldsCase_ == 11) {
+       return (com.toptomcruise.missy.v2.ChatProfileShow) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatProfileShow.getDefaultInstance();
+  }
+
+  public static final int PROFILE_UPDATE_FIELD_NUMBER = 12;
+  /**
+   * <code>.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];</code>
+   * @return Whether the profileUpdate field is set.
+   */
+  @java.lang.Override
+  public boolean hasProfileUpdate() {
+    return fieldsCase_ == 12;
+  }
+  /**
+   * <code>.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];</code>
+   * @return The profileUpdate.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatProfileUpdate getProfileUpdate() {
+    if (fieldsCase_ == 12) {
+       return (com.toptomcruise.missy.v2.ChatProfileUpdate) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatProfileUpdate.getDefaultInstance();
+  }
+  /**
+   * <code>.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatProfileUpdateOrBuilder getProfileUpdateOrBuilder() {
+    if (fieldsCase_ == 12) {
+       return (com.toptomcruise.missy.v2.ChatProfileUpdate) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatProfileUpdate.getDefaultInstance();
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -469,6 +535,12 @@ private static final long serialVersionUID = 0L;
     }
     if (fieldsCase_ == 10) {
       output.writeMessage(10, (com.toptomcruise.missy.v2.ChatTodoChangeDue) fields_);
+    }
+    if (fieldsCase_ == 11) {
+      output.writeMessage(11, (com.toptomcruise.missy.v2.ChatProfileShow) fields_);
+    }
+    if (fieldsCase_ == 12) {
+      output.writeMessage(12, (com.toptomcruise.missy.v2.ChatProfileUpdate) fields_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -517,6 +589,14 @@ private static final long serialVersionUID = 0L;
     if (fieldsCase_ == 10) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(10, (com.toptomcruise.missy.v2.ChatTodoChangeDue) fields_);
+    }
+    if (fieldsCase_ == 11) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(11, (com.toptomcruise.missy.v2.ChatProfileShow) fields_);
+    }
+    if (fieldsCase_ == 12) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(12, (com.toptomcruise.missy.v2.ChatProfileUpdate) fields_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -573,6 +653,14 @@ private static final long serialVersionUID = 0L;
         if (!getTodoChangeDue()
             .equals(other.getTodoChangeDue())) return false;
         break;
+      case 11:
+        if (!getProfileShow()
+            .equals(other.getProfileShow())) return false;
+        break;
+      case 12:
+        if (!getProfileUpdate()
+            .equals(other.getProfileUpdate())) return false;
+        break;
       case 0:
       default:
     }
@@ -625,6 +713,14 @@ private static final long serialVersionUID = 0L;
       case 10:
         hash = (37 * hash) + TODO_CHANGE_DUE_FIELD_NUMBER;
         hash = (53 * hash) + getTodoChangeDue().hashCode();
+        break;
+      case 11:
+        hash = (37 * hash) + PROFILE_SHOW_FIELD_NUMBER;
+        hash = (53 * hash) + getProfileShow().hashCode();
+        break;
+      case 12:
+        hash = (37 * hash) + PROFILE_UPDATE_FIELD_NUMBER;
+        hash = (53 * hash) + getProfileUpdate().hashCode();
         break;
       case 0:
       default:
@@ -788,6 +884,12 @@ private static final long serialVersionUID = 0L;
       if (todoChangeDueBuilder_ != null) {
         todoChangeDueBuilder_.clear();
       }
+      if (profileShowBuilder_ != null) {
+        profileShowBuilder_.clear();
+      }
+      if (profileUpdateBuilder_ != null) {
+        profileUpdateBuilder_.clear();
+      }
       fieldsCase_ = 0;
       fields_ = null;
       return this;
@@ -868,6 +970,14 @@ private static final long serialVersionUID = 0L;
           todoChangeDueBuilder_ != null) {
         result.fields_ = todoChangeDueBuilder_.build();
       }
+      if (fieldsCase_ == 11 &&
+          profileShowBuilder_ != null) {
+        result.fields_ = profileShowBuilder_.build();
+      }
+      if (fieldsCase_ == 12 &&
+          profileUpdateBuilder_ != null) {
+        result.fields_ = profileUpdateBuilder_.build();
+      }
     }
 
     @java.lang.Override
@@ -922,6 +1032,14 @@ private static final long serialVersionUID = 0L;
         }
         case TODO_CHANGE_DUE: {
           mergeTodoChangeDue(other.getTodoChangeDue());
+          break;
+        }
+        case PROFILE_SHOW: {
+          mergeProfileShow(other.getProfileShow());
+          break;
+        }
+        case PROFILE_UPDATE: {
+          mergeProfileUpdate(other.getProfileUpdate());
           break;
         }
         case FIELDS_NOT_SET: {
@@ -1022,6 +1140,20 @@ private static final long serialVersionUID = 0L;
               fieldsCase_ = 10;
               break;
             } // case 82
+            case 90: {
+              input.readMessage(
+                  internalGetProfileShowFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              fieldsCase_ = 11;
+              break;
+            } // case 90
+            case 98: {
+              input.readMessage(
+                  internalGetProfileUpdateFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              fieldsCase_ = 12;
+              break;
+            } // case 98
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2422,6 +2554,290 @@ private static final long serialVersionUID = 0L;
       fieldsCase_ = 10;
       onChanged();
       return todoChangeDueBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatProfileShow, com.toptomcruise.missy.v2.ChatProfileShow.Builder, com.toptomcruise.missy.v2.ChatProfileShowOrBuilder> profileShowBuilder_;
+    /**
+     * <code>.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];</code>
+     * @return Whether the profileShow field is set.
+     */
+    @java.lang.Override
+    public boolean hasProfileShow() {
+      return fieldsCase_ == 11;
+    }
+    /**
+     * <code>.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];</code>
+     * @return The profileShow.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatProfileShow getProfileShow() {
+      if (profileShowBuilder_ == null) {
+        if (fieldsCase_ == 11) {
+          return (com.toptomcruise.missy.v2.ChatProfileShow) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatProfileShow.getDefaultInstance();
+      } else {
+        if (fieldsCase_ == 11) {
+          return profileShowBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.ChatProfileShow.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];</code>
+     */
+    public Builder setProfileShow(com.toptomcruise.missy.v2.ChatProfileShow value) {
+      if (profileShowBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        fields_ = value;
+        onChanged();
+      } else {
+        profileShowBuilder_.setMessage(value);
+      }
+      fieldsCase_ = 11;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];</code>
+     */
+    public Builder setProfileShow(
+        com.toptomcruise.missy.v2.ChatProfileShow.Builder builderForValue) {
+      if (profileShowBuilder_ == null) {
+        fields_ = builderForValue.build();
+        onChanged();
+      } else {
+        profileShowBuilder_.setMessage(builderForValue.build());
+      }
+      fieldsCase_ = 11;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];</code>
+     */
+    public Builder mergeProfileShow(com.toptomcruise.missy.v2.ChatProfileShow value) {
+      if (profileShowBuilder_ == null) {
+        if (fieldsCase_ == 11 &&
+            fields_ != com.toptomcruise.missy.v2.ChatProfileShow.getDefaultInstance()) {
+          fields_ = com.toptomcruise.missy.v2.ChatProfileShow.newBuilder((com.toptomcruise.missy.v2.ChatProfileShow) fields_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          fields_ = value;
+        }
+        onChanged();
+      } else {
+        if (fieldsCase_ == 11) {
+          profileShowBuilder_.mergeFrom(value);
+        } else {
+          profileShowBuilder_.setMessage(value);
+        }
+      }
+      fieldsCase_ = 11;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];</code>
+     */
+    public Builder clearProfileShow() {
+      if (profileShowBuilder_ == null) {
+        if (fieldsCase_ == 11) {
+          fieldsCase_ = 0;
+          fields_ = null;
+          onChanged();
+        }
+      } else {
+        if (fieldsCase_ == 11) {
+          fieldsCase_ = 0;
+          fields_ = null;
+        }
+        profileShowBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatProfileShow.Builder getProfileShowBuilder() {
+      return internalGetProfileShowFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatProfileShowOrBuilder getProfileShowOrBuilder() {
+      if ((fieldsCase_ == 11) && (profileShowBuilder_ != null)) {
+        return profileShowBuilder_.getMessageOrBuilder();
+      } else {
+        if (fieldsCase_ == 11) {
+          return (com.toptomcruise.missy.v2.ChatProfileShow) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatProfileShow.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatProfileShow, com.toptomcruise.missy.v2.ChatProfileShow.Builder, com.toptomcruise.missy.v2.ChatProfileShowOrBuilder> 
+        internalGetProfileShowFieldBuilder() {
+      if (profileShowBuilder_ == null) {
+        if (!(fieldsCase_ == 11)) {
+          fields_ = com.toptomcruise.missy.v2.ChatProfileShow.getDefaultInstance();
+        }
+        profileShowBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ChatProfileShow, com.toptomcruise.missy.v2.ChatProfileShow.Builder, com.toptomcruise.missy.v2.ChatProfileShowOrBuilder>(
+                (com.toptomcruise.missy.v2.ChatProfileShow) fields_,
+                getParentForChildren(),
+                isClean());
+        fields_ = null;
+      }
+      fieldsCase_ = 11;
+      onChanged();
+      return profileShowBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatProfileUpdate, com.toptomcruise.missy.v2.ChatProfileUpdate.Builder, com.toptomcruise.missy.v2.ChatProfileUpdateOrBuilder> profileUpdateBuilder_;
+    /**
+     * <code>.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];</code>
+     * @return Whether the profileUpdate field is set.
+     */
+    @java.lang.Override
+    public boolean hasProfileUpdate() {
+      return fieldsCase_ == 12;
+    }
+    /**
+     * <code>.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];</code>
+     * @return The profileUpdate.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatProfileUpdate getProfileUpdate() {
+      if (profileUpdateBuilder_ == null) {
+        if (fieldsCase_ == 12) {
+          return (com.toptomcruise.missy.v2.ChatProfileUpdate) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatProfileUpdate.getDefaultInstance();
+      } else {
+        if (fieldsCase_ == 12) {
+          return profileUpdateBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.ChatProfileUpdate.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];</code>
+     */
+    public Builder setProfileUpdate(com.toptomcruise.missy.v2.ChatProfileUpdate value) {
+      if (profileUpdateBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        fields_ = value;
+        onChanged();
+      } else {
+        profileUpdateBuilder_.setMessage(value);
+      }
+      fieldsCase_ = 12;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];</code>
+     */
+    public Builder setProfileUpdate(
+        com.toptomcruise.missy.v2.ChatProfileUpdate.Builder builderForValue) {
+      if (profileUpdateBuilder_ == null) {
+        fields_ = builderForValue.build();
+        onChanged();
+      } else {
+        profileUpdateBuilder_.setMessage(builderForValue.build());
+      }
+      fieldsCase_ = 12;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];</code>
+     */
+    public Builder mergeProfileUpdate(com.toptomcruise.missy.v2.ChatProfileUpdate value) {
+      if (profileUpdateBuilder_ == null) {
+        if (fieldsCase_ == 12 &&
+            fields_ != com.toptomcruise.missy.v2.ChatProfileUpdate.getDefaultInstance()) {
+          fields_ = com.toptomcruise.missy.v2.ChatProfileUpdate.newBuilder((com.toptomcruise.missy.v2.ChatProfileUpdate) fields_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          fields_ = value;
+        }
+        onChanged();
+      } else {
+        if (fieldsCase_ == 12) {
+          profileUpdateBuilder_.mergeFrom(value);
+        } else {
+          profileUpdateBuilder_.setMessage(value);
+        }
+      }
+      fieldsCase_ = 12;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];</code>
+     */
+    public Builder clearProfileUpdate() {
+      if (profileUpdateBuilder_ == null) {
+        if (fieldsCase_ == 12) {
+          fieldsCase_ = 0;
+          fields_ = null;
+          onChanged();
+        }
+      } else {
+        if (fieldsCase_ == 12) {
+          fieldsCase_ = 0;
+          fields_ = null;
+        }
+        profileUpdateBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatProfileUpdate.Builder getProfileUpdateBuilder() {
+      return internalGetProfileUpdateFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatProfileUpdateOrBuilder getProfileUpdateOrBuilder() {
+      if ((fieldsCase_ == 12) && (profileUpdateBuilder_ != null)) {
+        return profileUpdateBuilder_.getMessageOrBuilder();
+      } else {
+        if (fieldsCase_ == 12) {
+          return (com.toptomcruise.missy.v2.ChatProfileUpdate) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatProfileUpdate.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatProfileUpdate, com.toptomcruise.missy.v2.ChatProfileUpdate.Builder, com.toptomcruise.missy.v2.ChatProfileUpdateOrBuilder> 
+        internalGetProfileUpdateFieldBuilder() {
+      if (profileUpdateBuilder_ == null) {
+        if (!(fieldsCase_ == 12)) {
+          fields_ = com.toptomcruise.missy.v2.ChatProfileUpdate.getDefaultInstance();
+        }
+        profileUpdateBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ChatProfileUpdate, com.toptomcruise.missy.v2.ChatProfileUpdate.Builder, com.toptomcruise.missy.v2.ChatProfileUpdateOrBuilder>(
+                (com.toptomcruise.missy.v2.ChatProfileUpdate) fields_,
+                getParentForChildren(),
+                isClean());
+        fields_ = null;
+      }
+      fieldsCase_ = 12;
+      onChanged();
+      return profileUpdateBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatAction)

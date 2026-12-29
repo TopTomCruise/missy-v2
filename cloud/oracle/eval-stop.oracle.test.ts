@@ -460,7 +460,7 @@ describe("所有評測腳本遇 402／429／到上限立刻停（假上游）", 
     { name: "dealUpdateEval", total: 10, args: ["--concurrency", "4"], extraEnv: undefined },
     { name: "updateStatusEval", total: 29, args: ["--concurrency", "4"], extraEnv: undefined },
     { name: "learnHabitEval", total: 53, args: ["--concurrency", "4", "--split", "dev", "--repeats", "1"], extraEnv: undefined },
-    { name: "chatEval", total: 230, args: [], extraEnv: { CHAT_EVAL_CONCURRENCY: "4" } },
+    { name: "chatEval", total: 254, args: [], extraEnv: { CHAT_EVAL_CONCURRENCY: "4" } },
   ])(
     "$name：帶併發 4 遇 429 只送 1 次，且其餘 $total 題全部寫成「未測」",
     async ({ name, total, args, extraEnv }) => {

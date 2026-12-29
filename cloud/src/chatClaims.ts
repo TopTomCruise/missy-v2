@@ -57,6 +57,8 @@ const ACTION_VERBS: Readonly<Record<ChatPlannedAction["action"], string>> = {
   "recording.start": "開始|開啟|打開|開好|(?<![紀記])錄",
   "dealUpdate.submit": "更新|送出",
   "watch.create": "盯|追蹤|提醒",
+  "profile.show": "列出",
+  "profile.update": "改(?!版)|更新|記住|記下",
 };
 
 /** 遮掉名字裡的字再比；長的先遮，短名不會把長名切開。 */

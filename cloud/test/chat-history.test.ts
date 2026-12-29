@@ -161,7 +161,12 @@ const readThenSay = (points: (seen: Seen) => readonly Point[], extra: Record<str
 
 const finishWith = (points: readonly Point[], extra: Record<string, unknown> = {}) => {
   const base = finish(typeof extra["reply"] === "string" ? extra["reply"] : "", extra);
-  return callTool("finish", { ...base.args, points, ...(extra["transcript"] === undefined ? {} : { transcript: extra["transcript"] }) });
+  return callTool("finish", {
+    ...base.args,
+    points,
+    ...(extra["transcript"] === undefined ? {} : { transcript: extra["transcript"] }),
+    ...(extra["progress"] === undefined ? {} : { progress: extra["progress"] }),
+  });
 };
 
 const textsOf = (body: TurnJson) => (body.points ?? []).map((point) => point.text);
@@ -224,7 +229,7 @@ describe("問一家的來龍去脈", () => {
 
     const seen = history(model.seen[1]!);
     const kinds = new Set(seen.entries.map((entry) => entry.kind));
-    expect([...kinds].sort()).toEqual(["商機", "待查", "待辦", "案情", "會議", "小蛇卡"].sort());
+    expect([...kinds].sort()).toEqual(["商機", "待查", "待辦", "案情", "會議", "MEDDIC"].sort());
     const texts = seen.entries.map((entry) => entry.text).join("\n");
     expect(texts).toContain("目前三間門市");
     expect(texts).toContain("沒有說明最後由誰簽核");
@@ -347,6 +352,19 @@ describe("沒有出處的重點不顯示", () => {
 
     expect(result.body.reply).toBe("「山嵐茶飲」還沒有紀錄。");
     expect(result.body.points ?? []).toEqual([]);
+  });
+
+  it("同一句交代了回信習慣：「還沒有紀錄」照說，後面接記不住", async () => {
+    const account = await workspaceWithBrand();
+    await dealIn(account);
+    const model = scriptedModel(
+      (seen) => [callTool("read_history", { brandCode: seen.user.brands[0]?.code })],
+      () => [callTool("finish", { ...finish("").args, points: [], unkept: true })],
+    );
+
+    const result = await ask(model.app, account, "山嵐談到哪了？以後回信短一點");
+
+    expect(result.body.reply).toBe("「山嵐茶飲」還沒有紀錄。習慣和語氣這類做法我目前還記不住，之後不會照著做。");
   });
 
   it("兩筆紀錄說法不同：兩筆都列、各帶日期，不替他決定", async () => {
@@ -622,5 +640,111 @@ describe("舊手機與查法", () => {
     const result = await ask(model.app, account, "山嵐的案子到哪了");
 
     expect((result.body.options ?? []).map((option) => option.card?.id).sort()).toEqual([account.brandId, second].sort());
+  });
+});
+
+describe("問某一家的進度（票 #540）", () => {
+  it("progress: true 時最多留 3 句重點；一般查詢仍可到 6 句", async () => {
+    const account = await workspaceWithBrand();
+    const dealId = await dealIn(account);
+    await noteOn(account, dealId, "第一則紀錄", "2026-12-11");
+    await noteOn(account, dealId, "第二則紀錄", "2026-12-12");
+    await noteOn(account, dealId, "第三則紀錄", "2026-12-13");
+    await noteOn(account, dealId, "第四則紀錄", "2026-12-14");
+    const makePoints = (seen: Seen): Point[] => [
+      { text: "第一則紀錄", from: [codeOf(seen, "第一則紀錄")] },
+      { text: "第二則紀錄", from: [codeOf(seen, "第二則紀錄")] },
+      { text: "第三則紀錄", from: [codeOf(seen, "第三則紀錄")] },
+      { text: "第四則紀錄", from: [codeOf(seen, "第四則紀錄")] },
+    ];
+    const progressModel = readThenSay(makePoints, { progress: true });
+    const detailModel = readThenSay(makePoints, { progress: false });
+
+    const brief = await ask(progressModel.app, account, "給我看山嵐的進度");
+    const detail = await ask(detailModel.app, account, "山嵐有哪些紀錄");
+
+    expect(brief.body.points).toHaveLength(3);
+    expect(detail.body.points).toHaveLength(4);
+  });
+
+  it("舊手機（accepts_points: false）問進度最多 3 句，MEDDIC 出處寫欄位名稱不出現小蛇卡", async () => {
+    const account = await workspaceWithBrand();
+    const dealId = await dealIn(account);
+    await meetingOn(account, dealId, "rec_history_meddic");
+    await noteOn(account, dealId, "第一則紀錄", "2026-12-12");
+    await noteOn(account, dealId, "第二則紀錄", "2026-12-13");
+    await noteOn(account, dealId, "第三則紀錄", "2026-12-14");
+    const model = readThenSay(
+      (seen) => [
+        { text: "總部就能簽，但沒說是誰", from: [codeOf(seen, "總部就能簽")] },
+        { text: "第一則紀錄", from: [codeOf(seen, "第一則紀錄")] },
+        { text: "第二則紀錄", from: [codeOf(seen, "第二則紀錄")] },
+        { text: "第三則紀錄", from: [codeOf(seen, "第三則紀錄")] },
+      ],
+      { progress: true },
+    );
+
+    const result = await ask(model.app, account, "山嵐進度如何", { acceptsPoints: false });
+
+    expect(result.status).toBe(200);
+    expect(result.body.points ?? []).toEqual([]);
+    const reply = result.body.reply ?? "";
+    expect(reply.split("\n").filter((line) => line.startsWith("・"))).toHaveLength(3);
+    expect(reply).not.toContain("小蛇卡");
+    expect(reply).toContain("經濟決策者");
+  });
+
+  it("read_history 讀到的 MEDDIC 紀錄不再寫成小蛇卡", async () => {
+    const account = await workspaceWithBrand();
+    const dealId = await dealIn(account);
+    await meetingOn(account, dealId, "rec_history_meddic_2");
+    const model = readThenSay(() => []);
+
+    await ask(model.app, account, "山嵐的紀錄");
+
+    const seen = history(model.seen[1]!);
+    expect(model.requests[1]!.body).not.toContain("小蛇卡");
+    expect(seen.entries.some((entry) => entry.kind === "MEDDIC")).toBe(true);
+  });
+
+  it("多個進行中商機分不出哪一個：反問並回傳可按的商機選項卡片", async () => {
+    const account = await workspaceWithBrand();
+    const dealA = await dealIn(account, "中秋禮盒");
+    const dealB = await dealIn(account, "門市茶包");
+    const model = scriptedModel(
+      (seen) => [callTool("search_deals", { brandCode: seen.user.brands[0]?.code, status: "open" })],
+      (seen) => {
+        const listed = (seen.results.at(-1) as { deals: { code: string }[] }).deals;
+        return [finishWith([], { reply: "你想看哪個商機的進度？", options: listed.map((deal) => deal.code) })];
+      },
+    );
+
+    const result = await ask(model.app, account, "給我看山嵐的進度");
+
+    expect(result.status).toBe(200);
+    expect(result.body.reply).toBe("你想看哪個商機的進度？");
+    expect(result.body.points ?? []).toEqual([]);
+    expect((result.body.options ?? []).map((option) => option.card?.id).sort()).toEqual([dealA, dealB].sort());
+  });
+
+  it("只查了 read_history 就反問哪個商機但沒給選項：程式退回一次要求補選項", async () => {
+    const account = await workspaceWithBrand();
+    const dealA = await dealIn(account, "中秋禮盒");
+    const dealB = await dealIn(account, "門市茶包");
+    const model = scriptedModel(
+      (seen) => [callTool("read_history", { brandCode: seen.user.brands[0]?.code })],
+      () => [finishWith([], { reply: "你想看哪個商機的進度？", options: [] })],
+      (seen) => [callTool("search_deals", { brandCode: seen.user.brands[0]?.code, status: "open" })],
+      (seen) => {
+        const listed = (seen.results.at(-1) as { deals: { code: string }[] }).deals;
+        return [finishWith([], { reply: "你想看哪個商機的進度？", options: listed.map((deal) => deal.code) })];
+      },
+    );
+
+    const result = await ask(model.app, account, "給我看山嵐的進度");
+
+    expect(result.status).toBe(200);
+    expect(String(model.seen[2]?.results.at(-1))).toContain("search_deals");
+    expect((result.body.options ?? []).map((option) => option.card?.id).sort()).toEqual([dealA, dealB].sort());
   });
 });

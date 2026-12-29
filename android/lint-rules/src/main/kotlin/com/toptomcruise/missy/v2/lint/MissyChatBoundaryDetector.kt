@@ -92,8 +92,8 @@ class MissyChatBoundaryDetector : Detector(), SourceCodeScanner {
         )
         private val REPOSITORY_READS = setOf("getChat", "chat")
 
-        /** Ticket #421, reads only: which recordings are private, and whether a cited record still exists. */
-        private val CHAT_READS = setOf("chatHiddenRecordings", "chatSourceThere")
+        /** Ticket #421/#540, reads only: private recordings, cited record presence, and MEDDIC facet labels. */
+        private val CHAT_READS = setOf("chatHiddenRecordings", "chatSourceThere", "chatMeddicFacets")
 
         private fun allowed(owner: String, name: String): Boolean =
             VALUE_TYPES.any { if (it.endsWith(".")) owner.startsWith(it) else owner == it || owner.startsWith("$it.") } ||

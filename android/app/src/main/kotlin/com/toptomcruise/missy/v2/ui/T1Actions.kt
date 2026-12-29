@@ -62,6 +62,14 @@ interface T1Actions {
     fun sendChat(text: String) = Unit
     fun retryChat(entryId: String) = Unit
     fun undoChatCard(entryId: String) = Unit
+    /** 票 #495：「Missy 記得你什麼」。[values] 依序是公司、賣什麼、最適合的客戶、其他。 */
+    fun openProfileEditor() = Unit
+    fun closeProfileEditor() = Unit
+    fun saveProfile(values: List<String>) = Unit
+    fun startProfileRecording() = Unit
+    fun finishProfileRecording() = Unit
+    fun cancelProfileRecording() = Unit
+    fun discardProfileRecording(entryId: String) = Unit
     /** 票 #375：聯絡人卡點字就改；對話和聯絡人頁同一份。 */
     val contactCards: ContactCardActions get() = ContactCardActions.None
     fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = Unit; fun retryBrief(clientMutationId: String) = Unit; fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String = "", brandName: String = "") = Unit; fun ackGmailExpiryNotice() = Unit; fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = Unit; fun retryImportOpportunity(clientMutationId: String) = Unit; fun updateWatch(watchId: String, request: com.toptomcruise.missy.v2.UpdateWatchRequest) = Unit; fun stopWatch(watchId: String) = Unit; fun resumeWatch(watchId: String) = Unit

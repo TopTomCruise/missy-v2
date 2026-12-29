@@ -7,6 +7,18 @@ import capabilities from "../../contract/ai-capabilities.json";
 import { MAX_BRAND_DISPLAY_NAME_CHARS, normalizeBrandDisplayName } from "./brands";
 import { MAX_CONTACT_NAME_CHARS, MAX_CONTACT_TITLE_CHARS } from "./contacts";
 import { MAX_DEAL_SHORT_NAME_CHARS, normalizeDealShortName } from "./deals";
+import {
+  meLine,
+  mergedProfile,
+  onlyProfile,
+  profileShow,
+  profileUpdate,
+  UNKEPT_REPLY,
+  withoutRepeatedShow,
+  type ProfileContext,
+  type ProfilePlanned,
+} from "./chatProfile";
+import { bare, fold } from "./chatText";
 import { DECLINING, followedBy, withoutClaims, withoutDoneTalk, withoutNoTool, withoutUnbacked } from "./chatClaims";
 import type { ChatAsk } from "./chatOptions";
 import { dueWithinTable, droppedTimeWords, MAX_TODO_TEXT_CHARS, timeDroppedReply } from "./chatTodos";
@@ -36,7 +48,7 @@ export interface ChatTurn {
   readonly text: string;
 }
 
-export interface ChatContext {
+export interface ChatContext extends ProfileContext {
   readonly turns: readonly ChatTurn[];
   /** 這個帳號的品牌（雲端自己讀的）。 */
   readonly brands: readonly { readonly brandId: string; readonly displayName: string }[];
@@ -156,7 +168,8 @@ export type ChatPlannedAction =
       readonly dealId: string;
       readonly draftId: string;
     }
-  | WatchPlanned;
+  | WatchPlanned
+  | ProfilePlanned;
 
 /** 聯絡人要寫進去的字：都取自使用者打過的話；電話只有代號。 */
 export interface ContactWords {
@@ -185,6 +198,8 @@ export interface ChatPlan {
   readonly notes: string;
   /** 程式自己要交代的那句（沒照做、期限沒填），不含模型的任何字（票 #421）。 */
   readonly program?: string;
+  /** 記不住習慣那句（模型判斷）：接在模型的話後面，程式不挑哪句該留；整句重寫時（查紀錄）由呼叫端再接。 */
+  readonly after?: string;
   readonly actions: readonly ChatPlannedAction[];
   /** 回的那句是誰問的（票 #436）：`model`＝用模型給的選項；程式問的帶自己的；沒有這欄＝沒有選項。 */
   readonly ask?: ChatAsk | "model";
@@ -202,6 +217,7 @@ export function buildChatUserMessage(context: ChatContext, shown: readonly ChatS
     ...(current < 0 ? {} : { currentBrand: brandCode(current) }),
     ...(shown.length === 0 ? {} : { shown }),
     ...(picked === undefined ? {} : { picked }),
+    ...meLine(context),
     conversation: context.turns.map((turn) => ({ from: turn.role, text: turn.text })),
   });
 }
@@ -236,22 +252,6 @@ function askedAbout(name: string, turns: readonly ChatTurn[]): boolean {
 }
 
 /**
- * 比對用的摺疊字串：忽略空白、全半形與大小寫、台／臺。`at[i]` 是第 i 個單位在原文的第幾個字，
- * 對到了才切得回使用者原本打的那一段。
- */
-function fold(text: string): { readonly folded: string; readonly chars: readonly string[]; readonly at: readonly number[] } {
-  const chars = [...text];
-  const at: number[] = [];
-  let folded = "";
-  chars.forEach((char, index) => {
-    const unit = char.normalize("NFKC").toLowerCase().replaceAll("臺", "台").replace(/\s/g, "");
-    folded += unit;
-    for (let i = 0; i < unit.length; i++) at.push(index);
-  });
-  return { folded, chars, at };
-}
-
-/**
  * 模型給的名字只用來找位置：回傳的是使用者自己打的那幾個字；沒打過就是 null。
  * 他打過一模一樣的字就用那個；整段對話都沒有才忽略大小寫、空格、台／臺（不然「acme 改名成 ACME」會抓回舊名）。
  */
@@ -282,8 +282,6 @@ function typedByUser(name: string, turns: readonly ChatTurn[]): string | null {
 type Materialized =
   | { readonly ok: true; readonly action: DraftedAction; readonly note?: string }
   | { readonly ok: false; readonly reply: string; readonly ask?: ChatAsk };
-
-const bare = (text: string): string => fold(text).folded.replace(/[\p{P}\p{S}]/gu, "");
 
 /** 整句只有名字、Missy 上一句也不是在問名字：他沒說要做什麼，模型猜的不算。 */
 function onlyNamed(name: string, turns: readonly ChatTurn[]): boolean {
@@ -531,6 +529,7 @@ function todoChangeDue(fields: Record<string, unknown> | null, context: ChatCont
 interface Pointed {
   readonly target?: ChatTarget | undefined;
   readonly records: readonly ChatRecordText[];
+  readonly queried: boolean;
 }
 
 type Materializer = (fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[], pointed: Pointed) => Materialized;
@@ -549,6 +548,8 @@ const MATERIALIZERS: Readonly<Record<string, Materializer>> = {
   "todo.changeDue": todoChangeDue,
   "watch.create": watchCreate,
   "brand.rename": brandRename,
+  "profile.show": (_fields, context) => profileShow(context),
+  "profile.update": (fields, context, _creating, { queried }) => profileUpdate(fields, context, { queried }),
   "recording.start": () => ({ ok: true, action: { action: "recording.start" } }),
   "dealUpdate.submit": (_fields, _context, _creating, { target }) => ({
     ok: true,
@@ -714,7 +715,7 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   let note: string | null = null;
   /** `problem` 是問句時，它的選項。 */
   let asking: ChatAsk | null = null;
-  const entries = onPicked((Array.isArray(plan["actions"]) ? plan["actions"] : []).map(asObject), sentence);
+  const entries = onPicked(mergedProfile((Array.isArray(plan["actions"]) ? plan["actions"] : []).map(asObject)), sentence);
   // 聯絡人、商機、待辦可能寫在品牌前面：先知道這一則要建哪幾家。
   const creating = entries.flatMap((item) => {
     if (item?.["action"] !== "brand.create") return [];
@@ -736,7 +737,7 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
       problem ??= GONE_REPLY;
       continue;
     }
-    const result = materialize(asObject(item?.["fields"]), context, [...new Set(creating)], { target, records: sentence.records ?? [] });
+    const result = materialize(asObject(item?.["fields"]), context, [...new Set(creating)], { target, records: sentence.records ?? [], queried: sentence.queried });
     if (result.ok) {
       actions.push(result.action);
       pointed.set(result.action, code);
@@ -748,10 +749,10 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
       } else if (result.reply !== "") problem = `${problem}${result.reply}`;
     }
   }
-  const result = ordered(actions, pointed);
+  const result = ordered(withoutRepeatedShow(actions), pointed);
   if (result.left > 0) problem ??= overLimitReply(result.left);
-  const said = typeof plan["reply"] === "string" ? toTaiwanTraditional(plan["reply"].trim()) : "";
   const planned = placed(result.actions);
+  const said = typeof plan["reply"] === "string" && !onlyProfile(planned) ? toTaiwanTraditional(plan["reply"].trim()) : "";
   const todoContents = planned.flatMap((action) => (action.action === "todo.add" || action.action === "todo.changeDue" ? [action.text] : []));
   if (todoContents.length > 0) {
     const latest = context.turns.filter((turn) => turn.role === "user").at(-1)?.text ?? "";
@@ -774,22 +775,26 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   const filtered = sentence.queried ? withoutDoneTalk(said, known, planned) : withoutClaims(said, known, notesTodo);
   // 沒有動作就是在回答：答案裡的「寄」多半是資料（待辦原文），照原本的過濾就好。
   const spoken = planned.length === 0 ? filtered : withoutNoTool(filtered, names, planned, sentence.queried);
+  const unkept = plan["unkept"] === true;
+  const tell = (line: string): string => (unkept ? followedBy(line, UNKEPT_REPLY) : line);
   // 期限沒填要說，但他叫你做、你做不到的那句也不能被蓋掉。
   const noted = note === null ? spoken : `${DECLINING.test(spoken) ? spoken.replace(/[。！!]?$/, "。") : ""}${note}`;
   // 查過資料的那一句，事實不能被「要問哪一家」「期限沒填」蓋掉。
   const added = problem === null && note === null ? null : `${problem ?? ""}${note ?? ""}`;
-  const reply = sentence.queried && added !== null ? followedBy(spoken, added) : (problem === null ? noted : `${problem}${note ?? ""}`);
+  const reply = tell(sentence.queried && added !== null ? followedBy(spoken, added) : (problem === null ? noted : `${problem}${note ?? ""}`));
   const silent = reply === "" && planned.length === 0 && sentence.cards === 0;
   // 有東西沒照做就沒有「做完那句」：模型以為全做了。
   const backed = planned.length === 0 || problem !== null ? "" : withoutUnbacked(said, known, planned, sentence.queried);
-  const done = withoutNoTool(backed, names, planned, sentence.queried);
+  const acted = withoutNoTool(backed, names, planned, sentence.queried);
+  const done = acted === "" || note === null ? acted : followedBy(acted, note);
   const asker = planned.length > 0 || silent ? null : added === null ? "model" : asking;
   return {
     ...(asker === null ? {} : { ask: asker }),
     reply: silent ? (sentence.queried ? NOT_FOUND_REPLY : NOTHING_REPLY) : reply,
-    doneReply: note === null || done === "" ? done : followedBy(done, note),
-    notes: planned.length === 0 ? "" : (added ?? ""),
+    doneReply: done === "" ? "" : tell(done),
+    notes: planned.length === 0 ? "" : tell(added ?? ""),
     ...(added === null ? {} : { program: added }),
+    ...(unkept ? { after: UNKEPT_REPLY } : {}),
     actions: planned,
   };
 }

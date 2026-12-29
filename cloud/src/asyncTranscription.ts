@@ -1,5 +1,6 @@
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
+import { readProfile } from "./userProfile";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
 import type { Env } from "./env";
@@ -490,6 +491,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
     }
     if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") continue;
     const counterpartLineName = context.source === "line_call" ? context.counterpartLineName : undefined;
+    const profile = readProfile(sql);
     const reservedTokens = estimateDraftTokens(
       lines,
       { startedAt, timezone: context.timezone },
@@ -498,6 +500,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       context.source,
       [],
       contacts,
+      profile,
       counterpartLineName,
     );
     const directory = deps.env.DIRECTORY.get(deps.env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
@@ -556,6 +559,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
         brands,
         deals,
         contacts,
+        profile,
         ...(counterpartLineName === undefined ? {} : { counterpartLineName }),
       });
     } catch {

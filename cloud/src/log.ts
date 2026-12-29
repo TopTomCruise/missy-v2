@@ -68,6 +68,9 @@ export type RouteName =
   | "watch_undo_create"
   | "watch_trigger_meeting"
   | "meeting_prep"
+  | "profile_get"
+  | "profile_update"
+  | "profile_audio"
   | "chat_turn"
   | "brand_list"
   | "brand_create"
@@ -224,6 +227,7 @@ export type ModelCallPurpose =
   | "morning_brief"
   | "mail_judge"
   | "mail_follow_up"
+  | "profile_audio"
   | "call_judgement"
   | "event_judgement";
 

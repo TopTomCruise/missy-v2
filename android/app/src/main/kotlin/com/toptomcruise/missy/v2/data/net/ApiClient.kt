@@ -635,6 +635,10 @@ class ApiClient(
         Suggestion.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
+    override suspend fun profileAudio(wav: ByteArray): com.toptomcruise.missy.v2.UserProfileAudioResult = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/profile/audio").post(wav.toRequestBody("audio/wav".toMediaType())), noRedirectHttp)
+        com.toptomcruise.missy.v2.UserProfileAudioResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
     override suspend fun cloudCall(path: String, bodyJson: String?): String = withContext(Dispatchers.IO) { execute(request(path).apply { bodyJson?.let { post(it.toRequestBody(jsonMedia)) } }) }
     private fun request(path: String): Request.Builder {
         // 規則：拿不到這一組的 token 就不送。帶音檔或草稿的請求不能以「沒帶身分」的

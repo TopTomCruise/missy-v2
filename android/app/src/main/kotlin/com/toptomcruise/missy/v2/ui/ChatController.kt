@@ -38,6 +38,7 @@ internal class ChatController(
     private val found: ChatFound,
     private val sources: ChatSources,
     private val watches: WatchController,
+    private val profile: ChatProfile,
     /** 打開對話時所在的品牌；不在品牌或商機頁就是 null。 */
     private val currentBrandId: () -> String?,
     /** 回 false＝權限或空間不足，這次沒有開始。 */
@@ -56,7 +57,7 @@ internal class ChatController(
     private var notice: String? = null
     /** 正在送或正在做的那一則；同時只做一件。 */
     private val working = mutableSetOf<String>()
-    private val lines = ChatLines(brandNames, contacts, deals, todos, found, sources, watches, working)
+    private val lines = ChatLines(brandNames, contacts, deals, todos, found, sources, watches, profile, working)
     /** 雲端正在查什麼；[asking] 是在等回覆的那一則。 */
     private var progress: String? = null
     private var asking: String? = null
@@ -71,6 +72,7 @@ internal class ChatController(
         progress = null
         found.reset()
         sources.reset()
+        profile.form.reset()
     }
 
     /** 票 #421：按了一顆出處。 */
@@ -90,6 +92,8 @@ internal class ChatController(
             notice = notice,
             renaming = brandNames.chatPanelView(),
             renamingDeal = deals.renaming(),
+            profileEditor = profile.form.editorView(),
+            profileRecorder = profile.form.recorderView(),
         )
     }
 
@@ -135,6 +139,8 @@ internal class ChatController(
             val again = entry.copy(state = ChatState.SENDING)
             data.chat.log.update(again)
             work(data, entry.id) { speak(data, again) }
+        } else if (profile.retryLabel(entry) != null) {
+            work(data, entry.id) { profile.retry(data, entry) }
         } else if (entry.kind == ChatKind.MISSY && entry.state == ChatState.CREATE_FAILED) {
             work(data, entry.id) { createAgain(data, entry) }
         } else if (lines.renameLabel(entry) != null) {
@@ -252,6 +258,10 @@ internal class ChatController(
             }
             return
         }
+        if (card.kind == ChatCard.PROFILE) {
+            if (entry.state == ChatState.PROFILE_SAVED) work(data, entry.id) { notice = profile.undo(data, entry) }
+            return
+        }
         if (card.kind == ChatCard.WATCH) {
             if (entry.state == ChatState.WATCH_CREATED) work(data, entry.id) { notice = ChatWatches.undo(data, watches, entry, card.id) }
             return
@@ -270,6 +280,24 @@ internal class ChatController(
                 is BrandUndoResult.Failed -> notice = result.message
             }
         }
+    }
+
+    /** 票 #495：「用說的」。麥克風權限已經有了才呼叫。 */
+    fun startProfileRecording() {
+        notice = profile.form.startRecording()
+        rebuild()
+    }
+
+    fun profileMicDenied() {
+        notice = "沒有麥克風權限，無法錄音"
+        rebuild()
+    }
+
+    fun finishProfileRecording() {
+        val data = repository() ?: return
+        val entry = profile.finishRecording() ?: return
+        notice = null
+        work(data, entry.id) { profile.listen(data, entry) }
     }
 
     private fun work(data: MissyRepository, id: String, block: suspend () -> Unit) {
@@ -314,7 +342,7 @@ internal class ChatController(
                 progress = null
             }
             if (repository() !== data) return
-            unmask(response, mask, entry.text).also { data.chat.log.update(entry.copy(actions = ProtoJson.write(it))) }
+            unmaskPlan(response, mask, entry.text).also { data.chat.log.update(entry.copy(actions = ProtoJson.write(it))) }
         }
         execute(data, entry, plan)
     }
@@ -354,6 +382,7 @@ internal class ChatController(
             .setCurrentBrandId(currentBrandId().orEmpty())
             .addAllRecentCards(recentCards(data, entry))
             .setAcceptsPoints(true)
+            .setAcceptsProfile(true)
             .apply { if (ChatChoices.isPick(entry.id)) entry.card?.let { cardRef(it, 0) }?.let(::setPicked) }
             .build()
     }
@@ -378,65 +407,6 @@ internal class ChatController(
         val kind = FOUND_CARDS.entries.firstOrNull { it.value.first == card.kind }?.key ?: return null
         val id = if (card.kind == ChatCard.CONTACT) contacts.cloudId(card.id) else card.id
         return ChatCardRef.newBuilder().setKind(kind).setId(id).setTurnsAgo(turnsAgo).build()
-    }
-
-    /** [said]＝這一次打的那句。 */
-    private fun unmask(response: ChatTurnResponse, mask: PhoneMask, said: String): ChatTurnResponse {
-        val lost = if (numberNotKept(response, mask.mask(said))) PHONE_NOT_KEPT else ""
-        val done = response.doneReply.let { if (it.isBlank()) "" else mask.unmask(it) + lost }
-        val plan = response.toBuilder()
-            .setReply(mask.unmask(response.reply) + lost)
-            .setDoneReply(done)
-            .setNotes(mask.unmask(response.notes) + lost)
-        response.pointsList.forEachIndexed { index, point -> plan.setPoints(index, point.toBuilder().setText(mask.unmask(point.text))) }
-        response.optionsList.forEachIndexed { index, option ->
-            if (option.hasLabel()) plan.setOptions(index, option.toBuilder().setLabel(mask.unmask(option.label)))
-        }
-        response.actionsList.forEachIndexed { index, action ->
-            if (action.hasBrandCreate()) {
-                val name = mask.unmask(action.brandCreate.displayName)
-                plan.setActions(index, action.toBuilder().setBrandCreate(action.brandCreate.toBuilder().setDisplayName(name)))
-            }
-            if (action.hasBrandRename()) {
-                val name = mask.unmask(action.brandRename.displayName)
-                plan.setActions(index, action.toBuilder().setBrandRename(action.brandRename.toBuilder().setDisplayName(name)))
-            }
-            if (action.hasDealCreate()) {
-                val name = mask.unmask(action.dealCreate.shortName)
-                plan.setActions(index, action.toBuilder().setDealCreate(action.dealCreate.toBuilder().setShortName(name)))
-            }
-            if (action.hasTodoAdd()) {
-                val wanted = action.todoAdd
-                // 待辦不存號碼（票 #375）：代號不換回，改寫成「電話」才送雲端。
-                val restored = wanted.toBuilder().setText(PhoneMask.withoutNumbers(wanted.text)).setDealName(mask.unmask(wanted.dealName))
-                plan.setActions(index, action.toBuilder().setTodoAdd(restored))
-            }
-            if (action.hasTodoChangeDue()) {
-                val wanted = action.todoChangeDue
-                plan.setActions(index, action.toBuilder().setTodoChangeDue(wanted.toBuilder().setText(PhoneMask.withoutNumbers(wanted.text))))
-            }
-            if (action.hasContactCreate()) {
-                val said = action.contactCreate
-                val restored = said.toBuilder()
-                    .setName(mask.unmask(said.name))
-                    .setEmail(mask.unmask(said.email))
-                    .setTitle(mask.unmask(said.title))
-                    .setLineName(mask.unmask(said.lineName))
-                    .setCompany(mask.unmask(said.company))
-                    .clearPhones()
-                    .addAllPhones(said.phonesList.map(mask::unmask))
-                plan.setActions(index, action.toBuilder().setContactCreate(restored))
-            }
-        }
-        return plan.build()
-    }
-
-    /** 這次要記待辦、而他打的號碼沒有一起加進某位聯絡人：要跟他說一聲。 */
-    private fun numberNotKept(response: ChatTurnResponse, said: String): Boolean {
-        val todos = response.actionsList.filter(ChatAction::hasTodoAdd)
-        if (todos.isEmpty()) return false
-        val saved = response.actionsList.filter(ChatAction::hasContactCreate).flatMap { it.contactCreate.phonesList }
-        return (PhoneMask.codes(said) + todos.flatMap { PhoneMask.codes(it.todoAdd.text) } - saved.toSet()).isNotEmpty()
     }
 
     private fun parse(json: String): ChatTurnResponse? = runCatching {
@@ -486,6 +456,11 @@ internal class ChatController(
                 }
                 ChatAction.FieldsCase.TODO_CHANGE_DUE -> {
                     todos.changeDue(data, entry.id, index, action.todoChangeDue)
+                    if (repository() !== data) return
+                }
+                ChatAction.FieldsCase.PROFILE_SHOW -> profile.show(data, "${entry.id}:$index", action.profileShow)
+                ChatAction.FieldsCase.PROFILE_UPDATE -> {
+                    profile.apply(data, "${entry.id}:$index", action.profileUpdate)
                     if (repository() !== data) return
                 }
                 ChatAction.FieldsCase.WATCH_CREATE -> {
@@ -774,6 +749,7 @@ internal class ChatController(
             ChatAction.FieldsCase.TODO_ADD,
             ChatAction.FieldsCase.TODO_CHANGE_DUE,
             ChatAction.FieldsCase.WATCH_CREATE,
+            ChatAction.FieldsCase.PROFILE_UPDATE,
         )
         val WRITTEN = setOf(
             ChatState.CREATED,
@@ -783,10 +759,10 @@ internal class ChatController(
             ChatState.DEAL_RENAMED_UNNAMED,
             ChatState.TODO_CREATED,
             ChatState.TODO_DUE_CHANGED,
+            ChatState.PROFILE_SAVED,
         )
         const val RECORDING_FIRST = "先開始錄音了。更新狀況等錄完再跟我說。"
         const val NOT_RECORDING = "錄音還沒開始。更新狀況晚點再跟我說。"
-        const val PHONE_NOT_KEPT = "號碼沒有存進待辦，要留的話跟我說加到誰的聯絡人。"
     }
 }
 

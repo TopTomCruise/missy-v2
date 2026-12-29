@@ -46,18 +46,18 @@ describe("票 #541：通話對方姓名與 LINE 名稱協定", () => {
 
   it("buildDraftUserMessage 只在 line_call 且有值時帶對方 LINE 顯示名稱", () => {
     const secret = "晴禾-陳怡君";
-    const lineMsg = buildDraftUserMessage(LINES, MEETING, [], [], "line_call", [], [], secret);
+    const lineMsg = buildDraftUserMessage(LINES, MEETING, [], [], "line_call", [], [], undefined, secret);
     expect(lineMsg).toContain(secret);
     expect(lineMsg).toContain("對方 LINE 顯示名稱");
 
-    const phoneMsg = buildDraftUserMessage(LINES, MEETING, [], [], "phone_call", [], [], secret);
+    const phoneMsg = buildDraftUserMessage(LINES, MEETING, [], [], "phone_call", [], [], undefined, secret);
     expect(phoneMsg).not.toContain(secret);
     expect(phoneMsg).not.toContain("對方 LINE 顯示名稱");
 
-    const meetingMsg = buildDraftUserMessage(LINES, MEETING, [], [], "meeting", [], [], secret);
+    const meetingMsg = buildDraftUserMessage(LINES, MEETING, [], [], "meeting", [], [], undefined, secret);
     expect(meetingMsg).not.toContain(secret);
 
-    const legacyMsg = buildDraftUserMessage(LINES, MEETING, [], [], "unspecified", [], [], secret);
+    const legacyMsg = buildDraftUserMessage(LINES, MEETING, [], [], "unspecified", [], [], undefined, secret);
     expect(legacyMsg).not.toContain(secret);
   });
 

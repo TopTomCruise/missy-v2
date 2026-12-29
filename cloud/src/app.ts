@@ -40,6 +40,9 @@ import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTo
 import { contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { buildImportUserMessage, checkImportRows, importBatches, importSystem, materializeImport } from "./brandImport";
 import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM, runOpportunitySelection } from "./importOpportunities";
+import { UpdateUserProfileRequestSchema } from "../../contract/gen/ts/missy/v2/profile_pb.js";
+import { profileWire } from "./userProfile";
+import { handleProfileAudio } from "./profileAudioRoute";
 import { handleMeetingPrep } from "./meetingPrepRoute";
 import { checkBody, openBody, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
@@ -1078,9 +1081,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       const brands = await stub.brandCandidates(ctx);
       const deals = await stub.dealCandidates(ctx, requestedBrandId);
       const contacts = await stub.contactCandidates(ctx, requestedBrandId);
+      const profile = await stub.getProfile(ctx);
       const meeting = { startedAt, timezone: request.timezone };
       // 配額預留要和實際送出的 prompt 同一份（含品牌、案子與聯絡人清單），不然會少扣。
-      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms, contacts, counterpartLineName);
+      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms, contacts, profile, counterpartLineName);
       reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
 
       const draftingAt = deps.now();
@@ -1096,6 +1100,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         deals,
         contacts,
         rememberedTerms,
+        profile,
         ...(counterpartLineName === undefined ? {} : { counterpartLineName }),
       });
       if (drafted.run !== undefined) {
@@ -1197,8 +1202,9 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     );
     if (!checked.ok) throw ApiError.badRequest(checked.reason);
     // 品牌清單雲端自己讀：不收手機傳來的清單。
-    const [brands, gmail] = await Promise.all([durableObject(c).brandCandidates(ctx), durableObject(c).gmailConnection(ctx)]);
+    const [brands, gmail, profile] = await Promise.all([durableObject(c).brandCandidates(ctx), durableObject(c).gmailConnection(ctx), durableObject(c).getProfile(ctx)]);
     const context: ChatContext = {
+      profile, acceptsProfile: request.acceptsProfile,
       turns: checked.turns, brands, currentBrandId: request.currentBrandId,
       recentCards: shownCards(request.recentCards), acceptsPoints: request.acceptsPoints,
       gmailConnected: gmail?.state === GmailConnectionState.CONNECTED,
@@ -1757,6 +1763,9 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse(JSON.parse(receipt), 200);
   });
 
+  registerRoute(app, { method: "GET", path: "/v1/profile", name: "profile_get" }, async (c) => jsonResponse(profileWire(await durableObject(c).getProfile(workspace(c))), 200));
+  registerRoute(app, { method: "POST", path: "/v1/profile", name: "profile_update" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).setProfile(workspace(c), await checkedBody(c, UpdateUserProfileRequestSchema))), 200));
+  registerRoute(app, { method: "POST", path: "/v1/profile/audio", name: "profile_audio" }, (c) => handleProfileAudio({ env: c.env, ctx: workspace(c), traceId: c.get("traceId"), stub: durableObject(c), req: c.req.raw, providers: () => providersFor(c.env), now: deps.now }));
   registerRoute(app, { method: "GET", path: "/v1/watches", name: "watches_list" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).listWatches(workspace(c), deps.now())), 200));
   registerRoute(app, { method: "POST", path: "/v1/watches", name: "watch_create" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).watchOp(workspace(c), "create", "", await checkedBody(c, CreateWatchRequestSchema), deps.now())), 200));
   registerRoute(app, { method: "POST", path: "/v1/watches/:watchId/update", name: "watch_update" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).watchOp(workspace(c), "update", c.req.param("watchId"), await checkedBody(c, UpdateWatchRequestSchema), deps.now())), 200));
