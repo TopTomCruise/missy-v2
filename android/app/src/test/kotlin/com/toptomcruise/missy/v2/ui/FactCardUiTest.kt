@@ -205,13 +205,17 @@ class FactCardUiTest {
         val confirmedTexts = textsUnder("fact-card:$confirmedId")
         assertTrue("已確認卡要有「已確認」字樣：$confirmedTexts", confirmedTexts.contains("已確認"))
         assertTrue("已確認卡要顯示事實內容：$confirmedTexts", confirmedTexts.contains("五店：第一階段展店範圍"))
-        assertTrue("已確認卡不能出現「客戶希望」：$confirmedTexts", "客戶希望" !in confirmedTexts)
+        assertTrue("已確認卡不能出現「客戶在意的事」：$confirmedTexts", "客戶在意的事" !in confirmedTexts)
 
+        // 票 #538：原話與出處預設收起，點開才看得到。
+        val collapsedHopeTexts = textsUnder("fact-card:$hopeId")
+        assertTrue("希望卡要有「客戶在意的事」字樣：$collapsedHopeTexts", collapsedHopeTexts.contains("客戶在意的事"))
+        assertTrue("希望卡要顯示事實內容：$collapsedHopeTexts", collapsedHopeTexts.contains("五店同月上線"))
+        assertFalse("收合時不攤開原句：$collapsedHopeTexts", collapsedHopeTexts.contains("「希望五店同月上線」"))
+        clickTag("fact-toggle:$hopeId")
         val hopeTexts = textsUnder("fact-card:$hopeId")
-        assertTrue("希望卡要有「客戶希望」字樣：$hopeTexts", hopeTexts.contains("客戶希望"))
-        assertTrue("希望卡要顯示事實內容：$hopeTexts", hopeTexts.contains("五店同月上線"))
-        assertTrue("希望卡要有客戶原句前後加「」：$hopeTexts", hopeTexts.contains("「希望五店同月上線」"))
-        assertTrue("希望卡旁邊要有來源 chip：$hopeTexts", hopeTexts.contains("會議 00:12"))
+        assertTrue("展開後要有客戶原句前後加「」：$hopeTexts", hopeTexts.contains("「希望五店同月上線」"))
+        assertTrue("展開後旁邊要有來源 chip：$hopeTexts", hopeTexts.contains("會議 00:12"))
         assertTrue("希望卡不能只剩「已確認」字樣：$hopeTexts", "已確認" !in hopeTexts)
 
         assertTrue(
@@ -234,7 +238,7 @@ class FactCardUiTest {
         openDeal()
         val texts = textsUnder("missy-screen:Deal")
         assertTrue("商機頁要標出已確認：$texts", texts.contains("已確認"))
-        assertTrue("商機頁要標出客戶希望：$texts", texts.contains("客戶希望"))
+        assertTrue("商機頁要標出客戶在意的事：$texts", texts.contains("客戶在意的事"))
     }
 
     // ---------------------------------------------------------------- 2. 改成已確認與復原
@@ -273,8 +277,9 @@ class FactCardUiTest {
         }
         waitForTag("fact-hope:$hopeId")
         compose.waitUntil(5_000) { !existsTag("fact-confirmed:$hopeId") }
+        clickTag("fact-toggle:$hopeId")
         val restored = textsUnder("fact-card:$hopeId")
-        assertTrue("復原後要回到希望的樣子：$restored", restored.contains("客戶希望"))
+        assertTrue("復原後要回到希望的樣子：$restored", restored.contains("客戶在意的事"))
         assertTrue("復原後客戶原句還在：$restored", restored.contains("「希望五店同月上線」"))
         assertTrue("復原後來源 chip 還在：$restored", restored.contains("會議 00:12"))
 
@@ -298,7 +303,7 @@ class FactCardUiTest {
         val labels = swipeNode.config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }.toSet()
         assertEquals("兩個方向的 TalkBack 自訂動作都要有", setOf("改成已確認", "稍後"), labels)
         assertEquals(
-            "客戶希望卡，可右滑改成已確認、左滑稍後",
+            "客戶在意的事卡，可右滑改成已確認、左滑稍後",
             swipeNode.config.getOrNull(SemanticsProperties.StateDescription),
         )
 
@@ -389,8 +394,9 @@ class FactCardUiTest {
         compose.waitUntil(5_000) { !existsTag("fact-hope:$hopeId") }
         assertFalse("稍後中不給改成已確認", "改成已確認" in compose.cardActions("fact-swipe:$hopeId"))
         assertFalse("稍後中不給稍後", "稍後" in compose.cardActions("fact-swipe:$hopeId"))
+        clickTag("fact-toggle:$hopeId")
         val snoozedTexts = textsUnder("fact-card:$hopeId")
-        assertTrue("稍後中仍是希望的樣子：$snoozedTexts", snoozedTexts.contains("客戶希望"))
+        assertTrue("稍後中仍是希望的樣子：$snoozedTexts", snoozedTexts.contains("客戶在意的事"))
         assertTrue("稍後中仍看得到原句：$snoozedTexts", snoozedTexts.contains("「希望五店同月上線」"))
         assertTrue("稍後中仍看得到來源：$snoozedTexts", snoozedTexts.contains("會議 00:12"))
         assertTrue("稍後中要寫什麼時候再問：$snoozedTexts", snoozedTexts.contains("明天 09:00 再問你一次"))
@@ -467,8 +473,9 @@ class FactCardUiTest {
                 ?.sync?.state == MutationSyncStateUi.REJECTED
         }
         waitForTag("fact-failed:$hopeId")
+        clickTag("fact-toggle:$hopeId")
         val failedTexts = textsUnder("fact-card:$hopeId")
-        assertTrue("失敗要回到希望的樣子：$failedTexts", failedTexts.contains("客戶希望"))
+        assertTrue("失敗要回到希望的樣子：$failedTexts", failedTexts.contains("客戶在意的事"))
         assertTrue("失敗後原句還在：$failedTexts", failedTexts.contains("「希望五店同月上線」"))
         assertTrue("失敗後來源還在：$failedTexts", failedTexts.contains("會議 00:12"))
         assertFalse("失敗時不給改成已確認", "改成已確認" in compose.cardActions("fact-swipe:$hopeId"))

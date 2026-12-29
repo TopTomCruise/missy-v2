@@ -153,30 +153,24 @@ class GmailUiTest {
 
     @Test
     fun `沒有連接時案子頁 S5 顯示客戶來信卡與入口，案情待辦照常，按下連接才授權並在允許後已連接`() {
+        // 票 #538：商機頁不再放「客戶來信」卡，沒連過的改從設定頁連接。
         seedBrandDeal()
         show()
         openBrand()
-        waitForTag("deal-email-card:$dealId")
-        waitForText("客戶來信")
-        waitForText("Gmail 未連接")
-        waitForText("連接 Gmail，讓 Missy 讀這家客戶的來信")
-        waitForText(GMAIL_READING_NOTICE)
         waitForText("五店同月上線")
         waitForText("整理 POS 欄位對照表")
+        assertEquals("商機頁不顯示客戶來信卡", 0, compose.onAllNodes(hasTestTag("deal-email-card:$dealId")).fetchSemanticsNodes().size)
+        assertEquals("商機頁不顯示客戶來信", 0, countText("客戶來信"))
+        assertEquals("沒連過不顯示過期提醒", 0, compose.onAllNodes(hasTestTag("deal-email-expired:$dealId")).fetchSemanticsNodes().size)
         assertEquals(0, authRequests)
 
-        clickTag("gmail-connect:$dealId")
-        waitForText("Gmail 已連接")
+        openSettings()
+        waitForTag("settings-gmail-card")
+        clickTag("gmail-connect")
+        waitForText("已連接")
         waitForText(email)
         assertEquals("按下連接才向 Google 要授權", 1, authRequests)
         assertEquals("4/code-1", cloud.gmailConnectCalls.single().serverAuthCode)
-        waitForText("Gmail 已連接", substring = true)
-
-        clickTag("gmail-card-open-settings:$dealId")
-        awaitScreen(T1Screen.Settings)
-        waitForTag("settings-gmail-card")
-        waitForText("已連接")
-        waitForText(email)
     }
 
     @Test
@@ -234,31 +228,28 @@ class GmailUiTest {
 
     @Test
     fun `過期時 S7 客戶來信卡顯示 Gmail 授權已過期與重新連接，重新連接成功變已連接`() {
+        // 票 #538：只有授權過期時在往來上方提醒並可重新連接，重連成功後提醒收掉。
         setGmail(GmailConnectionState.GMAIL_CONNECTION_STATE_EXPIRED, email)
         seedBrandDeal()
         show()
         openBrand()
-        waitForTag("deal-email-card:$dealId")
-        waitForText("客戶來信")
+        waitForTag("deal-email-expired:$dealId")
         waitForText("Gmail 授權已過期")
         waitForText("重新連接")
         waitForText("五店同月上線")
         waitForText("整理 POS 欄位對照表")
+        assertEquals("不顯示舊的客戶來信卡", 0, compose.onAllNodes(hasTestTag("deal-email-card:$dealId")).fetchSemanticsNodes().size)
+        val reminderTop = compose.onNodeWithTag("deal-email-expired:$dealId").fetchSemanticsNode().positionInRoot.y
+        val timelineTop = compose.onNodeWithTag("deal-timeline").fetchSemanticsNode().positionInRoot.y
+        assertTrue("過期提醒要在往來上方", reminderTop < timelineTop)
         assertTrue("過期不顯示整頁錯誤", textExists("五店擴點"))
 
         clickTag("gmail-reconnect:$dealId")
-        waitForText("Gmail 已連接")
-        waitForText(email)
         waitForText("Gmail 已重新連接")
         assertEquals(1, authRequests)
         assertEquals("4/code-1", cloud.gmailConnectCalls.single().serverAuthCode)
         assertEquals(GmailConnectionStateUi.CONNECTED, presenter.ui.value.gmail.state)
-
-        clickTag("gmail-card-open-settings:$dealId")
-        awaitScreen(T1Screen.Settings)
-        waitForTag("settings-gmail-card")
-        waitForText("已連接")
-        waitForText(email)
+        assertEquals("重連成功後提醒消失", 0, compose.onAllNodes(hasTestTag("deal-email-expired:$dealId")).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -285,19 +276,15 @@ class GmailUiTest {
 
     @Test
     fun `已連接時案子頁同一張客戶來信卡顯示 Gmail 已連接與 email，整列點到設定 S6`() {
+        // 票 #538：已連接時商機頁不顯示「客戶來信」卡也不顯示過期提醒。
         setGmail(GmailConnectionState.GMAIL_CONNECTION_STATE_CONNECTED, email)
         seedBrandDeal()
         show()
         openBrand()
-        waitForText("客戶來信")
-        waitForText("Gmail 已連接")
-        waitForText(email)
-
-        clickTag("gmail-card-open-settings:$dealId")
-        awaitScreen(T1Screen.Settings)
-        waitForTag("settings-gmail-card")
-        waitForText("已連接")
-        waitForText("Google 與 Gmail")
+        waitForTag("deal-timeline")
+        assertEquals("已連接不顯示客戶來信卡", 0, compose.onAllNodes(hasTestTag("deal-email-card:$dealId")).fetchSemanticsNodes().size)
+        assertEquals("已連接不顯示過期提醒", 0, compose.onAllNodes(hasTestTag("deal-email-expired:$dealId")).fetchSemanticsNodes().size)
+        assertEquals("已連接不顯示客戶來信標題", 0, countText("客戶來信"))
     }
 
     // ------------------------------------------------------------ 送出中、離線
@@ -331,15 +318,14 @@ class GmailUiTest {
 
     @Test
     fun `沒網路時連接按鈕變灰，點了閃離線圖示且不送授權或連接`() {
-        seedBrandDeal()
         show()
-        openBrand()
-        waitForTag("gmail-connect:$dealId")
+        openSettings()
+        waitForTag("gmail-connect")
         network.setOnline(false)
         awaitPresenter { !presenter.ui.value.sync.online }
         compose.waitForIdle()
-        compose.onNodeWithTag("gmail-connect:$dealId").assertIsNotEnabled()
-        compose.onNodeWithTag("gmail-connect:$dealId").performScrollTo().performTouchInput { click() }
+        compose.onNodeWithTag("gmail-connect").assertIsNotEnabled()
+        compose.onNodeWithTag("gmail-connect").performScrollTo().performTouchInput { click() }
         compose.mainClock.advanceTimeBy(200)
         compose.waitForIdle()
         assertTrue(

@@ -17,7 +17,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +38,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.data.timeline.NOTE_MAX_CHARS
@@ -46,6 +50,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyAlertDialog
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
@@ -61,12 +66,34 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
+private const val DEFAULT_VISIBLE_TIMELINE = 3
+
 /**
  * 票 #396：商機頁的「往來」。節點、列的三行結構與「今天」、相隔天數整段照 V0 `ui/BrandScreens.kt`；
  * V2 沒有行事曆會議、報價交付與 LINE 文字訊息，那幾種列沒搬。
+ * 票 #538：先顯示最近 3 筆往來，其餘收進 MissyFoldContainer。
  */
 @Composable
 internal fun DealTimelineSection(deal: DealSummaryView, actions: T1Actions) {
+    var expanded by rememberSaveable(deal.dealId) { mutableStateOf(false) }
+    val splitIndex = remember(deal.timeline) {
+        var seen = 0
+        var cut = deal.timeline.size
+        for (i in deal.timeline.indices) {
+            if (deal.timeline[i].item != null) {
+                seen++
+                if (seen == DEFAULT_VISIBLE_TIMELINE) {
+                    cut = i + 1
+                    break
+                }
+            }
+        }
+        cut
+    }
+    val visible = deal.timeline.take(splitIndex)
+    val hidden = deal.timeline.drop(splitIndex)
+    val hiddenItemCount = hidden.count { it.item != null }
+    val showHidden = hiddenItemCount > 0
     Column(Modifier.fillMaxWidth().testTag("deal-timeline")) {
         T1Text("往來", MissyType.label, MissyColors.textSecondary, Modifier.padding(top = MissySpacing.x8, bottom = MissySpacing.x4))
         // 清單還沒讀到時不寫「還沒有」。
@@ -74,8 +101,54 @@ internal fun DealTimelineSection(deal: DealSummaryView, actions: T1Actions) {
             Meta("還沒有往來紀錄")
         }
         val largeText = LocalDensity.current.fontScale >= 1.5f
-        deal.timeline.forEachIndexed { index, entry ->
-            TimelineRow(entry, largeText, first = index == 0, last = index == deal.timeline.lastIndex, actions)
+        val effectiveVisible = if (showHidden) visible else deal.timeline
+        effectiveVisible.forEachIndexed { index, entry ->
+            val isCollapsedTail = showHidden && !expanded && index == effectiveVisible.lastIndex
+            TimelineRow(
+                entry = entry,
+                largeText = largeText,
+                first = index == 0,
+                last = if (showHidden && !expanded) index == effectiveVisible.lastIndex else index == deal.timeline.lastIndex,
+                actions = actions,
+                hideGap = isCollapsedTail,
+            )
+        }
+        if (showHidden) {
+            MissyFoldContainer(expanded = expanded) {
+                hidden.forEachIndexed { offset, entry ->
+                    val globalIndex = splitIndex + offset
+                    TimelineRow(
+                        entry = entry,
+                        largeText = largeText,
+                        first = false,
+                        last = globalIndex == deal.timeline.lastIndex,
+                        actions = actions,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MissySizes.minTouch)
+                    .clip(RoundedCornerShape(MissyRadii.row))
+                    .clickable(role = Role.Button, onClickLabel = if (expanded) "收起" else "展開") { expanded = !expanded }
+                    .semantics { stateDescription = if (expanded) "已展開" else "已收合" }
+                    .testTag("timeline-toggle")
+                    .padding(horizontal = MissySpacing.x8),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            ) {
+                T1Text(
+                    if (expanded) "收起較早的往來" else "看更多往來（還有 $hiddenItemCount 筆）",
+                    MissyType.titleRow,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MissyColors.iconMuted,
+                )
+            }
         }
         SmallPillButton(
             "新增紀錄",
@@ -86,8 +159,15 @@ internal fun DealTimelineSection(deal: DealSummaryView, actions: T1Actions) {
 }
 
 @Composable
-private fun TimelineRow(entry: SpineEntry, largeText: Boolean, first: Boolean, last: Boolean, actions: T1Actions) {
-    val gap = entry.gapDaysBelow?.let { numberWithUnit(it, "天") }
+private fun TimelineRow(
+    entry: SpineEntry,
+    largeText: Boolean,
+    first: Boolean,
+    last: Boolean,
+    actions: T1Actions,
+    hideGap: Boolean = false,
+) {
+    val gap = if (hideGap) null else entry.gapDaysBelow?.let { numberWithUnit(it, "天") }
     val item = entry.item
     if (item == null) {
         TimeSpineRow(
@@ -375,13 +455,10 @@ private fun NoteDateRow(date: LocalDate?, enabled: Boolean, onClick: () -> Unit)
     }
 }
 
-/** 票 #396：品牌名稱下的備註；沒有備註不放空卡，只留「加備註」。 */
+/** 票 #396：品牌名稱下的備註；票 #538：沒有備註不顯示「加備註」，已有備註照舊顯示、可改。 */
 @Composable
 internal fun BrandNoteEntry(note: String, actions: T1Actions) {
-    if (note.isBlank()) {
-        SmallPillButton("加備註", onClick = actions::openBrandNote, modifier = Modifier.testTag("brand-note-add"))
-        return
-    }
+    if (note.isBlank()) return
     val shape = RoundedCornerShape(MissyRadii.card)
     Row(
         Modifier

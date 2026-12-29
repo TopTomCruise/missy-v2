@@ -67,6 +67,7 @@ import com.toptomcruise.missy.v2.data.domain.paymentTermsProblem
 import com.toptomcruise.missy.v2.data.domain.progressTermDisplay
 import com.toptomcruise.missy.v2.data.state.DealProgressUi
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
@@ -137,12 +138,23 @@ private fun progressEventFor(deal: DealSummaryView, progress: DealProgressUi, it
 @Composable
 internal fun DealProgressSection(deal: DealSummaryView, online: Boolean, busy: Boolean, actions: T1Actions) {
     val progress = deal.progress ?: return
+    var sectionExpanded by rememberSaveable(deal.dealId) { mutableStateOf(false) }
     var showAll by rememberSaveable(deal.dealId) { mutableStateOf(false) }
     var openStage by rememberSaveable(deal.dealId) { mutableStateOf<String?>(null) }
     var editor by rememberSaveable(deal.dealId) { mutableStateOf<String?>(null) }
     var autoOpen by rememberSaveable(deal.dealId) { mutableStateOf<String?>(null) }
     // 未成交不是一階：只從「看全部階段」看。
     val current = deal.stage.takeIf { it in PROGRESS_STAGES }
+    val pendingDecisions = PROGRESS_ITEMS
+        .filter { it.kind != ProgressKind.MEDDIC }
+        .mapNotNull { item ->
+            val pending = progressEventFor(deal, progress, item.id)?.candidate ?: return@mapNotNull null
+            Triple(item, pending, progress.entries[item.id]?.revision ?: 0)
+        }
+    val appliedAutoCount = deal.autoActions.count {
+        it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS &&
+            it.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED
+    }
     val items: @Composable (List<ProgressItem>) -> Unit = { list ->
         list.forEach { item ->
             key(deal.dealId, item.id) {
@@ -185,29 +197,48 @@ internal fun DealProgressSection(deal: DealSummaryView, online: Boolean, busy: B
         }
     }
     Column(Modifier.fillMaxWidth().testTag("deal-progress")) {
-        T1Text("推進", MissyType.label, MissyColors.textSecondary, Modifier.padding(top = MissySpacing.x8, bottom = MissySpacing.x4))
-        progress.suggestion?.let { SuggestionCard(it, online && !busy, actions) }
-        current?.let { items(itemsOf(it)) }
-        if (!online) Meta("沒有網路，連上後才能改", modifier = Modifier.testTag("progress-offline"))
+        // 票 #538：推進清單先收成一行放在最後，不重畫；等使用者決定的建議／待確認項目收合時仍看得到。
         DisclosureRow(
-            if (showAll) "收起其他階段" else "看全部階段",
-            expanded = showAll,
-            tag = "progress-all",
+            label = "推進",
+            expanded = sectionExpanded,
+            tag = "progress-section-toggle",
+            count = if (appliedAutoCount > 0) "Missy 記了 $appliedAutoCount 項" else null,
         ) {
-            showAll = !showAll
-            if (!showAll) openStage = null
+            sectionExpanded = !sectionExpanded
         }
-        if (showAll) {
-            PROGRESS_STAGES.filter { it != current }.forEach { stage ->
-                val list = itemsOf(stage)
-                val count = "${list.count { it.id in progress.done }}／${list.size}"
-                DisclosureRow(
-                    stage.label(),
-                    expanded = openStage == stage.name,
-                    tag = "progress-stage-${stage.name}",
-                    count = count,
-                ) { openStage = stage.name.takeIf { it != openStage } }
-                if (openStage == stage.name) items(list)
+        if (!sectionExpanded) {
+            progress.suggestion?.let { SuggestionCard(it, online && !busy, actions) }
+            pendingDecisions.forEach { (item, pending, baseRevision) ->
+                Column(Modifier.fillMaxWidth()) {
+                    Meta(item.label)
+                    ProgressPendingDecision(item, pending, deal.dealId, baseRevision, online && !busy, actions)
+                }
+            }
+        }
+        MissyFoldContainer(expanded = sectionExpanded) {
+            progress.suggestion?.let { SuggestionCard(it, online && !busy, actions) }
+            current?.let { items(itemsOf(it)) }
+            if (!online) Meta("沒有網路，連上後才能改", modifier = Modifier.testTag("progress-offline"))
+            DisclosureRow(
+                if (showAll) "收起其他階段" else "看全部階段",
+                expanded = showAll,
+                tag = "progress-all",
+            ) {
+                showAll = !showAll
+                if (!showAll) openStage = null
+            }
+            if (showAll) {
+                PROGRESS_STAGES.filter { it != current }.forEach { stage ->
+                    val list = itemsOf(stage)
+                    val count = "${list.count { it.id in progress.done }}／${list.size}"
+                    DisclosureRow(
+                        stage.label(),
+                        expanded = openStage == stage.name,
+                        tag = "progress-stage-${stage.name}",
+                        count = count,
+                    ) { openStage = stage.name.takeIf { it != openStage } }
+                    if (openStage == stage.name) items(list)
+                }
             }
         }
     }

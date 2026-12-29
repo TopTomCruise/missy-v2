@@ -40,6 +40,7 @@ import com.toptomcruise.missy.v2.ExpectedCloseOrigin
 import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
@@ -171,6 +172,13 @@ private fun CloseSuggestion(close: ExpectedClose, online: Boolean, busy: Boolean
 internal fun ExpectedCloseRow(deal: DealSummaryView, online: Boolean, busy: Boolean, actions: T1Actions) {
     val close = deal.expectedClose ?: return
     if (close.date.isEmpty() && (deal.stage == DealPhase.WON || deal.stage == DealPhase.LOST)) return
+    val auto = latestAutoAction(deal.autoActions, DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE)
+    val undoable = auto?.takeIf {
+        it.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED && it.draftId == close.basis.draftId
+    }
+    val hasBasis = close.date.isNotEmpty() &&
+        (!close.basis.quote.isBlank() || close.basis.draftId.isNotEmpty() || undoable != null)
+    var basisExpanded by rememberSaveable(deal.dealId, close.date, close.basis.draftId) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier
@@ -185,6 +193,7 @@ internal fun ExpectedCloseRow(deal: DealSummaryView, online: Boolean, busy: Bool
             FlowRow(
                 Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 T1Text("預期成交日", MissyType.meta, MissyColors.textSecondary)
@@ -194,20 +203,25 @@ internal fun ExpectedCloseRow(deal: DealSummaryView, online: Boolean, busy: Bool
                     if (close.date.isEmpty()) MissyColors.textSecondary else MissyColors.textPrimary,
                 )
                 if (close.origin == ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_MISSY) CloseTag("Missy 估")
+                if (hasBasis) {
+                    SmallPillButton(
+                        if (undoable != null) "Missy 記的" else "依據",
+                        onClick = { basisExpanded = !basisExpanded },
+                        modifier = Modifier.testTag("close-basis-toggle"),
+                    )
+                }
             }
             Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
         }
-        if (close.date.isNotEmpty()) {
-            val auto = latestAutoAction(deal.autoActions, DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE)
-            val undoable = auto?.takeIf {
-                it.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED && it.draftId == close.basis.draftId
+        if (hasBasis) {
+            MissyFoldContainer(expanded = basisExpanded) {
+                CloseBasis(
+                    close.basis,
+                    actions::openExpectedCloseSource,
+                    onUndo = undoable?.let { action -> { actions.undoDraftExpectedClose(action.draftId) } },
+                    undoEnabled = online && !busy,
+                )
             }
-            CloseBasis(
-                close.basis,
-                actions::openExpectedCloseSource,
-                onUndo = undoable?.let { action -> { actions.undoDraftExpectedClose(action.draftId) } },
-                undoEnabled = online && !busy,
-            )
         }
         if (close.hasSuggestion()) CloseSuggestion(close, online, busy, actions)
     }

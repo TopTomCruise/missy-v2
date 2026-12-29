@@ -29,7 +29,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -712,7 +714,7 @@ private fun FactCompactRow(fact: DealFactView) {
                 horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                T1Text("客戶希望", MissyType.label, MissyColors.highlighterText)
+                T1Text("客戶在意的事", MissyType.label, MissyColors.highlighterText)
                 T1Text(fact.text, MissyType.body)
             }
         }
@@ -920,10 +922,9 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                         }
                     }
                 }
-                key(deal.dealId) { DealMeddicSection(deal.meddic, actions::openMeddicSource) }
+                key(deal.dealId) { BrandStageLadder(deal.stage, actions::openDealStage) }
                 // 換一個商機就是新的進度條，不把上一個的亮點動畫帶過來。
                 val stageAuto = latestAutoAction(deal.autoActions, DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_STAGE)
-                key(deal.dealId) { BrandStageLadder(deal.stage, actions::openDealStage) }
                 if (stageAuto?.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         SmallPillButton(
@@ -942,26 +943,6 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                     return@Column
                 }
                 ExpectedCloseRow(deal, ui.sync.online, ui.expectedCloseBusy, actions)
-                DealProgressSection(deal, ui.sync.online, ui.dealProgressBusy, actions)
-                T1Text(
-                    "最新事實",
-                    MissyType.label,
-                    MissyColors.textSecondary,
-                    Modifier.padding(top = MissySpacing.x8),
-                )
-                if (deal.facts.isEmpty()) {
-                    if (deal.data == DealDataState.READY) Meta("還沒有事實") else DealDataNotice(deal.data)
-                }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-                ) {
-                    deal.facts.forEach { fact ->
-                        key(fact.factId) {
-                            DealFactCard(fact, actions)
-                        }
-                    }
-                }
                 ui.statusProcessing?.takeIf { it.dealId == deal.dealId }?.let { processing ->
                     DealUpdateProcessingCard(processing)
                 }
@@ -1024,7 +1005,10 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                             .semantics { stateDescription = "主要動作" },
                     )
                 }
-                CustomerEmailCard(deal.dealId, ui, actions)
+                GmailExpiredReminder(deal.dealId, ui, actions)
+                DealTimelineSection(deal, actions)
+                key(deal.dealId) { DealMeddicSection(deal.meddic, actions::openMeddicSource) }
+                DealFactsSection(deal, actions)
                 DealWatchSection(
                     dealId = deal.dealId,
                     watches = ui.watches,
@@ -1033,7 +1017,6 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                     onStop = actions::stopWatch,
                     onResume = actions::resumeWatch,
                 )
-                DealTimelineSection(deal, actions)
                 ui.brandPage?.let { page ->
                     ContactsSection(
                         contacts = page.contacts,
@@ -1044,6 +1027,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                         modifier = Modifier.padding(top = MissySpacing.x16),
                     )
                 }
+                DealProgressSection(deal, ui.sync.online, ui.dealProgressBusy, actions)
             }
         }
     }
@@ -1083,6 +1067,71 @@ internal fun DealTodoRow(
     )
 }
 
+private const val DEFAULT_VISIBLE_FACTS = 3
+
+/**
+ * 票 #538：「客戶在意的事」先列 3 件重點（加上送出中／失敗待重試的項目，收合時不漏掉），
+ * 其餘收進 MissyFoldContainer；每件點開才看原話與出處。
+ */
+@Composable
+private fun DealFactsSection(deal: DealSummaryView, actions: T1Actions) {
+    var expanded by rememberSaveable(deal.dealId) { mutableStateOf(false) }
+    val visible = deal.facts.filterIndexed { index, fact -> index < DEFAULT_VISIBLE_FACTS || fact.sync != null }
+    val hidden = deal.facts.filterIndexed { index, fact -> index >= DEFAULT_VISIBLE_FACTS && fact.sync == null }
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("deal-facts"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+    ) {
+        T1Text(
+            "客戶在意的事",
+            MissyType.label,
+            MissyColors.textSecondary,
+            Modifier.padding(top = MissySpacing.x8),
+        )
+        if (deal.facts.isEmpty()) {
+            if (deal.data == DealDataState.READY) Meta("還沒有客戶在意的事") else DealDataNotice(deal.data)
+        }
+        visible.forEach { fact ->
+            key(fact.factId) { DealFactCard(fact, actions) }
+        }
+        if (hidden.isNotEmpty()) {
+            MissyFoldContainer(expanded = expanded) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+                ) {
+                    hidden.forEach { fact ->
+                        key(fact.factId) { DealFactCard(fact, actions) }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MissySizes.minTouch)
+                    .clip(RoundedCornerShape(MissyRadii.row))
+                    .clickable(role = Role.Button, onClickLabel = if (expanded) "收起" else "展開") { expanded = !expanded }
+                    .semantics { stateDescription = if (expanded) "已展開" else "已收合" }
+                    .testTag("facts-toggle")
+                    .padding(horizontal = MissySpacing.x8),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            ) {
+                T1Text(
+                    if (expanded) "收起其餘 ${hidden.size} 件" else "還有 ${hidden.size} 件",
+                    MissyType.titleRow,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MissyColors.iconMuted,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun DealFactCard(fact: DealFactView, actions: T1Actions) {
     if (fact.state == DealFactStateUi.CONFIRMED && fact.source?.isBusinessSupplement == true) {
@@ -1111,26 +1160,60 @@ private fun DealFactCard(fact: DealFactView, actions: T1Actions) {
 @Composable
 private fun FactSupplementCard(fact: DealFactView) {
     val shape = RoundedCornerShape(MissyRadii.card)
+    var sourceExpanded by rememberSaveable(fact.factId) { mutableStateOf(false) }
+    val source = fact.source
+    val toggleModifier = if (source != null) {
+        Modifier
+            .clickable(role = Role.Button, onClickLabel = if (sourceExpanded) "收起原文" else "看原文") {
+                sourceExpanded = !sourceExpanded
+            }
+            .semantics { stateDescription = if (sourceExpanded) "已展開" else "已收合" }
+            .testTag("fact-toggle:${fact.factId}")
+    } else {
+        Modifier
+    }
     Box(Modifier.fillMaxWidth().testTag("fact-card:${fact.factId}")) {
         Column(
             Modifier.fillMaxWidth().clip(shape).background(MissyColors.raised)
-                .border(MissyBorders.glass, MissyColors.borderStrong, shape).padding(MissySpacing.x16)
+                .border(MissyBorders.glass, MissyColors.borderStrong, shape)
+                .padding(MissySpacing.x16)
                 .testTag("fact-supplement:${fact.factId}"),
             verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
         ) {
-            PauseGlyph(Modifier.size(24.dp))
-            T1Text(fact.text, MissyType.titleCard)
-            fact.source?.let { source ->
-                val sourceShape = RoundedCornerShape(MissyRadii.compactMax)
-                Column(
-                    Modifier.fillMaxWidth().clip(sourceShape).background(MissyColors.canvas)
-                        .border(MissyBorders.glass, MissyColors.borderSubtle, sourceShape).padding(MissySpacing.x12),
-                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            Column(
+                Modifier.fillMaxWidth().then(toggleModifier),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
-                    T1Text("「${source.quote}」", MissyType.body, MissyColors.textPrimary)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                        Chip(source.chip, MissyColors.sunken, MissyColors.textPrimary)
-                        if (source.timeLabel.isNotBlank()) Meta(source.timeLabel)
+                    PauseGlyph(Modifier.size(20.dp))
+                    Spacer(Modifier.weight(1f))
+                    if (source != null) {
+                        Icon(
+                            if (sourceExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = MissyColors.iconMuted,
+                        )
+                    }
+                }
+                T1Text(fact.text, MissyType.titleRow)
+            }
+            if (source != null) {
+                MissyFoldContainer(expanded = sourceExpanded) {
+                    val sourceShape = RoundedCornerShape(MissyRadii.compactMax)
+                    Column(
+                        Modifier.fillMaxWidth().clip(sourceShape).background(MissyColors.canvas)
+                            .border(MissyBorders.glass, MissyColors.borderSubtle, sourceShape).padding(MissySpacing.x12),
+                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    ) {
+                        T1Text("「${source.quote}」", MissyType.body, MissyColors.textPrimary)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                            Chip(source.chip, MissyColors.sunken, MissyColors.textPrimary)
+                            if (source.timeLabel.isNotBlank()) Meta(source.timeLabel)
+                        }
                     }
                 }
             }
@@ -1140,6 +1223,18 @@ private fun FactSupplementCard(fact: DealFactView) {
 
 @Composable
 private fun FactConfirmedCard(fact: DealFactView, actions: T1Actions) {
+    var sourceExpanded by rememberSaveable(fact.factId) { mutableStateOf(false) }
+    val source = fact.source
+    val toggleModifier = if (source != null) {
+        Modifier
+            .clickable(role = Role.Button, onClickLabel = if (sourceExpanded) "收起原文" else "看原文") {
+                sourceExpanded = !sourceExpanded
+            }
+            .semantics { stateDescription = if (sourceExpanded) "已展開" else "已收合" }
+            .testTag("fact-toggle:${fact.factId}")
+    } else {
+        Modifier
+    }
     Box(Modifier.fillMaxWidth().testTag("fact-card:${fact.factId}")) {
         Column(
             Modifier
@@ -1147,24 +1242,70 @@ private fun FactConfirmedCard(fact: DealFactView, actions: T1Actions) {
                 .clip(RoundedCornerShape(MissyRadii.card))
                 .background(MissyColors.raised)
                 .border(MissyBorders.glass, MissyColors.borderStrong, RoundedCornerShape(MissyRadii.card))
-                .padding(MissySpacing.x16)
+                .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x12)
                 .testTag("fact-confirmed:${fact.factId}"),
             verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            Column(
+                Modifier.fillMaxWidth().then(toggleModifier),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
             ) {
-                Icon(
-                    Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = MissyColors.textPrimary,
-                    modifier = Modifier.size(24.dp).testTag("fact-icon-confirmed:${fact.factId}"),
-                )
-                T1Text("已確認", MissyType.label, MissyColors.textPrimary)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                ) {
+                    Icon(
+                        Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = MissyColors.textPrimary,
+                        modifier = Modifier.size(20.dp).testTag("fact-icon-confirmed:${fact.factId}"),
+                    )
+                    T1Text("已確認", MissyType.label, MissyColors.textPrimary, modifier = Modifier.weight(1f))
+                    if (source != null) {
+                        Icon(
+                            if (sourceExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = MissyColors.iconMuted,
+                        )
+                    }
+                }
+                T1Text(fact.text, MissyType.titleRow)
             }
-            T1Text(fact.text, MissyType.titleCard)
+            if (source != null) {
+                MissyFoldContainer(expanded = sourceExpanded) {
+                    FactSourceBlock(source)
+                }
+            }
             FactSyncRow(fact, actions)
+        }
+    }
+}
+
+@Composable
+private fun FactSourceBlock(source: DealFactSourceView) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MissyRadii.compactMax))
+            .background(MissyColors.raised)
+            .padding(MissySpacing.x12),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        if (source.quote.isNotBlank()) {
+            T1Text(
+                "「${source.quote}」",
+                MissyType.body,
+                if (source.isBusinessSupplement) MissyColors.textPrimary else MissyColors.pen,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            if (source.isBusinessSupplement) {
+                Chip(source.chip, MissyColors.sunken, MissyColors.textPrimary)
+                if (source.timeLabel.isNotBlank()) Meta(source.timeLabel)
+            } else {
+                Chip(source.chip, MissyColors.penTint, MissyColors.pen)
+            }
         }
     }
 }
@@ -1178,6 +1319,8 @@ private fun FactHopeCard(fact: DealFactView, stage: FactStage, actions: T1Action
     }
     val canSwipe = stage == FactStage.Hope && fact.sync == null
     var offlineFlash by remember { mutableStateOf(false) }
+    var sourceExpanded by rememberSaveable(fact.factId) { mutableStateOf(false) }
+    val source = fact.source
     LaunchedEffect(offlineFlash) {
         if (offlineFlash) {
             delay(700)
@@ -1195,8 +1338,18 @@ private fun FactHopeCard(fact: DealFactView, stage: FactStage, actions: T1Action
         tag = if (canSwipe) "fact-swipe:${fact.factId}" else null,
         corner = MissyRadii.card,
         swipeEnabled = canSwipe,
-        description = if (canSwipe) "客戶希望卡，可右滑改成已確認、左滑稍後" else null,
+        description = if (canSwipe) "客戶在意的事卡，可右滑改成已確認、左滑稍後" else null,
     ) {
+        val toggleModifier = if (source != null) {
+            Modifier
+                .clickable(role = Role.Button, onClickLabel = if (sourceExpanded) "收起原文" else "看原文") {
+                    sourceExpanded = !sourceExpanded
+                }
+                .semantics { stateDescription = if (sourceExpanded) "已展開" else "已收合" }
+                .testTag("fact-toggle:${fact.factId}")
+        } else {
+            Modifier
+        }
         Box(Modifier.fillMaxWidth().testTag("fact-card:${fact.factId}")) {
             Column(
                 Modifier
@@ -1208,42 +1361,34 @@ private fun FactHopeCard(fact: DealFactView, stage: FactStage, actions: T1Action
                         MissyColors.highlighterText.copy(alpha = 0.6f),
                         RoundedCornerShape(MissyRadii.card),
                     )
-                    .padding(MissySpacing.x16)
+                    .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x12)
                     .testTag(stateTag),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                Column(
+                    Modifier.fillMaxWidth().then(toggleModifier),
+                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
-                    HopeFlagIcon(Modifier.size(24.dp).testTag("fact-icon-hope:${fact.factId}"))
-                    T1Text("客戶希望", MissyType.label, MissyColors.highlighterText)
-                }
-                T1Text(fact.text, MissyType.titleCard, modifier = Modifier.swipeCardActions())
-                fact.source?.let { source ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(MissyRadii.compactMax))
-                            .background(MissyColors.raised)
-                            .padding(MissySpacing.x12),
-                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                     ) {
-                        if (source.quote.isNotBlank()) {
-                            T1Text(
-                                "「${source.quote}」",
-                                MissyType.body,
-                                if (source.isBusinessSupplement) MissyColors.textPrimary else MissyColors.pen,
+                        HopeFlagIcon(Modifier.size(20.dp).testTag("fact-icon-hope:${fact.factId}"))
+                        T1Text("客戶在意的事", MissyType.label, MissyColors.highlighterText, modifier = Modifier.weight(1f))
+                        if (source != null) {
+                            Icon(
+                                if (sourceExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MissyColors.iconMuted,
                             )
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                            if (source.isBusinessSupplement) {
-                                Chip(source.chip, MissyColors.sunken, MissyColors.textPrimary)
-                                if (source.timeLabel.isNotBlank()) Meta(source.timeLabel)
-                            } else {
-                                Chip(source.chip, MissyColors.penTint, MissyColors.pen)
-                            }
-                        }
+                    }
+                    T1Text(fact.text, MissyType.titleRow, modifier = Modifier.swipeCardActions())
+                }
+                if (source != null) {
+                    MissyFoldContainer(expanded = sourceExpanded) {
+                        FactSourceBlock(source)
                     }
                 }
                 if (stage == FactStage.Snoozed) {

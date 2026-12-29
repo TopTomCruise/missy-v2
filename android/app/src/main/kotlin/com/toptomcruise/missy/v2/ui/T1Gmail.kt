@@ -191,6 +191,49 @@ private fun EmailBadge() {
 }
 
 /**
+ * 票 #538：商機頁不再顯示「客戶來信」卡，只在 Gmail 授權過期時在往來上方提醒並給重新連接入口。
+ * 沒連過的從設定頁連；信件照舊出現在往來時間軸。
+ */
+@Composable
+internal fun GmailExpiredReminder(dealId: String, ui: T1Ui, actions: T1Actions) {
+    val gmail = ui.gmail
+    if (gmail.state != GmailConnectionStateUi.EXPIRED) return
+    val online = ui.sync.online
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MissyRadii.card))
+            .background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
+            .padding(MissySpacing.x16)
+            .testTag("deal-email-expired:$dealId"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+        ) {
+            EmailBadge()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                T1Text("Gmail 授權已過期", MissyType.label, MissyColors.highlighterText)
+                Meta("重新連接後才會繼續記下客戶來信")
+            }
+        }
+        GmailStatusMessage(gmail, actions, online = online)
+        if (!gmail.retryAvailable) {
+            GmailActionButton(
+                text = if (gmail.busy) "重新連接中…" else "重新連接",
+                onClick = actions::connectGmail,
+                modifier = Modifier.testTag("gmail-reconnect:$dealId"),
+                primary = false,
+                enabled = !gmail.busy,
+                offline = !online,
+            )
+        }
+    }
+}
+
+/**
  * 案子頁的「客戶來信」卡（S5 未連接、S7 過期、已連接三態）。
  * 這張只顯示 Gmail 連接狀態與入口，不讀也不顯示任何信件內容（那是 #61）。
  */

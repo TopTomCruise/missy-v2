@@ -852,7 +852,7 @@ class T15DealJourneyTest {
         presenter.openDeal(dealA)
         awaitPresenter { presenter.ui.value.dealPage?.dealId == dealA }
         waitForTag("missy-screen:Deal")
-        compose.onAllNodes(hasText("還沒有事實")).assertCountEquals(0)
+        compose.onAllNodes(hasText("還沒有客戶在意的事")).assertCountEquals(0)
 
         snapshots.complete(Unit)
         waitForText("五店：第一階段展店範圍")
@@ -903,7 +903,7 @@ class T15DealJourneyTest {
         waitForText("還沒有下一步")
         presenter.openDeal(dealA)
         waitForTag("missy-screen:Deal")
-        waitForText("還沒有事實")
+        waitForText("還沒有客戶在意的事")
         compose.onAllNodes(tagMatcher("deal-data-loading")).assertCountEquals(0)
     }
 
@@ -1335,7 +1335,7 @@ class T15DealJourneyTest {
         awaitPresenter { meddicText().contains("MEDDIC 1／6 有依據") }
         assertTrue(meddicText(), meddicText().contains("缺：決策標準、決策流程、痛點、內部支持者"))
         assertTrue(meddicText(), meddicText().contains("待確認：量化指標"))
-        assertTrue("小蛇卡要在階段進度條上面", top("deal-meddic") < top("stage-ladder"))
+        assertTrue("階段進度條要在小蛇卡上面", top("stage-ladder") < top("deal-meddic"))
 
         clickScrolled("deal-meddic")
         waitForTag("meddic-cell-E")
@@ -1643,6 +1643,7 @@ class T15DealJourneyTest {
         seedTwoDeals()
         openDealPage(dealA)
         waitForTag("deal-progress")
+        expandProgress()
         assertTrue(progressRow("cross_department_briefing"), progressRow("cross_department_briefing").contains("未完成"))
         assertTrue("推進要在預期成交日下面", top("expected-close") < top("deal-progress"))
         // 痛點、指標、支持者、決策者只在小蛇卡。
@@ -1664,6 +1665,7 @@ class T15DealJourneyTest {
         seedTwoDeals()
         api.changeProgress(dealA, "cross_department_briefing") { it.setDone(true).setNote("研發也到了") }
         openDealPage(dealA)
+        expandProgress()
         awaitPresenter { progressRow("cross_department_briefing").contains("完成 ·") }
 
         clickScrolled("progress-cross_department_briefing")
@@ -1681,6 +1683,7 @@ class T15DealJourneyTest {
         seedTwoDeals()
         seedStage(dealA, DealStage.DEAL_STAGE_NEGOTIATION)
         openDealPage(dealA)
+        expandProgress()
         awaitPresenter { progressRow("payment_terms").contains("未設定") }
 
         clickScrolled("progress-payment_terms")
@@ -1710,6 +1713,7 @@ class T15DealJourneyTest {
         seedTwoDeals()
         seedStage(dealA, DealStage.DEAL_STAGE_NEGOTIATION)
         openDealPage(dealA)
+        expandProgress()
 
         clickScrolled("progress-seal_process_timeline")
         typeInto("progress-text", "十二月底用印")
@@ -1727,6 +1731,7 @@ class T15DealJourneyTest {
         seedTwoDeals()
         api.changeProgress(dealA, "executive_value_restatement") { it.setDone(true) }
         openDealPage(dealA)
+        expandProgress()
         assertEquals(0, tagCount("progress-stage-PROPOSAL"))
 
         clickScrolled("progress-all")
@@ -1748,6 +1753,7 @@ class T15DealJourneyTest {
         seedTwoDeals()
         seedProspectMeeting()
         openDealPage(dealA)
+        expandProgress()
         awaitPresenter { progressRow("first_sales_meeting").contains("已完成") }
         assertEquals(0, tagCount("progress-suggestion"))
 
@@ -1782,6 +1788,7 @@ class T15DealJourneyTest {
         clickTag("deal-open-card:$dealA")
         waitForTag("deal-progress")
         assertEquals(0, tagCount("progress-suggestion"))
+        expandProgress()
 
         clickScrolled("progress-all")
         clickScrolled("progress-stage-WON")
@@ -1815,6 +1822,7 @@ class T15DealJourneyTest {
     fun 推進_填了簽約日_建議進入成交_仍要自己按() {
         seedTwoDeals()
         openDealPage(dealA)
+        expandProgress()
         clickScrolled("progress-all")
         clickScrolled("progress-stage-WON")
         clickScrolled("progress-signing_date")
@@ -1837,6 +1845,7 @@ class T15DealJourneyTest {
         seedStage(dealA, DealStage.DEAL_STAGE_NEGOTIATION)
         api.changeProgress(dealA, "negotiation_outcome") { it.setDone(true) }
         openDealPage(dealA)
+        expandProgress()
         awaitPresenter { progressRow("negotiation_outcome").contains("完成 ·") }
 
         changeStageTo("PROPOSAL")
@@ -1854,6 +1863,7 @@ class T15DealJourneyTest {
         seedNegotiationDone(dealA)
         openDealPage(dealA)
         waitForTag("deal-progress")
+        expandProgress()
 
         clickScrolled("progress-all")
 
@@ -1872,6 +1882,7 @@ class T15DealJourneyTest {
         seedTwoDeals()
         openDealPage(dealA)
         waitForTag("deal-progress")
+        expandProgress()
         api.changeProgress(dealA, "cross_department_briefing") { it.setDone(true).setNote("另一台寫的") }
 
         clickScrolled("progress-cross_department_briefing")
@@ -1889,6 +1900,7 @@ class T15DealJourneyTest {
         seedNegotiationDone(dealA)
         openDealPage(dealA)
         waitForTag("progress-suggestion")
+        expandProgress()
         network.setOnline(false)
         api.offline = true
         awaitPresenter { !presenter.ui.value.sync.online }
@@ -1906,6 +1918,7 @@ class T15DealJourneyTest {
         seedTwoDeals()
         api.progressUnsupported = true
         openDealPage(dealA)
+        expandProgress()
 
         clickScrolled("progress-cross_department_briefing")
 
@@ -1914,6 +1927,16 @@ class T15DealJourneyTest {
     }
 
     private fun tagCount(tag: String): Int = compose.onAllNodes(tagMatcher(tag)).fetchSemanticsNodes().size
+
+    private fun expandProgress() {
+        if (tagCount("progress-all") == 0) clickScrolled("progress-section-toggle")
+        waitForTag("progress-all")
+    }
+
+    private fun expandCloseBasis() {
+        if (tagCount("close-basis") == 0) clickScrolled("close-basis-toggle")
+        waitForTag("close-basis")
+    }
 
     private fun progressRow(id: String): String = if (tagCount("progress-$id") == 0) "" else normalizedTexts("progress-$id")
 
@@ -2293,6 +2316,8 @@ class T15DealJourneyTest {
         seedClose(dealA, "2027-01-30", quote = "預計 1 月 30 日簽約")
         openDealPage(dealA)
         awaitPresenter { closeRow().contains("1月30日") }
+        assertEquals("原話預設收起", 0, tagCount("close-basis"))
+        expandCloseBasis()
         assertTrue(normalizedTexts("close-basis"), normalizedTexts("close-basis").contains("預計 1 月 30 日簽約"))
         assertTrue(normalizedTexts("close-basis").contains("更新狀況"))
 
@@ -2378,6 +2403,8 @@ class T15DealJourneyTest {
         openDealPage(dealA)
         awaitPresenter { closeRow().contains("1月15日") }
         assertTrue(closeRow(), closeRow().contains("Missy 估"))
+        assertEquals("原話預設收起", 0, tagCount("close-basis"))
+        expandCloseBasis()
         assertTrue(normalizedTexts("close-basis"), normalizedTexts("close-basis").contains("下個月中可以簽約"))
         assertTrue(normalizedTexts("close-basis").contains("會後草稿"))
 
@@ -2386,6 +2413,7 @@ class T15DealJourneyTest {
 
         awaitPresenter { presenter.ui.value.expectedClosePanel == null && !closeRow().contains("Missy 估") }
         assertEquals("1月15日，算你定的", presenter.ui.value.notice?.message?.let(::normalize))
+        expandCloseBasis()
         assertTrue(normalizedTexts("close-basis"), normalizedTexts("close-basis").contains("下個月中可以簽約"))
         assertEquals(listOf<String?>("2027-01-15"), api.expectedCloseCalls.map { it.date })
 
@@ -2474,6 +2502,7 @@ class T15DealJourneyTest {
         awaitPresenter { closeRow().contains("1月15日") }
 
         assertTrue(closeRow(), closeRow().contains("Missy 估"))
+        expandCloseBasis()
         val basis = normalizedTexts("close-basis")
         assertTrue(basis, basis.contains("原文已刪"))
         assertTrue(basis, basis.contains("逐字稿 · 12月24日"))
@@ -2487,6 +2516,7 @@ class T15DealJourneyTest {
         openDealPage(dealA)
         awaitPresenter { closeRow().contains("1月15日") }
 
+        expandCloseBasis()
         clickScrolled("close-basis")
 
         awaitPresenter { presenter.ui.value.screen == T1Screen.Draft }
@@ -3093,26 +3123,34 @@ class T15DealJourneyTest {
 
     @Test
     fun 沒有備註只留加備註_寫了之後顯示在品牌名稱下() {
+        // 票 #538：沒有備註時不顯示「加備註」；已有備註照舊顯示、可改。
         seedTwoDeals()
         openBrandPage()
-        waitForTag("brand-note-add")
+        waitForTag("brand-title")
+        compose.onAllNodes(tagMatcher("brand-note-add")).assertCountEquals(0)
         compose.onAllNodes(tagMatcher("brand-note")).assertCountEquals(0)
 
-        clickTag("brand-note-add")
+        api.changeBrandNoteExternally(brandId, "付款走月結 30 天")
+        vault.upsertBrandCache(api.brands.getValue(brandId))
+        presenter.refreshHome()
+        presenter.openBrand(brandId)
+        waitForTag("brand-note")
+        assertTrue(normalizedTexts("brand-note").contains("付款走月結 30 天"))
+        clickTag("brand-note")
         typeInto("brand-note-input", "付款走月結 60 天")
         clickTag("brand-note-save")
 
         awaitPresenter { presenter.ui.value.brandNotePanel == null }
-        waitForTag("brand-note")
-        assertTrue(normalizedTexts("brand-note").contains("付款走月結 60 天"))
+        awaitPresenter { normalizedTexts("brand-note").contains("付款走月結 60 天") }
         compose.onAllNodes(tagMatcher("brand-note-add")).assertCountEquals(0)
     }
 
     @Test
     fun 別台改過備註_不蓋掉_先顯示最新的_再按一次才改() {
         seedTwoDeals()
+        api.changeBrandNoteExternally(brandId, "原本的備註")
         openBrandPage()
-        clickTag("brand-note-add")
+        clickTag("brand-note")
         typeInto("brand-note-input", "我寫的")
         api.changeBrandNoteExternally(brandId, "別台寫的")
 
@@ -3130,9 +3168,10 @@ class T15DealJourneyTest {
     @Test
     fun 手機更新了但雲端還沒部署_寫備註說這個版本還不能() {
         seedTwoDeals()
+        api.changeBrandNoteExternally(brandId, "原本的備註")
         api.brandNoteUnsupported = true
         openBrandPage()
-        clickTag("brand-note-add")
+        clickTag("brand-note")
         typeInto("brand-note-input", "付款走月結")
         clickTag("brand-note-save")
 
@@ -3192,8 +3231,9 @@ class T15DealJourneyTest {
     @Test
     fun 備註打到一半關掉面板_先問要不要放棄() {
         seedTwoDeals()
+        api.changeBrandNoteExternally(brandId, "原本的備註")
         openBrandPage()
-        clickTag("brand-note-add")
+        clickTag("brand-note")
         typeInto("brand-note-input", "付款走月結 60 天")
 
         compose.onNode(SemanticsMatcher("關閉") { node ->
@@ -3272,8 +3312,9 @@ class T15DealJourneyTest {
     @Test
     fun 備註放棄確認_繼續編輯字還在_放棄才關_沒改直接關() {
         seedTwoDeals()
+        api.changeBrandNoteExternally(brandId, "原本的備註")
         openBrandPage()
-        clickTag("brand-note-add")
+        clickTag("brand-note")
         typeInto("brand-note-input", "付款走月結 60 天")
         clickClose()
         clickText("繼續編輯")
@@ -3283,7 +3324,7 @@ class T15DealJourneyTest {
         clickText("放棄變更")
         awaitPresenter { presenter.ui.value.brandNotePanel == null }
 
-        clickTag("brand-note-add")
+        clickTag("brand-note")
         waitForTag("brand-note-input")
         clickClose()
         awaitPresenter { presenter.ui.value.brandNotePanel == null }
@@ -3293,8 +3334,9 @@ class T15DealJourneyTest {
     @Test
     fun 備註打到一半按返回鍵_面板留著先問_字還在() {
         seedTwoDeals()
+        api.changeBrandNoteExternally(brandId, "原本的備註")
         openBrandPage()
-        clickTag("brand-note-add")
+        clickTag("brand-note")
         typeInto("brand-note-input", "付款走月結 60 天")
 
         // 面板是自己的視窗，返回鍵送到它身上。
@@ -3695,12 +3737,14 @@ class T15DealJourneyTest {
         ))
         openDealPage(dealA)
 
-        // 平常：沒有另外一份自動項目區，只在各項自己身上看得出是 Missy 記的。
+        // 平常：沒有另外一份自動項目區，只在各項自己身上看得出是 Missy 記的；原話與復原預設收起（票 #538）。
         assertTrue(compose.onAllNodes(tagMatcher("deal-auto-actions")).fetchSemanticsNodes().isEmpty())
         waitForTag("stage-missy")
         assertTrue(closeRow(), closeRow().contains("Missy 估"))
-        assertTrue(normalizedTexts("close-basis"), normalizedTexts("close-basis").contains("「一月中簽約」"))
-        waitForTag("close-auto-undo")
+        assertEquals("預期成交日原話預設收起", 0, tagCount("close-basis"))
+        assertEquals("預期成交日復原預設收起", 0, tagCount("close-auto-undo"))
+        assertTrue(normalizedTexts("progress-section-toggle").contains("Missy 記了 1 項"))
+        expandProgress()
         assertTrue(normalizedTexts("progress-proposal_and_quote_sent").contains("Missy 記的"))
 
         // 點推進那一項：看得到會議日期、原話、開那一場草稿與復原。
@@ -3717,7 +3761,10 @@ class T15DealJourneyTest {
         }
         waitForText("已復原這項推進")
 
-        // 預期成交日：原本就有 Missy 估、原句與出處；直接記的也能復原。
+        // 預期成交日：點開「Missy 記的」才看得到原句、出處與復原。
+        expandCloseBasis()
+        assertTrue(normalizedTexts("close-basis"), normalizedTexts("close-basis").contains("「一月中簽約」"))
+        waitForTag("close-auto-undo")
         clickScrolled("close-auto-undo")
         awaitPresenter {
             api.undoAutoCalls.lastOrNull()?.scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE &&
@@ -3743,6 +3790,7 @@ class T15DealJourneyTest {
         seedStage(dealA, DealStage.DEAL_STAGE_PROPOSAL)
         seedDirectDraft(listOf(autoCheckAction("draft_direct")))
         openDealPage(dealA)
+        expandProgress()
         clickScrolled("progress-missy:proposal_and_quote_sent")
         waitForTag("auto-open:progress:proposal_and_quote_sent")
         clickScrolled("auto-open:progress:proposal_and_quote_sent")
@@ -3806,6 +3854,7 @@ class T15DealJourneyTest {
         }
         api.changeProgress(dealA, "proposal_and_quote_sent") { it.setDone(true) }
         openDealPage(dealA)
+        expandProgress()
         assertEquals(1, tagCount("progress-missy:proposal_and_quote_sent"))
         clickScrolled("progress-missy:proposal_and_quote_sent")
         val basis = normalizedTexts("auto-basis:progress:proposal_and_quote_sent")
@@ -3839,6 +3888,7 @@ class T15DealJourneyTest {
         )
         api.changeProgress(dealA, "proposal_and_quote_sent") { it.setDone(true) }
         openDealPage(dealA)
+        expandProgress()
         waitForTag("progress-missy:proposal_and_quote_sent")
         assertEquals(1, tagCount("progress-missy:proposal_and_quote_sent"))
         clickScrolled("progress-missy:proposal_and_quote_sent")
@@ -3872,8 +3922,135 @@ class T15DealJourneyTest {
             .build()
         seedDirectDraft(emptyList())
         openDealPage(dealA)
+        expandProgress()
         waitForTag("progress-proposal_and_quote_sent")
         assertEquals(0, tagCount("progress-decision:proposal_and_quote_sent"))
+    }
+
+    // ---------------------------------------------------------------- 票 #538 商機頁重新排序與收合
+
+    @Test
+    fun 商機頁新順序_階段預期成交日待辦往來MEDDIC客戶在意的事聯絡人推進() {
+        seedTwoDeals()
+        seedMeddicDraft()
+        openDealPage(dealA)
+        waitForTag("deal-progress")
+        waitForTag("deal-facts")
+        waitForTag("deal-timeline")
+        waitForTag("deal-todos")
+        waitForTag("contacts-section")
+
+        assertTrue("階段要在預期成交日上面", top("stage-ladder") < top("expected-close"))
+        assertTrue("預期成交日要在待辦上面", top("expected-close") < top("deal-todos"))
+        assertTrue("待辦要在更新狀況上面", top("deal-todos") < top("status-update-open"))
+        assertTrue("更新狀況要在往來上面", top("status-update-open") < top("deal-timeline"))
+        assertTrue("往來要在 MEDDIC 上面", top("deal-timeline") < top("deal-meddic"))
+        assertTrue("MEDDIC 要在客戶在意的事上面", top("deal-meddic") < top("deal-facts"))
+        assertTrue("客戶在意的事要在聯絡人上面", top("deal-facts") < top("contacts-section"))
+        assertTrue("聯絡人要在推進上面", top("contacts-section") < top("deal-progress"))
+    }
+
+    @Test
+    fun 往來超過三筆先列三筆_點開看到全部再收起() {
+        seedTwoDeals()
+        (1..5).forEach { i ->
+            val date = "2026-12-${(10 - i).toString().padStart(2, '0')}"
+            api.putNote(api.note("note_$i", dealA, "第 $i 筆往來紀錄", date))
+        }
+        openDealPage(dealA)
+        waitForTag("timeline:note_1")
+        assertEquals(1, tagCount("timeline:note_2"))
+        assertEquals(1, tagCount("timeline:note_3"))
+        assertEquals("第 4 筆預設收起", 0, tagCount("timeline:note_4"))
+        assertEquals("第 5 筆預設收起", 0, tagCount("timeline:note_5"))
+        assertTrue(normalizedTexts("timeline-toggle").contains("看更多往來（還有 2 筆）"))
+
+        clickScrolled("timeline-toggle")
+        waitForTag("timeline:note_4")
+        waitForTag("timeline:note_5")
+        assertTrue(normalizedTexts("timeline-toggle").contains("收起較早的往來"))
+
+        clickScrolled("timeline-toggle")
+        awaitPresenter { tagCount("timeline:note_4") == 0 && tagCount("timeline:note_5") == 0 }
+    }
+
+    @Test
+    fun 客戶在意的事超過三件先列三件_點開才看其餘與原話出處() {
+        seedTwoDeals()
+        val hopeFacts = (1..5).map { i ->
+            com.toptomcruise.missy.v2.BrandFact.newBuilder()
+                .setWorkspaceId("ws_test")
+                .setBrandFactId("fact_$i")
+                .setBrandId(brandId)
+                .setDealId(dealA)
+                .setText("客戶在意第 $i 件事")
+                .setState(com.toptomcruise.missy.v2.BrandFactState.BRAND_FACT_STATE_CUSTOMER_HOPE)
+                .setSource(
+                    com.toptomcruise.missy.v2.BrandFactSource.newBuilder()
+                        .setKind(com.toptomcruise.missy.v2.BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_MEETING)
+                        .setQuote("原話第 $i 句")
+                        .setStartMs(i * 10_000L),
+                )
+                .setRevision(1)
+                .build()
+        }
+        api.seedDeal(api.serverDeals.getValue(dealA), facts = hopeFacts)
+        openDealPage(dealA)
+        waitForTag("fact-card:fact_1")
+        assertEquals(1, tagCount("fact-card:fact_2"))
+        assertEquals(1, tagCount("fact-card:fact_3"))
+        assertEquals("第 4 件預設收起", 0, tagCount("fact-card:fact_4"))
+        assertEquals("第 5 件預設收起", 0, tagCount("fact-card:fact_5"))
+        assertFalse("原話預設收起", normalizedTexts("fact-card:fact_1").contains("原話第 1 句"))
+        assertTrue(normalizedTexts("facts-toggle").contains("還有 2 件"))
+
+        clickScrolled("fact-toggle:fact_1")
+        awaitPresenter { normalizedTexts("fact-card:fact_1").contains("原話第 1 句") }
+
+        clickScrolled("facts-toggle")
+        waitForTag("fact-card:fact_4")
+        waitForTag("fact-card:fact_5")
+        assertTrue(normalizedTexts("facts-toggle").contains("收起其餘 2 件"))
+    }
+
+    @Test
+    fun 客戶在意的事_超過三件的失敗項目收合狀態仍看得到重試() {
+        seedTwoDeals()
+        val hopeFacts = (1..5).map { i ->
+            com.toptomcruise.missy.v2.BrandFact.newBuilder()
+                .setWorkspaceId("ws_test")
+                .setBrandFactId("fact_$i")
+                .setBrandId(brandId)
+                .setDealId(dealA)
+                .setText("客戶在意第 $i 件事")
+                .setState(com.toptomcruise.missy.v2.BrandFactState.BRAND_FACT_STATE_CUSTOMER_HOPE)
+                .setRevision(1)
+                .build()
+        }
+        api.seedDeal(api.serverDeals.getValue(dealA), facts = hopeFacts)
+        openDealPage(dealA)
+        waitForTag("facts-toggle")
+        clickScrolled("facts-toggle")
+        waitForTag("fact-card:fact_4")
+        clickScrolled("facts-toggle")
+        awaitPresenter { tagCount("fact-card:fact_4") == 0 && tagCount("fact-card:fact_5") == 0 }
+
+        // 把第 4 件滑成已確認後斷網讓它失敗，收起清單後第 4 件仍露在外面可重試，第 5 件仍收起。
+        clickScrolled("facts-toggle")
+        waitForTag("fact-swipe:fact_4")
+        compose.swipeCard("fact-swipe:fact_4", right = true)
+        clock.now += 4_000
+        api.offline = true
+        network.setOnline(false)
+        runBlocking { repository.flushOnlineFactActions() }
+        awaitPresenter {
+            presenter.ui.value.dealPage?.facts?.firstOrNull { it.factId == "fact_4" }
+                ?.sync?.state == MutationSyncStateUi.REJECTED
+        }
+        // 收起清單後失敗項目仍看得到，正常的第 5 件照常收起。
+        clickScrolled("facts-toggle")
+        waitForTag("fact-retry:fact_4")
+        assertEquals("正常的第 5 件仍收起", 0, tagCount("fact-card:fact_5"))
     }
 
     @Test
