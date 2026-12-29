@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { env, runInDurableObject } from "cloudflare:test";
 
 import { migrate, SCHEMA_VERSION, type SqlExecutor } from "../src/migrations";
-import { planAutoEntityCreation, projectEntityAuto, type BrandAutoFact, type DealAutoFact } from "../src/entityAutoFacts";
+import { isGenericEntityName, planAutoEntityCreation, projectEntityAuto, type BrandAutoFact, type DealAutoFact } from "../src/entityAutoFacts";
 import vector from "../../contract/vectors/brand-deal-auto.json";
 import { call, createDraft, makeApp, tokenFor, uniqueWorkspace } from "./support";
 import { createFakeProviders } from "../src/providers/index";
@@ -251,6 +251,14 @@ describe("票 #510：新客戶與新案子直接建好、改名、復原與相�
     expect(second.dealId ?? "").toBe("");
     expect(second.similarBrands?.map((b) => b.entityId)).toEqual([first.brandId]);
     expect(await listBrands(app2, token)).toHaveLength(1);
+  });
+
+  it.each(["案子", "新案", "新案子", "這案", "這個案子", "案件", "新案件", "案子2", "新案A"])("「%s」是泛稱，不拿來當商機名", (name) => {
+    expect(isGenericEntityName(name, "deal")).toBe(true);
+  });
+
+  it.each(["門市擴點案", "茶包禮盒提案", "案場安裝"])("「%s」是真的名字", (name) => {
+    expect(isGenericEntityName(name, "deal")).toBe(false);
   });
 
   it("泛稱與非業務通話不建任何品牌或商機；只聽得出品牌名時不建假商機", async () => {
