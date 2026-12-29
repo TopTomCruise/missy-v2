@@ -455,9 +455,11 @@ body.shot .sbar { height: 28px; padding: 0 24px; }
 .q-hero { padding: 16px 8px 8px; gap: 8px; }
 .q-hero .onboard-q { font-size: calc(18px * var(--k)); line-height: 1.44; }
 .q-record-all { margin-bottom: 12px; }
-.q-target-wrap { flex: 1; min-width: 0; display: grid; }
-.q-target-wrap .input-box { width: 100%; min-width: 0; }
-.q-target-hint { padding: 4px 16px 0; display: flex; flex-wrap: wrap; font-size: calc(16px * var(--k)); line-height: 1.35; color: var(--mut); }
+.q-target-box { flex: 1; min-width: 0; display: grid; align-items: center; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 16px; background: var(--raised); padding: 12px 16px; }
+.q-target-box:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
+.q-target-input { grid-area: 1 / 1; width: 100%; min-width: 0; align-self: stretch; border: 0; background: transparent; padding: 0; margin: 0; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); outline: none; }
+.q-target-input::placeholder { color: transparent; opacity: 1; }
+.q-target-hint { grid-area: 1 / 1; align-self: center; display: flex; flex-wrap: wrap; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--mut); pointer-events: none; }
 .q-target-hint .hint-clause { white-space: nowrap; }
 .q-url-stack { display: grid; gap: 8px; }
 .q-url-stack .input-box { width: 100%; min-width: 0; }
@@ -1188,7 +1190,7 @@ const BREAK_MANUAL = [
   '試吃組', '保健食品', '進貨', '毛利', '櫃檯', '包裝', '門市', '開幕', '試營運', '安裝', '排煙', '火力',
   '烤箱', '試用機', '訓練', '排隊', '模型', '預算', '技術長', '老闆', '總部', '採購', '行銷', '主管',
   '窗口', '報價', '樣品', '方案', '規格', '合約', '官網', '庫存', '會員', '商店', '線上', '後台',
-  '禾日商行', '青禾工作室', '周經理', '李小姐', '晨光商行', '王老闆', '阿明裝修', '說一個真客戶', '看下一步怎麼記'
+  '禾日商行', '青禾工作室', '周經理', '李小姐', '晨光商行', '王老闆', '阿明裝修', '說一個真客戶', '看下一步怎麼記', '打給', '寄給', '傳給', '交給', '送給', '寫給', '先給', '提供給', '發給', '賣給', '留給', '帶給'
 ];
 let breakTermRe = null;
 let breakTermKey = '';
@@ -1283,10 +1285,13 @@ function breakLineGroups(text) {
         }
         if (/^[「『（【《〈]$/.test(g)) { pendingOpen += g; continue; }
         if (/^[\u4e00-\u9fff]$/.test(g)) {
-          const idx = lastNonSpaceIdx();
-          if (idx >= 0 && /[\u4e00-\u9fff]$/.test(groups[idx]) && groups[idx].length < 4 && !/[，。、；：！？「『（【《〈]$/.test(groups[idx])) {
-            groups[idx] += g; continue;
+          if (!pendingOpen) {
+            const idx = lastNonSpaceIdx();
+            if (idx >= 0 && /[\u4e00-\u9fff]$/.test(groups[idx]) && groups[idx].length < 4 && !/[，。、；：！？「『（【《〈]$/.test(groups[idx])) {
+              groups[idx] += g; continue;
+            }
           }
+          pushGroup(g); continue;
         }
         pushGroup(g);
       }
@@ -1520,12 +1525,14 @@ function micPermSheet() {
   </section>`;
 }
 function notifPermSheet(time) {
+  const t = String(time || '').trim();
+  const line = t ? `${t} 才叫得到你。` : '到時候才叫得到你。';
   return `<div class="sheet-scrim" data-act="notifDeny"></div>
   <section class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="開啟通知">
     <div class="sheet-handle"></div>
     <div class="sheet-body" style="padding-top:20px">
       <div class="perm-icon">${I.bell}</div>
-      <div><h4 class="t-card" style="margin:0 0 4px">開啟通知</h4><p class="t-body" style="margin:0">${no(time || '')} 才叫得到你。</p></div>
+      <div><h4 class="t-card" style="margin:0 0 4px">開啟通知</h4><p class="t-body" style="margin:0">${esc(line)}</p></div>
       <div class="sheet-acts">
         <button class="pill ink lg full" data-act="notifAllow">開啟通知</button>
         <button class="pill lg full" data-act="notifDeny">先不要</button>
@@ -1641,9 +1648,9 @@ function renderQ() {
       <div class="q-field">
         <label class="q-label t-lbl" for="qTarget">哪種客戶最適合你們</label>
         <div class="q-row">
-          <div class="q-target-wrap">
-            <input id="qTarget" class="input-box" type="text" placeholder="" value="${esc(S.profile.target || '')}" autocomplete="off" aria-label="哪種客戶最適合你們" aria-describedby="qTargetHint" data-qfield="target">
-            <div class="q-target-hint" id="qTargetHint" ${S.profile.target ? 'hidden' : ''}><span class="hint-clause">誰最有機會買單，</span><span class="hint-clause">隨便打字或錄音</span></div>
+          <div class="q-target-box" id="qTargetBox">
+            <input id="qTarget" class="q-target-input" type="text" placeholder="誰最有機會買單，隨便打字或錄音" value="${esc(S.profile.target || '')}" autocomplete="off" aria-label="哪種客戶最適合你們" aria-describedby="qTargetHint" data-qfield="target">
+            <div class="q-target-hint" id="qTargetHint" aria-hidden="true" ${S.profile.target ? 'hidden' : ''}><span class="hint-clause">誰最有機會買單，</span><span class="hint-clause">隨便打字或錄音</span></div>
           </div>
           <button class="ib q-mic" type="button" data-act="recordField" data-field="target" aria-label="哪種客戶最適合你們用說的">${I.mic}</button>
         </div>
@@ -2725,7 +2732,7 @@ const REUSED = [
   ['V2 <b>designsystem</b>', 'DESIGN.md 色彩 token、12 階字級、八階間距、圓角、四處陰影、<code>PrimaryPillButton</code>、<code>MissySnackbar</code>、靜態骨架、<code>noOrphan</code>、<code>MissyMotion</code> 曲線與減少動態。']
 ];
 const NEW_PARTS = [
-  ['這輪重點（票 #498 第一頁修正）', '① 第一頁最上方只留唯一重點：實心紅「一次用說的講完」；底部只留次要按鈕「好了，開始」（固定同一句，沒填也能按，已填內容保留，首頁摘要照原字記得；示範依工具選的四組或中性示範）。② 四組範例公司整塊從 App 畫面拿掉，改放在畫面外「工具」裡（桌面控制列與手機工具面板可切換範例公司並填進問卷）。③ 文案改為「哪種客戶最適合你們」、placeholder「誰最有機會買單，隨便打字或錄音」，首頁摘要、修改面板、錄音提示同步改一致。④ 開頭句用語意斷行（三行各自完整），全稿中文用 Intl.Segmenter＋常用詞保護切成不可拆字塊，配合 text-wrap: pretty／balance 與明確斷點，不靠寬度碰運氣；360／412 寬、100%／130% 都成立。⑤ 全狀態按鈕去重：目前分頁改為捲回最上、移除重複的返回／取消／錄音入口／空品牌按鈕。'],
+  ['這輪重點（票 #498 第一頁修正）', '① 第一頁最上方只留唯一重點：實心紅「一次用說的講完」；底部只留次要按鈕「好了，開始」（固定同一句，沒填也能按，已填內容保留，首頁摘要照原字記得；示範依工具選的四組或中性示範）。② 四組範例公司整塊從 App 畫面拿掉，改放在畫面外「工具」裡（桌面控制列與手機工具面板可切換範例公司並填進問卷）。③ 文案改為「哪種客戶最適合你們」、框內提示「誰最有機會買單，隨便打字或錄音」，首頁摘要、修改面板、錄音提示同步改一致。④ 開頭句用語意斷行（三行各自完整），全稿中文用 Intl.Segmenter＋常用詞保護切成不可拆字塊，配合 text-wrap: pretty／balance 與明確斷點，不靠寬度碰運氣；360／412 寬、100%／130% 都成立。⑤ 全狀態按鈕去重：目前分頁改為捲回最上、移除重複的返回／取消／錄音入口／空品牌按鈕。'],
   ['工具裡的範例公司', '四組寫好的範例公司（網路商店軟體／GPU 租賃／保健食品賣藥局／餐飲設備）：每組有客戶類型選項、示範客戶、下一步、待辦、往來、MEDDIC、客戶在意的事、聯絡人、兩句真客戶例句與錄音示範；客戶名全部虛構、彼此不混字。點工具按鈕會把該組填進問卷，App 畫面本身不出現「範例公司」區塊。'],
   ['自己填的內容（中性示範）', '不屬於四組時不硬拼句子：首頁那行照原字記住，示範用中性通順的晨光商行／約時間介紹產品／先了解目前需求，示範卡小字註明「正式版會照你填的內容產生」，且不出客戶類型選項，直接打字或按麥克風說。'],
   ['真客戶例句與任意輸入', 'Capture 依目前範例組給 2 句自己的例句（其他中性內容給通用例句），結果先寫好並標「實際由模型判斷」；自己打別的內容保留原句、說明示意稿不會真的讀懂、不產生待補客戶；另畫只問一句「是哪一家？」的狀態。'],
@@ -3029,7 +3036,18 @@ function setViewForAudit(pid, stateId, presetParam, k) {
   render();
   return true;
 }
-globalThis.__MOCK__ = { PEOPLE, DEFAULT_TIME, SCENARIOS, simulateNewFlow, simulateSkip, auditStates, setView: setViewForAudit, featuresFor, makeRealCard };
+function rawStateForAudit(pid, stateId, presetParam, k, meddicOpen) {
+  const prev = S;
+  S = preset(stateId, pid);
+  S.k = k === 1.3 ? 1.3 : 1;
+  S.rm = true;
+  applyProfileParam(presetParam);
+  if (meddicOpen) S.meddicOpen = true;
+  const html = renderState();
+  S = prev;
+  return html;
+}
+globalThis.__MOCK__ = { PEOPLE, DEFAULT_TIME, SCENARIOS, simulateNewFlow, simulateSkip, auditStates, setView: setViewForAudit, rawState: rawStateForAudit, featuresFor, makeRealCard };
 
 /* ==========================================================================
    事件與啟動

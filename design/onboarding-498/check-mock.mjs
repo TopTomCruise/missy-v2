@@ -538,6 +538,9 @@ scenarioCount++;
         if (t.includes('最常追') || t.includes('哪一類客戶')) fail(scenario, `狀態 ${st.id}`, '畫面還有「最常追／哪一類客戶」舊文案');
         if (t.includes('範例公司') || t.includes('示意用') || /data-act="pickPreset"|preset-btn|preset-box/.test(st.html || '')) fail(scenario, `狀態 ${st.id}`, '畫面上還出現範例公司');
         if (t.includes('先跳過') || t.includes('開始使用')) fail(scenario, `狀態 ${st.id}`, '畫面還有「先跳過／開始使用」');
+        if (st.id === 'Notif_perm' && pid === 'food') {
+          if (!t.includes('到時候才叫得到你')) fail(scenario, '通知面板', '沒有提醒時間時通知面板只剩半句「才叫得到你。」');
+        }
       }
     }
   }
@@ -588,7 +591,7 @@ const TRACKED_TERMS = (() => {
     '指標','決策者','決策標準','決策流程','痛點','支持者','客戶在意的事','階段與預期成交日',
     '網路商店','會員 App','試用後台','試用成果','保健食品','試吃組','連鎖藥局','社區藥局','連鎖餐飲','中央廚房','商用廚房',
     '測試機','測試方案','GPU 伺服器','GPU 測試機','H100','A100','試用機','烤箱','排煙','開幕日','開幕前','陳列位置','進貨價',
-    '一次用說的講完','好了，開始','哪種客戶最適合你們','誰最有機會買單','隨便打字或錄音','先填一下','每一題','沒填也能開始',
+    '一次用說的講完','好了，開始','哪種客戶最適合你們','誰最有機會買單','隨便打字或錄音','先填一下','每一題','沒填也能開始','打給','寄給','傳給','交給','送給','寫給','先給','提供給','發給','賣給','留給','帶給',
     '禾日商行','青禾工作室','周經理','李小姐','晨光商行','王老闆','阿明裝修','老屋屋主'
   ];
   const terms = [...new Set([...manual, ...dyn].map(x => String(x || '').trim()).filter(Boolean))]
@@ -822,6 +825,32 @@ async function runLineBreakCheck() {
             let res = await evalExpr(measureStr);
             pagesChecked++;
             let problems = [...res.errors];
+            // 1) 處理後文字必須和原文一字不差
+            const textEq = await evalExpr(`(() => {
+              const raw = window.__MOCK__.rawState('gpu', ${JSON.stringify(sid)}, ${JSON.stringify(preset)}, ${st.k}, false);
+              const d = document.createElement('div'); d.innerHTML = raw;
+              const live = document.querySelector('#screen').textContent.replace(/00:\\d{2}/g, '00:XX');
+              const orig = d.textContent.replace(/00:\\d{2}/g, '00:XX');
+              if (live === orig) return null;
+              let i = 0; while (i < live.length && i < orig.length && live[i] === orig[i]) i++;
+              return '原文「' + orig.slice(Math.max(0, i - 12), i + 18) + '」→ 變成「' + live.slice(Math.max(0, i - 12), i + 18) + '」';
+            })()`);
+            if (textEq) problems.push('文字被改動／搬動：' + textEq);
+            // 2) 問卷提示必須在輸入框內
+            if (sid === 'Q' && !preset.startsWith('custom')) {
+              const hintState = await evalExpr(`(() => {
+                const hint = document.querySelector('#qTargetHint');
+                const input = document.querySelector('#qTarget');
+                if (!hint || !input) return '沒有提示或輸入框';
+                if (hint.hidden) return null;
+                const hb = hint.getBoundingClientRect(), ib = input.getBoundingClientRect();
+                const box = input.closest('.q-target-box') || input.parentElement;
+                const bb = box.getBoundingClientRect();
+                if (hint.closest('.q-target-box')) return null;
+                return '提示不在輸入框內（提示 ' + Math.round(hb.top) + '／框 ' + Math.round(bb.top) + '-' + Math.round(bb.bottom) + '）';
+              })()`);
+              if (hintState) problems.push(hintState);
+            }
             for (const item of res.items) {
               const issues = lineItemIssues(item);
               if (issues.length) problems.push(`${item.cls}：${issues.join('; ')}（${item.lines.map(l => l.slice(0, 18)).join('｜')}）`);
@@ -832,6 +861,16 @@ async function runLineBreakCheck() {
               res = await evalExpr(measureStr);
               pagesChecked++;
               problems = [...res.errors];
+              const textEqOpen = await evalExpr(`(() => {
+                const raw = window.__MOCK__.rawState('gpu', ${JSON.stringify(sid)}, ${JSON.stringify(preset)}, ${st.k}, true);
+                const d = document.createElement('div'); d.innerHTML = raw;
+                const live = document.querySelector('#screen').textContent.replace(/00:\\d{2}/g, '00:XX');
+                const orig = d.textContent.replace(/00:\\d{2}/g, '00:XX');
+                if (live === orig) return null;
+                let i = 0; while (i < live.length && i < orig.length && live[i] === orig[i]) i++;
+                return '原文「' + orig.slice(Math.max(0, i - 12), i + 18) + '」→ 變成「' + live.slice(Math.max(0, i - 12), i + 18) + '」';
+              })()`);
+              if (textEqOpen) problems.push('文字被改動／搬動：' + textEqOpen);
               for (const item of res.items) {
                 const issues = lineItemIssues(item);
                 if (issues.length) problems.push(`${item.cls}：${issues.join('; ')}`);
