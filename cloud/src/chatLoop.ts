@@ -58,6 +58,8 @@ export interface ChatLoopOptions {
   readonly lookups: ChatLookups;
   /** 開始查某一樣時叫一次。 */
   readonly onProgress?: (label: string) => void;
+  /** 評測診斷用：沒有回答時回報固定原因，不含內容。 */
+  readonly onDiagnostic?: (reason: "query_round_limit" | "program_dropped_answer") => void;
 }
 
 const MODEL: Model<"openai-completions"> = {
@@ -193,6 +195,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   let thrown: unknown;
   let rounds = 0;
   let turns = 0;
+  let blockedQueries = 0;
   let answer: Record<string, unknown> | null = null;
   /** 被退回去先查的那一份（票 #436）：後來沒收到新的就照它回。 */
   let objected: Record<string, unknown> | null = null;
@@ -290,7 +293,10 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
         messages.filter((message): message is Message => ["system", "user", "assistant", "toolResult"].includes(message.role)),
       beforeToolCall: async ({ assistantMessage, toolCall }) => {
         // 上限由程式擋：沒給查詢工具，模型硬叫也不執行。
-        if (isQuery(toolCall.name) && rounds > MAX_QUERY_ROUNDS) return { block: true, reason: ROUNDS_USED_NOTE };
+        if (isQuery(toolCall.name) && rounds > MAX_QUERY_ROUNDS) {
+          blockedQueries += 1;
+          return { block: true, reason: ROUNDS_USED_NOTE };
+        }
         // 收尾要看過結果才算數：跟查詢同一輪送來的那一份不收。
         if (toolCall.name !== FINISH_TOOL.name) return undefined;
         if (assistantMessage.content.filter((part) => part.type === "toolCall").length > 1) {
@@ -319,7 +325,10 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const written = (answer as Record<string, unknown> | null)?.["actions"];
   const guessed = blind && Array.isArray(written) && written.length > 0 && !session.onlyOne();
   const final = (guessed ? objected : (answer ?? objected)) as Record<string, unknown> | null;
-  if (final === null) return { ok: false, failure: failure ?? SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
+  if (final === null) {
+    if (failure === null) options.onDiagnostic?.(rounds >= MAX_QUERY_ROUNDS || blockedQueries > 0 || turns >= MAX_TURNS ? "query_round_limit" : "program_dropped_answer");
+    return { ok: false, failure: failure ?? SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
+  }
   const picks = session.pick(final["cards"]);
   const targets = await session.targets([...targetCodes(final), ...(picked === undefined ? [] : [picked.code])]);
   const materialized = materializeChatPlan(final, context, {
@@ -329,7 +338,10 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     targets,
     ...(picked === undefined ? {} : { picked }),
   });
-  if (materialized === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
+  if (materialized === null) {
+    options.onDiagnostic?.("program_dropped_answer");
+    return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
+  }
   const { ask, program = "", ...plan } = materialized;
   const readable = (words: string): string => words.replaceAll(MASKED_PHONE, "電話");
   const wanted = rawPoints(final["points"]);

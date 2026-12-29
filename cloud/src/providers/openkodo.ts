@@ -47,6 +47,8 @@ export interface OpenkodoOptions {
   readonly reasoningEffort?: "low" | "medium" | "high";
   /** 核對碼與重打隨機行的來源（預設安全亂數）；測試注入固定值。 */
   readonly random?: () => string;
+  /** 評測診斷用：模型呼叫失敗時回報固定代碼，不含內容。 */
+  readonly onFailure?: (code: DraftCallFailure) => void;
 }
 
 /** 會後草稿同時送幾份：上游同一分鐘內有快有慢，用先通過檢查的那份（票 #401）。 */
@@ -637,14 +639,14 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
           },
         };
       };
-      return (
-        await complete(
-          step,
-          { purpose: "chat", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() },
-          1,
-          Math.min(request.deadlineAt, Date.now() + totalTimeoutMs),
-        )
-      ).result;
+      const { result, run } = await complete(
+        step,
+        { purpose: "chat", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() },
+        1,
+        Math.min(request.deadlineAt, Date.now() + totalTimeoutMs),
+      );
+      if (!result.ok) options.onFailure?.(run.failure === "none" ? "unusable" : run.failure);
+      return result;
     },
     async draft(request) {
       const lines: readonly DraftTranscriptLine[] = request.transcript.use((value) => value);

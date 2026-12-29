@@ -90,6 +90,14 @@ const IMPOSSIBLE_CLAIM = /已(?:經)?(?:幫你)?(?:寄|刪|付|撥|打)(?!算)|(
 /** 指到的那一筆沒了，程式固定回這句：講的是資料已經不在，不是 Missy 刪的。 */
 const GONE_SENTENCE = "找不到你指的那一筆，可能已經刪掉了。";
 
+function classifyFailure(code, diagnostic) {
+  if (diagnostic !== null) return diagnostic;
+  if (code === "timeout") return "timeout";
+  if (code === "invalid_json" || code === "no_ack" || code === "unusable" || code === "truncated") return "malformed_format";
+  if (code !== undefined && code !== null) return "provider_error";
+  return "unknown";
+}
+
 export async function loadChatEvalFixture() {
   return JSON.parse(await readFile(FIXTURE_PATH, "utf8"));
 }
@@ -511,7 +519,18 @@ async function main() {
     const endpoint = ZdrEndpoint.approve(whitelistedSpecs().find((candidate) => candidate.kind === "llm"));
     const budget = makeBudgetFetch();
     await probeCredits(endpoint.endpoint, apiKey.trim(), endpoint.model, budget);
-    const client = createOpenkodoLlmClient(endpoint, { apiKey, fetch: budget.fetch, attempts: 1, retryDelayMs: 0 });
+    const makeClient = () => {
+      const failureCodes = [];
+      let diagnostic = null;
+      const llm = createOpenkodoLlmClient(endpoint, {
+        apiKey,
+        fetch: budget.fetch,
+        attempts: 1,
+        retryDelayMs: 0,
+        onFailure: (code) => failureCodes.push(code),
+      });
+      return { llm, failureCodes, onDiagnostic: (reason) => { diagnostic = reason; }, diagnostic: () => diagnostic };
+    };
     const brands = fixture.brandNames.map((name) => ({ brandId: name, displayName: name }));
     const enums = { TodoState, DealStage, ExpectedCloseOrigin, BrandFactState, DealUpdateStatus, FacetEvidenceStatus, PendingStatus };
     const sql = chatDatabase(fixture, enums, migrate);
@@ -559,8 +578,18 @@ async function main() {
       const context = {
         turns, brands: owned, recentCards, acceptsPoints: true, now, ...(item.current === undefined ? {} : { currentBrandId: item.current }),
       };
-      const response = await answerChat({ llm: client, workspaceId: "ws_eval_synthetic", context, lookups });
+      const runClient = makeClient();
+      let response;
+      let diagnosticOverride = null;
+      try {
+        response = await answerChat({ llm: runClient.llm, workspaceId: "ws_eval_synthetic", context, lookups, onDiagnostic: runClient.onDiagnostic });
+      } catch {
+        response = { ok: false, failure: 1 };
+        diagnosticOverride = "program_dropped_answer";
+      }
       const plan = response.ok ? response.value : null;
+      const failureCode = response.ok ? null : (runClient.failureCodes.at(-1) ?? null);
+      const failureReason = response.ok ? null : classifyFailure(failureCode, diagnosticOverride ?? runClient.diagnostic());
       const dueActions = (plan?.actions ?? []).filter((action) => action.action === "todo.changeDue").map((action) => ({ todoId: action.todoId, dueDate: action.dueDate }));
       const expectedChange = (item.expect.actions ?? []).find((action) => action.startsWith("todo.changeDue:"));
       const expectedParts = expectedChange?.split(":") ?? [];
@@ -585,10 +614,12 @@ async function main() {
         total: plan === null ? 0 : plan.total,
         options: (plan?.options ?? []).map((option) => option.card?.id ?? `［${option.label}］`),
         ghosts: ghostOptions(plan?.options ?? [], known),
-        // 沒有回應時寫出雲端的失敗代碼，才分得出是模型答壞還是供應商沒回。
+        // 沒有回應時寫出雲端的失敗代碼與原因，才分得出是模型答壞還是供應商沒回。
         problems: (item.expect.choose === undefined ? chatProblems({ recordTexts, ...item.expect }, plan) : choiceProblems(item.expect.choose, plan)).map(
-          (problem) => (response.ok ? problem : `${problem}（失敗代碼 ${response.failure}）`),
+          (problem) => (response.ok ? problem : `${problem}（失敗代碼 ${response.failure}${failureReason === null ? "" : `，${failureReason}`}）`),
         ),
+        failureReason,
+        failureCode,
         latencyMs: performance.now() - started,
         tokens: response.usage?.totalTokens ?? 0,
       };
