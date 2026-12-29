@@ -2005,16 +2005,6 @@ class T1Presenter(
         noticeWithUndo("已歸到〈$label〉", id)
     }
 
-    override fun pickCallBrandDeal(draftId: String, brandId: String, dealId: String) = callBrandDeal(draftId, brandId, dealId, override = false)
-    override fun changeCallBrandDeal(draftId: String, brandId: String, dealId: String) = callBrandDeal(draftId, brandId, dealId, override = true)
-    private fun callBrandDeal(draftId: String, brandId: String, dealId: String, override: Boolean) {
-        val data = repository ?: return
-        val deal = _ui.value.draft?.deal
-        val brandName = data.knownBrands().firstOrNull { it.id == brandId }?.name ?: UNNAMED_BRAND_NAME
-        val dealName = deal?.brandGroups.orEmpty().firstOrNull { it.brandId == brandId }?.deals?.firstOrNull { it.dealId == dealId }?.shortName
-        dispatchCallBrandDeal(draftId, brandId, dealId, override, brandName, dealName, data::pickCallBrand, _ui.value.sync.online, ::notice, ::noticeWithUndo)
-    }
-
     override fun pickCallBrand(draftId: String, brandId: String) {
         val data = repository ?: return
         val brandName = data.knownBrands().firstOrNull { it.id == brandId }?.name ?: UNNAMED_BRAND_NAME

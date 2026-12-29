@@ -183,8 +183,6 @@ interface T1Actions {
     /** 票 #232：通話草稿選品牌（共用選品牌面板）、改品牌、記住與補姓名。 */
     fun pickCallBrand(draftId: String, brandId: String) = Unit
     fun changeCallBrand(draftId: String, brandId: String) = Unit
-    fun pickCallBrandDeal(draftId: String, brandId: String, dealId: String) = pickCallBrand(draftId, brandId)
-    fun changeCallBrandDeal(draftId: String, brandId: String, dealId: String) = changeCallBrand(draftId, brandId)
     fun confirmSuggestedCallBrand(draftId: String) = Unit
     fun rememberCallContact(draftId: String) = Unit
     fun declineRememberCall(draftId: String) = Unit

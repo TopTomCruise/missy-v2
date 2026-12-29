@@ -89,35 +89,6 @@ internal fun resolveCallBrandDealState(match: CallMatchView, deal: DraftDealView
     )
 }
 
-internal fun callBrandDealNotice(brandName: String, dealName: String?, override: Boolean): String {
-    val label = listOf(brandName, dealName.orEmpty()).filter { it.isNotBlank() }.joinToString("・")
-    return when {
-        !dealName.isNullOrBlank() -> if (override) "已改到〈$label〉，其他通話不變" else "已歸到〈$label〉"
-        override -> "已改到 $brandName，其他通話不變"
-        else -> "已選 $brandName"
-    }
-}
-
-internal fun dispatchCallBrandDeal(
-    draftId: String,
-    brandId: String,
-    dealId: String,
-    override: Boolean,
-    brandName: String,
-    dealName: String?,
-    pick: (String, String, Boolean, String) -> String?,
-    online: Boolean,
-    notice: (String) -> Unit,
-    noticeWithUndo: (String, String) -> Unit,
-) {
-    val id = pick(draftId, brandId, override, dealId)
-    if (id == null) {
-        notice(if (online) "這個商機現在不能選" else "現在連不上，等一下再選")
-        return
-    }
-    noticeWithUndo(callBrandDealNotice(brandName, dealName, override), id)
-}
-
 /**
  * 票 #546：通話草稿的品牌和商機合成同一張卡，先問品牌再問商機；
  * 已經知道品牌直接從商機開始問；已預填或已定案可直接顯示並改選（為 #541 預留）。
@@ -247,7 +218,7 @@ fun CallBrandDealCard(
                                     if (state.brandConfirmed && deal.brandId == state.brandId && deal.actions.pick) {
                                         actions.assignDeal(draftId, option.dealId)
                                     } else {
-                                        actions.pickCallBrandDeal(draftId, state.brandId, option.dealId)
+                                        actions.assignDealToBrand(draftId, state.brandId, option.dealId)
                                     }
                                 },
                                 enabled = canPickDeal,

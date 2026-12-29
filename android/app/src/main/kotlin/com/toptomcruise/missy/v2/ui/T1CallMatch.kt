@@ -174,10 +174,8 @@ fun CallMatchSheets(ui: T1Ui, draft: DraftView, sheet: CallSheetKind?, onSheet: 
                     onSheet(null)
                     if (changing && brandId == match.chosenBrandId && brandId == draft.deal?.brandId && draft.deal.actions.pick) {
                         actions.assignDeal(draft.draftId, dealId)
-                    } else if (changing) {
-                        actions.changeCallBrandDeal(draft.draftId, brandId, dealId)
                     } else {
-                        actions.pickCallBrandDeal(draft.draftId, brandId, dealId)
+                        actions.assignDealToBrand(draft.draftId, brandId, dealId)
                     }
                 },
                 onCreateBrand = { name -> actions.createBrandForDraft(draft.draftId, name) },

@@ -912,7 +912,12 @@ class MissyRepository(
 
     fun assignDraftToDealAcrossBrands(draftId: String, brandId: String, dealId: String): String? {
         if (!connectivity.isOnlineNow()) return null
-        return deals?.startCrossBrand(draftId, brandId, dealId)
+        val match = vault.draftRow(draftId)?.let { vault.localCallMatch(it.recording_id) }
+        val id = deals?.startCrossBrand(draftId, brandId, dealId, allowSameBrand = match != null) ?: return null
+        if (match != null && match.chosenBrandId != null && match.chosenBrandId != brandId) {
+            vault.updateLocalCallMatch(match.copy(brandOverrideFrom = match.chosenBrandId)); bumpCallMatch()
+        }
+        return id
     }
 
     /**
@@ -1023,12 +1028,12 @@ class MissyRepository(
     }
 
     /** 選了品牌：走既有 AssignDraftBrand EXISTING_BRAND 的連網規則；override 只改這一通的品牌。 */
-    fun pickCallBrand(draftId: String, brandId: String, override: Boolean = false, dealId: String = ""): String? {
+    fun pickCallBrand(draftId: String, brandId: String, override: Boolean = false): String? {
         val row = vault.draftRow(draftId) ?: return null
         val match = vault.localCallMatch(row.recording_id) ?: return null
         if (brandId.isBlank() || !connectivity.isOnlineNow()) return null
-        if (override && brandId == match.chosenBrandId && dealId.isBlank()) return null
-        val id = deals?.startCrossBrand(draftId, brandId, dealId, allowSameBrand = true) ?: return null
+        if (override && brandId == match.chosenBrandId) return null
+        val id = deals?.startCrossBrand(draftId, brandId, "", allowSameBrand = true) ?: return null
         if (override && match.chosenBrandId != null && match.chosenBrandId != brandId) {
             vault.updateLocalCallMatch(match.copy(brandOverrideFrom = match.chosenBrandId))
             bumpCallMatch()
