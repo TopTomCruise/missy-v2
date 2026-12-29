@@ -88,7 +88,7 @@ internal fun MissyRepository.syncAutoCreatedContactIfOnline(contact: Contact) {
             title = current.title, taxId = current.taxId, origin = current.origin,
         )
         runCatching {
-            contactCloud.edits.save(current.id, null, draft, vault::updateContact)
+            contactCloud.edits.save(current.id, null, draft, vault::updateContact, uploadIfLocal = true)
         }
     }
 }
@@ -195,6 +195,10 @@ fun MissyRepository.undoCallPrefill(draftId: String): CallPrefillUndoResult {
 
 internal fun MissyRepository.isPersonalCall(recordingId: String): Boolean =
     vault.callJudgement(recordingId)?.result == CallJudgementOutcome.PERSONAL
+
+internal fun shouldSkipCallReconcile(match: LocalCallMatchRecord, draft: Draft): Boolean =
+    match.prefillState == CallPrefillState.USER_UNDONE &&
+        draft.autoAssignmentState == com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED
 
 internal fun MissyRepository.dealIdToKeepForPrefill(match: LocalCallMatchRecord, draft: Draft, chosen: String): String =
     if (match.brandAutoPrefilled && draft.brandId == chosen &&

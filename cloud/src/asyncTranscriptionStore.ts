@@ -688,6 +688,9 @@ export function expireTranscriptIfDue(sql: SqlExecutor, recordingId: string, now
   if (!expired) {
     // 已確認、整場失敗或已刪除不轉成 EXPIRED；但到期的正文仍要清掉，不能越界留存。
     sql.exec("DELETE FROM pending_transcript WHERE recording_id = ? AND expires_at <= ?", recordingId, nowIso);
+    if (isPrivatelyDeleted(sql, recordingId)) {
+      sql.exec("UPDATE transcription_job SET draft_context_json = NULL WHERE recording_id = ? AND draft_context_json IS NOT NULL", recordingId);
+    }
     return false;
   }
   sql.exec("DELETE FROM pending_transcript WHERE recording_id = ?", recordingId);

@@ -30,11 +30,12 @@ class ContactEdits(
         base: ContactCloudBase?,
         draft: ContactDraft,
         localWrite: (String, ContactDraft) -> ContactWriteResult,
+        uploadIfLocal: Boolean = false,
     ): ContactEditResult {
         val current = vault.contact(contactId) ?: return ContactEditResult.Gone
         if (current.cloudContactId == null) {
             val nothingToUpload = draft.name.isBlank() && draft.email.isNullOrBlank()
-            if (!current.savesThroughCloud() || nothingToUpload) {
+            if ((!uploadIfLocal && !current.savesThroughCloud()) || nothingToUpload) {
                 return ContactEditResult.Written(localWrite(contactId, draft))
             }
             return firstUpload(contactId, draft, localWrite)

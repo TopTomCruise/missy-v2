@@ -88,6 +88,8 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: Dele
   // 票 #486：私人通話的暫存逐字稿與進行中的非同步轉錄也一起清掉。
   sql.exec("DELETE FROM pending_transcript WHERE recording_id = ?", recordingId);
   sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ?", recordingId);
+  // 票 #541：私人刪除必須立刻清掉排隊中暫存的 LINE 名稱，避免草稿還沒產出就提早返回而永久殘留。
+  sql.exec("UPDATE transcription_job SET draft_context_json = NULL WHERE recording_id = ?", recordingId);
   const draft = rows(sql, "SELECT draft_id, brand_id, deal_id, created_at FROM draft WHERE recording_id = ?", recordingId)[0];
   if (draft === undefined) return;
   const draftId = String(draft["draft_id"]);

@@ -991,15 +991,13 @@ class MissyRepository(
         val draft = vault.draft(draftId) ?: return
         val match = applyCallPrefillAtomically(row.recording_id, draft, isPersonalCall(row.recording_id))
             ?: vault.localCallMatch(row.recording_id) ?: return
+        // 票 #541：自動預填的品牌停在「Missy 填的」，不送 AssignDraftBrand 蓋掉雲端 SUGGESTED／#508 自動歸屬。
+        if (match.brandAutoPrefilled) return
         val chosen = match.chosenBrandId ?: return
         if (draft.brandId == chosen && draft.brandAssignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED) return
         val coordinator = deals ?: return
         if (coordinator.crossBrandAction(draftId) != null || coordinator.onlineAssignment(draftId) != null) return
-        val dealIdToKeep = dealIdToKeepForPrefill(match, draft, chosen)
-        coordinator.startCrossBrand(
-            draftId, chosen, dealIdToKeep, allowSameBrand = true,
-            allowUncachedDeal = dealIdToKeep.isNotBlank(), dealShortName = draft.dealShortName,
-        )
+        coordinator.startCrossBrand(draftId, chosen, "", allowSameBrand = true)
     }
 
     private fun confirmedBrandOf(draft: com.toptomcruise.missy.v2.Draft): String? = draft.brandId.takeIf {
@@ -1017,7 +1015,9 @@ class MissyRepository(
     private fun reconcileCallMatch(draftId: String) {
         val row = vault.draftRow(draftId) ?: return
         val match = vault.localCallMatch(row.recording_id) ?: return
-        val brandId = vault.draft(draftId)?.let(::confirmedBrandOf) ?: return
+        val draft = vault.draft(draftId) ?: return
+        if (shouldSkipCallReconcile(match, draft)) return
+        val brandId = confirmedBrandOf(draft) ?: return
         if (brandId == match.chosenBrandId) return
         vault.updateLocalCallMatch(reconciled(match, brandId))
         bumpCallMatch()
@@ -1028,6 +1028,7 @@ class MissyRepository(
         var changed = false
         for (match in vault.allLocalCallMatches()) {
             val draft = drafts.firstOrNull { it.recordingId == match.recordingId } ?: continue
+            if (shouldSkipCallReconcile(match, draft)) continue
             val brandId = confirmedBrandOf(draft) ?: continue
             if (brandId != match.chosenBrandId) {
                 vault.updateLocalCallMatch(reconciled(match, brandId))
@@ -1056,9 +1057,6 @@ class MissyRepository(
                 ),
             )
             bumpCallMatch()
-        } else if (match.suggestedName != null && match.prefillState == CallPrefillState.NONE) {
-            vault.updateLocalCallMatch(match.copy(chosenBrandId = brandId, brandAutoPrefilled = false))
-            vault.draft(draftId)?.let { applyCallPrefillAtomically(row.recording_id, it, isPersonal = false) } ?: bumpCallMatch()
         }
         return id
     }
@@ -1113,7 +1111,8 @@ class MissyRepository(
         if (contact == null || name.isEmpty()) return ContactEditResult.Failed("")
         val updated = ContactDraft(name, contact.brandIds, contact.phone, contact.companyPhone, contact.phoneExtension,
             contact.lineName, contact.email, contact.company, contact.title, contact.taxId, contact.origin)
-        val result = contactCloud.edits.save(contact.id, null, updated, vault::updateContact)
+        val uploadAutoContact = match.prefillState == CallPrefillState.AUTO_CREATED || match.prefillState == CallPrefillState.USER_CONFIRMED
+        val result = contactCloud.edits.save(contact.id, null, updated, vault::updateContact, uploadIfLocal = uploadAutoContact)
         if (result is ContactEditResult.Written && result.result is ContactWriteResult.Saved) {
             if (match.prefillState == CallPrefillState.AUTO_CREATED) {
                 vault.updateLocalCallMatch(match.copy(prefillState = CallPrefillState.USER_OVERRIDDEN))
