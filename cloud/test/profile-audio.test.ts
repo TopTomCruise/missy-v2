@@ -108,6 +108,24 @@ describe("錄一段自我介紹", () => {
     expect(JSON.parse(text)).toEqual({ current: { company: "霽雲算力" }, knownNames: ["澄海食品"] });
   });
 
+  it("一邊問他一邊要清掉欄位：不清，聽不清楚新名字時舊的留著", async () => {
+    const { app } = appHearing({
+      heard: true,
+      changes: [{ field: "company", value: "" }, { field: "sells", value: "醫療耗材" }],
+      question: "新公司的名字怎麼寫？",
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    await call(app, "POST", "/v1/profile", {
+      token,
+      json: { client_mutation_id: "pf_1", changes: [{ field: "USER_PROFILE_FIELD_COMPANY", value: "霽雲算力" }] },
+    });
+
+    const result = await listen(app, token, toneWav(2));
+
+    expect(result.body.changes).toEqual([{ field: "USER_PROFILE_FIELD_SELLS", value: "醫療耗材" }]);
+    expect(result.body.question).toBe("新公司的名字怎麼寫？");
+  });
+
   it("沒有聲音：照實回沒聽到，不叫模型", async () => {
     const { app, requests } = appHearing({ heard: true, changes: [{ field: "company", value: "亂編" }] });
     const token = await tokenFor(uniqueWorkspace());

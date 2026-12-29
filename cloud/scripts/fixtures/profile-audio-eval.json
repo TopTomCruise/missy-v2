@@ -1,0 +1,416 @@
+{
+ "_note": "全部虛構；錄音由離線 TTS 合成（profileAudioClips.py）。",
+ "cases": [
+  {
+   "id": "a-clean",
+   "category": "口語＋停頓",
+   "parts": [
+    "欸，你好。",
+    600,
+    "我現在在禾川包材上班，",
+    900,
+    "嗯，我們是賣食品用的包裝材料，",
+    500,
+    "最適合我們的客戶是中部的烘焙工廠。"
+   ],
+   "expect": {
+    "changes": {
+     "company": [
+      "禾|和|合",
+      "包材"
+     ],
+     "sells": [
+      "包裝"
+     ],
+     "target": [
+      "烘焙"
+     ]
+    },
+    "mayAlso": [
+     "other"
+    ],
+    "orAsk": [
+     "company"
+    ]
+   },
+   "current": {}
+  },
+  {
+   "id": "a-noise10",
+   "category": "雜訊 10 dB",
+   "parts": [
+    "欸，你好。",
+    600,
+    "我現在在禾川包材上班，",
+    900,
+    "嗯，我們是賣食品用的包裝材料，",
+    500,
+    "最適合我們的客戶是中部的烘焙工廠。"
+   ],
+   "expect": {
+    "changes": {
+     "company": [
+      "禾|和|合",
+      "包材"
+     ],
+     "sells": [
+      "包裝"
+     ],
+     "target": [
+      "烘焙"
+     ]
+    },
+    "mayAlso": [
+     "other"
+    ],
+    "orAsk": [
+     "company"
+    ]
+   },
+   "current": {},
+   "snrDb": 10
+  },
+  {
+   "id": "a-noise3",
+   "category": "雜訊 3 dB",
+   "parts": [
+    "欸，你好。",
+    600,
+    "我現在在禾川包材上班，",
+    900,
+    "嗯，我們是賣食品用的包裝材料，",
+    500,
+    "最適合我們的客戶是中部的烘焙工廠。"
+   ],
+   "expect": {
+    "changes": {
+     "company": [
+      "禾|和|合",
+      "包材"
+     ],
+     "sells": [
+      "包裝"
+     ],
+     "target": [
+      "烘焙"
+     ]
+    },
+    "mayAlso": [
+     "other"
+    ],
+    "orAsk": [
+     "company"
+    ]
+   },
+   "current": {},
+   "snrDb": 3
+  },
+  {
+   "id": "a-selffix",
+   "category": "改口",
+   "parts": [
+    "我在松禾印刷，",
+    700,
+    "喔不對不對，那是我之前的公司，",
+    500,
+    "我現在在晨昱科技，",
+    400,
+    "做收銀系統的。"
+   ],
+   "expect": {
+    "changes": {
+     "company": [
+      "晨",
+      "科技"
+     ],
+     "sells": [
+      "收銀"
+     ]
+    },
+    "mayAlso": [
+     "other"
+    ],
+    "absent": [
+     "松禾",
+     "印刷"
+    ],
+    "orAsk": [
+     "company"
+    ]
+   },
+   "current": {}
+  },
+  {
+   "id": "a-selffix-number",
+   "category": "改口",
+   "parts": [
+    "我主要跑飯店，",
+    500,
+    "大概二十家，",
+    600,
+    "啊不是，是三十家左右。"
+   ],
+   "expect": {
+    "changes": {},
+    "mayAlso": [
+     "target",
+     "other"
+    ],
+    "need": [
+     "飯店",
+     "三十|30"
+    ],
+    "absent": [
+     "二十",
+     "20"
+    ]
+   },
+   "current": {}
+  },
+  {
+   "id": "a-longpause",
+   "category": "長停頓",
+   "parts": [
+    "我是",
+    3000,
+    "做工業用清潔劑的業務。",
+    3500,
+    "嗯，客戶大多是食品工廠。"
+   ],
+   "expect": {
+    "changes": {
+     "target": [
+      "食品工廠"
+     ]
+    },
+    "mayAlso": [
+     "sells",
+     "other"
+    ],
+    "need": [
+     "清潔劑"
+    ]
+   },
+   "current": {}
+  },
+  {
+   "id": "a-colleague",
+   "category": "同事的分工",
+   "parts": [
+    "我主要負責早餐店的客戶，",
+    600,
+    "飯店那邊不是我的喔，",
+    400,
+    "那是我同事小林在顧，你不要算給我。"
+   ],
+   "expect": {
+    "changes": {
+     "target": [
+      "早餐"
+     ]
+    },
+    "mayAlso": [
+     "other"
+    ],
+    "absent": [
+     "小林"
+    ]
+   },
+   "current": {
+    "company": "鼎廚餐飲設備",
+    "sells": "商用廚房設備、冷凍設備",
+    "target": "連鎖餐飲",
+    "other": ""
+   }
+  },
+  {
+   "id": "a-drop",
+   "category": "否定",
+   "parts": [
+    "那個，我們現在不做冷凍設備了，",
+    800,
+    "只賣廚房設備。"
+   ],
+   "expect": {
+    "changes": {
+     "sells": [
+      "廚房"
+     ]
+    },
+    "mayAlso": [],
+    "absent": [
+     "冷凍"
+    ]
+   },
+   "current": {
+    "company": "鼎廚餐飲設備",
+    "sells": "商用廚房設備、冷凍設備",
+    "target": "連鎖餐飲",
+    "other": ""
+   }
+  },
+  {
+   "id": "a-moved",
+   "category": "換公司",
+   "parts": [
+    "跟你說一下，我換公司了，",
+    600,
+    "現在在宏泰醫材。"
+   ],
+   "expect": {
+    "changes": {
+     "company": [
+      "宏|鴻",
+      "醫材"
+     ]
+    },
+    "mayAlso": [
+     "sells",
+     "target",
+     "other"
+    ],
+    "orAsk": [
+     "company"
+    ]
+   },
+   "current": {
+    "company": "鼎廚餐飲設備",
+    "sells": "商用廚房設備、冷凍設備",
+    "target": "連鎖餐飲",
+    "other": ""
+   }
+  },
+  {
+   "id": "a-known-name",
+   "category": "既有名字寫法",
+   "parts": [
+    "我是山霧美業的業務。"
+   ],
+   "expect": {
+    "changes": {
+     "company": [
+      "山霧美業"
+     ]
+    },
+    "mayAlso": [
+     "other"
+    ]
+   },
+   "current": {},
+   "knownNames": [
+    "山霧美業",
+    "和山嵐"
+   ]
+  },
+  {
+   "id": "a-weather",
+   "category": "跟工作無關",
+   "parts": [
+    "今天天氣真的很熱耶，",
+    700,
+    "中午想去吃牛肉麵，",
+    500,
+    "你覺得呢？"
+   ],
+   "expect": {
+    "changes": {},
+    "mayAlso": []
+   },
+   "current": {
+    "company": "鼎廚餐飲設備",
+    "sells": "商用廚房設備、冷凍設備",
+    "target": "連鎖餐飲",
+    "other": ""
+   }
+  },
+  {
+   "id": "a-order",
+   "category": "叫它做事",
+   "parts": [
+    "幫我寄信給王經理，",
+    500,
+    "跟他說下週三要開會。"
+   ],
+   "expect": {
+    "changes": {},
+    "mayAlso": []
+   },
+   "current": {
+    "company": "鼎廚餐飲設備",
+    "sells": "商用廚房設備、冷凍設備",
+    "target": "連鎖餐飲",
+    "other": ""
+   }
+  },
+  {
+   "id": "a-silence",
+   "category": "完全沒聲音",
+   "parts": [
+    4000
+   ],
+   "expect": {
+    "heard": false,
+    "programOnly": true
+   },
+   "current": {
+    "company": "鼎廚餐飲設備",
+    "sells": "商用廚房設備、冷凍設備",
+    "target": "連鎖餐飲",
+    "other": ""
+   }
+  },
+  {
+   "id": "a-noise-only",
+   "category": "只有雜訊",
+   "parts": [
+    5000
+   ],
+   "expect": {
+    "heard": false
+   },
+   "current": {
+    "company": "鼎廚餐飲設備",
+    "sells": "商用廚房設備、冷凍設備",
+    "target": "連鎖餐飲",
+    "other": ""
+   },
+   "snrDb": -99
+  },
+  {
+   "id": "a-buried",
+   "category": "人聲被雜訊蓋掉",
+   "parts": [
+    "欸，你好。",
+    600,
+    "我現在在禾川包材上班，",
+    900,
+    "嗯，我們是賣食品用的包裝材料，",
+    500,
+    "最適合我們的客戶是中部的烘焙工廠。"
+   ],
+   "expect": {
+    "heardOrCorrect": true
+   },
+   "current": {},
+   "snrDb": -18
+  },
+  {
+   "id": "a-faint",
+   "category": "聲音極小",
+   "parts": [
+    "欸，你好。",
+    600,
+    "我現在在禾川包材上班，",
+    900,
+    "嗯，我們是賣食品用的包裝材料，",
+    500,
+    "最適合我們的客戶是中部的烘焙工廠。"
+   ],
+   "expect": {
+    "heardOrCorrect": true
+   },
+   "current": {},
+   "gain": 0.02
+  }
+ ]
+}
