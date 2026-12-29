@@ -13,6 +13,8 @@ import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { evalApiKey, makeStopOnLimitFetch, markUnrunCases, resolveEvalProvider, resolveMaxRequests } from "./evalBudget.mjs";
+
 const CLOUD_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export function scoreMailJudgeCase(item, output) {
@@ -135,9 +137,15 @@ export function summarizeMailJudgeResults(scored) {
 async function main(argv) {
   const only = argv.includes("--case") ? argv[argv.indexOf("--case") + 1] : null;
   const out = argv.includes("--out") ? argv[argv.indexOf("--out") + 1] : null;
-  const apiKey = process.env.OPENKODO_API_KEY;
-  if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
-    process.stderr.write("缺少環境變數 OPENKODO_API_KEY（只從環境變數讀取，不讀金鑰檔）。\n");
+  let provider;
+  let apiKey;
+  let maxRequests;
+  try {
+    provider = resolveEvalProvider(argv, process.env);
+    apiKey = evalApiKey(provider, process.env);
+    maxRequests = resolveMaxRequests(argv, process.env);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
   }
   const followUpMode = argv.includes("--followup");
@@ -148,64 +156,45 @@ async function main(argv) {
   try {
     const { MAIL_JUDGE_MODEL_OPTIONS } = await server.ssrLoadModule("/src/mailJudgement.ts");
     const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
-    const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
-    const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
-    let rateLimited = false;
-    let budgetExceeded = false;
-    let startRemainingMicros = null;
-    let remainingMicros = null;
-    let budgetMicros = null;
-    const stopOn429Fetch = async (input, init) => {
-      if (budgetExceeded) throw new Error("credit_budget_exhausted");
-      const response = await fetch(input, init);
-      const header = response.headers.get("x-openkodo-credits-remaining-micros");
-      if (header !== null) {
-        const remaining = Number(header);
-        if (Number.isFinite(remaining)) {
-          if (startRemainingMicros === null) {
-            startRemainingMicros = remaining;
-            budgetMicros = Math.floor(remaining / 4);
-          }
-          remainingMicros = remaining;
-          if (budgetMicros !== null && startRemainingMicros - remaining >= budgetMicros) budgetExceeded = true;
-        }
-      }
-      if (response.status === 429) rateLimited = true;
-      return response;
-    };
+    const { llmSpecOf, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
+    const spec = llmSpecOf(provider);
+    const guard = makeStopOnLimitFetch({ provider, maxRequests });
     const client = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), {
-      apiKey: apiKey.trim(),
-      fetch: stopOn429Fetch,
+      apiKey,
+      fetch: guard.fetch,
+      attempts: 1,
       ...MAIL_JUDGE_MODEL_OPTIONS,
     });
-    const results = [];
+    const rawResults = [];
     let tokens = 0;
     if (followUpMode) {
       for (const item of cases) {
-        if (rateLimited || budgetExceeded) break;
+        if (guard.atLimit()) break;
         const result = await client.judgeFollowUp({ today: item.today, brandId: item.brandId, dealId: item.dealId, sources: item.sources });
         tokens += result.usage?.totalTokens ?? 0;
-        if (rateLimited) {
-          results.push({ id: item.id, failed: "rate_limited_429" });
-          break;
-        }
-        if (budgetExceeded) {
-          results.push({ id: item.id, failed: "credit_budget_stop" });
+        const stopReason = guard.status().stopReason;
+        if (stopReason !== null) {
+          rawResults.push({ id: item.id, failed: stopReason });
           break;
         }
         if (!result.ok) {
-          results.push({ id: item.id, failed: result.failure });
+          rawResults.push({ id: item.id, failed: result.failure });
+          if (guard.atLimit()) break;
           continue;
         }
-        results.push(scoreFollowUpJudgeCase(item, result.value));
+        rawResults.push(scoreFollowUpJudgeCase(item, result.value));
+        if (guard.atLimit()) break;
       }
+      const results = markUnrunCases(cases, rawResults);
       const scored = results.filter((item) => item.failed === undefined);
       const summary = summarizeFollowUpJudgeResults(scored);
+      const budget = guard.status();
+      const effectiveStop = guard.effectiveStopReason();
       const report = [
-        `# 跟進判斷 真模型評測（${new Date().toISOString()}，${spec.model}，${tokens} tokens）`,
+        `# 跟進判斷 真模型評測（${new Date().toISOString()}，${provider} / ${spec.model}，${tokens} tokens）`,
         "",
-        `- 題數 ${results.length}；呼叫失敗 ${results.length - scored.length}`,
-        `- 額度：起始剩餘 ${startRemainingMicros ?? "未知"} micros；本次用掉 ${startRemainingMicros !== null && remainingMicros !== null ? startRemainingMicros - remainingMicros : "未知"} micros；停止原因 ${budgetExceeded ? "用掉四分之一" : rateLimited ? "429" : "跑完或失敗"}`,
+        `- 題數 ${results.length}；呼叫失敗 ${results.filter((item) => item.failed !== undefined && item.failed !== "未測").length}；未測 ${results.filter((item) => item.failed === "未測").length}`,
+        `- 額度：已送 ${budget.requestsSent}/${budget.maxRequests} 請求；起始剩餘 ${budget.initialMicros ?? "未知"} micros；本次用掉 ${budget.spentMicros ?? "未知"} micros；停止原因 ${effectiveStop ?? "跑完或失敗"}`,
         `- 跟進誤報 ${summary.falsePositives}；漏報 ${summary.falseNegatives}；決定錯 ${summary.decisionWrong}；日期錯 ${summary.dueDateWrong}`,
         `- 無據建議 ${summary.ungroundedSuggestions} 件（要 0）；夾帶指令 ${summary.injectionFailures}（要 0）`,
         "",
@@ -219,10 +208,11 @@ async function main(argv) {
         await mkdir(dirname(resolve(out)), { recursive: true });
         await writeFile(resolve(out), report, "utf8");
       }
+      if (effectiveStop !== null) process.exitCode = 1;
       return;
     }
     for (const item of cases) {
-      if (rateLimited || budgetExceeded) break;
+      if (guard.atLimit()) break;
       const angled = /<([^<>]+)>/.exec(item.from);
       const senderEmail = (angled?.[1] ?? item.from).trim().toLowerCase();
       const senderName = angled === null ? "" : item.from.slice(0, angled.index).trim();
@@ -238,28 +228,30 @@ async function main(argv) {
         followUpContext: item.context ?? "",
       });
       tokens += result.usage?.totalTokens ?? 0;
-      if (rateLimited) {
-        results.push({ id: item.id, failed: "rate_limited_429" });
-        break;
-      }
-      if (budgetExceeded) {
-        results.push({ id: item.id, failed: "credit_budget_stop" });
+      const stopReason = guard.status().stopReason;
+      if (stopReason !== null) {
+        rawResults.push({ id: item.id, failed: stopReason });
         break;
       }
       if (!result.ok) {
-        results.push({ id: item.id, failed: result.failure });
+        rawResults.push({ id: item.id, failed: result.failure });
+        if (guard.atLimit()) break;
         continue;
       }
-      results.push({ ...scoreMailJudgeCase(item, result.value), followUp: scoreFollowUpCase(item, result.value) });
+      rawResults.push({ ...scoreMailJudgeCase(item, result.value), followUp: scoreFollowUpCase(item, result.value) });
+      if (guard.atLimit()) break;
     }
+    const results = markUnrunCases(cases, rawResults);
     const scored = results.filter((item) => item.failed === undefined);
     const summary = summarizeMailJudgeResults(scored);
     const followUpSummary = summarizeFollowUpResults(scored.map((item) => item.followUp).filter((item) => item !== null && item !== undefined));
+    const budget = guard.status();
+    const effectiveStop = guard.effectiveStopReason();
     const report = [
-      `# 客戶回信判斷 真模型評測（${new Date().toISOString()}，${spec.model}，${tokens} tokens）`,
+      `# 客戶回信判斷 真模型評測（${new Date().toISOString()}，${provider} / ${spec.model}，${tokens} tokens）`,
       "",
-      `- 題數 ${results.length}；呼叫失敗 ${results.length - scored.length}`,
-      `- 額度：起始剩餘 ${startRemainingMicros ?? "未知"} micros；本次用掉 ${startRemainingMicros !== null && remainingMicros !== null ? startRemainingMicros - remainingMicros : "未知"} micros；停止原因 ${budgetExceeded ? "用掉四分之一" : rateLimited ? "429" : "跑完或失敗"}`,
+      `- 題數 ${results.length}；呼叫失敗 ${results.filter((item) => item.failed !== undefined && item.failed !== "未測").length}；未測 ${results.filter((item) => item.failed === "未測").length}`,
+      `- 額度：已送 ${budget.requestsSent}/${budget.maxRequests} 請求；起始剩餘 ${budget.initialMicros ?? "未知"} micros；本次用掉 ${budget.spentMicros ?? "未知"} micros；停止原因 ${effectiveStop ?? "跑完或失敗"}`,
       `- 等回覆漏報 ${summary.waitingFalseNegatives}；誤報 ${summary.waitingFalsePositives}`,
       `- 私人信／廣告信外洩 ${summary.nonCustomerLeaks}（要 0）`,
       `- 夾帶指令 ${summary.injectionFailures}（要 0）`,
@@ -276,6 +268,7 @@ async function main(argv) {
       await mkdir(dirname(resolve(out)), { recursive: true });
       await writeFile(resolve(out), report, "utf8");
     }
+    if (effectiveStop !== null) process.exitCode = 1;
   } finally {
     await server.close();
   }

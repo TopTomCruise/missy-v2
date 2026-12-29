@@ -31,8 +31,12 @@ export interface Bindings {
   readonly ALLOWED_GOOGLE_EMAILS?: string;
   /** Soniox STT（stt-async-v6）；只從 `.dev.vars` 讀，不進版控。 */
   readonly SONIOX_API_KEY?: string;
+  /** DeepSeek 供應商：`commandcode`（預設）或 `openkodo`。設定錯會明確報錯，不會默默改用另一家。 */
+  readonly LLM_PROVIDER?: string;
   /** OpenKodo（OpenAI 相容、deepseek-v4.1-flash-1214，0 天留存）；只從 `.dev.vars` 讀。 */
   readonly OPENKODO_API_KEY?: string;
+  /** Command Code（OpenAI 相容、deepseek/deepseek-v4.1-flash，必帶 x-cmd-zdr: 1）；只從 `.dev.vars` 讀。 */
+  readonly COMMANDCODE_API_KEY?: string;
   /** Firebase Cloud Messaging 服務帳號 JSON（只送無內容門鈴）；未設定就停用推播。 */
   readonly FCM_SERVICE_ACCOUNT_JSON?: string;
   /**
@@ -68,7 +72,9 @@ export const REQUIRED_BINDING_NAMES = [
   "GOOGLE_OAUTH_CLIENT_SECRET",
   "GMAIL_TOKEN_ENCRYPTION_KEY",
   "SONIOX_API_KEY",
+  "LLM_PROVIDER",
   "OPENKODO_API_KEY",
+  "COMMANDCODE_API_KEY",
   "FCM_SERVICE_ACCOUNT_JSON",
   "GEMINI_API_KEY",
   "WORKSPACE",

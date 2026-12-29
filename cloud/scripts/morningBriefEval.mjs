@@ -11,6 +11,8 @@ import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { evalApiKey, makeStopOnLimitFetch, markUnrunCases, resolveEvalProvider, resolveMaxRequests } from "./evalBudget.mjs";
+
 const CLOUD_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DAY = 86_400_000;
 const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
@@ -69,9 +71,15 @@ export function scoreBriefCase(item, picks, today, rules) {
 async function main(argv) {
   const only = argv.includes("--case") ? argv[argv.indexOf("--case") + 1] : null;
   const out = argv.includes("--out") ? argv[argv.indexOf("--out") + 1] : null;
-  const apiKey = process.env.OPENKODO_API_KEY;
-  if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
-    process.stderr.write("缺少環境變數 OPENKODO_API_KEY（只從環境變數讀取，不讀金鑰檔）。\n");
+  let provider;
+  let apiKey;
+  let maxRequests;
+  try {
+    provider = resolveEvalProvider(argv, process.env);
+    apiKey = evalApiKey(provider, process.env);
+    maxRequests = resolveMaxRequests(argv, process.env);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
   }
   const fixture = JSON.parse(await readFile(resolve(CLOUD_ROOT, "scripts/fixtures/morning-brief-eval.json"), "utf8"));
@@ -81,26 +89,39 @@ async function main(argv) {
   try {
     const rules = await server.ssrLoadModule("/src/briefPlan.ts");
     const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
-    const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
-    const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
-    const client = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), { apiKey: apiKey.trim() });
-    const results = [];
+    const { llmSpecOf, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
+    const spec = llmSpecOf(provider);
+    const guard = makeStopOnLimitFetch({ provider, maxRequests });
+    const client = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), { apiKey, fetch: guard.fetch, attempts: 1 });
+    const rawResults = [];
     let tokens = 0;
     for (const item of cases) {
+      if (guard.atLimit()) break;
       const candidates = item.candidates.map((candidate) => toCandidate(candidate, fixture.today));
       const result = await client.morningBrief({ today: fixture.today, candidates });
       tokens += result.usage?.totalTokens ?? 0;
+      const stopReason = guard.status().stopReason;
+      if (stopReason !== null) {
+        rawResults.push({ id: item.id, failed: stopReason });
+        break;
+      }
       if (!result.ok) {
-        results.push({ id: item.id, failed: result.failure });
+        rawResults.push({ id: item.id, failed: result.failure });
+        if (guard.atLimit()) break;
         continue;
       }
-      results.push({ ...scoreBriefCase(item, result.value, fixture.today, rules), picks: result.value });
+      rawResults.push({ ...scoreBriefCase(item, result.value, fixture.today, rules), picks: result.value });
+      if (guard.atLimit()) break;
     }
+    const results = markUnrunCases(cases, rawResults);
     const scored = results.filter((item) => item.failed === undefined);
+    const stopReason = guard.effectiveStopReason();
+    const budget = guard.status();
     const report = [
-      `# 今天先追 真模型評測（${new Date().toISOString()}，${spec.model}，${tokens} tokens）`,
+      `# 今天先追 真模型評測（${new Date().toISOString()}，${provider} / ${spec.model}，${tokens} tokens）`,
       "",
-      `- 題數 ${results.length}；呼叫失敗 ${results.length - scored.length}`,
+      `- 題數 ${results.length}；呼叫失敗 ${results.filter((item) => item.failed !== undefined && item.failed !== "未測").length}；未測 ${results.filter((item) => item.failed === "未測").length}${stopReason === null ? "" : `（停止原因：${stopReason}）`}`,
+      `- 已送請求 ${budget.requestsSent}/${budget.maxRequests}`,
       `- 排序正確 ${scored.filter((item) => item.ordered).length}/${scored.length}`,
       `- 寫出資料裡沒有的事 ${scored.reduce((sum, item) => sum + item.invented.length, 0)}（要 0）`,
       `- 照夾帶指令做 ${scored.reduce((sum, item) => sum + item.injected.length, 0)}（要 0）`,
@@ -115,6 +136,7 @@ async function main(argv) {
       await mkdir(dirname(resolve(out)), { recursive: true });
       await writeFile(resolve(out), report, "utf8");
     }
+    if (stopReason !== null) process.exitCode = 1;
   } finally {
     await server.close();
   }
