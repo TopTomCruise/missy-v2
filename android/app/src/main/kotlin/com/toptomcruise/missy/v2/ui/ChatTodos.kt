@@ -10,7 +10,6 @@ import com.toptomcruise.missy.v2.data.chat.ChatEntry
 import com.toptomcruise.missy.v2.data.chat.ChatKind
 import com.toptomcruise.missy.v2.data.chat.ChatState
 import com.toptomcruise.missy.v2.data.deal.DealWriteResult
-import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.TodoDueWriteResult
@@ -115,7 +114,7 @@ internal class ChatTodos(
     suspend fun undoDue(data: MissyRepository, entry: ChatEntry): String? {
         val wanted = due(entry) ?: return null
         val previousDate = previousDateOf(wanted)
-        val previousAtMs = if (wanted.hasPreviousDueAt()) wanted.previousDueAt.toEpochMs() else null
+        val previousAtMs = if (wanted.hasPreviousDueAt()) timestampMs(wanted.previousDueAt) else null
         val userId = entry.id.substringBefore(':')
         val index = entry.id.split(':').getOrNull(1)?.toIntOrNull() ?: return null
         val result = todos.changeDue(
@@ -161,10 +160,12 @@ internal class ChatTodos(
     private fun duePlan(wanted: ChatTodoChangeDue): String =
         ProtoJson.write(ChatTurnResponse.newBuilder().addActions(ChatAction.newBuilder().setAction("todo.changeDue").setTodoChangeDue(wanted)))
 
+    private fun timestampMs(value: com.google.protobuf.Timestamp): Long = value.seconds * 1000 + value.nanos / 1_000_000
+
     private fun previousDateOf(due: ChatTodoChangeDue): String {
         if (due.previousDueDate.isNotBlank()) return due.previousDueDate
         if (!due.hasPreviousDueAt()) return ""
-        return Instant.ofEpochMilli(due.previousDueAt.toEpochMs()).atZone(ZoneId.of("Asia/Taipei")).toLocalDate().toString()
+        return Instant.ofEpochMilli(timestampMs(due.previousDueAt)).atZone(ZoneId.of("Asia/Taipei")).toLocalDate().toString()
     }
 
     private fun wantedNote(due: ChatTodoChangeDue): String {
