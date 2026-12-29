@@ -440,6 +440,7 @@ describe("全域每日上限（不是每 workspace）", () => {
     const raw = JSON.stringify(health.body);
     expect(raw).not.toContain("SONIOX_API_KEY");
     expect(raw).not.toContain("OPENKODO_API_KEY");
+    expect(raw).not.toContain("COMMANDCODE_API_KEY");
     expect(raw).not.toContain("GEMINI_API_KEY");
   });
 
