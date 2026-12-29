@@ -126,11 +126,11 @@ class DraftSession(
     val state = ui.stateId
     var tab by mutableStateOf(
         when {
-            ui.stateId == T1StateId.D13 || ui.stateId == T1StateId.D13F || ui.stateId == T1StateId.D13N -> DraftTab.Meddic
+            ui.stateId == T1StateId.D13 || ui.stateId == T1StateId.D13F || ui.stateId == T1StateId.D13N -> DraftTab.Summary
             ui.stateId in setOf(T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5A, T1StateId.D5X, T1StateId.D6) -> DraftTab.Todo
             ui.stateId in setOf(T1StateId.D7, T1StateId.D7G, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R) -> DraftTab.Mail
             ui.stateId in setOf(T1StateId.D11, T1StateId.D11T, T1StateId.D11G, T1StateId.D11W, T1StateId.D11A, T1StateId.D11V, T1StateId.D11F, T1StateId.D11E, T1StateId.D11S, T1StateId.D11N, T1StateId.D11P, T1StateId.D11Q, T1StateId.D11D) -> DraftTab.Transcript
-            else -> ui.tab
+            else -> resolveDraftTab(ui.tab, ui.draft?.remoteOnly == true)
         },
     )
     var fillOpen by mutableStateOf<String?>(
@@ -326,7 +326,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
     val tabSwitch = remember { mutableStateOf<((DraftTab) -> Unit)?>(null) }
     LaunchedEffect(ui.sendStage) { session.sendStage = ui.sendStage }
     LaunchedEffect(ui.tab, draft.remoteOnly) {
-        session.tab = if (draft.remoteOnly && ui.tab == DraftTab.Transcript) DraftTab.Summary else ui.tab
+        session.tab = resolveDraftTab(ui.tab, draft.remoteOnly)
     }
     LaunchedEffect(ui.mailMode) { session.mailMode = ui.mailMode }
     LaunchedEffect(ui.notice) {
@@ -666,7 +666,7 @@ private fun DraftTabs(
 ) {
     // 數量不進標籤：件數改放在待辦內容標題，分頁只留名稱，選中只換顏色與底線。
     // 換手機（同步草稿且本機無場次）：沒有本機逐字稿，整頁不提供逐字稿分頁。
-    val tabs = DraftTab.entries.filter { it != DraftTab.Transcript || !draft.remoteOnly }.map { it to it.title }
+    val tabs = visibleDraftTabs(draft.remoteOnly).map { it to it.title }
     Row(
         Modifier
             .fillMaxWidth()
@@ -715,7 +715,7 @@ private fun TabContent(
     actions: T1Actions,
     onSwitchReady: ((DraftTab) -> Unit) -> Unit,
 ) {
-    val tabs = DraftTab.entries.filter { it != DraftTab.Transcript || !draft.remoteOnly }
+    val tabs = visibleDraftTabs(draft.remoteOnly)
     val reduced = LocalMissyReducedMotion.current
     val keyboardOpen = LocalMissyImeVisible.current
     val scope = rememberCoroutineScope()
@@ -769,7 +769,7 @@ private fun TabContent(
     }
 
     fun settleFrom(velocity: Float) {
-        val index = tabs.indexOf(session.tab)
+        val index = tabs.indexOf(session.tab).coerceAtLeast(0)
         val threshold = width * 0.22f
         val direction = when {
             shift < -threshold || (velocity < -fling && shift < -24f) -> 1
@@ -836,8 +836,7 @@ private fun TabContent(
                 .testTag("draft-tab-content"),
         ) {
             when (session.tab) {
-                DraftTab.Summary -> SummaryTab(ui, draft, session, actions)
-                DraftTab.Meddic -> MeddicTab(ui, draft, session, actions)
+                DraftTab.Summary, DraftTab.Meddic -> SummaryTab(ui, draft, session, actions)
                 DraftTab.Todo -> TodoTab(ui, draft, session, actions)
                 DraftTab.Mail -> MailTab(ui, draft, session, actions)
                 DraftTab.Transcript ->
@@ -874,24 +873,37 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
         T1Text(draft.summary.conclusion, MissyType.titleCard, MissyColors.textInverse)
     }
     DraftProgressSection(draft.draftId, draft.progress, ui.sync.online && !ui.dealProgressBusy, ui.sync.online, actions)
-    Spacer(Modifier.height(MissySpacing.x16))
-    val total = draft.framework.facets.size
-    val basis = facetBasis(draft)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(MissyRadii.card))
-            .clickable(role = Role.Button) { session.tab = DraftTab.Meddic }
-            .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
-            .background(MissyColors.raised)
-            .padding(MissySpacing.cardPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-    ) {
-        T1Text(draft.framework.name, MissyType.titleRow)
-        T1Text("${basis.covered}／$total 有依據", MissyType.label, modifier = Modifier.weight(1f))
-        Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+    val summaryPendingIds = draft.summary.points.mapNotNull { it.pendingId }.toSet()
+    var seenOpenPendingIds by remember(draft.draftId) { mutableStateOf(emptySet<String>()) }
+    val currentlyOpenUnlinked = draft.pending
+        .filter { it.id !in summaryPendingIds && it.status == PendingStatus.PENDING_STATUS_OPEN }
+        .map { it.id }
+        .toSet()
+    LaunchedEffect(currentlyOpenUnlinked) {
+        if (currentlyOpenUnlinked.isNotEmpty() && !seenOpenPendingIds.containsAll(currentlyOpenUnlinked)) {
+            seenOpenPendingIds = seenOpenPendingIds + currentlyOpenUnlinked
+        }
     }
+    val visibleUnlinkedPending = draft.pending.filter { pending ->
+        pending.id !in summaryPendingIds && (
+            pending.status == PendingStatus.PENDING_STATUS_OPEN ||
+                pending.id in seenOpenPendingIds ||
+                session.fillOpen == pending.id ||
+                draft.pendingSync[pending.id]?.state?.let { it != MutationSyncStateUi.SYNCED } == true
+            )
+    }
+    val confirmed = confirmedFacetsOf(draft)
+    if (confirmed.isNotEmpty()) {
+        Spacer(Modifier.height(MissySpacing.x16))
+        DraftConfirmedFacetsSection(
+            ui = ui,
+            draft = draft,
+            session = session,
+            actions = actions,
+            shownPendingIds = summaryPendingIds + visibleUnlinkedPending.map { it.id }.toSet(),
+        )
+    }
+    DraftUnlinkedPendingSection(ui, draft, session, actions, visibleUnlinkedPending)
     SectionLabel("重點")
     Column(
         Modifier
@@ -929,201 +941,6 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
         ) {
             T1Text("Missy 建議", MissyType.micro)
             Body(suggestion)
-        }
-    }
-}
-
-private fun facetTone(facet: FacetView, draft: DraftView): EvidenceTone {
-    val pending = draft.pending.firstOrNull { it.id == facet.pendingId }
-    return when (facetState(facet.status, facet.pendingId != null, pending?.status, facet.note, pending?.answeredWith)) {
-        MeddicState.CONFIRMED, MeddicState.EVIDENCE -> EvidenceTone.Pen
-        MeddicState.MANUAL -> EvidenceTone.Manual
-        MeddicState.NEEDS_REVIEW -> EvidenceTone.Pending
-        MeddicState.GAP -> EvidenceTone.Gap
-    }
-}
-
-/** 摘要與 MEDDIC 共用同一份判斷：進度條畫的 tones 與「N／6 有依據」的 covered 出自同一張清單。 */
-private class FacetBasis(val tones: List<EvidenceTone>, val covered: Int)
-
-/**
- * MEDDIC 六個有字的格子：M E D D I C。
- * 有依據＝實心（客戶原話 pen、你補的墨色）＋白勾；待確認＝highlighter 底加描邊＋問號；缺口＝虛線空心。
- * 顏色之外，填色與勾／問號／虛線三種形狀也分得出來；點一格會捲到那一張卡。
- */
-@Composable
-private fun FacetCells(facets: List<FacetView>, tones: List<EvidenceTone>, onPick: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-    ) {
-        facets.forEachIndexed { index, facet ->
-            val tone = tones.getOrNull(index) ?: EvidenceTone.Gap
-            val shape = RoundedCornerShape(MissyRadii.chip)
-            val (fill, ink) = when (tone) {
-                EvidenceTone.Pen -> MissyColors.pen to MissyColors.textInverse
-                EvidenceTone.Manual -> MissyColors.textPrimary to MissyColors.textInverse
-                EvidenceTone.Pending -> MissyColors.highlighterTint to MissyColors.highlighterText
-                EvidenceTone.Gap -> MissyColors.raised to MissyColors.textSecondary
-            }
-            val state = when (tone) {
-                EvidenceTone.Pen, EvidenceTone.Manual -> "有依據"
-                EvidenceTone.Pending -> "待確認"
-                EvidenceTone.Gap -> "沒有依據"
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = MissySizes.minTouch)
-                    .clip(shape)
-                    .background(fill)
-                    .then(
-                        when (tone) {
-                            EvidenceTone.Pending -> Modifier.border(
-                                MissyBorders.emphasis,
-                                MissyColors.highlighterText.copy(alpha = 0.6f),
-                                shape,
-                            )
-                            EvidenceTone.Gap -> Modifier.missyDashedBorder(MissyColors.borderUi, cornerRadius = MissyRadii.chip)
-                            else -> Modifier
-                        },
-                    )
-                    .clickable(role = Role.Button, onClick = { onPick(index) })
-                    .semantics { contentDescription = "${facet.key.take(1)} ${facet.label}，$state" }
-                    .padding(vertical = MissySpacing.x8, horizontal = MissySpacing.x4),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                T1Text(facet.key.take(1), MissyType.titleRow, ink)
-                when (tone) {
-                    EvidenceTone.Pen, EvidenceTone.Manual ->
-                        Icon(Icons.Rounded.Check, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
-                    EvidenceTone.Pending -> T1Text("?", MissyType.micro, ink)
-                    EvidenceTone.Gap -> Box(Modifier.height(14.dp))
-                }
-            }
-        }
-    }
-}
-
-private fun facetBasis(draft: DraftView): FacetBasis {
-    val tones = draft.framework.facets.map { facetTone(it, draft) }
-    return FacetBasis(
-        tones = tones,
-        covered = tones.count { it == EvidenceTone.Pen || it == EvidenceTone.Manual },
-    )
-}
-
-@Composable
-private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Actions) {
-    val facets = draft.framework.facets
-    val basis = facetBasis(draft)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-        T1Text("${basis.covered}／${facets.size} 有依據", MissyType.label)
-    }
-    Spacer(Modifier.height(MissySpacing.x8))
-    val scope = rememberCoroutineScope()
-    val reveals = remember(facets.size) { List(facets.size) { BringIntoViewRequester() } }
-    // 沒網路或這一題還有動作在路上時試著右滑：只閃一下離線圖示，不送、不排隊（票 #109）。
-    var offlineFlash by remember { mutableStateOf(false) }
-    LaunchedEffect(offlineFlash) {
-        if (offlineFlash) {
-            kotlinx.coroutines.delay(700)
-            offlineFlash = false
-        }
-    }
-    FacetCells(facets, basis.tones) { index ->
-        scope.launch {
-            reveals.getOrNull(index)?.bringIntoView()
-        }
-    }
-    Spacer(Modifier.height(MissySpacing.x12))
-    facets.forEachIndexed { index, facet ->
-        val pendingId = facet.pendingId
-        val pending = pendingId?.let { id -> draft.pending.firstOrNull { it.id == id } }
-        val canAnswer = pending?.status == PendingStatus.PENDING_STATUS_OPEN
-        val statement = pendingId?.takeIf { canAnswer }?.let { draft.confirmableStatements[it] }
-        // 能不能確認只問資料層那一個答案：亮著就不能是「滑了沒反應」。
-        val confirm = pendingId?.let { draft.pendingActions[it] } ?: PendingAnswerAvailability.None
-        // 右滑只給「確認無誤」（票 #372：右滑是同意）；「補答」要打字，點待查列，讀屏另有自訂動作。
-        val onRight: (() -> Unit)? = if (statement != null && pendingId != null) {
-            {
-                actions.confirmPending(pendingId)
-                session.fillOpen = null
-            }
-        } else {
-            null
-        }
-        val answer: List<CustomAccessibilityAction> = if (pendingId != null && canAnswer) {
-            listOf(
-                CustomAccessibilityAction("補答") {
-                    session.tab = DraftTab.Meddic
-                    session.fillOpen = pendingId
-                    true
-                },
-            )
-        } else {
-            emptyList()
-        }
-        Box {
-            SwipeCard(
-                rightLabel = if (onRight != null) "確認無誤" else null,
-                onRight = onRight,
-                extraActions = answer,
-                nudge = actions.swipeNudge("facet"),
-                // 確認無誤是連網送出：不行的時候手勢拉不動、鬆手回彈。
-                rightBlocked = statement != null && !confirm.confirm,
-                onGestureBlocked = { offlineFlash = true },
-                // 手勢與 TalkBack 自訂動作是同一個入口：同一個標記列舉，按得到就要跟資料層同一個答案。
-                tag = pendingId?.let { "pending-action-swipe:$it" },
-                modifier = Modifier
-                    .padding(bottom = MissySpacing.x12)
-                    .bringIntoViewRequester(reveals[index]),
-                corner = MissyRadii.row,
-            ) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(MissyRadii.row))
-                        .background(MissyColors.raised)
-                        .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.row))
-                        .padding(MissySpacing.x12),
-                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                        T1Text(facet.key.take(1), MissyType.titleCard, MissyColors.textPrimary)
-                        T1Text(facet.label, MissyType.label, modifier = Modifier.weight(1f).swipeCardActions())
-                        if (facet.status == FacetEvidenceStatus.FACET_EVIDENCE_STATUS_CONFIRMED) {
-                            Chip("已確認", MissyColors.sunken, MissyColors.textPrimary)
-                        }
-                    }
-                    if (facet.point.isNotBlank()) Body(facet.point)
-                    if (!draft.remoteOnly) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-                            facet.timecodes.forEachIndexed { index, stamp ->
-                                TimecodeChip(stamp) { openSource(facet.sourceRefs.getOrNull(index), stamp, facet.point, draft, session, actions) }
-                            }
-                        }
-                    }
-                    // 展開時由輸入框顯示一次；收合時才在這裡補給使用者看。
-                    if (statement != null && statement.trim() != facet.point.trim() && session.fillOpen != pendingId) {
-                        ConfirmSentenceBlock(statement)
-                    }
-                    if (pendingId != null) {
-                        val pending = draft.pending.firstOrNull { it.id == pendingId }
-                        if (pending != null) PendingBlock(pending, facet.point, ui, session, actions, confirmBySwipe = statement != null)
-                    }
-                }
-            }
-            // 沒網路時試著滑：只閃一下圖示，不加說明文字。
-            androidx.compose.animation.AnimatedVisibility(
-                visible = offlineFlash,
-                modifier = Modifier.align(Alignment.TopEnd).padding(MissySpacing.x8),
-                enter = androidx.compose.animation.fadeIn(),
-                exit = androidx.compose.animation.fadeOut(),
-            ) {
-                OfflineFlashIcon()
-            }
         }
     }
 }

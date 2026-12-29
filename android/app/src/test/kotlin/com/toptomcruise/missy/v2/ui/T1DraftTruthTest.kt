@@ -61,19 +61,15 @@ class T1DraftTruthTest {
                 facet("E", "預算決策者", FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE),
                 facet("D1", "決策標準", FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE),
                 facet("D2", "決策流程", FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE),
-                // 識別痛點、擁護者完全沒有內容：進度條留空，數字也不能算。
+                // 識別痛點、擁護者完全沒有內容：不能出現在「這場確認了」。
                 facet("I", "痛點", FacetEvidenceStatus.FACET_EVIDENCE_STATUS_UNSPECIFIED, point = ""),
                 facet("C", "支持者", FacetEvidenceStatus.FACET_EVIDENCE_STATUS_UNSPECIFIED, point = ""),
             ),
         )
-        var ui by mutableStateOf(catalogUi(T1StateId.D2).copy(draft = draft))
+        val ui = catalogUi(T1StateId.D2).copy(draft = draft)
         compose.setContent { MissyTheme { DraftScreen(ui, NoActions) } }
         compose.waitForIdle()
-        assertBasisCount("4／6 有依據")
-
-        ui = catalogUi(T1StateId.D13).copy(draft = draft)
-        compose.waitForIdle()
-        assertBasisCount("4／6 有依據")
+        assertConfirmedLine("這場確認了：量化指標、預算決策者、決策標準、決策流程")
     }
 
     @Test
@@ -93,11 +89,9 @@ class T1DraftTruthTest {
         // 「不用再問」「這場沒談到」都只是結束這一題，沒有多出任何依據。
         listOf(PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN, PendingStatus.PENDING_STATUS_NOT_DISCUSSED).forEach { status ->
             val draft = base.copy(pending = base.pending.map { if (it.id == "q1") it.copy(status = status) else it })
-            listOf(T1StateId.D2, T1StateId.D13).forEach { tab ->
-                ui = catalogUi(tab).copy(draft = draft)
-                compose.waitForIdle()
-                assertBasisCount("5／6 有依據")
-            }
+            ui = catalogUi(T1StateId.D2).copy(draft = draft)
+            compose.waitForIdle()
+            assertConfirmedLine("這場確認了：預算決策者、決策標準、決策流程、痛點、支持者")
         }
     }
 
@@ -131,9 +125,9 @@ class T1DraftTruthTest {
         }
     }
 
-    private fun assertBasisCount(expected: String) {
+    private fun assertConfirmedLine(expected: String) {
         compose.onAllNodes(hasNormalized(expected)).assertCountEquals(1)
-        compose.onAllNodes(hasNormalized("6／6 有依據")).assertCountEquals(0)
+        compose.onAllNodes(hasNormalized("MEDDIC")).assertCountEquals(0)
     }
 
     private fun hasNormalized(text: String): SemanticsMatcher =

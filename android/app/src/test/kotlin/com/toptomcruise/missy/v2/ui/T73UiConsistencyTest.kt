@@ -34,7 +34,7 @@ class T73UiConsistencyTest {
     @get:Rule
     val compose = createAndroidComposeRule<T1TestHostActivity>()
 
-    private val tabTags = DraftTab.entries.map { "draft-tab:${it.name}" }
+    private val tabTags = visibleDraftTabs(remoteOnly = false).map { "draft-tab:${it.name}" }
 
     private fun tabWidths(): Map<String, Float> =
         tabTags.associateWith { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.width }
@@ -76,11 +76,11 @@ class T73UiConsistencyTest {
         compose.waitForIdle()
 
         val initial = tabWidths()
-        assertEquals("分頁列應有五個分頁", 5, initial.size)
+        assertEquals("分頁列應有四個分頁", 4, initial.size)
         assertFalse("分頁標籤不應帶數量：${tabText("draft-tab:Todo")}", tabText("draft-tab:Todo").any { it.isDigit() })
 
         // 切換選中：每個分頁的寬度都要和原本一模一樣。
-        DraftTab.entries.forEach { tab ->
+        visibleDraftTabs(remoteOnly = false).forEach { tab ->
             compose.onNodeWithTag("draft-tab:${tab.name}").performClick()
             compose.waitForIdle()
             val now = tabWidths()

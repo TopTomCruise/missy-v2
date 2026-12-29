@@ -1220,8 +1220,7 @@ class T1JourneyTest {
         openSeededDraft()
         waitForText("客戶痛點明確")
 
-        openTab("MEDDIC")
-        waitForText("12 間門市、8 萬會員")
+        compose.onAllNodes(hasTestTag("draft-tab:Meddic")).assertCountEquals(0)
         openTab("待辦")
         waitForText("寄出會員整合方案與報價給林經理")
         openTab("信稿")
@@ -1551,31 +1550,41 @@ class T1JourneyTest {
     @Test
     fun meddicSwipeConfirmSendsTheSentenceOnScreen() {
         val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
-        val statement = statementFor(pending.pendingId)
+        val facetPoint = journey.draft.evidenceList.first { it.facetKey == "M" }.point
+        val clearedSummary = journey.draft.summary.toBuilder().clearPoints().apply {
+            journey.draft.summary.pointsList.forEach {
+                addPoints(if (it.pendingId == pending.pendingId) it.toBuilder().clearPendingId().build() else it)
+            }
+        }
         journey.seedReadyDraft()
-        journey.saveDraft(withFacetPending("M", pending.pendingId))
+        journey.saveDraft(withFacetPending("M", pending.pendingId).toBuilder().setSummary(clearedSummary).build())
         showJourney()
-        openSeededDraft(DraftTab.Meddic)
+        openSeededDraft(DraftTab.Summary)
 
         waitForText("12 間門市、8 萬會員")
-        waitForText("確認這句")
-        waitForText(statement)
+        // 卡片標題已經寫了同一句，不重複「確認這句」，直接用右滑／自訂動作確認無誤。
+        compose.onAllNodes(hasText("確認這句")).assertCountEquals(0)
         compose.onNode(hasCustomAction("確認無誤")).performCustomAccessibilityActionWithLabel("確認無誤")
         waitForText("正在送出")
 
         journey.flushMutations()
         compose.waitForIdle()
-        assertEquals(statement, journey.sentPendingAnswers().last().text)
+        assertEquals(facetPoint, journey.sentPendingAnswers().last().text)
     }
 
     @Test
     fun meddicFingerSwipeConfirmSendsTheSentenceOnScreen() {
         val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
-        val statement = statementFor(pending.pendingId)
+        val facetPoint = journey.draft.evidenceList.first { it.facetKey == "M" }.point
+        val clearedSummary = journey.draft.summary.toBuilder().clearPoints().apply {
+            journey.draft.summary.pointsList.forEach {
+                addPoints(if (it.pendingId == pending.pendingId) it.toBuilder().clearPendingId().build() else it)
+            }
+        }
         journey.seedReadyDraft()
-        journey.saveDraft(withFacetPending("M", pending.pendingId))
+        journey.saveDraft(withFacetPending("M", pending.pendingId).toBuilder().setSummary(clearedSummary).build())
         showJourney()
-        openSeededDraft(DraftTab.Meddic)
+        openSeededDraft(DraftTab.Summary)
         waitForText("12 間門市、8 萬會員")
 
         compose.swipeCard("pending-action-swipe:${pending.pendingId}", right = true)
@@ -1583,7 +1592,7 @@ class T1JourneyTest {
 
         journey.flushMutations()
         compose.waitForIdle()
-        assertEquals(statement, journey.sentPendingAnswers().last().text)
+        assertEquals(facetPoint, journey.sentPendingAnswers().last().text)
     }
 
     @Test
@@ -1597,23 +1606,25 @@ class T1JourneyTest {
         compose.onNodeWithTag("pending-open:${pending.pendingId}").performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
         compose.onAllNodes(hasText("確認無誤") and hasClickAction()).assertCountEquals(0)
-
-        openTab("MEDDIC")
-        waitForText("12 間門市、8 萬會員")
-        compose.onAllNodes(hasText("確認無誤") and hasClickAction()).assertCountEquals(0)
         compose.onAllNodes(hasText("補答") and hasClickAction()).assertCountEquals(0)
     }
 
     @Test
     fun pendingWithoutStatementOffersAnswerInputInsteadOfConfirm() {
         val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
+        val clearedSummary = journey.draft.summary.toBuilder().clearPoints().apply {
+            journey.draft.summary.pointsList.forEach {
+                addPoints(if (it.pendingId == pending.pendingId) it.toBuilder().clearPendingId().build() else it)
+            }
+        }
         journey.seedReadyDraft()
         journey.saveDraft(
             withFacetPending("M", pending.pendingId, FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING)
+                .toBuilder().setSummary(clearedSummary).build()
                 .withoutStatementFor(pending.pendingId),
         )
         showJourney()
-        openSeededDraft(DraftTab.Meddic)
+        openSeededDraft(DraftTab.Summary)
         compose.waitUntilAtLeastOneExists(hasTestTag("pending-open:${pending.pendingId}"), 5_000)
         compose.onAllNodes(hasText("確認無誤") and hasClickAction()).assertCountEquals(0)
 
@@ -1621,6 +1632,276 @@ class T1JourneyTest {
         compose.waitForIdle()
         compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
         compose.onAllNodes(hasText("確認無誤") and hasClickAction()).assertCountEquals(0)
+    }
+
+    @Test
+    fun legacyMeddicLinksAndNotificationsLandOnSummary() {
+        journey.seedReadyDraft()
+        val draftId = journey.draft.draftId
+        showJourney()
+
+        // 舊通知連到舊的 MEDDIC 分頁 -> 落在摘要，不顯示 MEDDIC 分頁。
+        presenterState.value.openDraftFromNotification(draftId, DraftTab.Meddic)
+        waitForText("客戶痛點明確")
+        assertEquals(DraftTab.Summary, presenterState.value.ui.value.tab)
+        compose.onAllNodes(hasTestTag("draft-tab:Meddic")).assertCountEquals(0)
+
+        // 直接帶舊分頁參數、商機來源、對話出處、openDraftTab/setDraftTab 都落在摘要。
+        presenterState.value.openDraftById(draftId, DraftTab.Meddic)
+        compose.waitForIdle()
+        assertEquals(DraftTab.Summary, presenterState.value.ui.value.tab)
+
+        presenterState.value.openDraftTab(DraftTab.Meddic)
+        compose.waitForIdle()
+        assertEquals(DraftTab.Summary, presenterState.value.ui.value.tab)
+
+        presenterState.value.setDraftTab(DraftTab.Meddic)
+        compose.waitForIdle()
+        assertEquals(DraftTab.Summary, presenterState.value.ui.value.tab)
+
+        presenterState.value.openMeddicSource(draftId)
+        compose.waitForIdle()
+        assertEquals(DraftTab.Summary, presenterState.value.ui.value.tab)
+
+        openChatOrigin(
+            com.toptomcruise.missy.v2.ChatSource.newBuilder()
+                .setKind(com.toptomcruise.missy.v2.ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC)
+                .setDraftId(draftId)
+                .build(),
+            presenterState.value,
+        ) { _, _ -> }
+        compose.waitForIdle()
+        assertEquals(DraftTab.Summary, presenterState.value.ui.value.tab)
+        compose.onAllNodes(hasTestTag("draft-tab:Meddic")).assertCountEquals(0)
+    }
+
+    @Test
+    fun draftRemovesMeddicTabAndShowsConfirmedLineFromFrameworkData() {
+        val quoteText = "我們今年預算抓八十萬左右"
+        val sourceRef = com.toptomcruise.missy.v2.LocalSourceRef.newBuilder()
+            .setRecordingId(journey.draft.recordingId)
+            .setStartMs(258_000L)
+            .setEndMs(266_000L)
+            .setExcerpt(quoteText)
+            .build()
+        val customDraft = journey.draft.toBuilder()
+            .setFramework(
+                com.toptomcruise.missy.v2.MeddicFramework.newBuilder()
+                    .setWorkspaceId(journey.draft.workspaceId)
+                    .setFrameworkId("bant")
+                    .setName("BANT")
+                    .setVersion(1)
+                    .addFacets(com.toptomcruise.missy.v2.MeddicFacet.newBuilder().setKey("B").setLabel("預算").setOrder(1))
+                    .addFacets(com.toptomcruise.missy.v2.MeddicFacet.newBuilder().setKey("A").setLabel("權限").setOrder(2))
+                    .addFacets(com.toptomcruise.missy.v2.MeddicFacet.newBuilder().setKey("N").setLabel("需求").setOrder(3))
+                    .addFacets(com.toptomcruise.missy.v2.MeddicFacet.newBuilder().setKey("T").setLabel("時程").setOrder(4)),
+            )
+            .clearEvidence()
+            .addEvidence(
+                com.toptomcruise.missy.v2.FacetEvidence.newBuilder()
+                    .setEvidenceId("ev_b")
+                    .setDraftId(journey.draft.draftId)
+                    .setFacetKey("B")
+                    .setStatus(FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE)
+                    .setPoint("今年預算八十萬")
+                    .addSourceRefs(sourceRef),
+            )
+            .addEvidence(
+                com.toptomcruise.missy.v2.FacetEvidence.newBuilder()
+                    .setEvidenceId("ev_a")
+                    .setDraftId(journey.draft.draftId)
+                    .setFacetKey("A")
+                    .setStatus(FacetEvidenceStatus.FACET_EVIDENCE_STATUS_CONFIRMED)
+                    .setPoint("總經理核准即可"),
+            )
+            .addEvidence(
+                com.toptomcruise.missy.v2.FacetEvidence.newBuilder()
+                    .setEvidenceId("ev_n")
+                    .setDraftId(journey.draft.draftId)
+                    .setFacetKey("N")
+                    .setStatus(FacetEvidenceStatus.FACET_EVIDENCE_STATUS_UNSPECIFIED),
+            )
+            .addEvidence(
+                com.toptomcruise.missy.v2.FacetEvidence.newBuilder()
+                    .setEvidenceId("ev_t")
+                    .setDraftId(journey.draft.draftId)
+                    .setFacetKey("T")
+                    .setStatus(FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING),
+            )
+            .build()
+        journey.seedReadyDraft()
+        journey.saveDraft(customDraft)
+        showJourney()
+        openSeededDraft()
+
+        waitForText("客戶痛點明確")
+        compose.onAllNodes(hasTestTag("draft-tab:Meddic")).assertCountEquals(0)
+        compose.onAllNodes(hasText("MEDDIC")).assertCountEquals(0)
+
+        // 預設收合，只顯示這場有確認的兩項（不含未談到的「需求」與待確認的「時程」）。
+        compose.onNodeWithTag("draft-confirmed-facets").assertExists()
+        val lineText = compose.onNodeWithTag("draft-confirmed-facets").fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("") { it.text }.replace("\u2060", "")
+        assertEquals("這場確認了：預算、權限", lineText)
+
+        // 點開看架構名稱、內容、原話與時間碼。
+        compose.onNodeWithTag("draft-confirmed-facets").performScrollTo().performClick()
+        compose.waitForIdle()
+        waitForText("BANT")
+        waitForText("今年預算八十萬")
+        waitForText("「$quoteText」")
+        waitForText("04:18")
+        waitForText("總經理核准即可")
+        waitForText("已確認")
+
+        // 再點一次收起。
+        compose.onNodeWithTag("draft-confirmed-facets").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(hasText("今年預算八十萬")).assertCountEquals(0)
+    }
+
+    @Test
+    fun draftWithNoConfirmedFacetsHidesConfirmedLine() {
+        val emptyDraft = journey.draft.toBuilder()
+            .clearEvidence()
+            .addEvidence(
+                com.toptomcruise.missy.v2.FacetEvidence.newBuilder()
+                    .setEvidenceId("ev_empty")
+                    .setDraftId(journey.draft.draftId)
+                    .setFacetKey("M")
+                    .setStatus(FacetEvidenceStatus.FACET_EVIDENCE_STATUS_UNSPECIFIED),
+            )
+            // 模型給了怪格式：狀態寫有依據但沒有內容也沒有原話，不應冒充確認了。
+            .addEvidence(
+                com.toptomcruise.missy.v2.FacetEvidence.newBuilder()
+                    .setEvidenceId("ev_blank_ev")
+                    .setDraftId(journey.draft.draftId)
+                    .setFacetKey("E")
+                    .setStatus(FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE),
+            )
+            .addEvidence(
+                com.toptomcruise.missy.v2.FacetEvidence.newBuilder()
+                    .setEvidenceId("ev_pending")
+                    .setDraftId(journey.draft.draftId)
+                    .setFacetKey("C")
+                    .setStatus(FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING),
+            )
+            .build()
+        journey.seedReadyDraft()
+        journey.saveDraft(emptyDraft)
+        showJourney()
+        openSeededDraft()
+
+        waitForText("客戶痛點明確")
+        compose.onAllNodes(hasTestTag("draft-confirmed-facets")).assertCountEquals(0)
+        compose.onAllNodes(hasText("這場確認了")).assertCountEquals(0)
+        compose.onAllNodes(hasText("這通確認了")).assertCountEquals(0)
+        compose.onAllNodes(hasText("MEDDIC")).assertCountEquals(0)
+    }
+
+    @Test
+    fun callDraftUsesCallPrefixForConfirmedFacetsLine() {
+        val base = catalogUi(T1StateId.D2)
+        val draft = base.draft!!
+        val ui = base.copy(
+            tab = DraftTab.Summary,
+            draft = draft.copy(
+                callDraft = true,
+                callLabel = CallLabelView(title = "林經理", directionLabel = "來電"),
+                framework = FrameworkView(
+                    name = "SPIN",
+                    facets = listOf(
+                        FacetView("S", "現況", "現有三家分店", emptyList(), null, FacetEvidenceStatus.FACET_EVIDENCE_STATUS_CONFIRMED),
+                        FacetView("P", "難點", "", emptyList(), null, FacetEvidenceStatus.FACET_EVIDENCE_STATUS_UNSPECIFIED),
+                    ),
+                ),
+            ),
+        )
+        compose.setContent { MissyTheme { DraftScreen(ui, NoActions) } }
+        compose.waitForIdle()
+        val lineText = compose.onNodeWithTag("draft-confirmed-facets").fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("") { it.text }.replace("\u2060", "")
+        assertEquals("這通確認了：現況", lineText)
+    }
+
+    @Test
+    fun remoteOnlyDraftHidesTranscriptTabAndConfirmedTimecodes() {
+        val base = catalogUi(T1StateId.D2)
+        val draft = base.draft!!
+        val quoteText = "總部這邊只看 POS 匯出格式"
+        val ui = base.copy(
+            tab = DraftTab.Summary,
+            draft = draft.copy(
+                remoteOnly = true,
+                framework = FrameworkView(
+                    name = "MEDDIC",
+                    facets = listOf(
+                        FacetView(
+                            "D1",
+                            "決策標準",
+                            "要能接現有 POS",
+                            listOf("04:18"),
+                            null,
+                            FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE,
+                            sourceRefs = listOf(
+                                com.toptomcruise.missy.v2.LocalSourceRef.newBuilder()
+                                    .setRecordingId("rec_1")
+                                    .setStartMs(258_000L)
+                                    .setEndMs(266_000L)
+                                    .setExcerpt(quoteText)
+                                    .build(),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        compose.setContent { MissyTheme { DraftScreen(ui, NoActions) } }
+        compose.waitForIdle()
+        compose.onAllNodes(hasTestTag("draft-tab:Meddic")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("draft-tab:Transcript")).assertCountEquals(0)
+
+        compose.onNodeWithTag("draft-confirmed-facets").performScrollTo().performClick()
+        compose.waitForIdle()
+        waitForText("「$quoteText」")
+        compose.onAllNodes(hasText("04:18") and hasClickAction()).assertCountEquals(0)
+    }
+
+    @Test
+    fun facetOnlyPendingIsStillAnswerableAndConfirmableOnSummary() {
+        val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
+        val facetPoint = journey.draft.evidenceList.first { it.facetKey == "M" }.point
+        val clearedSummary = journey.draft.summary.toBuilder().clearPoints().apply {
+            journey.draft.summary.pointsList.forEach {
+                addPoints(if (it.pendingId == pending.pendingId) it.toBuilder().clearPendingId().build() else it)
+            }
+        }
+        val draft = withFacetPending("M", pending.pendingId, FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE)
+            .toBuilder()
+            .setSummary(clearedSummary)
+            .build()
+        journey.seedReadyDraft()
+        journey.saveDraft(draft)
+        showJourney()
+        openSeededDraft(DraftTab.Summary)
+
+        // 只綁在診斷格上的待查：拿掉 MEDDIC 分頁後，摘要頁仍看得到、也能補答或右滑確認無誤。
+        compose.waitUntilAtLeastOneExists(hasTestTag("pending-action-swipe:${pending.pendingId}"), 5_000)
+        waitForText("量化指標")
+
+        // 先試「補答」展開並確認能輸入，再收合。
+        compose.onNodeWithTag("pending-open:${pending.pendingId}").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
+        compose.onNode(hasText("收合") or hasContentDescription("收合")).performClick()
+        compose.waitForIdle()
+
+        // 再用右滑／自訂動作「確認無誤」送出，並原地留著「正在送出」。
+        compose.onNode(hasCustomAction("確認無誤")).performCustomAccessibilityActionWithLabel("確認無誤")
+        waitForText("正在送出")
+
+        journey.flushMutations()
+        compose.waitForIdle()
+        assertEquals(facetPoint, journey.sentPendingAnswers().last().text)
     }
 
     @Test
@@ -4130,7 +4411,7 @@ class T1JourneyTest {
         presenterState.value.openDraftById(journey.draft.draftId, DraftTab.Summary)
         waitForText("客戶痛點明確")
 
-        DraftTab.entries.forEach { tab ->
+        visibleDraftTabs(remoteOnly = false).forEach { tab ->
             overflow.clear()
             presenterState.value.setDraftTab(tab)
             compose.waitForIdle()
@@ -4142,8 +4423,7 @@ class T1JourneyTest {
     }
 
     private fun marker(tab: DraftTab): String = when (tab) {
-        DraftTab.Summary -> "客戶痛點明確"
-        DraftTab.Meddic -> "12 間門市、8 萬會員"
+        DraftTab.Summary, DraftTab.Meddic -> "客戶痛點明確"
         DraftTab.Todo -> journey.draft.todosList.first().text
         DraftTab.Mail -> journey.draft.lettersList.first { it.channel.name == "LETTER_CHANNEL_EMAIL" }.subject
         DraftTab.Transcript -> journey.lines().first().text

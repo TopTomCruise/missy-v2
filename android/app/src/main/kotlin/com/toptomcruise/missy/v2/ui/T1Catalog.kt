@@ -461,7 +461,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         sync = sync,
         sheet = sheet,
         tab = when (id) {
-            T1StateId.D13, T1StateId.D13F, T1StateId.D13N -> DraftTab.Meddic
+            T1StateId.D13, T1StateId.D13F, T1StateId.D13N -> DraftTab.Summary
             T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5A, T1StateId.D5X, T1StateId.D6, T1StateId.D12A -> DraftTab.Todo
             T1StateId.D7, T1StateId.D7G, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R -> DraftTab.Mail
             T1StateId.D11, T1StateId.D11T, T1StateId.D11G, T1StateId.D11W, T1StateId.D11A, T1StateId.D11V, T1StateId.D11F, T1StateId.D11E, T1StateId.D11S, T1StateId.D11N, T1StateId.D11P, T1StateId.D11Q, T1StateId.D11D -> DraftTab.Transcript

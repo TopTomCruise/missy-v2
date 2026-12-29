@@ -1635,7 +1635,7 @@ class T1Presenter(
         contactEditor.runAfterGuard { openDraftByIdNow(draftId, tab) }
     }
 
-    override fun openMeddicSource(draftId: String) = openSourceDraft(draftId) { DraftTab.Meddic }
+    override fun openMeddicSource(draftId: String) = openSourceDraft(draftId) { DraftTab.Summary }
 
     // 票 #412：逐字稿在這台手機上就直接開逐字稿，否則開摘要。
     override fun openExpectedCloseSource(draftId: String) = openSourceDraft(draftId) { data ->
@@ -1689,7 +1689,7 @@ class T1Presenter(
             if (draft?.draft?.draftId != draftId) draft = null
             this.draftId.value = draftId
             data.markDraftRead(draftId)
-            _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null, openDealPickerForDraftId = draftId.takeIf { openDealPicker })
+            _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = resolveDraftTab(tab), sheet = null, sendStage = null, openDealPickerForDraftId = draftId.takeIf { openDealPicker })
         }
         if (fromNotification) history.clear()
         rebuild()
@@ -1769,7 +1769,7 @@ class T1Presenter(
     }
 
     override fun openDraftTab(tab: DraftTab) {
-        _ui.value = _ui.value.copy(tab = tab)
+        _ui.value = _ui.value.copy(tab = resolveDraftTab(tab))
     }
 
     override fun openPager() {
@@ -2896,7 +2896,7 @@ class T1Presenter(
     }
 
     override fun setDraftTab(tab: DraftTab) {
-        _ui.value = _ui.value.copy(tab = tab)
+        _ui.value = _ui.value.copy(tab = resolveDraftTab(tab))
     }
 
     override fun setMailMode(mode: MailMode) {
