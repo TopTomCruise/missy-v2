@@ -38,7 +38,7 @@ export interface ChatLookups {
   /** 依 id 直接重讀啟用中的公司資料（超過 20 則仍取得到舊出處，票 #463）。 */
   companyInfoByIds?(ids: readonly string[]): Promise<readonly CompanyInfoRecord[]>;
   /** 還沒歸品牌的會議（票 #577）。 */
-  unassigned?(): Promise<readonly UnassignedMeeting[]>;
+  unassigned?(asked: readonly string[]): Promise<readonly UnassignedMeeting[]>;
 }
 
 /** 看過紀錄的一家；`records` 是商機現況以外的筆數。 */

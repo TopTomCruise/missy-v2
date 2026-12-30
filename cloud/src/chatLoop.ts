@@ -50,7 +50,8 @@ export const CHAT_DEADLINE_MS = 240_000;
 const ROUNDS_USED_NOTE = "查詢次數用完了：現在只能呼叫 finish，照已經查到的回答，並說還缺什麼。";
 
 /** 一個選項：查到的那一筆，或按鈕上的字。 */
-export type ChatOption = { readonly card: ChatCardPick } | { readonly label: string };
+/** `picks`＝按這顆文字鈕就是指那一筆，手機照著帶回 picked。 */
+export type ChatOption = { readonly card: ChatCardPick } | { readonly label: string; readonly picks?: ChatCardPick };
 
 export type ChatAnswer = Omit<ChatPlan, "ask"> &
   ChatPicks & {
@@ -204,17 +205,41 @@ function historyReply(
 const SKIPPED_REPLY = "好，那一場先不歸。";
 
 /** 「是哪一家」：每一家都給（手機先露幾個），最可能的在前、問過的排最後；另有「先不用」。 */
-function meetingBrandOptions(context: ChatContext, likely: readonly RawOption[]): readonly ChatOption[] {
+function meetingBrandOptions(context: ChatContext, draftId: string, likely: readonly RawOption[]): readonly ChatOption[] {
   const ids = context.brands.map((brand) => brand.brandId);
   const codes = likely.flatMap((option) => ("code" in option ? [context.brands.find((_brand, at) => `b${at + 1}` === option.code)?.brandId ?? ""] : []));
   const recent = (context.recentCards ?? []).filter((card) => card.kind === "brand").map((card) => card.id);
-  const declined = new Set((context.draftAsks ?? []).map((ask) => ask.brandId));
+  const declined = new Set((context.draftAsks ?? []).flatMap((ask) => (ask.draftId === draftId ? [ask.brandId] : [])));
   const ordered = [...new Set([...codes, context.currentBrandId ?? "", ...recent, ...[...ids].reverse()])].filter((id) => ids.includes(id));
   const sorted = [...ordered.filter((id) => !declined.has(id)), ...ordered.filter((id) => declined.has(id))];
   return sorted.length === 0 ? [] : [...sorted.map((id): ChatOption => ({ card: { kind: "brand", id } })), { label: "先不用" }];
 }
 
+/** 回話整句由程式寫的時候，模型附的其他東西一併不帶。 */
+const PROGRAM_ONLY = { doneReply: "", notes: "", cards: [], total: 0, options: [], points: [], companyCitations: [] };
+
+interface ChatPass {
+  readonly result: LlmResult<ChatAnswer>;
+  /** 這一次看過還沒確認是哪一家的內容，又沒有在問、也沒歸：模型給的東西整份不能用。 */
+  readonly unconfirmed?: boolean;
+}
+
 export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<ChatAnswer>> {
+  const deadlineAt = Date.now() + CHAT_DEADLINE_MS;
+  const first = await answerPass(options, deadlineAt);
+  if (first.unconfirmed !== true || !first.result.ok) return first.result;
+  // 換一個看不到未歸會議的模型回答，拿沒確認那一場的內容回答才會是 0（票 #577 第 4 點）。
+  const { result } = await answerPass({ ...options, context: { ...options.context, acceptsDraftBrand: false } }, deadlineAt);
+  const spent = [first.result.usage, result.usage].flatMap((usage) => usage ?? []);
+  const sum = (key: keyof TokenUsage) => spent.reduce((total, usage) => total + usage[key], 0);
+  const usage = spent.length === 0 ? {} : { usage: { promptTokens: sum("promptTokens"), completionTokens: sum("completionTokens"), totalTokens: sum("totalTokens") } };
+  const { skippedDraftId } = first.result.value;
+  if (!result.ok || skippedDraftId === undefined) return { ...result, ...usage };
+  const reply = result.value.actions.length > 0 ? result.value.reply : `${SKIPPED_REPLY}${result.value.reply}`;
+  return { ok: true, value: { ...result.value, reply, skippedDraftId }, ...usage };
+}
+
+async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise<ChatPass> {
   const { llm, workspaceId, context } = options;
   const traceId = options.traceId ?? mintTraceId();
   const session = chatLookupSession(context, options.lookups);
@@ -222,7 +247,6 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const lookupTools = [...session.tools, ...meetings.tools];
   const finishSpec = meetings.finish(FINISH_TOOL);
   const system = `${chatSystemPrompt()}${meetings.prompt}`;
-  const deadlineAt = Date.now() + CHAT_DEADLINE_MS;
   const spent = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
   let reported = false;
   let failure: LlmFailure | null = null;
@@ -240,7 +264,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   // 他按的那一筆沒了：程式直接說，不問模型，也不改做別筆。
   if (picked === null) {
     const gone = { reply: GONE_REPLY, doneReply: "", notes: "", actions: [], cards: [], total: 0, options: [], points: [] };
-    return { ok: true, value: gone, usage: spent };
+    return { result: { ok: true, value: gone, usage: spent } };
   }
 
   const isQuery = (name: string): boolean => lookupTools.some((tool) => tool.spec.name === name);
@@ -366,7 +390,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const final = (guessed ? objected : (answer ?? objected)) as Record<string, unknown> | null;
   if (final === null) {
     if (failure === null) options.onDiagnostic?.(rounds >= MAX_QUERY_ROUNDS || blockedQueries > 0 || turns >= MAX_TURNS ? "query_round_limit" : "program_dropped_answer");
-    return { ok: false, failure: failure ?? SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
+    return { result: { ok: false, failure: failure ?? SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() } };
   }
   const picks = session.pick(final["cards"]);
   const targets = await session.targets([...targetCodes(final), ...(picked === undefined ? [] : [picked.code])]);
@@ -389,7 +413,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   });
   if (materialized === null) {
     options.onDiagnostic?.("program_dropped_answer");
-    return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
+    return { result: { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() } };
   }
   const { ask, program = "", after = "", ...planned } = materialized;
   const assigning = assignAction(meeting, planned.actions);
@@ -399,9 +423,12 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const readable = (words: string): string => words.replaceAll(MASKED_PHONE, "電話");
   const wanted = rawPoints(final["points"]);
   const maxPoints = final["progress"] === true ? MAX_PROGRESS_POINTS : MAX_CHAT_POINTS;
+  // 歸好的那一次只認他確認的那一家；新客戶還沒有以前的紀錄，只有這一場。
+  const confirmed = assigning === null || meeting?.kind !== "assign" ? null : { brandId: "brandId" in meeting.brand ? meeting.brand.brandId : "", meeting };
+  const read = await session.sources(wanted.flatMap((point) => point.codes));
   const sources = new Map([
-    ...(await session.sources(wanted.flatMap((point) => point.codes))),
-    ...meetings.sources(assigning === null ? null : meeting),
+    ...(confirmed === null ? read : [...read].filter(([, entry]) => confirmed.brandId !== "" && entry.brandId === confirmed.brandId)),
+    ...meetings.sources(confirmed?.meeting ?? null),
   ]);
   const points = asksMeeting === null ? sourcedPoints(wanted, sources, context, plan.actions, maxPoints) : [];
   const rawCompanyCodes = Array.isArray(final["companySources"])
@@ -451,25 +478,28 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   if (asksMeeting !== null) {
     const { draftId, brandId, question } = asksMeeting;
     const asking = {
+      ...PROGRAM_ONLY,
       reply: readable(question),
-      doneReply: "",
-      notes: "",
-      points: [],
-      options: brandId === "" ? meetingBrandOptions(context, modelOptions) : ["是", "否"].map((label) => ({ label })),
+      options:
+        brandId === ""
+          ? meetingBrandOptions(context, draftId, modelOptions)
+          : [{ label: "是", picks: { kind: "brand" as const, id: brandId } }, { label: "否" }],
       draftAsk: { draftId, brandId },
     };
-    return { ok: true, value: { ...value, ...asking }, ...usage() };
+    return { result: { ok: true, value: { ...value, ...asking }, ...usage() } };
   }
-  if (assigning !== null && meeting?.kind === "assign") {
+  if (confirmed !== null) {
     // 出自他剛確認的那一場：開頭句照查紀錄的寫法由程式寫，歸屬做沒做成由手機說。
-    const brandId = "brandId" in meeting.brand ? meeting.brand.brandId : "";
-    const told = [...brandsRead, { brandId, name: meeting.name, records: meeting.meeting.entries.length }];
-    const answer = `${historyReply(context, told, points, final["transcript"] === true, picks.cards.length)}${program}`;
-    return { ok: true, value: { ...value, reply: readable(answer), doneReply: "", notes: readable(program), options: [] }, ...usage() };
+    const told = [{ brandId: confirmed.brandId, name: confirmed.meeting.name, records: confirmed.meeting.meeting.entries.length }];
+    const answer = `${historyReply(context, told, points, final["transcript"] === true, 0)}${program}`;
+    const done = { reply: readable(answer), doneReply: "", notes: readable(program), cards: [], total: 0, options: [] };
+    return { result: { ok: true, value: { ...value, ...done }, ...usage() } };
   }
-  if (meeting?.kind === "skip") {
-    const skipped = plan.actions.length > 0 ? value.reply : `${SKIPPED_REPLY}${points.length > 0 ? value.reply : ""}`;
-    return { ok: true, value: { ...value, reply: skipped, skippedDraftId: meeting.draftId }, ...usage() };
+  // 「先不用」單獨一句：回話由程式寫。後面還接著別的事就要重答。
+  if (meeting?.kind === "skip" && plan.actions.length === 0 && points.length === 0) {
+    const skipped = { ...PROGRAM_ONLY, reply: SKIPPED_REPLY, skippedDraftId: meeting.draftId };
+    return { result: { ok: true, value: { ...value, ...skipped }, ...usage() } };
   }
-  return { ok: true, value, ...usage() };
+  const skipped = meeting?.kind === "skip" ? { skippedDraftId: meeting.draftId } : {};
+  return { result: { ok: true, value: { ...value, ...skipped }, ...usage() }, unconfirmed: meetings.exposed() };
 }

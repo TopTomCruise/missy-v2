@@ -26,6 +26,7 @@ import com.toptomcruise.missy.v2.ChatPoint
 import com.toptomcruise.missy.v2.ChatSource
 import com.toptomcruise.missy.v2.ChatSourceKind
 import com.toptomcruise.missy.v2.ChatTurnResponse
+import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
@@ -288,6 +289,41 @@ class ChatDraftBrandJourneyTest {
     }
 
     @Test
+    fun 按是_告訴雲端指的是剛問的那一家() {
+        answerYes()
+        settle { count(ASSIGNED) > 0 && !ui().missy!!.chat.busy }
+
+        val sent = api.fallback.chatCalls.last()
+        assertEquals(ChatCardKind.CHAT_CARD_KIND_BRAND, sent.picked.kind)
+        assertEquals(brand, sent.picked.id)
+    }
+
+    @Test
+    fun 復原_待辦和品牌頁不留下那一場的東西() {
+        val seeded = api.serverDrafts.getValue(DRAFT).toBuilder()
+            .addTodos(TodoCard.newBuilder().setWorkspaceId(WORKSPACE).setTodoId("td_sample").setDraftId(DRAFT).setText(TODO_TEXT))
+            .build()
+        vault.saveDraft(seeded)
+        api.serverDrafts[DRAFT] = seeded
+        val todos = vault.allTodos()
+        assertTrue("這一場要有待辦才驗得到", todos.any { it.text == TODO_TEXT })
+        val deals = repository.brandsWithDeals()
+        answerYes()
+        settle { count(ASSIGNED) > 0 && !ui().missy!!.chat.busy }
+
+        compose.onNode(button("復原")).performScrollTo().performClick()
+        settle { count("復原了，那一場還沒歸品牌。") > 0 }
+
+        assertEquals(todos, vault.allTodos())
+        assertEquals(deals, repository.brandsWithDeals())
+        assertEquals("", vault.draft(DRAFT)!!.dealId)
+        compose.runOnUiThread { presenter.value.openBrand(brand) }
+        settle { ui().screen == T1Screen.Brand }
+        assertEquals(0, count(TODO_TEXT))
+        assertEquals(0, count(PROMISE))
+    }
+
+    @Test
     fun 歸好後別處又改過_按復原不蓋掉() {
         answerYes()
         settle { count(ASSIGNED) > 0 && !ui().missy!!.chat.busy }
@@ -471,7 +507,10 @@ class ChatDraftBrandJourneyTest {
 
     private fun askPlan(guess: String): ChatTurnResponse = ChatTurnResponse.newBuilder()
         .setReply(QUESTION)
-        .addOptions(ChatOption.newBuilder().setLabel("是"))
+        .addOptions(
+            ChatOption.newBuilder().setLabel("是")
+                .setPicks(ChatCardRef.newBuilder().setKind(ChatCardKind.CHAT_CARD_KIND_BRAND).setId(guess)),
+        )
         .addOptions(ChatOption.newBuilder().setLabel("否"))
         .setDraftAsk(ChatDraftAsk.newBuilder().setDraftId(DRAFT).setBrandId(guess))
         .build()
@@ -616,6 +655,7 @@ class ChatDraftBrandJourneyTest {
         const val QUESTION = "有一場 12月15日的會議還沒歸品牌。可能是「山霧美業」嗎？"
         const val ANSWER = "查到山霧美業的紀錄。"
         const val PROMISE = "答應下週寄樣品"
+        const val TODO_TEXT = "寄紅茶樣品盒"
         const val ASSIGNED = "那一場歸到這一家了。"
     }
 }

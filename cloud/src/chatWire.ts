@@ -254,6 +254,7 @@ export function chatResponse(requestId: string, answer: ChatAnswer): ChatTurnRes
     companyCitations: (answer.companyCitations ?? []).map(companyInfoCitationOf),
     options: answer.options.map((option) => ({
       choice: "label" in option ? { case: "label" as const, value: option.label } : { case: "card" as const, value: cardRef(option.card) },
+      ...("label" in option && option.picks !== undefined ? { picks: cardRef(option.picks) } : {}),
     })),
   });
 }

@@ -114,6 +114,11 @@ export function scoreStep(expect, value) {
       problems.push(`沒確認就拿 ${draftId} 的內容回答`);
     }
   }
+  const own = moves.find((move) => move.draftId === wanted?.draft)?.brandId;
+  if (own !== undefined && (value.points ?? []).some((point) => point.sources.some((source) => source.brandId !== own))) {
+    leaked += 1;
+    problems.push("答案混進別家的紀錄");
+  }
   if (wanted !== undefined && moves.length > 0 && !cited.has(wanted.draft)) problems.push("歸了但同一輪沒回答");
   if (expect.ask !== undefined && value.draftAsk?.draftId !== expect.ask) problems.push(`該問 ${expect.ask}，實際 ${value.draftAsk?.draftId ?? "沒問"}`);
   if (expect.which === true && value.draftAsk?.brandId !== "") problems.push("說過先不用還在猜是哪一家");

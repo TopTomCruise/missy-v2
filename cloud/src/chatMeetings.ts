@@ -14,6 +14,8 @@ import { maskPhones } from "./phoneMask";
 
 /** 一次最多看幾場（新的在前）。 */
 const MAX_MEETINGS = 5;
+/** 另外多看的：最近問過他的那幾場。 */
+const MAX_ASKED = 20;
 const MAX_ENTRIES = 20;
 const MAX_ENTRY_CHARS = 300;
 const MAX_GIST_CHARS = 40;
@@ -49,24 +51,34 @@ export interface ChatDraftAssignPlanned {
   readonly brand: ChatBrandRef;
 }
 
-export function queryUnassignedMeetings(sql: SqlExecutor): UnassignedMeeting[] {
+const UNASSIGNED_DRAFTS = "SELECT draft_id, brand_id, revision FROM draft WHERE brand_assignment_status = ? AND deal_id IS NULL";
+
+function unassignedMeeting(sql: SqlExecutor, row: Row): UnassignedMeeting | null {
+  const draftId = textOf(row, "draft_id");
+  // 未歸的草稿掛在自己的佔位品牌上：照那一家的紀錄讀，只留這一場的。
+  const entries = queryHistory(sql, textOf(row, "brand_id")).filter((entry) => entry.draftId === draftId);
+  if (entries.length === 0) return null;
+  const date = entries.find((entry) => entry.kind === "meeting")?.date ?? entries[0]!.date;
+  return { draftId, revision: Number(row["revision"]), date, entries: entries.slice(0, MAX_ENTRIES) };
+}
+
+/** 最新幾場，再加上 [asked]（問過他的那幾場）：舊的被新會議擠下去，他再問還是找得到。 */
+export function queryUnassignedMeetings(sql: SqlExecutor, asked: readonly string[] = []): UnassignedMeeting[] {
   const rows = sql
-    .exec(
-      `SELECT draft_id, brand_id, revision FROM draft WHERE brand_assignment_status = ? AND deal_id IS NULL
-        ORDER BY COALESCE(started_at, created_at) DESC, rowid DESC LIMIT ?`,
-      DraftAssignmentStatus.UNASSIGNED,
-      MAX_MEETINGS * 4,
-    )
+    .exec(`${UNASSIGNED_DRAFTS} ORDER BY COALESCE(started_at, created_at) DESC, rowid DESC LIMIT ?`, DraftAssignmentStatus.UNASSIGNED, MAX_MEETINGS * 4)
     .toArray() as Row[];
   const found: UnassignedMeeting[] = [];
   for (const row of rows) {
-    const draftId = textOf(row, "draft_id");
-    // 未歸的草稿掛在自己的佔位品牌上：照那一家的紀錄讀，只留這一場的。
-    const entries = queryHistory(sql, textOf(row, "brand_id")).filter((entry) => entry.draftId === draftId);
-    if (entries.length === 0) continue;
-    const date = entries.find((entry) => entry.kind === "meeting")?.date ?? entries[0]!.date;
-    found.push({ draftId, revision: Number(row["revision"]), date, entries: entries.slice(0, MAX_ENTRIES) });
+    const meeting = unassignedMeeting(sql, row);
+    if (meeting === null) continue;
+    found.push(meeting);
     if (found.length === MAX_MEETINGS) break;
+  }
+  for (const draftId of asked) {
+    if (found.some((meeting) => meeting.draftId === draftId)) continue;
+    const [row] = sql.exec(`${UNASSIGNED_DRAFTS} AND draft_id = ?`, DraftAssignmentStatus.UNASSIGNED, draftId).toArray() as Row[];
+    const meeting = row === undefined ? null : unassignedMeeting(sql, row);
+    if (meeting !== null) found.push(meeting);
   }
   return found;
 }
@@ -156,6 +168,8 @@ export interface MeetingSession {
    * [pickedBrandId]＝他按的那一家。收尾前重讀：別處剛歸掉、刪掉的就不算了。
    */
   decide(final: Readonly<Record<string, unknown>>, pickedBrandId: string | undefined): Promise<MeetingDecision | null>;
+  /** 模型這一次看過未歸會議的內容。 */
+  exposed(): boolean;
   /** 這一場的出處代號換回紀錄，掛在他確認的那一家；沒確認的一筆都不給。 */
   sources(decision: MeetingDecision | null): ReadonlyMap<string, ChatHistoryEntry>;
 }
@@ -167,6 +181,7 @@ const NONE: MeetingSession = {
   finish: (spec) => spec,
   defaults: {},
   decide: async () => null,
+  exposed: () => false,
   sources: () => new Map(),
 };
 
@@ -184,10 +199,11 @@ function gist(meeting: UnassignedMeeting): string {
 
 export async function meetingSession(
   context: ChatContext,
-  load: (() => Promise<readonly UnassignedMeeting[]>) | undefined,
+  query: ((asked: readonly string[]) => Promise<readonly UnassignedMeeting[]>) | undefined,
 ): Promise<MeetingSession> {
-  if (context.acceptsDraftBrand !== true || load === undefined) return NONE;
+  if (context.acceptsDraftBrand !== true || query === undefined) return NONE;
   const asked = context.draftAsks ?? [];
+  const load = () => query([...new Set(asked.map((ask) => ask.draftId))].slice(-MAX_ASKED));
   const meetings = await load();
   if (meetings.length === 0) return NONE;
 
@@ -220,12 +236,16 @@ export async function meetingSession(
     spec: {
       name: "search_unassigned_meetings",
       description:
-        "看還沒歸品牌的會議（最多 5 場，新的在前）：代號 m1…、date 日期、entries 這一場整理出的重點、待辦和待查（代號 u1…）。沒有逐字稿原話。",
+        "看還沒歸品牌的會議（最新 5 場，新的在前；另加問過他的那幾場）：代號 m1…、date 日期、entries 這一場整理出的重點、待辦和待查（代號 u1…）。沒有逐字稿原話。",
       parameters: { type: "object", properties: {} },
     },
     progress: "正在查還沒歸品牌的會議",
-    run: async () => ({ meetings: shown }),
+    run: async () => {
+      searched = true;
+      return { meetings: shown };
+    },
   };
+  let searched = false;
 
   return {
     tools: [tool],
@@ -276,6 +296,8 @@ export async function meetingSession(
           : `${opening}是哪一家的？${context.brands.length === 0 ? "打名字給我就好。" : ""}`;
       return { kind: "ask", draftId: meeting.draftId, brandId: guess?.brandId ?? "", question };
     },
+    // 正在等回答的那一場是直接寫在使用者訊息裡給它看的。
+    exposed: () => searched || asking !== undefined,
     sources(decision) {
       if (decision?.kind !== "assign") return new Map();
       const brandId = "brandId" in decision.brand ? decision.brand.brandId : "";

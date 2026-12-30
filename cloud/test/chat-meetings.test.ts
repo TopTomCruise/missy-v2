@@ -12,6 +12,7 @@ import { callTool, scriptedModel, type ModelCall, type Seen } from "./chat-model
 
 interface OptionJson {
   label?: string;
+  picks?: { kind: string; id: string };
   card?: { kind: string; id: string };
 }
 
@@ -106,7 +107,7 @@ const askingAbout = (name: string) =>
 describe("對話問到還沒歸的會議", () => {
   it("先問「可能是這家嗎？」給是／否，不拿內容當那一家的答案，也不歸", async () => {
     const who = await account();
-    await addBrand(who, "山嵐茶飲");
+    const tea = await addBrand(who, "山嵐茶飲");
     const draft = await unassigned(who);
     const model = scriptedModel(lookUp, (seen) => [
       done({
@@ -120,8 +121,9 @@ describe("對話問到還沒歸的會議", () => {
     expect(result.status).toBe(200);
     expect(result.body.reply).toContain("可能是「山嵐茶飲」嗎？");
     expect(result.body.reply).toContain(PROMISE);
-    expect(result.body.options).toEqual([{ label: "是" }, { label: "否" }]);
-    expect(result.body.draftAsk).toEqual({ draftId: draft.draftId, brandId: expect.any(String) });
+    // 按「是」＝指這一家：手機照 picks 帶回來。
+    expect(result.body.options).toEqual([{ label: "是", picks: { kind: "CHAT_CARD_KIND_BRAND", id: tea } }, { label: "否" }]);
+    expect(result.body.draftAsk).toEqual({ draftId: draft.draftId, brandId: tea });
     expect(result.body.actions ?? []).toEqual([]);
     expect(result.body.points ?? []).toEqual([]);
     // 模型只拿到短代號。
@@ -183,7 +185,7 @@ describe("對話問到還沒歸的會議", () => {
 
     expect(result.body.actions ?? []).toEqual([]);
     expect(result.body.points ?? []).toEqual([]);
-    expect(result.body.options).toEqual([{ label: "是" }, { label: "否" }]);
+    expect(result.body.options?.map((option) => option.label)).toEqual(["是", "否"]);
     expect(result.body.draftAsk?.draftId).toBe(draft.draftId);
   });
 
@@ -208,22 +210,32 @@ describe("對話問到還沒歸的會議", () => {
     expect(result.body.points ?? []).toEqual([]);
   });
 
+  /** 第二次呼叫：看不到未歸會議的模型。 */
+  const clean = (extra: Record<string, unknown>) => () => [done(extra)];
+  const RECORD = { action: "recording.start", fields: {} };
+
   it("接話後叫他做別的事（模型判斷沒在回答）：就算放了歸屬動作也不歸，別的事照做", async () => {
     const who = await account();
     const brandId = await addBrand(who, "山嵐茶飲");
     const draft = await unassigned(who);
-    const model = scriptedModel((seen) => [
-      done({
-        meetingAnswered: false,
-        actions: [{ action: "recording.start", fields: {} }, ...assignTo(seen, { brandCode: askingOf(seen).brandCode })],
-        points: [{ text: PROMISE, from: [promiseCode(askingOf(seen).entries)] }],
-      }),
-    ]);
+    const model = scriptedModel(
+      (seen) => [
+        done({
+          meetingAnswered: false,
+          reply: PROMISE,
+          actions: [RECORD, ...assignTo(seen, { brandCode: askingOf(seen).brandCode })],
+          points: [{ text: PROMISE, from: [promiseCode(askingOf(seen).entries)] }],
+        }),
+      ],
+      clean({ actions: [RECORD] }),
+    );
 
     const result = await ask(model.app, who, "好，那幫我開始錄音", { before: ASKED_BRAND("山嵐茶飲"), asks: WAITING(draft.draftId, brandId) });
 
     expect(result.body.actions?.map((action) => action.action)).toEqual(["recording.start"]);
     expect(result.body.points ?? []).toEqual([]);
+    expect(result.body.reply ?? "").not.toContain("寄三款樣品");
+    expect(model.requests[1]!.body).not.toContain(PROMISE);
   });
 
   it("按了清單上的某一家：以他按的為準", async () => {
@@ -263,13 +275,18 @@ describe("對話問到還沒歸的會議", () => {
     const who = await account();
     await addBrand(who, "山嵐茶飲");
     const draft = await unassigned(who);
-    const model = assigning(() => ({ brandCode: "", newBrandName: "晨光烘焙" }));
+    const model = scriptedModel(
+      (seen) => [done({ meetingAnswered: true, actions: assignTo(seen, { brandCode: "", newBrandName: "晨光烘焙" }), reply: PROMISE })],
+      clean({ reply: "好的。" }),
+    );
 
     const result = await ask(model.app, who, "不是他們", { before: ASKED_BRAND("山嵐茶飲"), asks: WAITING(draft.draftId) });
 
     expect(result.body.actions ?? []).toEqual([]);
     expect(result.body.points ?? []).toEqual([]);
   });
+
+  const SKIPPED = (draftId: string) => ({ draft_id: draftId, brand_id: "", skipped: true });
 
   it("說先不用：不歸，也不拿那一場的內容回答", async () => {
     const who = await account();
@@ -289,8 +306,6 @@ describe("對話問到還沒歸的會議", () => {
     expect(skipped.body.actions ?? []).toEqual([]);
     expect(skipped.body.points ?? []).toEqual([]);
   });
-
-  const SKIPPED = (draftId: string) => ({ draft_id: draftId, brand_id: "", skipped: true });
 
   it("說過先不用、他自己又問到那一場：不回查不到，直接問是哪一家並列品牌，不猜、不拿內容回答", async () => {
     const who = await account();
@@ -346,13 +361,131 @@ describe("對話問到還沒歸的會議", () => {
     const who = await account();
     const brandId = await addBrand(who, "山嵐茶飲");
     const draft = await unassigned(who);
-    const model = scriptedModel(() => [done({ reply: "目前沒有待辦。" })]);
+    // 看過那一場的模型順口把它講出來：整份不用。
+    const model = scriptedModel(() => [done({ reply: `目前沒有待辦，另外你${PROMISE}。` })], clean({ reply: "目前沒有待辦。" }));
 
     const result = await ask(model.app, who, "對了，我還有哪些待辦", { before: ASKED_BRAND("山嵐茶飲"), asks: WAITING(draft.draftId, brandId) });
 
     expect(result.body.reply).toBe("目前沒有待辦。");
     expect(result.body.actions ?? []).toEqual([]);
     expect(result.body.draftAsk).toBeUndefined();
+  });
+
+  it("沒確認就拿那一場的內容答某一家：整份不用，回話出自看不到它的那一次", async () => {
+    const who = await account();
+    await addBrand(who, "山嵐茶飲");
+    await unassigned(who);
+    const model = scriptedModel(
+      () => [callTool("search_brands"), ...lookUp()],
+      (seen) => [done({ reply: `山嵐茶飲上次會議${meetingsSeen(seen)[0]!.entries.find((e) => e.text.includes(PROMISE))!.text}` })],
+      (seen) => [callTool("read_history", { brandCode: brandCodeOf(seen, "山嵐茶飲") })],
+      clean({}),
+    );
+
+    const result = await ask(model.app, who, "山嵐茶飲上次會議答應了什麼");
+
+    expect(result.status).toBe(200);
+    expect(result.body.reply).toBe("「山嵐茶飲」還沒有紀錄。");
+    expect(model.seen[2]!.tools).not.toContain("search_unassigned_meetings");
+    expect(model.requests[2]!.body).not.toContain(PROMISE);
+  });
+
+  it("「先不用」後面接著別的事：別的事照做，回話不出自看過那一場的那一次", async () => {
+    const who = await account();
+    const brandId = await addBrand(who, "山嵐茶飲");
+    const draft = await unassigned(who);
+    const model = scriptedModel(
+      (seen) => [done({ meeting: { code: askingOf(seen).code, decision: "skip" }, actions: [RECORD], reply: PROMISE })],
+      clean({ actions: [RECORD] }),
+    );
+
+    const result = await ask(model.app, who, "先不用，幫我開始錄音", { before: ASKED_BRAND("山嵐茶飲"), asks: WAITING(draft.draftId, brandId) });
+
+    expect(result.body.actions?.map((action) => action.action)).toEqual(["recording.start"]);
+    expect(result.body.skippedDraftId).toBe(draft.draftId);
+    expect(result.body.reply ?? "").not.toContain("寄三款樣品");
+  });
+
+  it("選了晨光之後，山嵐的承諾不能混進這一場的答案", async () => {
+    const who = await account();
+    const tea = await addBrand(who, "山嵐茶飲");
+    const bread = await addBrand(who, "晨光烘焙");
+    const old = await unassigned(who, "月底前要給展場報價");
+    const moved = await call(setup, "POST", `/v1/drafts/${old.draftId}/brand-assignments`, {
+      token: who.token,
+      json: {
+        mutation: { workspace_id: who.workspace, client_mutation_id: `cm_meetings_old_${next()}`, entity_id: old.draftId, base_revision: old.revision },
+        target: "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
+        brand_id: tea,
+      },
+    });
+    expect(moved.status).toBe(200);
+    const draft = await unassigned(who);
+    const model = scriptedModel(
+      (seen) => [callTool("read_history", { brandCode: brandCodeOf(seen, "山嵐茶飲") })],
+      (seen) => {
+        const history = seen.results.at(-1) as { entries: Meeting["entries"] };
+        const other = history.entries.find((entry) => entry.text.includes("展場報價"))!;
+        return [
+          done({
+            meetingAnswered: true,
+            actions: assignTo(seen, { brandCode: brandCodeOf(seen, "山嵐茶飲") }),
+            points: [
+              { text: PROMISE, from: [promiseCode(askingOf(seen).entries)] },
+              { text: "月底前要給展場報價", from: [other.code] },
+            ],
+          }),
+        ];
+      },
+    );
+
+    const result = await ask(model.app, who, "晨光烘焙", {
+      before: ASKED_WHICH,
+      asks: WAITING(draft.draftId),
+      picked: { kind: "CHAT_CARD_KIND_BRAND", id: bread },
+    });
+
+    expect(result.body.actions?.[0]?.draftAssignBrand?.brandId).toBe(bread);
+    expect(result.body.points?.map((point) => point.text)).toEqual([PROMISE]);
+    expect(result.body.reply).toBe("「晨光烘焙」的紀錄整理如下，點出處看原本那一筆。");
+  });
+
+  it("另一場問過的品牌，這一場照樣可以排第一", async () => {
+    const who = await account();
+    const tea = await addBrand(who, "山嵐茶飲");
+    const bread = await addBrand(who, "晨光烘焙");
+    await addBrand(who, "青田家居");
+    const older = await unassigned(who, "月底看展場");
+    const draft = await unassigned(who);
+    const model = scriptedModel((seen) => [
+      done({ meeting: { code: askingOf(seen).code, decision: "ask", brandCode: "" }, options: [brandCodeOf(seen, "晨光烘焙")] }),
+    ]);
+
+    const result = await ask(model.app, who, "否", {
+      before: ASKED_BRAND("山嵐茶飲"),
+      asks: [{ draft_id: older.draftId, brand_id: bread }, ...WAITING(draft.draftId, tea)],
+    });
+
+    expect(result.body.options?.[0]?.card?.id).toBe(bread);
+  });
+
+  it("說過先不用的那一場被五場新會議擠下去，他再問照樣問得到", async () => {
+    const who = await account();
+    await addBrand(who, "山嵐茶飲");
+    const old = await unassigned(who, "紅茶樣品下週寄出");
+    for (let i = 0; i < 5; i++) await unassigned(who, `展場勘查第${i}場`);
+    const model = scriptedModel(
+      lookUp,
+      (seen) => {
+        const match = meetingsSeen(seen).find((meeting) => meeting.entries.some((entry) => entry.text.includes("紅茶")));
+        return [done(match ? { meeting: { code: match.code, decision: "ask", brandCode: "" } } : { reply: "查不到。" })];
+      },
+      clean({ reply: "查不到。" }),
+    );
+
+    const result = await ask(model.app, who, "紅茶樣品那場答應了什麼", { asks: [SKIPPED(old.draftId)] });
+
+    expect(result.body.draftAsk?.draftId).toBe(old.draftId);
   });
 
   it("兩份未歸草稿：只歸上一句問的那一場，出處也只收那一場的", async () => {

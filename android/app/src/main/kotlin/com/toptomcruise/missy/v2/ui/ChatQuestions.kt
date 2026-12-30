@@ -14,12 +14,15 @@ import org.json.JSONObject
 /**
  * 票 #436：一個選項。[card]＝某一筆（ChatCardRef 的 JSON），畫原本的卡片；
  * [pending]＝按下去由手機直接做的那一件，沒有就是替他說這句話。
+ * [picks]＝文字鈕指著的那一筆（票 #577「是」）：照樣說那句話，另外告訴雲端指的是它。
  */
-internal data class ChatChoice(val label: String, val card: String? = null, val pending: String? = null) {
-    val ref: ChatCardRef?
-        get() = card?.let { json ->
-            runCatching { ChatCardRef.newBuilder().also { ProtoJson.parseInto(json, it) }.build() }.getOrNull()
-        }
+internal data class ChatChoice(val label: String, val card: String? = null, val pending: String? = null, val picks: String? = null) {
+    val ref: ChatCardRef? get() = parseRef(card)
+    val pickedRef: ChatCardRef? get() = parseRef(picks)
+
+    private fun parseRef(json: String?): ChatCardRef? = json?.let {
+        runCatching { ChatCardRef.newBuilder().also { builder -> ProtoJson.parseInto(it, builder) }.build() }.getOrNull()
+    }
 
     companion object {
         fun of(label: String, ref: ChatCardRef, pending: String? = null) = ChatChoice(label, ProtoJson.write(ref), pending)
@@ -39,7 +42,10 @@ private val PICK_WORDS = mapOf(
 
 /** 雲端回覆裡的選項；不認得的種類（更新的雲端）就不給按。 */
 internal fun choicesIn(plan: ChatTurnResponse): List<ChatChoice> = plan.optionsList.mapNotNull { option ->
-    if (!option.hasCard()) return@mapNotNull option.label.takeIf(String::isNotBlank)?.let { ChatChoice(it) }
+    if (!option.hasCard()) {
+        val picks = if (option.hasPicks()) ProtoJson.write(option.picks) else null
+        return@mapNotNull option.label.takeIf(String::isNotBlank)?.let { ChatChoice(it, picks = picks) }
+    }
     PICK_WORDS[option.card.kind]?.let { ChatChoice.of(it, option.card) }
 }
 
@@ -56,7 +62,10 @@ internal object ChatChoices {
     fun write(choices: List<ChatChoice>, all: Boolean = false): String {
         val list = JSONArray()
         choices.take(if (all) choices.size else MAX).forEach { choice ->
-            list.put(JSONObject().put("label", choice.label).putOpt("card", choice.card).putOpt("pending", choice.pending))
+            list.put(
+                JSONObject().put("label", choice.label).putOpt("card", choice.card).putOpt("pending", choice.pending)
+                    .putOpt("picks", choice.picks),
+            )
         }
         return list.toString()
     }
@@ -69,6 +78,7 @@ internal object ChatChoices {
                 item.getString("label"),
                 item.optString("card").ifEmpty { null },
                 item.optString("pending").ifEmpty { null },
+                item.optString("picks").ifEmpty { null },
             )
         }
     }.getOrDefault(emptyList())
@@ -99,6 +109,10 @@ internal object ChatChoices {
         val question = entries.firstOrNull { it.state == ChatState.ASKED && pickId(it.id, index) == pickId } ?: return null
         return question to index
     }
+
+    /** 按的是指著某一筆的文字鈕：指的是哪一筆。 */
+    fun pickedRef(entries: List<ChatEntry>, pickId: String): ChatCardRef? =
+        picked(entries, pickId)?.let { (question, index) -> parse(question.actions).getOrNull(index)?.pickedRef }
 
     private fun turnOf(questionId: String) = "$PREFIX${key(questionId.substringBefore(':'))}_"
 

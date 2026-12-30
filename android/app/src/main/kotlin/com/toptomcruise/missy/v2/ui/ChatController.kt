@@ -405,7 +405,9 @@ internal class ChatController(
             .setAcceptsCompanyInfo(true)
             .setAcceptsDraftBrand(true)
             .addAllDraftAsks(draftBrand.asks(data, before))
-            .apply { if (ChatChoices.isPick(entry.id)) entry.card?.let { cardRef(it, 0) }?.let(::setPicked) }
+            .apply {
+                if (ChatChoices.isPick(entry.id)) (entry.card?.let { cardRef(it, 0) } ?: ChatChoices.pickedRef(data.chat.log.entries(), entry.id))?.let(::setPicked)
+            }
             .build()
     }
 

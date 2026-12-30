@@ -248,6 +248,8 @@ message ChatOption {
     ChatCardRef card = 1; // 某一筆：手機畫原本的卡片
     string label = 2; // 其他（日期、要不要、哪一種）：按鈕上的字，也是他說的話
   }
+  // 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+  ChatCardRef picks = 3;
 }
 
 // 重點出自哪一種紀錄（票 #421）。
