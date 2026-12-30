@@ -27,6 +27,7 @@ internal class ChatLines(
     private val watches: WatchController,
     private val profile: ChatProfile,
     private val companyInfo: ChatCompanyInfo,
+    private val draftBrand: ChatDraftBrand,
     private val working: Set<String>,
 ) {
     /** 要畫的那幾筆紀錄和它們的畫面。 */
@@ -138,7 +139,8 @@ internal class ChatLines(
         )
     }
 
-    private fun childLabel(entry: ChatEntry): String? = contacts.label(entry) ?: deals.label(entry) ?: todos.label(entry)
+    private fun childLabel(entry: ChatEntry): String? =
+        contacts.label(entry) ?: deals.label(entry) ?: todos.label(entry) ?: draftBrand.retryLabel(entry)
 
     /** 改名卡下面那顆鈕；null＝沒有要他做的事。 */
     fun renameLabel(entry: ChatEntry): String? = when (entry.state) {
@@ -167,6 +169,8 @@ internal class ChatLines(
                 else -> null
             },
             canUndo = row != null && when (entry.state) {
+                // 雲端守版本：那一場之後改過就不復原。
+                ChatState.DRAFT_ASSIGNED -> true
                 ChatState.CREATED -> data.chat.brandUnused(id)
                 // 名稱還是這次改成的那個、之後也沒再改過（改回同名也算改過）。
                 ChatState.RENAMED -> ChatRename.parse(entry.actions)?.let { brandNames.seen(id) == BrandSeen(it.to, it.base + 1) } == true
@@ -176,7 +180,7 @@ internal class ChatLines(
     }
 
     private companion object {
-        val MARKS = setOf(ChatState.CONTACT_SENDING, ChatState.DEAL_SENDING, ChatState.TODO_SENDING)
+        val MARKS = setOf(ChatState.CONTACT_SENDING, ChatState.DEAL_SENDING, ChatState.TODO_SENDING, ChatState.DRAFT_SENDING)
     }
 }
 

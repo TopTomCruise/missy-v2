@@ -144,6 +144,8 @@ class DealFakeCloud(
     var onAssignComputed: (() -> Unit)? = null
     /** 改選品牌已套用但回應還沒回來：模擬慢網路時使用者又按了一次。 */
     var brandAssignGate: CompletableDeferred<Unit>? = null
+    /** 票 #577：不列出的備用品牌，改回它那一場就是未歸。 */
+    val unlistedBrandIds = mutableSetOf<String>()
     private var newDealCounter = 0
 
     /** 雲端每份草稿都帶自己的 brand_id 與 brand_display_name；替身直接照草稿回傳。 */
@@ -1508,7 +1510,13 @@ class DealFakeCloud(
         val updatedDraft = draft.toBuilder()
             .setBrandId(targetBrandId)
             .setBrandDisplayName(targetBrandName)
-            .setBrandAssignmentStatus(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+            .setBrandAssignmentStatus(
+                if (targetBrandId in unlistedBrandIds) {
+                    DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED
+                } else {
+                    DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+                },
+            )
             .setBrandAssignmentSource(DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_HUMAN)
             .setDealId(targetDeal?.dealId.orEmpty())
             .setDealShortName(targetDeal?.shortName.orEmpty())

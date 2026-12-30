@@ -37,6 +37,7 @@ private static final long serialVersionUID = 0L;
     options_ = java.util.Collections.emptyList();
     points_ = java.util.Collections.emptyList();
     companyCitations_ = java.util.Collections.emptyList();
+    skippedDraftId_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -52,6 +53,7 @@ private static final long serialVersionUID = 0L;
             com.toptomcruise.missy.v2.ChatTurnResponse.class, com.toptomcruise.missy.v2.ChatTurnResponse.Builder.class);
   }
 
+  private int bitField0_;
   public static final int REQUEST_ID_FIELD_NUMBER = 1;
   @SuppressWarnings("serial")
   private volatile java.lang.Object requestId_ = "";
@@ -552,6 +554,91 @@ private static final long serialVersionUID = 0L;
     return companyCitations_.get(index);
   }
 
+  public static final int DRAFT_ASK_FIELD_NUMBER = 11;
+  private com.toptomcruise.missy.v2.ChatDraftAsk draftAsk_;
+  /**
+   * <pre>
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+   * @return Whether the draftAsk field is set.
+   */
+  @java.lang.Override
+  public boolean hasDraftAsk() {
+    return ((bitField0_ & 0x00000001) != 0);
+  }
+  /**
+   * <pre>
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+   * @return The draftAsk.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatDraftAsk getDraftAsk() {
+    return draftAsk_ == null ? com.toptomcruise.missy.v2.ChatDraftAsk.getDefaultInstance() : draftAsk_;
+  }
+  /**
+   * <pre>
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatDraftAskOrBuilder getDraftAskOrBuilder() {
+    return draftAsk_ == null ? com.toptomcruise.missy.v2.ChatDraftAsk.getDefaultInstance() : draftAsk_;
+  }
+
+  public static final int SKIPPED_DRAFT_ID_FIELD_NUMBER = 12;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object skippedDraftId_ = "";
+  /**
+   * <pre>
+   * 他剛說這一場先不用（票 #577）：手機記下，之後不再問。
+   * </pre>
+   *
+   * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+   * @return The skippedDraftId.
+   */
+  @java.lang.Override
+  public java.lang.String getSkippedDraftId() {
+    java.lang.Object ref = skippedDraftId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      skippedDraftId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 他剛說這一場先不用（票 #577）：手機記下，之後不再問。
+   * </pre>
+   *
+   * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+   * @return The bytes for skippedDraftId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getSkippedDraftIdBytes() {
+    java.lang.Object ref = skippedDraftId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      skippedDraftId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -595,6 +682,12 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < companyCitations_.size(); i++) {
       output.writeMessage(10, companyCitations_.get(i));
+    }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      output.writeMessage(11, getDraftAsk());
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(skippedDraftId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 12, skippedDraftId_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -641,6 +734,13 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(10, companyCitations_.get(i));
     }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(11, getDraftAsk());
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(skippedDraftId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(12, skippedDraftId_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -676,6 +776,13 @@ private static final long serialVersionUID = 0L;
         .equals(other.getPointsList())) return false;
     if (!getCompanyCitationsList()
         .equals(other.getCompanyCitationsList())) return false;
+    if (hasDraftAsk() != other.hasDraftAsk()) return false;
+    if (hasDraftAsk()) {
+      if (!getDraftAsk()
+          .equals(other.getDraftAsk())) return false;
+    }
+    if (!getSkippedDraftId()
+        .equals(other.getSkippedDraftId())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -717,6 +824,12 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + COMPANY_CITATIONS_FIELD_NUMBER;
       hash = (53 * hash) + getCompanyCitationsList().hashCode();
     }
+    if (hasDraftAsk()) {
+      hash = (37 * hash) + DRAFT_ASK_FIELD_NUMBER;
+      hash = (53 * hash) + getDraftAsk().hashCode();
+    }
+    hash = (37 * hash) + SKIPPED_DRAFT_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getSkippedDraftId().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -836,13 +949,24 @@ private static final long serialVersionUID = 0L;
 
     // Construct using com.toptomcruise.missy.v2.ChatTurnResponse.newBuilder()
     private Builder() {
-
+      maybeForceBuilderInitialization();
     }
 
     private Builder(
         com.google.protobuf.GeneratedMessage.BuilderParent parent) {
       super(parent);
-
+      maybeForceBuilderInitialization();
+    }
+    private void maybeForceBuilderInitialization() {
+      if (com.google.protobuf.GeneratedMessage
+              .alwaysUseFieldBuilders) {
+        internalGetActionsFieldBuilder();
+        internalGetCardsFieldBuilder();
+        internalGetOptionsFieldBuilder();
+        internalGetPointsFieldBuilder();
+        internalGetCompanyCitationsFieldBuilder();
+        internalGetDraftAskFieldBuilder();
+      }
     }
     @java.lang.Override
     public Builder clear() {
@@ -888,6 +1012,12 @@ private static final long serialVersionUID = 0L;
         companyCitationsBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000200);
+      draftAsk_ = null;
+      if (draftAskBuilder_ != null) {
+        draftAskBuilder_.dispose();
+        draftAskBuilder_ = null;
+      }
+      skippedDraftId_ = "";
       return this;
     }
 
@@ -985,6 +1115,17 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000040) != 0)) {
         result.notes_ = notes_;
       }
+      int to_bitField0_ = 0;
+      if (((from_bitField0_ & 0x00000400) != 0)) {
+        result.draftAsk_ = draftAskBuilder_ == null
+            ? draftAsk_
+            : draftAskBuilder_.build();
+        to_bitField0_ |= 0x00000001;
+      }
+      if (((from_bitField0_ & 0x00000800) != 0)) {
+        result.skippedDraftId_ = skippedDraftId_;
+      }
+      result.bitField0_ |= to_bitField0_;
     }
 
     @java.lang.Override
@@ -1152,6 +1293,14 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (other.hasDraftAsk()) {
+        mergeDraftAsk(other.getDraftAsk());
+      }
+      if (!other.getSkippedDraftId().isEmpty()) {
+        skippedDraftId_ = other.skippedDraftId_;
+        bitField0_ |= 0x00000800;
+        onChanged();
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -1268,6 +1417,18 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 82
+            case 90: {
+              input.readMessage(
+                  internalGetDraftAskFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000400;
+              break;
+            } // case 90
+            case 98: {
+              skippedDraftId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000800;
+              break;
+            } // case 98
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -3235,6 +3396,255 @@ private static final long serialVersionUID = 0L;
         companyCitations_ = null;
       }
       return companyCitationsBuilder_;
+    }
+
+    private com.toptomcruise.missy.v2.ChatDraftAsk draftAsk_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatDraftAsk, com.toptomcruise.missy.v2.ChatDraftAsk.Builder, com.toptomcruise.missy.v2.ChatDraftAskOrBuilder> draftAskBuilder_;
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     * @return Whether the draftAsk field is set.
+     */
+    public boolean hasDraftAsk() {
+      return ((bitField0_ & 0x00000400) != 0);
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     * @return The draftAsk.
+     */
+    public com.toptomcruise.missy.v2.ChatDraftAsk getDraftAsk() {
+      if (draftAskBuilder_ == null) {
+        return draftAsk_ == null ? com.toptomcruise.missy.v2.ChatDraftAsk.getDefaultInstance() : draftAsk_;
+      } else {
+        return draftAskBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     */
+    public Builder setDraftAsk(com.toptomcruise.missy.v2.ChatDraftAsk value) {
+      if (draftAskBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        draftAsk_ = value;
+      } else {
+        draftAskBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     */
+    public Builder setDraftAsk(
+        com.toptomcruise.missy.v2.ChatDraftAsk.Builder builderForValue) {
+      if (draftAskBuilder_ == null) {
+        draftAsk_ = builderForValue.build();
+      } else {
+        draftAskBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     */
+    public Builder mergeDraftAsk(com.toptomcruise.missy.v2.ChatDraftAsk value) {
+      if (draftAskBuilder_ == null) {
+        if (((bitField0_ & 0x00000400) != 0) &&
+          draftAsk_ != null &&
+          draftAsk_ != com.toptomcruise.missy.v2.ChatDraftAsk.getDefaultInstance()) {
+          getDraftAskBuilder().mergeFrom(value);
+        } else {
+          draftAsk_ = value;
+        }
+      } else {
+        draftAskBuilder_.mergeFrom(value);
+      }
+      if (draftAsk_ != null) {
+        bitField0_ |= 0x00000400;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     */
+    public Builder clearDraftAsk() {
+      bitField0_ = (bitField0_ & ~0x00000400);
+      draftAsk_ = null;
+      if (draftAskBuilder_ != null) {
+        draftAskBuilder_.dispose();
+        draftAskBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatDraftAsk.Builder getDraftAskBuilder() {
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return internalGetDraftAskFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatDraftAskOrBuilder getDraftAskOrBuilder() {
+      if (draftAskBuilder_ != null) {
+        return draftAskBuilder_.getMessageOrBuilder();
+      } else {
+        return draftAsk_ == null ?
+            com.toptomcruise.missy.v2.ChatDraftAsk.getDefaultInstance() : draftAsk_;
+      }
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatDraftAsk, com.toptomcruise.missy.v2.ChatDraftAsk.Builder, com.toptomcruise.missy.v2.ChatDraftAskOrBuilder> 
+        internalGetDraftAskFieldBuilder() {
+      if (draftAskBuilder_ == null) {
+        draftAskBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ChatDraftAsk, com.toptomcruise.missy.v2.ChatDraftAsk.Builder, com.toptomcruise.missy.v2.ChatDraftAskOrBuilder>(
+                getDraftAsk(),
+                getParentForChildren(),
+                isClean());
+        draftAsk_ = null;
+      }
+      return draftAskBuilder_;
+    }
+
+    private java.lang.Object skippedDraftId_ = "";
+    /**
+     * <pre>
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不再問。
+     * </pre>
+     *
+     * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+     * @return The skippedDraftId.
+     */
+    public java.lang.String getSkippedDraftId() {
+      java.lang.Object ref = skippedDraftId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        skippedDraftId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不再問。
+     * </pre>
+     *
+     * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+     * @return The bytes for skippedDraftId.
+     */
+    public com.google.protobuf.ByteString
+        getSkippedDraftIdBytes() {
+      java.lang.Object ref = skippedDraftId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        skippedDraftId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不再問。
+     * </pre>
+     *
+     * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+     * @param value The skippedDraftId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSkippedDraftId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      skippedDraftId_ = value;
+      bitField0_ |= 0x00000800;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不再問。
+     * </pre>
+     *
+     * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearSkippedDraftId() {
+      skippedDraftId_ = getDefaultInstance().getSkippedDraftId();
+      bitField0_ = (bitField0_ & ~0x00000800);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不再問。
+     * </pre>
+     *
+     * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+     * @param value The bytes for skippedDraftId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSkippedDraftIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      skippedDraftId_ = value;
+      bitField0_ |= 0x00000800;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatTurnResponse)

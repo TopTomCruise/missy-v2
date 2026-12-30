@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.ChatCardKind
 import com.toptomcruise.missy.v2.ChatCardRef
+import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
 import com.toptomcruise.missy.v2.data.chat.ChatKind
 import com.toptomcruise.missy.v2.data.chat.ChatState
@@ -28,6 +29,20 @@ internal data class ChatChoice(val label: String, val card: String? = null, val 
     }
 }
 
+/** 選項卡片下面那顆鈕的字。 */
+private val PICK_WORDS = mapOf(
+    ChatCardKind.CHAT_CARD_KIND_TODO to "就這件",
+    ChatCardKind.CHAT_CARD_KIND_BRAND to "就這家",
+    ChatCardKind.CHAT_CARD_KIND_DEAL to "就這個",
+    ChatCardKind.CHAT_CARD_KIND_CONTACT to "就這位",
+)
+
+/** 雲端回覆裡的選項；不認得的種類（更新的雲端）就不給按。 */
+internal fun choicesIn(plan: ChatTurnResponse): List<ChatChoice> = plan.optionsList.mapNotNull { option ->
+    if (!option.hasCard()) return@mapNotNull option.label.takeIf(String::isNotBlank)?.let { ChatChoice(it) }
+    PICK_WORDS[option.card.kind]?.let { ChatChoice.of(it, option.card) }
+}
+
 /**
  * 一題的選項存在那一則紀錄裡，只寫一次。按了哪一個、還能不能按，看後面的對話：
  * 按下去記成一則他說的話（編號由題目和第幾個決定），重開、重送都算得出同一個結果。
@@ -37,9 +52,10 @@ internal object ChatChoices {
     const val MAX = 4
     private const val PREFIX = "pick_"
 
-    fun write(choices: List<ChatChoice>): String {
+    /** [all]＝選品牌那一題，全部留著。 */
+    fun write(choices: List<ChatChoice>, all: Boolean = false): String {
         val list = JSONArray()
-        choices.take(MAX).forEach { choice ->
+        choices.take(if (all) choices.size else MAX).forEach { choice ->
             list.put(JSONObject().put("label", choice.label).putOpt("card", choice.card).putOpt("pending", choice.pending))
         }
         return list.toString()

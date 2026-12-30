@@ -364,6 +364,30 @@ public object ChatActionKt {
     public fun hasCompanyInfoUpdate(): kotlin.Boolean {
       return _builder.hasCompanyInfoUpdate()
     }
+
+    /**
+     * `.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];`
+     */
+    public var draftAssignBrand: com.toptomcruise.missy.v2.ChatDraftAssignBrand
+      @kotlin.jvm.JvmName("getDraftAssignBrand")
+        get() = _builder.draftAssignBrand
+      @kotlin.jvm.JvmName("setDraftAssignBrand")
+        set(value) {
+        _builder.draftAssignBrand = value
+      }
+    /**
+     * `.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];`
+     */
+    public fun clearDraftAssignBrand() {
+      _builder.clearDraftAssignBrand()
+    }
+    /**
+     * `.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];`
+     * @return Whether the draftAssignBrand field is set.
+     */
+    public fun hasDraftAssignBrand(): kotlin.Boolean {
+      return _builder.hasDraftAssignBrand()
+    }
     public val fieldsCase: com.toptomcruise.missy.v2.ChatAction.FieldsCase
     @kotlin.jvm.JvmName("getFieldsCase")
       get() = _builder.getFieldsCase()
@@ -415,4 +439,7 @@ public val com.toptomcruise.missy.v2.ChatActionOrBuilder.companyInfoSaveOrNull: 
 
 public val com.toptomcruise.missy.v2.ChatActionOrBuilder.companyInfoUpdateOrNull: com.toptomcruise.missy.v2.ChatCompanyInfoUpdate?
   get() = if (hasCompanyInfoUpdate()) getCompanyInfoUpdate() else null
+
+public val com.toptomcruise.missy.v2.ChatActionOrBuilder.draftAssignBrandOrNull: com.toptomcruise.missy.v2.ChatDraftAssignBrand?
+  get() = if (hasDraftAssignBrand()) getDraftAssignBrand() else null
 

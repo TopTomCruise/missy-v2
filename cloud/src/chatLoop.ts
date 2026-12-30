@@ -11,9 +11,18 @@ import { followedBy } from "./chatClaims";
 import { companyCitationFooter, companyInfoObjection, onlyCompanyInfo, pickCompanyCitations } from "./chatCompanyInfo";
 import type { CompanyInfoRecord } from "./companyInfo";
 import { askObjection, isQuestion, MAX_CHAT_OPTIONS, offered, rawOptions, YES_NO_LABELS, type ChatAsk, type RawOption } from "./chatOptions";
+import { assignAction, meetingActions, meetingSession } from "./chatMeetings";
 import { MAX_CHAT_POINTS, MAX_PROGRESS_POINTS, rawPoints, sourceLabel, sourcedPoints, type ChatAnswerPoint } from "./chatPoints";
 import { chatSystemPrompt } from "./chatPrompt";
-import { buildChatUserMessage, GONE_REPLY, materializeChatPlan, targetCodes, type ChatContext, type ChatPlan } from "./chatProtocol";
+import {
+  buildChatUserMessage,
+  GONE_REPLY,
+  MAX_CHAT_ACTIONS,
+  materializeChatPlan,
+  targetCodes,
+  type ChatContext,
+  type ChatPlan,
+} from "./chatProtocol";
 import {
   chatLookupSession,
   FINISH_TOOL,
@@ -50,6 +59,10 @@ export type ChatAnswer = Omit<ChatPlan, "ask"> &
     readonly points: readonly ChatAnswerPoint[];
     /** 回答產品問題附的公司資料出處（票 #463）；舊手機收不到，寫在 reply 裡。 */
     readonly companyCitations?: readonly CompanyInfoRecord[];
+    /** 這一句在問哪一場會議是哪一家（票 #577）。 */
+    readonly draftAsk?: { readonly draftId: string; readonly brandId: string };
+    /** 他剛說先不用的那一場（票 #577）。 */
+    readonly skippedDraftId?: string;
   };
 
 /** 問一句就好的提問最多幾個字；更長的多半是在講事情。 */
@@ -188,11 +201,27 @@ function historyReply(
   return `${hidden}${who}${who === "" ? "" : "的"}紀錄裡沒查到可以回答的內容。`;
 }
 
+const SKIPPED_REPLY = "好，那一場先不歸。";
+
+/** 「是哪一家」：每一家都給（手機先露幾個），最可能的在前、問過的排最後；另有「先不用」。 */
+function meetingBrandOptions(context: ChatContext, likely: readonly RawOption[]): readonly ChatOption[] {
+  const ids = context.brands.map((brand) => brand.brandId);
+  const codes = likely.flatMap((option) => ("code" in option ? [context.brands.find((_brand, at) => `b${at + 1}` === option.code)?.brandId ?? ""] : []));
+  const recent = (context.recentCards ?? []).filter((card) => card.kind === "brand").map((card) => card.id);
+  const declined = new Set((context.draftAsks ?? []).map((ask) => ask.brandId));
+  const ordered = [...new Set([...codes, context.currentBrandId ?? "", ...recent, ...[...ids].reverse()])].filter((id) => ids.includes(id));
+  const sorted = [...ordered.filter((id) => !declined.has(id)), ...ordered.filter((id) => declined.has(id))];
+  return sorted.length === 0 ? [] : [...sorted.map((id): ChatOption => ({ card: { kind: "brand", id } })), { label: "先不用" }];
+}
+
 export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<ChatAnswer>> {
   const { llm, workspaceId, context } = options;
   const traceId = options.traceId ?? mintTraceId();
   const session = chatLookupSession(context, options.lookups);
-  const system = chatSystemPrompt();
+  const meetings = await meetingSession(context, options.lookups.unassigned?.bind(options.lookups));
+  const lookupTools = [...session.tools, ...meetings.tools];
+  const finishSpec = meetings.finish(FINISH_TOOL);
+  const system = `${chatSystemPrompt()}${meetings.prompt}`;
   const deadlineAt = Date.now() + CHAT_DEADLINE_MS;
   const spent = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
   let reported = false;
@@ -214,11 +243,11 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     return { ok: true, value: gone, usage: spent };
   }
 
-  const isQuery = (name: string): boolean => session.tools.some((tool) => tool.spec.name === name);
+  const isQuery = (name: string): boolean => lookupTools.some((tool) => tool.spec.name === name);
   const usage = (): { readonly usage?: TokenUsage } => (reported ? { usage: { ...spent } } : {});
 
   const toolResult = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }], details: {} });
-  const queryTools: AgentTool[] = session.tools.map((tool) => ({
+  const queryTools: AgentTool[] = lookupTools.map((tool) => ({
     ...tool.spec,
     label: tool.spec.name,
     async execute(_id, args) {
@@ -227,8 +256,8 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     },
   }));
   const finishTool: AgentTool = {
-    ...FINISH_TOOL,
-    label: FINISH_TOOL.name,
+    ...finishSpec,
+    label: finishSpec.name,
     // 模型漏給選項不算錯：沒有按鈕照樣回得了話（清單寫必填是為了讓它記得給）。
     prepareArguments: (args) => (typeof args === "object" && args !== null ? { options: [], points: [], companySources: [], ...args } : {}),
     async execute(_id, args) {
@@ -254,11 +283,11 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     };
     void (async () => {
       const exhausted = rounds >= MAX_QUERY_ROUNDS;
-      const tools: ChatToolSpec[] = exhausted ? [FINISH_TOOL] : [...session.tools.map((tool) => tool.spec), FINISH_TOOL];
+      const tools: ChatToolSpec[] = exhausted ? [finishSpec] : [...lookupTools.map((tool) => tool.spec), finishSpec];
       const messages = stepMessages(llmContext.messages);
       const last = messages.at(-1);
       if (exhausted && last?.role === "tool") messages[messages.length - 1] = { ...last, content: `${last.content}\n${ROUNDS_USED_NOTE}` };
-      const ackOptional = session.tools.map((tool) => tool.spec.name);
+      const ackOptional = lookupTools.map((tool) => tool.spec.name);
       const step = await llm.chat({ workspaceId, traceId, context, system, messages, tools, ackOptional, deadlineAt });
       if (step.usage !== undefined) {
         reported = true;
@@ -291,7 +320,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   };
 
   await runAgentLoop(
-    [{ role: "user", content: buildChatUserMessage(context, shown, picked?.code), timestamp: Date.now() }],
+    [{ role: "user", content: buildChatUserMessage(context, shown, picked?.code, meetings.message), timestamp: Date.now() }],
     { messages: [], tools: [...queryTools, finishTool] },
     {
       model: MODEL,
@@ -349,7 +378,8 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     return typeof code === "string" && code.trim() !== "" ? [code.trim()] : [];
   });
   const companyTargets = await session.companyInfoEntries(companyUpdateCodes);
-  const materialized = materializeChatPlan(final, context, {
+  const meeting = await meetings.decide(final, picked?.kind === "brand" ? picked.id : undefined);
+  const materialized = materializeChatPlan(meetingActions(final, meeting), context, {
     queried: session.queried(),
     cards: picks.cards.length,
     records: session.records(),
@@ -361,11 +391,19 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     options.onDiagnostic?.("program_dropped_answer");
     return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
   }
-  const { ask, program = "", after = "", ...plan } = materialized;
+  const { ask, program = "", after = "", ...planned } = materialized;
+  const assigning = assignAction(meeting, planned.actions);
+  const plan = assigning === null ? planned : { ...planned, actions: [...planned.actions.slice(0, MAX_CHAT_ACTIONS - 1), assigning] };
+  // 要做別的事的那一句不順便問：手機有動作時不畫選項。
+  const asksMeeting = meeting?.kind === "ask" && plan.actions.length === 0 ? meeting : null;
   const readable = (words: string): string => words.replaceAll(MASKED_PHONE, "電話");
   const wanted = rawPoints(final["points"]);
   const maxPoints = final["progress"] === true ? MAX_PROGRESS_POINTS : MAX_CHAT_POINTS;
-  const points = sourcedPoints(wanted, await session.sources(wanted.flatMap((point) => point.codes)), context, plan.actions, maxPoints);
+  const sources = new Map([
+    ...(await session.sources(wanted.flatMap((point) => point.codes))),
+    ...meetings.sources(assigning === null ? null : meeting),
+  ]);
+  const points = asksMeeting === null ? sourcedPoints(wanted, sources, context, plan.actions, maxPoints) : [];
   const rawCompanyCodes = Array.isArray(final["companySources"])
     ? final["companySources"].filter((item): item is string => typeof item === "string")
     : [];
@@ -391,7 +429,8 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     session.queriedCompanyInfo() && plan.actions.length === 0 && ownWords && spoken.trim() === "" && pickedCitations.length > 0
       ? pickedCitations[0]!.content
       : spoken;
-  const choices = (await chatOptions(session, context, ask, replySpoken, rawOptions(final["options"], session))).map(
+  const modelOptions = rawOptions(final["options"], session);
+  const choices = (await chatOptions(session, context, ask, replySpoken, modelOptions)).map(
     (option): ChatOption => ("label" in option ? { label: readable(toTaiwanTraditional(option.label)) } : option),
   );
   // 舊手機畫不出出處：重點連日期寫在回話裡。
@@ -409,5 +448,28 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     points: context.acceptsPoints === true ? points : [],
     companyCitations: context.acceptsCompanyInfo === true ? pickedCitations : [],
   };
+  if (asksMeeting !== null) {
+    const { draftId, brandId, question } = asksMeeting;
+    const asking = {
+      reply: readable(question),
+      doneReply: "",
+      notes: "",
+      points: [],
+      options: brandId === "" ? meetingBrandOptions(context, modelOptions) : ["是", "否"].map((label) => ({ label })),
+      draftAsk: { draftId, brandId },
+    };
+    return { ok: true, value: { ...value, ...asking }, ...usage() };
+  }
+  if (assigning !== null && meeting?.kind === "assign") {
+    // 出自他剛確認的那一場：開頭句照查紀錄的寫法由程式寫，歸屬做沒做成由手機說。
+    const brandId = "brandId" in meeting.brand ? meeting.brand.brandId : "";
+    const told = [...brandsRead, { brandId, name: meeting.name, records: meeting.meeting.entries.length }];
+    const answer = `${historyReply(context, told, points, final["transcript"] === true, picks.cards.length)}${program}`;
+    return { ok: true, value: { ...value, reply: readable(answer), doneReply: "", notes: readable(program), options: [] }, ...usage() };
+  }
+  if (meeting?.kind === "skip") {
+    const skipped = plan.actions.length > 0 ? value.reply : `${SKIPPED_REPLY}${points.length > 0 ? value.reply : ""}`;
+    return { ok: true, value: { ...value, reply: skipped, skippedDraftId: meeting.draftId }, ...usage() };
+  }
   return { ok: true, value, ...usage() };
 }

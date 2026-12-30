@@ -3145,13 +3145,15 @@ export class WorkspaceDO extends DurableObject<Env> {
       }
       const brandChanged = brand.brandId !== previousBrandId;
       const nextRevision = revision + 1;
+      // 指回佔位品牌就是復原成未歸（票 #577）：記成已確認的話，清單會多一家「未命名品牌」。
+      const placeholder = targetBrand !== null && !this.visibleBrandRows().some((row) => text(row, "brand_id") === brand.brandId);
       this.sql().exec(
         `UPDATE draft SET brand_id = ?, brand_assignment_status = ?, brand_assignment_source = ?,
                           suggested_brand_name = NULL, revision = ?
          WHERE draft_id = ?`,
         brand.brandId,
-        DraftAssignmentStatus.CONFIRMED,
-        DraftAssignmentSource.HUMAN,
+        placeholder ? DraftAssignmentStatus.UNASSIGNED : DraftAssignmentStatus.CONFIRMED,
+        placeholder ? DraftAssignmentSource.UNSPECIFIED : DraftAssignmentSource.HUMAN,
         nextRevision,
         draftId,
       );

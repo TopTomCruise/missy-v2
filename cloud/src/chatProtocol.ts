@@ -18,6 +18,7 @@ import { toTaiwanTraditional } from "./providers/opencc";
 import { companyInfoCountLine, companyInfoSave, companyInfoUpdate, mergedCompanyInfo, type CompanyInfoContext, type CompanyInfoPlanned } from "./chatCompanyInfo";
 import type { CompanyInfoRecord } from "./companyInfo";
 import type { ChatRecordKind } from "./chatDirectory";
+import type { ChatDraftAssignPlanned, MeetingContext } from "./chatMeetings";
 import { parseWatchCreate, type DraftedWatch, type WatchPlanned } from "./chatWatches";
 
 export interface ChatCatalogEntry {
@@ -40,7 +41,7 @@ export interface ChatTurn {
   readonly text: string;
 }
 
-export interface ChatContext extends ProfileContext, CompanyInfoContext {
+export interface ChatContext extends ProfileContext, CompanyInfoContext, MeetingContext {
   readonly turns: readonly ChatTurn[];
   /** 這個帳號的品牌（雲端自己讀的）。 */
   readonly brands: readonly { readonly brandId: string; readonly displayName: string }[];
@@ -161,7 +162,7 @@ export type ChatPlannedAction =
       readonly draftId: string;
     }
   | WatchPlanned
-  | ProfilePlanned
+  | ProfilePlanned | ChatDraftAssignPlanned
   | CompanyInfoPlanned;
 
 /** 聯絡人要寫進去的字：都取自使用者打過的話；電話只有代號。 */
@@ -202,7 +203,7 @@ export interface ChatPlan {
 const brandCode = (index: number): string => `b${index + 1}`;
 
 /** 包成 JSON：使用者打的換行或引號冒充不了另一則對話。 */
-export function buildChatUserMessage(context: ChatContext, shown: readonly ChatShownEntry[] = [], picked?: string): string {
+export function buildChatUserMessage(context: ChatContext, shown: readonly ChatShownEntry[] = [], picked?: string, extra: object = {}): string {
   const current = context.brands.findIndex((brand) => brand.brandId === context.currentBrandId);
   return JSON.stringify({
     dates: formatDateTable(context.now ?? new Date()),
@@ -211,7 +212,7 @@ export function buildChatUserMessage(context: ChatContext, shown: readonly ChatS
     ...(shown.length === 0 ? {} : { shown }),
     ...(picked === undefined ? {} : { picked }),
     ...meLine(context),
-    ...companyInfoCountLine(context),
+    ...companyInfoCountLine(context), ...extra,
     conversation: context.turns.map((turn) => ({ from: turn.role, text: turn.text })),
   });
 }

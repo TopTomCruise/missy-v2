@@ -8,6 +8,7 @@ import { ExpectedCloseOrigin } from "../../contract/gen/ts/missy/v2/expected_clo
 import { queryHistory, type ChatHistoryEntry } from "./chatHistory";
 import { companyInfoByIds, searchCompanyInfo, type CompanyInfoRecord } from "./companyInfo";
 import { fold, queryTodos, taipeiDay, textOf, todoById, type Row, type TodoHit, type TodoQuery } from "./chatLookups";
+import { queryUnassignedMeetings, type UnassignedMeeting } from "./chatMeetings";
 import type { ChatLookups } from "./chatTools";
 import { queryWatches, type WatchHit } from "./chatWatches";
 import { isClosedStage, readClose } from "./dealExpectedClose";
@@ -257,9 +258,10 @@ export type ChatLookupRequest =
   | { readonly of: "history"; readonly brandId: string }
   | { readonly of: "watches"; readonly brandId?: string; readonly nowMs: number }
   | { readonly of: "companyInfo"; readonly query: string }
-  | { readonly of: "companyInfoByIds"; readonly ids: readonly string[] };
+  | { readonly of: "companyInfoByIds"; readonly ids: readonly string[] }
+  | { readonly of: "unassigned" };
 
-export type ChatLookupHits = TodoHit[] | BrandHit[] | DealHit[] | ContactHit[] | WatchHit[] | (ChatRecord | null)[] | ChatHistoryEntry[] | CompanyInfoRecord[];
+export type ChatLookupHits = TodoHit[] | BrandHit[] | DealHit[] | ContactHit[] | WatchHit[] | (ChatRecord | null)[] | ChatHistoryEntry[] | CompanyInfoRecord[] | UnassignedMeeting[];
 
 /** `brands` 是這個帳號的品牌清單（手機清單同一份）。 */
 export function runChatLookup(sql: SqlExecutor, brands: readonly BrandName[], request: ChatLookupRequest): ChatLookupHits {
@@ -283,6 +285,8 @@ export function runChatLookup(sql: SqlExecutor, brands: readonly BrandName[], re
       return searchCompanyInfo(sql, { query: request.query, limit: 20 });
     case "companyInfoByIds":
       return companyInfoByIds(sql, request.ids);
+    case "unassigned":
+      return queryUnassignedMeetings(sql);
   }
 }
 
@@ -298,5 +302,6 @@ export function chatLookupsOver(run: (request: ChatLookupRequest) => Promise<Cha
     watches: async (brandId) => (await run({ of: "watches", ...(brandId === undefined ? {} : { brandId }), nowMs: now() })) as WatchHit[],
     companyInfo: async (query) => (await run({ of: "companyInfo", query })) as CompanyInfoRecord[],
     companyInfoByIds: async (ids) => (await run({ of: "companyInfoByIds", ids })) as CompanyInfoRecord[],
+    unassigned: async () => (await run({ of: "unassigned" })) as UnassignedMeeting[],
   };
 }

@@ -1,0 +1,271 @@
+/**
+ * 票 #577 第 4 點：還沒歸品牌的會議。意思由模型判斷（是不是、哪一家、先不用）；
+ * 哪一場、哪一家是這個帳號的、問過沒有、能不能歸，由這裡決定。這裡只讀：歸屬由手機走草稿現有的那條路。
+ */
+import { DraftAssignmentStatus } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { queryHistory, type ChatHistoryEntry } from "./chatHistory";
+import { textOf, type Row } from "./chatLookups";
+import { HISTORY_KIND_LABELS } from "./chatPoints";
+import type { ChatBrandRef, ChatContext, ChatPlannedAction } from "./chatProtocol";
+import { bare } from "./chatText";
+import type { ChatQueryTool, ChatToolSpec } from "./chatTools";
+import type { SqlExecutor } from "./migrations";
+import { maskPhones } from "./phoneMask";
+
+/** 一次最多看幾場（新的在前）。 */
+const MAX_MEETINGS = 5;
+const MAX_ENTRIES = 20;
+const MAX_ENTRY_CHARS = 300;
+const MAX_GIST_CHARS = 40;
+
+export interface UnassignedMeeting {
+  readonly draftId: string;
+  readonly revision: number;
+  readonly date: string;
+  readonly entries: readonly ChatHistoryEntry[];
+}
+
+/** 手機記得問過的那一場（雲端不存）。 */
+export interface ChatDraftAsked {
+  readonly draftId: string;
+  /** 問「是不是這一家」時是哪一家；問「是哪一家」時是空字串。 */
+  readonly brandId: string;
+  readonly waiting: boolean;
+  readonly skipped: boolean;
+}
+
+export interface MeetingContext {
+  /** 手機能照回答把一場會議歸到品牌。 */
+  readonly acceptsDraftBrand?: boolean;
+  /** 手機記得問過哪幾場。 */
+  readonly draftAsks?: readonly ChatDraftAsked[];
+}
+
+/** 交給手機做的那一件：把這一場歸到這一家（手機走草稿改選品牌同一條路）。 */
+export interface ChatDraftAssignPlanned {
+  readonly action: "draft.assignBrand";
+  readonly draftId: string;
+  readonly baseRevision: number;
+  readonly brand: ChatBrandRef;
+}
+
+export function queryUnassignedMeetings(sql: SqlExecutor): UnassignedMeeting[] {
+  const rows = sql
+    .exec(
+      `SELECT draft_id, brand_id, revision FROM draft WHERE brand_assignment_status = ? AND deal_id IS NULL
+        ORDER BY COALESCE(started_at, created_at) DESC, rowid DESC LIMIT ?`,
+      DraftAssignmentStatus.UNASSIGNED,
+      MAX_MEETINGS * 4,
+    )
+    .toArray() as Row[];
+  const found: UnassignedMeeting[] = [];
+  for (const row of rows) {
+    const draftId = textOf(row, "draft_id");
+    // 未歸的草稿掛在自己的佔位品牌上：照那一家的紀錄讀，只留這一場的。
+    const entries = queryHistory(sql, textOf(row, "brand_id")).filter((entry) => entry.draftId === draftId);
+    if (entries.length === 0) continue;
+    const date = entries.find((entry) => entry.kind === "meeting")?.date ?? entries[0]!.date;
+    found.push({ draftId, revision: Number(row["revision"]), date, entries: entries.slice(0, MAX_ENTRIES) });
+    if (found.length === MAX_MEETINGS) break;
+  }
+  return found;
+}
+
+export type MeetingBrand = { readonly brandId: string } | { readonly newName: string };
+
+export type MeetingDecision =
+  | { readonly kind: "ask"; readonly draftId: string; readonly brandId: string; readonly question: string }
+  | { readonly kind: "skip"; readonly draftId: string }
+  | { readonly kind: "assign"; readonly meeting: UnassignedMeeting; readonly brand: MeetingBrand; readonly name: string };
+
+const MEETING_PARAMETER = {
+  type: "object",
+  properties: {
+    code: { type: "string", description: "哪一場（m1、m2…）" },
+    decision: { type: "string", description: "ask（要問他是哪一家）或 skip（他說先不用或說不出來）" },
+    brandCode: { type: "string", description: "ask 時是你猜最可能的那一家（brands 裡的代號）；猜不出或他剛說不是就空字串" },
+  },
+} as const;
+
+const PROMPT = `
+
+還沒歸品牌的會議（使用者訊息有 unassignedMeetings 或 asking 時才適用）：
+- unassignedMeetings 是還沒歸品牌的會議有幾場。他問某一家或上次會議談了什麼、答應了什麼、要做什麼、狀況如何，而紀錄裡沒有答案、或還沒歸的那一場可能就是他問的那一場，就呼叫 search_unassigned_meetings（可以和 read_history 同一次呼叫）。問的事跟那幾場無關就不用理它。
+- 判斷某一場可能就是他在問的：finish 帶 meeting {"code": "m1", "decision": "ask", "brandCode": "b2"}。brandCode 是你照會議內容（人名、產品、前後文、打開著的品牌）猜最可能的那一家；猜不出就給空字串，並把可能的品牌代號照可能性放進 options。問句由程式寫：reply 給空字串、points 給空陣列。
+- 還沒確認之前，不可以拿那一場的內容回答，也不可以說它是哪一家的。
+- 他叫你把那一場歸到某一家、而上一句不是你在問：照樣用 meeting 的 ask 帶那一家，讓他按一下確認。
+- 使用者訊息有 asking（你上一句問的就是那一場；brandCode 是你問的那一家，沒有代表你問的是「哪一家」）：看他最後一句的意思。
+  - 是那一家，或他說了、按了（picked）某一家：actions 放 draft.assignBrand。
+  - 說不是、沒說是哪一家：meeting 的 decision 給 ask、brandCode 給空字串，options 放其他可能的品牌代號。
+  - 說先不用、晚點再說、不知道、想不起來是哪一家：meeting 的 decision 給 skip。
+  - 在講別的事、問別的問題：不要帶 meeting、不要放 draft.assignBrand，照他這一句做。附和別的事的「好」「對」不算回答你的問題。
+- 放了 draft.assignBrand 的同一次就回答他原本問的問題：points 用那一場的代號（u1、u2…），要那一家以前的紀錄就先呼叫 read_history。reply 給空字串。`;
+
+const ASSIGN = "draft.assignBrand";
+
+const actionsOf = (final: Readonly<Record<string, unknown>>): readonly unknown[] => (Array.isArray(final["actions"]) ? final["actions"] : []);
+const isAssign = (item: unknown): boolean => typeof item === "object" && item !== null && (item as Record<string, unknown>)["action"] === ASSIGN;
+
+function assignFields(final: Readonly<Record<string, unknown>>): Record<string, unknown> | null {
+  const item = actionsOf(final).find(isAssign) as Record<string, unknown> | undefined;
+  const fields = item?.["fields"];
+  return typeof fields === "object" && fields !== null ? (fields as Record<string, unknown>) : null;
+}
+
+/**
+ * 交給一般動作整理的那一份：歸屬由這裡決定，先拿掉；他講的是還沒建過的客戶就照現有的新增品牌規則走
+ * （名字要是他打的、同名會先問）。
+ */
+export function meetingActions(final: Record<string, unknown>, decision: MeetingDecision | null): Record<string, unknown> {
+  const rest = actionsOf(final).filter((item) => !isAssign(item));
+  const name = decision?.kind === "assign" && "newName" in decision.brand ? decision.brand.newName : undefined;
+  return { ...final, actions: name === undefined ? rest : [{ action: "brand.create", fields: { displayName: name } }, ...rest] };
+}
+
+/** 排好的動作後面接上歸屬；新客戶沒建得成（名字不是他打的）就不歸。 */
+export function assignAction(decision: MeetingDecision | null, actions: readonly ChatPlannedAction[]): ChatDraftAssignPlanned | null {
+  if (decision?.kind !== "assign") return null;
+  const { meeting, brand } = decision;
+  const base = { action: ASSIGN, draftId: meeting.draftId, baseRevision: meeting.revision } as const;
+  if ("brandId" in brand) return { ...base, brand: { brandId: brand.brandId } };
+  const index = actions.findIndex((action) => action.action === "brand.create" && bare(action.displayName) === bare(brand.newName));
+  return index < 0 ? null : { ...base, brand: { brandActionIndex: index } };
+}
+
+export interface MeetingSession {
+  readonly tools: readonly ChatQueryTool[];
+  /** 接在系統指示後面；沒有未歸會議時是空字串。 */
+  readonly prompt: string;
+  /** 使用者訊息多的欄位。 */
+  readonly message: Readonly<Record<string, unknown>>;
+  finish(spec: ChatToolSpec): ChatToolSpec;
+  /**
+   * 模型的收尾哪些算數：`meeting`（問、先不用）與 draft.assignBrand 動作（歸屬）。
+   * [pickedBrandId]＝他按的那一家。收尾前重讀：別處剛歸掉、刪掉的就不算了。
+   */
+  decide(final: Readonly<Record<string, unknown>>, pickedBrandId: string | undefined): Promise<MeetingDecision | null>;
+  /** 這一場的出處代號換回紀錄，掛在他確認的那一家；沒確認的一筆都不給。 */
+  sources(decision: MeetingDecision | null): ReadonlyMap<string, ChatHistoryEntry>;
+}
+
+const NONE: MeetingSession = {
+  tools: [],
+  prompt: "",
+  message: {},
+  finish: (spec) => spec,
+  decide: async () => null,
+  sources: () => new Map(),
+};
+
+const spokenDate = (date: string): string => {
+  const [, month, day] = date.split("-").map(Number);
+  return month === undefined || day === undefined ? "" : `${month}月${day}日`;
+};
+
+/** 問句裡讓他認得出是哪一場的那幾個字。 */
+function gist(meeting: UnassignedMeeting): string {
+  const entry = meeting.entries.find((candidate) => candidate.kind === "meeting") ?? meeting.entries[0]!;
+  const line = [...(entry.text.split("\n")[0] ?? "").replace(/[「」]/g, "").replace(/[。．.]+$/, "")];
+  return line.length > MAX_GIST_CHARS ? `${line.slice(0, MAX_GIST_CHARS).join("")}…` : line.join("");
+}
+
+export async function meetingSession(
+  context: ChatContext,
+  load: (() => Promise<readonly UnassignedMeeting[]>) | undefined,
+): Promise<MeetingSession> {
+  if (context.acceptsDraftBrand !== true || load === undefined) return NONE;
+  const asked = context.draftAsks ?? [];
+  // 他說過先不用的：內容整場不給模型。
+  const skipped = new Set(asked.filter((ask) => ask.skipped).map((ask) => ask.draftId));
+  const meetings = (await load()).filter((meeting) => !skipped.has(meeting.draftId));
+  if (meetings.length === 0) return NONE;
+
+  const codeOfBrand = (brandId: string): string => {
+    const index = context.brands.findIndex((brand) => brand.brandId === brandId);
+    return index < 0 ? "" : `b${index + 1}`;
+  };
+  const entries = new Map<string, { readonly draftId: string; readonly entry: ChatHistoryEntry }>();
+  const shown = meetings.map((meeting, index) => {
+    const code = `m${index + 1}`;
+    const not = asked.flatMap((ask) => (ask.draftId === meeting.draftId && !ask.waiting ? (codeOfBrand(ask.brandId) || []) : []));
+    return {
+      code,
+      ...(meeting.date === "" ? {} : { date: meeting.date }),
+      ...(not.length === 0 ? {} : { askedBefore: not }),
+      entries: meeting.entries.map((entry) => {
+        const key = `u${entries.size + 1}`;
+        entries.set(key, { draftId: meeting.draftId, entry });
+        return { code: key, kind: HISTORY_KIND_LABELS[entry.kind], text: [...maskPhones(entry.text)].slice(0, MAX_ENTRY_CHARS).join("") };
+      }),
+    };
+  });
+  const waiting = asked.find((ask) => ask.waiting);
+  const waitingAt = meetings.findIndex((meeting) => meeting.draftId === waiting?.draftId);
+  const asking = waitingAt < 0 ? undefined : { ...shown[waitingAt]!, ...(codeOfBrand(waiting!.brandId) === "" ? {} : { brandCode: codeOfBrand(waiting!.brandId) }) };
+
+  const tool: ChatQueryTool = {
+    spec: {
+      name: "search_unassigned_meetings",
+      description:
+        "看還沒歸品牌的會議（最多 5 場，新的在前）：代號 m1…、date 日期、entries 這一場整理出的重點、待辦和待查（代號 u1…）。沒有逐字稿原話。",
+      parameters: { type: "object", properties: {} },
+    },
+    progress: "正在查還沒歸品牌的會議",
+    run: async () => ({ meetings: shown }),
+  };
+
+  return {
+    tools: [tool],
+    prompt: PROMPT,
+    message: { unassignedMeetings: meetings.length, ...(asking === undefined ? {} : { asking }) },
+    finish: (spec) => ({
+      ...spec,
+      parameters: { ...spec.parameters, properties: { ...(spec.parameters["properties"] as object), meeting: MEETING_PARAMETER } },
+    }),
+    async decide(final, pickedBrandId) {
+      const assign = assignFields(final);
+      const raw = assign === null ? final["meeting"] : { ...assign, code: assign["meeting"], decision: "assign" };
+      if (typeof raw !== "object" || raw === null) return null;
+      const { code, decision, brandCode, newBrandName } = raw as Record<string, unknown>;
+      const index = meetings.findIndex((_meeting, at) => `m${at + 1}` === code);
+      const seen = meetings[index];
+      if (seen === undefined) return null;
+      const meeting = (await load()).find((candidate) => candidate.draftId === seen.draftId);
+      if (meeting === undefined) return null;
+      const history = asked.filter((ask) => ask.draftId === meeting.draftId);
+      const answering = history.some((ask) => ask.waiting);
+      if (decision === "skip") return { kind: "skip", draftId: meeting.draftId };
+      if (decision !== "ask" && decision !== "assign") return null;
+
+      const named = typeof newBrandName === "string" ? newBrandName.trim() : "";
+      const byCode = context.brands.find((_brand, at) => `b${at + 1}` === brandCode);
+      // 他按了哪一家就是哪一家。
+      const picked = context.brands.find((brand) => brand.brandId === pickedBrandId);
+      const sameName = named === "" ? [] : context.brands.filter((brand) => bare(brand.displayName) === bare(named));
+      const known = picked ?? byCode ?? (sameName.length === 1 ? sameName[0] : undefined);
+      // 沒問過就不歸：模型自己猜的只能拿來問。
+      if (decision === "assign" && answering) {
+        if (known !== undefined) return { kind: "assign", meeting, brand: { brandId: known.brandId }, name: known.displayName };
+        if (named !== "" && sameName.length === 0) return { kind: "assign", meeting, brand: { newName: named }, name: named };
+      }
+      // 同一場問過同一家就不再問是不是它，改讓他挑。
+      const guess = known !== undefined && !history.some((ask) => ask.brandId === known.brandId) ? known : undefined;
+      const when = spokenDate(meeting.date);
+      const opening = `有一場${when === "" ? "" : `${when}的`}會議還沒歸品牌：「${maskPhones(gist(meeting))}」。`;
+      const question =
+        guess !== undefined
+          ? `${opening}可能是「${guess.displayName}」嗎？`
+          : `${opening}是哪一家的？${context.brands.length === 0 ? "打名字給我就好。" : ""}`;
+      return { kind: "ask", draftId: meeting.draftId, brandId: guess?.brandId ?? "", question };
+    },
+    sources(decision) {
+      if (decision?.kind !== "assign") return new Map();
+      const brandId = "brandId" in decision.brand ? decision.brand.brandId : "";
+      return new Map(
+        [...entries].flatMap(([key, { draftId, entry }]) =>
+          draftId === decision.meeting.draftId ? [[key, { ...entry, brandId }] as const] : [],
+        ),
+      );
+    },
+  };
+}
