@@ -18,6 +18,7 @@ import com.toptomcruise.missy.v2.data.state.changeTodoDue
 import com.toptomcruise.missy.v2.data.state.refreshTodoAsks
 import com.toptomcruise.missy.v2.data.state.todoAskItems
 import com.toptomcruise.missy.v2.data.state.todoAskQuoteSaid
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -166,7 +167,7 @@ internal class TodoAskController(
     private fun dueLabel(due: LocalDate, today: LocalDate): String {
         val days = ChronoUnit.DAYS.between(today, due)
         return when {
-            days < 0 -> "逾期 ${-days} 天"
+            days < 0 -> "逾期 ${numberWithUnit(-days, "天")}"
             days == 0L -> "今天到期"
             days == 1L -> "明天到期"
             else -> "${T1Format.date(due)}到期"
