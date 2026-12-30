@@ -169,6 +169,7 @@ describe("票 #577 第 2、3 點：同音錯字唯一既有品牌直接歸，兩
       keptCount?: number;
       removedBrandId?: string;
       removedDealId?: string;
+      facts?: DealSnapshotJson["facts"];
     }>(app, "POST", `/v1/drafts/${draftId}/auto-actions/undo`, {
       token,
       json: {
@@ -849,5 +850,34 @@ describe("票 #577 第 2、3 點：同音錯字唯一既有品牌直接歸，兩
     expect(await asks()).toHaveLength(1);
     await undoAuto(app, token, workspace, draft.draftId, draft.revision, "cm_ask_undo");
     expect(await asks()).toEqual([]);
+  });
+
+  it.each([
+    ["same", "DRAFT_AUTO_UNDO_SCOPE_ALL"],
+    ["updated", "DRAFT_AUTO_UNDO_SCOPE_ALL"],
+    ["same", "DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT"],
+  ] as const)("復原合併卡第一場，回應要帶原商機留下的卡與最新出處（%s、%s）", async (change, scope) => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const deal = await createDeal(makeApp(), token, workspace, "cm_r3_card", "門市POS");
+    await seedExistingBrand(workspace);
+    const base = { brandId: BRAND_QINGHE, dealId: deal.dealId, todos: [] };
+    const app = appWithPlan({ ...base, ...hope("五店同月上線") });
+    const first = await createHomophoneDraft(app, token, "rec_r3_first");
+    const id = first.brandFacts[0]!.brandFactId;
+    const later = appWithPlan({ ...base, ...hope(change === "same" ? "五間門市一起開" : "改為三店先上線", { matchFactId: id, change }) });
+    const second = await call<DraftJson>(later, "POST", "/v1/recordings/rec_r3_second/draft", {
+      token, json: draftRequestJson("晴禾選品再次確認上線", undefined, { startedAt: "2026-12-12T06:00:00.000Z" }),
+    });
+    const read = async () => (await call<DealSnapshotJson>(app, "GET", `/v1/deals/${deal.dealId}`, { token })).body.facts;
+    expect((await read())[0]!.sources).toHaveLength(2);
+    const latest = (await call<DraftJson>(app, "GET", `/v1/drafts/${first.draftId}`, { token })).body;
+    const result = await undoAuto(app, token, workspace, first.draftId, latest.revision, "cm_r3_undo", scope);
+    expect(result.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(result.body.draft.dealId ?? "").toBe("");
+    const saved = await read();
+    expect(saved[0]!.brandFactId).toBe(id);
+    expect(saved[0]!.sources?.map((source) => source.draftId)).toEqual([second.body.draftId]);
+    expect(result.body.facts?.find((fact) => fact.brandFactId === id)).toEqual(saved[0]);
   });
 });

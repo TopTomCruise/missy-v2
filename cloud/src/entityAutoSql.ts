@@ -505,9 +505,13 @@ export interface EntityAutoUndoOutcome {
   readonly revertedToBrandId: string;
   /** 票 #577：既有品牌連同解綁的原商機 id（供呼叫端回傳最新商機快照以清掉手機快取殘影）。 */
   readonly revertedFromDealId: string;
+  /** 票 #577：解除後還留在原商機、少了這一場出處的「客戶在意的事」（供回應帶最新內容）。 */
+  readonly remainingFactIds: readonly string[];
 }
 
-const NO_REVERT = { reverted: false, revertedToBrandId: "", revertedFromDealId: "" } as const;
+type RevertOutcome = Pick<EntityAutoUndoOutcome, "revertedToBrandId" | "revertedFromDealId" | "remainingFactIds"> & { readonly reverted: boolean };
+
+const NO_REVERT: RevertOutcome = { reverted: false, revertedToBrandId: "", revertedFromDealId: "", remainingFactIds: [] };
 
 /**
  * 票 #577：這一場的階段、推進或成交日有沒有被人確認過、改過。
@@ -549,7 +553,7 @@ function revertModelAssignedExistingBrand(
   draftId: string,
   nowIso: string,
   keptDealContent: boolean,
-): { readonly reverted: boolean; readonly revertedToBrandId: string; readonly revertedFromDealId: string } {
+): RevertOutcome {
   if (keptDealContent) return NO_REVERT;
   const draft = sql
     .exec(
@@ -615,8 +619,8 @@ function revertModelAssignedExistingBrand(
     draftId,
     TodoState.SUGGESTED,
   );
-  reassignDraftCareItems(sql, { draftId: DraftId.trust(draftId), brandId: fallback, dealId: null });
-  return { reverted: true, revertedToBrandId: fallback, revertedFromDealId: oldDealId ?? "" };
+  const remainingFactIds = reassignDraftCareItems(sql, { draftId: DraftId.trust(draftId), brandId: fallback, dealId: null });
+  return { reverted: true, revertedToBrandId: fallback, revertedFromDealId: oldDealId ?? "", remainingFactIds };
 }
 
 /**
@@ -640,6 +644,7 @@ export function applyEntityAutoUndo(
       removedDealId: "",
       revertedToBrandId: reverted.revertedToBrandId,
       revertedFromDealId: reverted.revertedFromDealId,
+      remainingFactIds: reverted.remainingFactIds,
     };
   }
   const decision = projectEntityAuto({ brand, deal, undoRequested: true });
@@ -721,5 +726,6 @@ export function applyEntityAutoUndo(
     removedDealId,
     revertedToBrandId: revertedExistingBrand.revertedToBrandId,
     revertedFromDealId: revertedExistingBrand.revertedFromDealId,
+    remainingFactIds: revertedExistingBrand.remainingFactIds,
   };
 }

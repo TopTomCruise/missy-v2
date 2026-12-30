@@ -4195,6 +4195,32 @@ class T15DealJourneyTest {
         assertEquals("第二場送方案", actions.first { it.draftId == "draft_m2" }.quote)
     }
 
+    @Test
+    fun 復原解除其中一場_快取裡合併的那張卡換成只剩另一場的出處() {
+        seedTwoDeals()
+        fun card(revision: Long, vararg draftIds: String) = com.toptomcruise.missy.v2.BrandFact.newBuilder()
+            .setWorkspaceId("ws_test").setBrandFactId("fact_merged").setBrandId(brandId).setDealId(dealA)
+            .setText("五店同月上線").setRevision(revision)
+            .addAllSources(draftIds.map { com.toptomcruise.missy.v2.BrandFactSource.newBuilder().setDraftId(it).build() })
+            .build()
+        val deal = Deal.newBuilder()
+            .setWorkspaceId("ws_test").setDealId(dealA).setBrandId(brandId)
+            .setShortName("五店擴點").setRevision(1).build()
+        vault.saveDealSnapshot(
+            com.toptomcruise.missy.v2.DealSnapshot.newBuilder()
+                .setWorkspaceId("ws_test").setDeal(deal).addFacts(card(2, "draft_m2", "draft_m1")).build(),
+        )
+        vault.applyDraftAutoUndoResult(
+            com.toptomcruise.missy.v2.UndoDraftAutoActionsResult.newBuilder()
+                .setDraft(draftLabel("draft_m1", "", "", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED))
+                .setDeal(deal).addFacts(card(3, "draft_m2")).build(),
+            "ws_test",
+            0,
+        )
+        val fact = vault.dealSnapshot(dealA)!!.factsList.single()
+        assertEquals(listOf("draft_m2"), fact.sourcesList.map { it.draftId })
+    }
+
     // ---------------------------------------------------------------- 種資料
 
     private fun seedDeal(

@@ -430,7 +430,7 @@ export function undoDraftAutoActions(
   const entityUndo =
     scope === DraftAutoUndoScope.ALL || scope === DraftAutoUndoScope.ASSIGNMENT
       ? applyEntityAutoUndo(sql, draftId, new Date().toISOString(), field.kept > careKept)
-      : { changed: false, keptCount: 0, ...NO_UNDO_IDS };
+      : { changed: false, keptCount: 0, ...NO_UNDO_IDS, remainingFactIds: [] };
   // 解除歸屬的那一場不再算進原商機：照剩下的會議與手改重算，歷程不留它那一筆。
   const detachedFrom = entityUndo.revertedFromDealId;
   if (detachedFrom !== "") {
@@ -448,7 +448,7 @@ export function undoDraftAutoActions(
     removedDealId: entityUndo.removedDealId,
     revertedToBrandId: entityUndo.revertedToBrandId,
     revertedFromDealId: entityUndo.revertedFromDealId,
-    affectedFactIds,
+    affectedFactIds: [...new Set([...affectedFactIds, ...entityUndo.remainingFactIds])],
   };
 }
 
