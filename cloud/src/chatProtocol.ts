@@ -19,6 +19,7 @@ import { companyInfoCountLine, companyInfoSave, companyInfoUpdate, mergedCompany
 import type { CompanyInfoRecord } from "./companyInfo";
 import type { ChatRecordKind } from "./chatDirectory";
 import { parseWatchCreate, type DraftedWatch, type WatchPlanned } from "./chatWatches";
+import { conversationTurns, webAnswerLines } from "./webReading";
 
 export interface ChatCatalogEntry {
   readonly action: string;
@@ -164,7 +165,7 @@ export function buildChatUserMessage(
     ...(asked.length === 0 ? {} : { asked }),
     ...meLine(context),
     ...companyInfoCountLine(context),
-    conversation: context.turns.map((turn) => ({ from: turn.role, text: turn.text })),
+    conversation: conversationTurns(context.turns),
   });
 }
 
@@ -428,7 +429,7 @@ function todoWords(text: string, context: ChatContext, data: readonly string[], 
       .join(" "),
   );
   const wanted = bare(toTaiwanTraditional(text));
-  const copies = data.map(bare).filter((copy) => [...copy].length >= 2).sort((a, b) => b.length - a.length);
+  const copies = [...data, ...webAnswerLines(context.turns)].map(bare).filter((copy) => [...copy].length >= 2).sort((a, b) => b.length - a.length);
   if ([...wanted].length >= 2 && copies.some((copy) => copy.includes(wanted))) return true;
   const pool = [said, ...copies].join(" ");
   const tokens = wanted.match(/[a-z]+|[0-9]+/g) ?? [];
