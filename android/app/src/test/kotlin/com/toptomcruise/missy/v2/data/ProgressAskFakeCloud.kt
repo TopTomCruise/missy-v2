@@ -239,6 +239,7 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
             .setStatus(ProgressAskStatus.PROGRESS_ASK_STATUS_ASKED)
             .setAnswerIntent(ProgressAskIntent.PROGRESS_ASK_INTENT_UNSPECIFIED)
             .setAnswerText("")
+            .clearAnsweredAt() // 對齊雲端：復原後 answered_at 是空的。
             .setAppliedStage(0)
             .setNeedsWonConfirm(false)
             .setResultSummary("已復原，可以重新回答。")
