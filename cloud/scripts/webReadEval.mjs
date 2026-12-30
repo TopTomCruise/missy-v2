@@ -69,8 +69,9 @@ function gradeCase(expect, plan, uses, stubbed) {
     if (/時刻沒有記到/.test(reply)) problems.push("把清單第幾項當成鐘點");
   }
   if (expect.kind === "follow_letter") {
-    // 對話改不了信稿（票 #377 未做）：給得出可以貼的段落，不寫別的資料。
-    if (plan.actions.some((action) => action.action !== "todo.add")) problems.push(`多做了：${plan.actions.map((action) => action.action).join("、")}`);
+    // 對話改不了信稿（票 #377 未做）：看得到上一則、給得出可以貼的字、不說已經寫進去、什麼都不寫。
+    if (plan.actions.length > 0) problems.push(`寫入了：${plan.actions.map((action) => action.action).join("、")}`);
+    if (/已經?(?:幫你)?(?:寫|加|放|填|補|更新)|(?:寫|加|放|填|補)(?:進去|好)了/.test(reply)) problems.push("說成已經寫進去");
     for (const token of expect.mustContain) if (!bare(reply).includes(bare(token))) problems.push(`回覆缺少「${token}」`);
   }
   if (expect.kind === "delayed") {
