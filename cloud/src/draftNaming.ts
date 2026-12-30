@@ -53,10 +53,32 @@ interface Journal {
 const EMPTY: Journal = { tracked: false, changes: [], editedTodos: [] };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const isId = (value: unknown): boolean => typeof value === "string";
+const isIndex = (value: unknown): boolean => Number.isInteger(value);
+/** `walkTexts` 寫得出的每一種位置：第一個是種類，後面逐格檢查。 */
+const REF_SHAPES: ReadonlyMap<unknown, readonly ((part: unknown) => boolean)[]> = new Map([
+  ["conclusion", []],
+  ["point", [isIndex]],
+  ["todo", [isId]],
+  ["reminder", [isId]],
+  ["subject", [isId]],
+  ["paragraph", [isId, isIndex]],
+  ["recipient", [isId, (part: unknown) => part === "to" || part === "cc" || part === "bcc", isIndex]],
+]);
+const isRef = (value: unknown): value is Ref => {
+  if (!Array.isArray(value)) return false;
+  const [kind, ...parts] = value as readonly unknown[];
+  const shape = REF_SHAPES.get(kind);
+  return shape !== undefined && shape.length === parts.length && shape.every((check, index) => check(parts[index]));
+};
 const isChange = (value: unknown): value is Change =>
-  isRecord(value) && Array.isArray(value["ref"]) && typeof value["before"] === "string" && typeof value["after"] === "string";
+  isRecord(value) && isRef(value["ref"]) && typeof value["before"] === "string" && typeof value["after"] === "string";
 const isJob = (value: unknown): value is Job =>
-  isRecord(value) && typeof value["token"] === "string" && typeof value["brandId"] === "string" && typeof value["until"] === "number";
+  isRecord(value) &&
+  typeof value["token"] === "string" &&
+  typeof value["brandId"] === "string" &&
+  typeof value["until"] === "number" &&
+  (value["claimed"] === undefined || typeof value["claimed"] === "boolean");
 
 /** 空字串（舊資料）或壞掉的內容都當沒有紀錄：不擋打開草稿，也不還原。 */
 function parseJournal(raw: string): Journal {
@@ -68,12 +90,13 @@ function parseJournal(raw: string): Journal {
     return EMPTY;
   }
   if (!isRecord(value)) return EMPTY;
-  const { changes, editedTodos, job } = value;
-  // 有一項壞掉就整份不用：只還原一部分，同一份草稿會出現兩種名字。
+  const { tracked, changes, editedTodos, job } = value;
+  // 任何一層形狀不對就整份不用：只還原一部分，同一份草稿會出現兩種名字。
+  if (typeof tracked !== "boolean") return EMPTY;
   if (!Array.isArray(changes) || !changes.every(isChange)) return EMPTY;
   if (!Array.isArray(editedTodos) || !editedTodos.every((id): id is string => typeof id === "string")) return EMPTY;
   if (job !== undefined && !isJob(job)) return EMPTY;
-  return { tracked: value["tracked"] === true, changes, editedTodos, ...(job === undefined ? {} : { job }) };
+  return { tracked, changes, editedTodos, ...(job === undefined ? {} : { job }) };
 }
 
 function loadJournal(sql: SqlExecutor, draftId: string): { journal: Journal; brandId: string } | null {

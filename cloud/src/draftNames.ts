@@ -20,6 +20,7 @@ export interface AcceptedNameFix {
 
 const MAX_HEARD_CHARS = 20;
 const LATIN = /^[\x20-\x7e]+$/;
+const WORDS = new Intl.Segmenter("zh-Hant", { granularity: "word" });
 
 const escape = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -68,7 +69,8 @@ function surnameOnlyUnproven(
 }
 
 /**
- * 模型給的換名清單逐筆過濾。
+ * 模型給的換名清單逐筆過濾。聽到的寫法整個就是斷詞器認得的一個詞（「假期」「美玲」）時整筆不換：
+ * 分不出哪幾處是人。
  * `contacts` 是這份草稿的品牌仍在的全部聯絡人；`texts` 是這次可以改的文字；
  * `body` 是其中的內文（收件人欄是照清單挑的，不能拿來佐證是誰）。
  */
@@ -86,6 +88,8 @@ export function acceptNameFixes(
     if (contact === undefined) continue;
     const length = [...heard].length;
     if (length < 2 || length > MAX_HEARD_CHARS || heard === correct || heard === contact.title) continue;
+    // 英文每個字本來就是一個詞，另照 `pattern` 的整字規則。
+    if (!LATIN.test(heard) && [...WORDS.segment(heard)].length === 1) continue;
     if (!spelledFromName(heard, correct, contact.name) || !soundsAlike(heard, correct)) continue;
     if (surnameOnlyUnproven(heard, correct, contact, contacts, body)) continue;
     // 聽到的字本來就是另一位的名字：分不出來，照聽到的寫。
@@ -96,8 +100,6 @@ export function acceptNameFixes(
   }
   return [...accepted].map(([heard, correct]) => ({ heard, correct }));
 }
-
-const WORDS = new Intl.Segmenter("zh-Hant", { granularity: "word" });
 
 /**
  * 一次掃過、長的先比；原本就寫對的地方先佔住，不會被短的那一筆再改一次。

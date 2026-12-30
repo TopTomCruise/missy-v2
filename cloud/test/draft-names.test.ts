@@ -821,4 +821,108 @@ it("程經理改為陳經理時，職稱工程經理不改", async () => {
   const draft = await draftFor(app, token, "rec_names_title", BRAND_QINGHE);
   expect(bodyOf(lineOf(draft))[0]).toContain("請和工程經理確認交期");
 });
+it("同一串字也用在普通詞時，不能把假期改成佳琪", async () => {
+  const workspace = uniqueWorkspace();
+  const token = await tokenFor(workspace);
+  let contactId = "";
+  const app = appFor(workspace, {
+    draft: () => ({
+      ...unassignedPlan(),
+      letters: [{ channel: "line", subject: "", paragraphs: [{ text: "假期您好，假期照常出貨。" }] }],
+      nameFixes: [{ heard: "假期", correct: "佳琪", contactId }],
+    }),
+  });
+  await namedBrand(workspace, BRAND_QINGHE, "晴禾選品");
+  contactId = await addContact(app, token, workspace, { name: "王佳琪", brandIds: [BRAND_QINGHE] });
+  const draft = await draftFor(app, token, "rec_names_word", BRAND_QINGHE);
+  expect(bodyOf(lineOf(draft))[0]).toContain("假期照常出貨。");
+});
+it("同一串字也用在普通詞時，不能把國定假期改成國定佳琪", async () => {
+  const workspace = uniqueWorkspace();
+  const token = await tokenFor(workspace);
+  let contactId = "";
+  const app = appFor(workspace, {
+    draft: () => ({
+      ...unassignedPlan(),
+      letters: [{ channel: "line", subject: "", paragraphs: [{ text: "假期您好，國定假期照常出貨。" }] }],
+      nameFixes: [{ heard: "假期", correct: "佳琪", contactId }],
+    }),
+  });
+  await namedBrand(workspace, BRAND_QINGHE, "晴禾選品");
+  contactId = await addContact(app, token, workspace, { name: "王佳琪", brandIds: [BRAND_QINGHE] });
+  const draft = await draftFor(app, token, "rec_names_holiday", BRAND_QINGHE);
+  expect(bodyOf(lineOf(draft))[0]).toContain("國定假期照常出貨。");
+});
+it("換名紀錄欄位索引損壞時不復原", async () => {
+  const test = await naming(sameFixes);
+  await addYichun(test);
+  const { draftId, brandId } = await draftFor(test.app, test.token, "rec_names_ref");
+  await assign(test, draftId, BRAND_QINGHE);
+  await wake(test);
+  test.release();
+  await settled(test, draftId);
+  const journal = JSON.parse(await journalOf(test.workspace, draftId));
+  journal.changes[0].ref = [null];
+  await sqlOf(test.workspace, sql => {
+    sql.exec("UPDATE draft SET name_fixes_json = ? WHERE draft_id = ?", JSON.stringify(journal), draftId);
+  });
+  await assign(test, draftId, brandId);
+  expect(shownTexts(await read(test.app, test.token, draftId))).toEqual(NAMED_TEXTS);
+});
 
+it("本身是詞的名字：單獨出現照原字，全名與帶職稱照換", async () => {
+  const workspace = uniqueWorkspace();
+  const token = await tokenFor(workspace);
+  let contactId = "";
+  const app = appFor(workspace, {
+    draft: () => ({
+      ...unassignedPlan(),
+      letters: [{ channel: "line", subject: "", paragraphs: [{ text: "王美玲您好，美玲經理請看，美玲收到了嗎？" }] }],
+      nameFixes: [
+        { heard: "王美玲", correct: "王美鈴", contactId },
+        { heard: "美玲經理", correct: "美鈴經理", contactId },
+        { heard: "美玲", correct: "美鈴", contactId },
+      ],
+    }),
+  });
+  await namedBrand(workspace, BRAND_QINGHE, "晴禾選品");
+  contactId = await addContact(app, token, workspace, { name: "王美鈴", title: "經理", brandIds: [BRAND_QINGHE] });
+  const draft = await draftFor(app, token, "rec_names_common", BRAND_QINGHE);
+  expect(bodyOf(lineOf(draft))[0]).toBe("王美鈴您好，美鈴經理請看，美玲收到了嗎？");
+});
+
+interface StoredJournal {
+  tracked: unknown;
+  changes: { ref: unknown[]; before: unknown; after: unknown }[];
+  editedTodos: unknown;
+  job?: unknown;
+}
+
+const goodJob = { token: "t", brandId: BRAND_QINGHE, until: 0 };
+
+it.each<[string, (journal: StoredJournal) => void]>([
+  ["tracked 不是布林", (journal) => (journal.tracked = "yes")],
+  ["editedTodos 裡不是字串", (journal) => (journal.editedTodos = [1])],
+  ["ref 是沒有的種類", (journal) => (journal.changes[0]!.ref = ["other"])],
+  ["ref 少一層", (journal) => (journal.changes[0]!.ref = ["paragraph", "ltr"])],
+  ["ref 的序號是字串", (journal) => (journal.changes[0]!.ref = ["point", "0"])],
+  ["ref 的收件欄不認得", (journal) => (journal.changes[0]!.ref = ["recipient", "ltr", "from", 0])],
+  ["before 不是字串", (journal) => (journal.changes[0]!.before = null)],
+  ["job 缺欄位", (journal) => (journal.job = { token: "t" })],
+  ["job.claimed 不是布林", (journal) => (journal.job = { ...goodJob, claimed: "yes" })],
+])("換名紀錄 %s：整份當沒有，不還原", async (_label, damage) => {
+  const test = await naming(sameFixes);
+  await addYichun(test);
+  const { draftId, brandId } = await draftFor(test.app, test.token, "rec_names_shape");
+  await assign(test, draftId, BRAND_QINGHE);
+  await wake(test);
+  test.release();
+  await settled(test, draftId);
+  const journal = JSON.parse(await journalOf(test.workspace, draftId)) as StoredJournal;
+  damage(journal);
+  await sqlOf(test.workspace, (sql) => {
+    sql.exec("UPDATE draft SET name_fixes_json = ? WHERE draft_id = ?", JSON.stringify(journal), draftId);
+  });
+  await assign(test, draftId, brandId);
+  expect(shownTexts(await read(test.app, test.token, draftId))).toEqual(NAMED_TEXTS);
+});
