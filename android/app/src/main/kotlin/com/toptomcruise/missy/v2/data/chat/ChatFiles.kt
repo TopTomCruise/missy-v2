@@ -30,7 +30,14 @@ sealed interface ChatFileImport {
  * 票 #527：選好的圖檔轉成一頁 JPEG 放在 App 私有目錄，原檔不留；滿 [KEEP_MS] 就刪。
  * 每個帳號一個資料夾；清除走 [sweep]，跟現在是誰登入無關。
  */
-class ChatFiles(private val filesDir: File, private val cacheDir: File, workspaceId: String, private val clock: () -> Long) {
+class ChatFiles(
+    private val filesDir: File,
+    private val cacheDir: File,
+    workspaceId: String,
+    /** 收下一份就排好滿一天時清它，不等隔天的例行清理。 */
+    private val onStored: (fileId: String) -> Unit = {},
+    private val clock: () -> Long,
+) {
     private val root = File(File(filesDir, DIRECTORY), CallHandoffFiles.accountToken(workspaceId))
 
     /** [declaredBytes]＝來源說的大小（沒說就邊收邊數）。會讀檔與解圖，別在主執行緒叫。 */
@@ -65,6 +72,7 @@ class ChatFiles(private val filesDir: File, private val cacheDir: File, workspac
             File(directory, META).writeText(
                 JSONObject().put("name", meta.name).put("bytes", meta.bytes).put("createdAtMs", meta.createdAtMs).put("code", code).toString(),
             )
+            onStored(meta.id)
             return ChatFileImport.Ready(meta)
         } finally {
             temp.delete()

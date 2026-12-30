@@ -160,7 +160,7 @@ internal fun FileThumb() {
 internal fun ChatPickerSheet(files: ChatFileActions) {
     MissyBottomSheet(title = "加入照片或檔案", onDismissRequest = files::closePicker) {
         Column(Modifier.fillMaxWidth().testTag("chat-picker"), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            Meta("圖片都可以，單檔 50 MB 以下。")
+            Meta("圖片都可以，單檔 50\u00A0MB 以下。")
             PickerRow(ChatCameraIcon, "拍照", "報價單、型錄翻拍都可以", "chat-pick-camera", files::takePhoto)
             PickerRow(ChatImageIcon, "選照片", "JPG、PNG、WebP、HEIC、GIF", "chat-pick-photo", files::pickPhoto)
         }

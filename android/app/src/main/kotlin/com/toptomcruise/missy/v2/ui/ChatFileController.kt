@@ -18,11 +18,10 @@ import com.toptomcruise.missy.v2.data.chat.ChatKind
 import com.toptomcruise.missy.v2.data.chat.ChatLimits
 import com.toptomcruise.missy.v2.data.chat.ChatState
 import com.toptomcruise.missy.v2.data.chat.ChatUnclearValue
+import com.toptomcruise.missy.v2.data.chat.ChatVoiceRecording
 import com.toptomcruise.missy.v2.data.chat.PhoneMask
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.ProtoJson
-import com.toptomcruise.missy.v2.data.profile.ProfileRecorder
-import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import java.io.File
 import java.io.InputStream
@@ -62,9 +61,9 @@ internal const val FILE_SAVE_NOTE = "原始檔一天後會清掉，上面記下�
 internal fun fileSize(bytes: Long): String {
     val megabytes = bytes / (1024.0 * 1024.0)
     return when {
-        bytes < 1024 * 1024 -> "${maxOf(1L, (bytes + 1023) / 1024)} KB"
+        bytes < 1024 * 1024 -> "${maxOf(1L, (bytes + 1023) / 1024)}\u00A0KB"
         megabytes < 10 -> String.format(Locale.US, "%.1f MB", megabytes)
-        else -> "${ceil(megabytes).toInt()} MB"
+        else -> "${ceil(megabytes).toInt()}\u00A0MB"
     }
 }
 
@@ -94,7 +93,7 @@ internal class ChatFileController(
     private val queued = mutableSetOf<String>()
     private val jobs = mutableMapOf<String, Job>()
     private var editing: Pair<String, Int>? = null
-    private var recorder: ProfileRecorder? = null
+    private var recorder: ChatVoiceRecording? = null
     private var voice: ChatVoiceView? = null
     private var voiceToken = 0
 
@@ -159,7 +158,6 @@ internal class ChatFileController(
                     // 換一份：還沒送出的那一份直接丟掉。
                     data.chat.files.attached()?.let { data.chat.files.remove(it.id) }
                     data.chat.files.attach(result.meta.id)
-                    data.sweepChatFileLater(result.meta.id)
                     host.composerNote(null)
                 }
                 is ChatFileImport.TooLarge -> reject(data, "too_large", result.name, result.bytes)
@@ -447,12 +445,12 @@ internal class ChatFileController(
         val size = fileSize(saved.optLong("bytes"))
         val chip = ChatFileChip(saved.optString("name"), "$PICTURE・$size")
         val said = if (large) {
-            "這份檔案有 $size，超過 50 MB 上限。請壓小一點或分開傳。"
+            "這份檔案有 $size，超過 50\u00A0MB 上限。請壓小一點或分開傳。"
         } else {
             "這份檔案壞掉了，打不開。換一份正常的，或直接拍給我看。"
         }
         return listOf(
-            ChatItemView(entry.id, mine = true, text = "", fileChip = chip, failure = if (large) "超過 50 MB" else "檔案壞掉了"),
+            ChatItemView(entry.id, mine = true, text = "", fileChip = chip, failure = if (large) "超過 50\u00A0MB" else "檔案壞掉了"),
             ChatItemView("${entry.id}:rejected", mine = false, text = said, fileBlock = ChatFileBlock.Rejected(entry.id, retake = !large)),
         )
     }
@@ -521,8 +519,8 @@ internal class ChatFileController(
     fun recordVoice() {
         val data = repository() ?: return
         if (recorder != null || voice != null) return
-        if (RecorderState.capturing) return host.composerNote("正在錄音，先停止那一場再說")
-        val started = ProfileRecorder.start(data.chat.files.voiceFile(), VOICE_MAX_MS) ?: return host.composerNote("麥克風打不開")
+        if (ChatVoiceRecording.micBusy()) return host.composerNote("正在錄音，先停止那一場再說")
+        val started = ChatVoiceRecording.start(data.chat.files.voiceFile(), VOICE_MAX_MS) ?: return host.composerNote("麥克風打不開")
         recorder = started
         voice = ChatVoiceView()
         host.composerNote(null)
