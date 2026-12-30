@@ -335,6 +335,103 @@ class ChatDraftBrandJourneyTest {
         assertEquals(made, vault.draft(DRAFT)!!.brandId)
     }
 
+    @Test
+    fun 新客戶沒建成_按歸屬那顆再試_先建好再歸() {
+        api.fallback.chatModel = { askPlan(brand) }
+        show()
+        openChat()
+        say("上次會議答應了什麼")
+        settle { count(QUESTION) > 0 }
+        api.fallback.chatModel = {
+            answer()
+                .addActions(ChatAction.newBuilder().setAction("brand.create").setBrandCreate(ChatBrandCreate.newBuilder().setDisplayName("北原牧場")))
+                .addActions(assignAction(ChatDraftAssignBrand.newBuilder().setBrandActionIndex(0)))
+                .build()
+        }
+        api.brandCreateFailures += ApiException("upstream_unavailable", 503, "暫時連不上")
+        say("不是，是北原牧場")
+        settle { count("那一場還沒歸好：品牌還沒建好。") > 0 && !ui().missy!!.chat.busy }
+        assertEquals(0, count(ANSWER))
+
+        compose.onAllNodes(button("再試一次"))[1].performScrollTo().performClick()
+
+        settle { count(ASSIGNED) > 0 && count(ANSWER) > 0 && !ui().missy!!.chat.busy }
+        assertEquals(api.brands.values.single { it.displayName == "北原牧場" }.brandId, vault.draft(DRAFT)!!.brandId)
+    }
+
+    @Test
+    fun 歸屬途中換帳號_不寫進新帳號() {
+        val gate = CompletableDeferred<Unit>()
+        answerYes(before = { api.brandAssignGate = gate })
+        settle { api.brandAssignCalls.size == 1 }
+
+        val otherVault = testVault(clock)
+        val other = buildRepository(otherVault, "ws_other")
+        compose.runOnUiThread { presenter.value.bind(other) }
+        api.brandAssignGate = null
+        gate.complete(Unit)
+        compose.waitForIdle()
+
+        assertEquals(emptyList<Any>(), other.chat.log.entries())
+    }
+
+    // ---------------------------------------------------------------- 截圖（360dp，100% 與 130%）
+
+    @Test
+    fun captureAt100() = capture(1f)
+
+    @Test
+    fun captureAt130() = capture(1.3f)
+
+    private fun capture(fontScale: Float) {
+        // 寬度 360dp、畫面拉長拍整串。
+        org.robolectric.RuntimeEnvironment.setQualifiers("w360dp-h1100dp-xhdpi")
+        org.robolectric.RuntimeEnvironment.setFontScale(fontScale)
+        compose.activityRule.scenario.recreate()
+        val percent = (fontScale * 100).toInt()
+        val others = listOf("晴川茶行", "海線食品", "木日設計", "田森生技").map(::knownBrand)
+        api.fallback.chatModel = { askPlan(brand) }
+        show()
+        openChat()
+        say("上次會議答應了什麼")
+        settle { count(QUESTION) > 0 }
+        shot("1-ask-$percent")
+
+        api.fallback.chatModel = { brandList(others + brand) }
+        press("否")
+        settle { exists("chat-brand:${others[3]}") }
+        shot("2-brands-$percent")
+
+        compose.onNode(button("看全部品牌（5 家）")).performScrollTo().performClick()
+        settle { exists("chat-brand:$brand") }
+        api.fallback.chatModel = { assignPlan(brand) }
+        api.brandAssignFailures += ApiException("upstream_unavailable", 503, "暫時連不上")
+        compose.onNodeWithTag("chat-brand:$brand").performScrollTo().performClick()
+        settle { count("那一場還沒歸好") > 0 && !ui().missy!!.chat.busy }
+        shot("3-failed-$percent")
+
+        compose.onNode(button("再試一次")).performScrollTo().performClick()
+        settle { count(ASSIGNED) > 0 && !ui().missy!!.chat.busy }
+        shot("4-assigned-$percent")
+
+        compose.onNode(button("復原")).performScrollTo().performClick()
+        settle { count("復原了，那一場還沒歸品牌。") > 0 && !ui().missy!!.chat.busy }
+        shot("5-undone-$percent")
+    }
+
+    private fun shot(name: String) {
+        compose.waitForIdle()
+        val view = compose.activity.window.decorView
+        val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread {
+            val canvas = android.graphics.Canvas(bitmap)
+            view.draw(canvas)
+            org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView?.draw(canvas)
+        }
+        val out = java.io.File("build/reports/chat-draft-brand-577").apply { mkdirs() }
+        java.io.File(out, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     // ---------------------------------------------------------------- 資料與畫面
 
     private fun seedUnassignedMeeting() {

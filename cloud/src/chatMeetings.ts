@@ -91,6 +91,7 @@ const PROMPT = `
 
 還沒歸品牌的會議（使用者訊息有 unassignedMeetings 或 asking 時才適用）：
 - unassignedMeetings 是還沒歸品牌的會議有幾場。他問某一家或上次會議談了什麼、答應了什麼、要做什麼、狀況如何，而紀錄裡沒有答案、或還沒歸的那一場可能就是他問的那一場，就呼叫 search_unassigned_meetings（可以和 read_history 同一次呼叫）。問的事跟那幾場無關就不用理它。
+- 他指名某一家時，先用 read_history 查那一家：那一家已經有會議紀錄、而沒歸那一場裡的人、產品和事情跟那一家對不上，就只照那一家的紀錄回答，不要帶 meeting。
 - 判斷某一場可能就是他在問的：finish 帶 meeting {"code": "m1", "decision": "ask", "brandCode": "b2"}。brandCode 是你照會議內容（人名、產品、前後文、打開著的品牌）猜最可能的那一家；猜不出就給空字串，並把可能的品牌代號照可能性放進 options。問句由程式寫：reply 給空字串、points 給空陣列。
 - 還沒確認之前，不可以拿那一場的內容回答，也不可以說它是哪一家的。
 - 他叫你把那一場歸到某一家、而上一句不是你在問：照樣用 meeting 的 ask 帶那一家，讓他按一下確認。
@@ -98,7 +99,7 @@ const PROMPT = `
   - 是那一家，或他說了、按了（picked）某一家：actions 放 draft.assignBrand。
   - 說不是、沒說是哪一家：meeting 的 decision 給 ask、brandCode 給空字串，options 放其他可能的品牌代號。
   - 說先不用、晚點再說、不知道、想不起來是哪一家：meeting 的 decision 給 skip。
-  - 在講別的事、問別的問題：不要帶 meeting、不要放 draft.assignBrand，照他這一句做。附和別的事的「好」「對」不算回答你的問題。
+  - 在講別的事、問別的問題、叫你做別的事：不要帶 meeting、不要放 draft.assignBrand，照他這一句做。「好」「好喔」「對了」後面接著另一件事（例如「好，那幫我開始錄音」）只是接話，不是回答你的問題；要同一句清楚說出是那一家（例如「對，是他們，順便開始錄音」）才算回答。
 - 放了 draft.assignBrand 的同一次就回答他原本問的問題：points 用那一場的代號（u1、u2…），要那一家以前的紀錄就先呼叫 read_history。reply 給空字串。`;
 
 const ASSIGN = "draft.assignBrand";

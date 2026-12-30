@@ -279,7 +279,7 @@
       "chat": {
         "target": "none",
         "label": "把會議歸到品牌",
-        "prompt": "只在使用者訊息有 asking、而且他最後一句回答了那一場是哪一家時用（按「是」、「對啊就是他們」、說或按了某一家）。fields：{\"meeting\": \"asking 的 code\", \"brandCode\": \"brands 裡那一家的 code\", \"newBrandName\": \"brands 裡沒有的新客戶才填他打的名字，這時 brandCode 給空字串，也不要另外放 brand.create\"}。其他情況不要用。"
+        "prompt": "只在使用者訊息有 asking、而且他最後一句回答了那一場是哪一家時用（按「是」、「對啊就是他們」、說或按了某一家）。「好，那幫我開始錄音」這種接話後叫你做別的事的不算回答。fields：{\"meeting\": \"asking 的 code\", \"brandCode\": \"brands 裡那一家的 code\", \"newBrandName\": \"brands 裡沒有的新客戶才填他打的名字，這時 brandCode 給空字串，也不要另外放 brand.create\"}。其他情況不要用。"
       },
       "evidence": "DRAFT_SYSTEM 讓模型挑既有品牌（brandId）或建議新品牌名（brandName）；POST /v1/drafts/:draftId/brand-assignments 儲存確認、改選與新品牌歸屬。",
       "sources": [
