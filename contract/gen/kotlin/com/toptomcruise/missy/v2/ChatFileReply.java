@@ -221,6 +221,21 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int HAS_ANSWER_FIELD_NUMBER = 6;
+  private boolean hasAnswer_ = false;
+  /**
+   * <pre>
+   * READ：那句回覆是讀出來的回答。讀不出來、沒東西可答之類的提示句不標，手機不把它記成待辦。
+   * </pre>
+   *
+   * <code>bool has_answer = 6 [json_name = "hasAnswer"];</code>
+   * @return The hasAnswer.
+   */
+  @java.lang.Override
+  public boolean getHasAnswer() {
+    return hasAnswer_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -250,6 +265,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(reply_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 5, reply_);
     }
+    if (hasAnswer_ != false) {
+      output.writeBool(6, hasAnswer_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -278,6 +296,10 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(reply_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(5, reply_);
     }
+    if (hasAnswer_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(6, hasAnswer_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -301,6 +323,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getUnclearList())) return false;
     if (!getReply()
         .equals(other.getReply())) return false;
+    if (getHasAnswer()
+        != other.getHasAnswer()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -326,6 +350,9 @@ private static final long serialVersionUID = 0L;
     }
     hash = (37 * hash) + REPLY_FIELD_NUMBER;
     hash = (53 * hash) + getReply().hashCode();
+    hash = (37 * hash) + HAS_ANSWER_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getHasAnswer());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -474,6 +501,7 @@ private static final long serialVersionUID = 0L;
       }
       bitField0_ = (bitField0_ & ~0x00000008);
       reply_ = "";
+      hasAnswer_ = false;
       return this;
     }
 
@@ -537,6 +565,9 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000010) != 0)) {
         result.reply_ = reply_;
+      }
+      if (((from_bitField0_ & 0x00000020) != 0)) {
+        result.hasAnswer_ = hasAnswer_;
       }
     }
 
@@ -615,6 +646,9 @@ private static final long serialVersionUID = 0L;
         bitField0_ |= 0x00000010;
         onChanged();
       }
+      if (other.getHasAnswer() != false) {
+        setHasAnswer(other.getHasAnswer());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -682,6 +716,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000010;
               break;
             } // case 42
+            case 48: {
+              hasAnswer_ = input.readBool();
+              bitField0_ |= 0x00000020;
+              break;
+            } // case 48
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1389,6 +1428,50 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       reply_ = value;
       bitField0_ |= 0x00000010;
+      onChanged();
+      return this;
+    }
+
+    private boolean hasAnswer_ ;
+    /**
+     * <pre>
+     * READ：那句回覆是讀出來的回答。讀不出來、沒東西可答之類的提示句不標，手機不把它記成待辦。
+     * </pre>
+     *
+     * <code>bool has_answer = 6 [json_name = "hasAnswer"];</code>
+     * @return The hasAnswer.
+     */
+    @java.lang.Override
+    public boolean getHasAnswer() {
+      return hasAnswer_;
+    }
+    /**
+     * <pre>
+     * READ：那句回覆是讀出來的回答。讀不出來、沒東西可答之類的提示句不標，手機不把它記成待辦。
+     * </pre>
+     *
+     * <code>bool has_answer = 6 [json_name = "hasAnswer"];</code>
+     * @param value The hasAnswer to set.
+     * @return This builder for chaining.
+     */
+    public Builder setHasAnswer(boolean value) {
+
+      hasAnswer_ = value;
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * READ：那句回覆是讀出來的回答。讀不出來、沒東西可答之類的提示句不標，手機不把它記成待辦。
+     * </pre>
+     *
+     * <code>bool has_answer = 6 [json_name = "hasAnswer"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearHasAnswer() {
+      bitField0_ = (bitField0_ & ~0x00000020);
+      hasAnswer_ = false;
       onChanged();
       return this;
     }

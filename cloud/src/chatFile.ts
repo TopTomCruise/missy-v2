@@ -75,7 +75,8 @@ export type ChatFileOutcomeKind =
   | { readonly outcome: "needed"; readonly use?: ChatFileUse }
   | { readonly outcome: "ask" }
   /** [reply]：同一句還做了別的事時，讀到的回答放這裡，不併進會留下來的回覆。 */
-  | { readonly outcome: "read"; readonly use: ChatFileUse; readonly points: readonly string[]; readonly unclear: readonly FileUnclear[]; readonly reply?: string };
+  /** [hasAnswer]：那句回覆是讀出來的回答，不是「讀不出來」之類的提示（手機只有它能記成待辦）。 */
+  | { readonly outcome: "read"; readonly use: ChatFileUse; readonly points: readonly string[]; readonly unclear: readonly FileUnclear[]; readonly reply?: string; readonly hasAnswer?: true };
 
 export const FILE_ASK_REPLY = "收到這份了。要記成公司資料，還是只看這次？";
 export const FILE_UNCLEAR_REPLY = "這張翻拍有點糊，標起來的人名、公司名和數字請確認一下，我先不當成確定。";
@@ -130,7 +131,7 @@ export function chatFileContext(request: ChatTurnRequest): { readonly file?: Cha
 /** 比對「這個值有沒有寫進句子」：全半形、空白、千分位不算差別。 */
 const loose = (words: string): string => words.normalize("NFKC").replace(/[\s,]/g, "").toLowerCase();
 
-function answered(reading: FileReading): { readonly said: string; readonly points: readonly string[]; readonly unclear: readonly FileUnclear[] } {
+function answered(reading: FileReading): { readonly said: string; readonly points: readonly string[]; readonly unclear: readonly FileUnclear[]; readonly hasAnswer?: true } {
   if (reading.status === "unreadable") return { said: FILE_UNREADABLE_REPLY, points: [], unclear: [] };
   const unclear = reading.unclear.slice(0, MAX_FILE_UNCLEAR).map((entry) => ({
     label: clip(toTaiwanTraditional(entry.label), MAX_UNCLEAR_LABEL_CHARS),
@@ -145,7 +146,8 @@ function answered(reading: FileReading): { readonly said: string; readonly point
     .slice(0, MAX_FILE_POINTS);
   if (unclear.length > 0) return { said: FILE_UNCLEAR_REPLY, points, unclear };
   const reply = clip(toTaiwanTraditional(reading.reply), MAX_FILE_REPLY_CHARS);
-  return { said: reply !== "" ? reply : points.length > 0 ? FILE_SUMMARY_REPLY : FILE_NOTHING_REPLY, points, unclear };
+  if (reply !== "") return { said: reply, points, unclear, hasAnswer: true };
+  return { said: points.length > 0 ? FILE_SUMMARY_REPLY : FILE_NOTHING_REPLY, points, unclear };
 }
 
 /**
@@ -262,8 +264,8 @@ export async function answerFromFile(request: ChatFileRequest): Promise<ChatFile
   if (!answer.ok) return { ok: false, failure: answer.failure, ...usage };
   const reading = answer.value;
   if (use === "answer") {
-    const { said, points, unclear } = answered(reading);
-    return { ok: true, said, file: { outcome: "read", use, points, unclear }, ...usage };
+    const { said, ...found } = answered(reading);
+    return { ok: true, said, file: { outcome: "read", use, ...found }, ...usage };
   }
   const read: ChatFileOutcomeKind = { outcome: "read", use, points: [], unclear: [] };
   if (reading.status === "unreadable") return { ok: true, said: FILE_UNREADABLE_REPLY, file: read, ...usage };

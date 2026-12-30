@@ -1085,30 +1085,79 @@ class ChatTodoJourneyTest {
         assertEquals("金額：128,000", todoText(createdTodo()))
     }
 
-    /** 選一張照片、按「整理重點」，雲端回這幾點（或幾欄看不清楚）。 */
-    private fun readPhoto(items: List<String> = emptyList(), unclear: List<Pair<String, String>> = emptyList()): String {
+    @Test
+    fun 第二張還沒讀_不跨回去抄第一張() {
+        val brand = readPhoto(items = listOf("舊報價單交期 14 天。"))
+        takePhoto("另一份.png", android.graphics.Color.BLUE)
+        compose.onNodeWithTag("chat-send").performClick()
+        settle { count("收到這份了。要記成公司資料，還是只看這次？") > 0 }
+        askFileTodo(brand, 0)
+
+        refused("上一則讀檔回覆沒有可以記的內容，沒有記。")
+    }
+
+    @Test
+    fun 第二張太大沒收下_不跨回去抄第一張() {
+        val brand = readPhoto(items = listOf("舊報價單交期 14 天。"))
+        compose.runOnUiThread {
+            presenter.value.chatFilePlatform.take("大檔.png", ChatFiles.MAX_BYTES + 1, { null })
+        }
+        settle { count("超過 50") > 0 }
+        askFileTodo(brand, 1)
+
+        refused("上一則讀檔回覆沒有可以記的內容，沒有記。")
+    }
+
+    @Test
+    fun 整張讀不出來_提示句不會變成待辦() {
+        val brand = readPhoto(said = "這張看不清楚，我讀不出內容。換一張清楚一點的好嗎？")
+        askFileTodo(brand, 0)
+
+        refused("上一則讀檔回覆沒有可以記的內容，沒有記。")
+    }
+
+    @Test
+    fun 只有一句回答也能整則記成待辦() {
+        val brand = readPhoto(said = "全系列保固 3 年。", answered = true)
+        askFileTodo(brand, 0)
+
+        assertEquals("全系列保固 3 年。", todoText(createdTodo()))
+    }
+
+    /** 選一張照片、按「整理重點」，雲端回這幾點（或幾欄看不清楚）。[answered]＝[said] 是讀出來的回答。 */
+    private fun readPhoto(
+        items: List<String> = emptyList(),
+        unclear: List<Pair<String, String>> = emptyList(),
+        said: String = "幫你整理好重點了。",
+        answered: Boolean = false,
+    ): String {
         java.io.File(context.filesDir, "chat-files").deleteRecursively()
         androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(context)
         val (brand, _) = brandWithDeal("週年慶")
         api.fallback.chatModel = {
             val reply = ChatFileReply.newBuilder().setOutcome(ChatFileOutcome.CHAT_FILE_OUTCOME_READ)
                 .setUse(ChatFileUse.CHAT_FILE_USE_ANSWER)
+                .setHasAnswer(answered)
                 .addAllPoints(items.map { ChatFilePoint.newBuilder().setText(it).build() })
                 .addAllUnclear(unclear.map { (label, value) -> ChatFileUnclear.newBuilder().setLabel(label).setValue(value).build() })
-            ChatTurnResponse.newBuilder().setReply("幫你整理好重點了。").setFile(reply).build()
+            ChatTurnResponse.newBuilder().setReply(said).setFile(reply).build()
         }
         show()
         openChat()
+        takePhoto("報價單.png", android.graphics.Color.WHITE)
+        compose.onNodeWithTag("chat-quick-answer").performClick()
+        settle { count(said) > 0 }
+        return brand
+    }
+
+    private fun takePhoto(name: String, color: Int) {
         val bitmap = android.graphics.Bitmap.createBitmap(600, 400, android.graphics.Bitmap.Config.ARGB_8888)
-        bitmap.eraseColor(android.graphics.Color.WHITE)
+        bitmap.eraseColor(color)
         val png = java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         compose.runOnUiThread {
-            presenter.value.chatFilePlatform.take("報價單.png", png.size.toLong(), { java.io.ByteArrayInputStream(png) })
+            presenter.value.chatFilePlatform.take(name, png.size.toLong(), { java.io.ByteArrayInputStream(png) })
         }
         settle { exists("chat-attached") }
-        compose.onNodeWithTag("chat-quick-answer").performClick()
-        settle { count("幫你整理好重點了。") > 0 }
-        return brand
     }
 
     /** 下一句：對話模型只指出第幾點。 */

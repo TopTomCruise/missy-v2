@@ -15,6 +15,8 @@ data class ChatFileReplyRecord(
     val unclear: List<ChatUnclearValue> = emptyList(),
     val ask: Boolean = false,
     val chosen: Boolean = false,
+    /** 那句回覆是讀出來的回答（不是「讀不出來」之類的提示）。 */
+    val answered: Boolean = false,
 ) {
     fun write(): String = JSONObject()
         .put("points", JSONArray(points))
@@ -24,6 +26,7 @@ data class ChatFileReplyRecord(
         )
         .put("ask", ask)
         .put("chosen", chosen)
+        .put("answered", answered)
         .toString()
 
     companion object {
@@ -39,6 +42,7 @@ data class ChatFileReplyRecord(
                 },
                 ask = saved.optBoolean("ask"),
                 chosen = saved.optBoolean("chosen"),
+                answered = saved.optBoolean("answered"),
             )
         }.getOrNull()
     }

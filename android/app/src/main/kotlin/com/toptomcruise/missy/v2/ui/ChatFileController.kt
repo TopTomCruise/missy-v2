@@ -357,6 +357,7 @@ internal class ChatFileController(
                     points = file.pointsList.map { it.text },
                     unclear = file.unclearList.map { ChatUnclearValue(it.label, it.value, it.hint) },
                     ask = ask,
+                    answered = file.hasAnswer,
                 )
                 // 同一句還叫它做別的事：出自檔案的回答另外放一則（跟檔案一起到期），那些事的回覆不帶它。
                 val alone = plan.actionsCount == 0

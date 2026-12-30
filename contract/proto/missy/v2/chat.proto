@@ -405,6 +405,8 @@ message ChatFileReply {
   repeated ChatFileUnclear unclear = 4;
   // READ：同一句還做了別的事時，出自檔案的回答放這裡（跟檔案一起清掉），不併進 reply。
   string reply = 5;
+  // READ：那句回覆是讀出來的回答。讀不出來、沒東西可答之類的提示句不標，手機不把它記成待辦。
+  bool has_answer = 6;
 }
 
 message ChatTurnFailure {

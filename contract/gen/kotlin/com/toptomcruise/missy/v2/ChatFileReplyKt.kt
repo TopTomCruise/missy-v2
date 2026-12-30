@@ -250,6 +250,31 @@ public object ChatFileReplyKt {
     public fun clearReply() {
       _builder.clearReply()
     }
+
+    /**
+     * ```
+     * READ：那句回覆是讀出來的回答。讀不出來、沒東西可答之類的提示句不標，手機不把它記成待辦。
+     * ```
+     *
+     * `bool has_answer = 6 [json_name = "hasAnswer"];`
+     */
+    public var hasAnswer: kotlin.Boolean
+      @kotlin.jvm.JvmName("getHasAnswer")
+        get() = _builder.hasAnswer
+      @kotlin.jvm.JvmName("setHasAnswer")
+        set(value) {
+        _builder.hasAnswer = value
+      }
+    /**
+     * ```
+     * READ：那句回覆是讀出來的回答。讀不出來、沒東西可答之類的提示句不標，手機不把它記成待辦。
+     * ```
+     *
+     * `bool has_answer = 6 [json_name = "hasAnswer"];`
+     */
+    public fun clearHasAnswer() {
+      _builder.clearHasAnswer()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

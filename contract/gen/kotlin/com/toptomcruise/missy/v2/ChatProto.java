@@ -355,56 +355,56 @@ public final class ChatProto {
       "\r \001(\0132\027.missy.v2.ChatFileReplyR\004file\"#\n\r" +
       "ChatFilePoint\022\022\n\004text\030\001 \001(\tR\004text\"Q\n\017Cha" +
       "tFileUnclear\022\024\n\005label\030\001 \001(\tR\005label\022\024\n\005va" +
-      "lue\030\002 \001(\tR\005value\022\022\n\004hint\030\003 \001(\tR\004hint\"\351\001\n" +
+      "lue\030\002 \001(\tR\005value\022\022\n\004hint\030\003 \001(\tR\004hint\"\210\002\n" +
       "\rChatFileReply\0223\n\007outcome\030\001 \001(\0162\031.missy." +
       "v2.ChatFileOutcomeR\007outcome\022\'\n\003use\030\002 \001(\016" +
       "2\025.missy.v2.ChatFileUseR\003use\022/\n\006points\030\003" +
       " \003(\0132\027.missy.v2.ChatFilePointR\006points\0223\n" +
       "\007unclear\030\004 \003(\0132\031.missy.v2.ChatFileUnclea" +
-      "rR\007unclear\022\024\n\005reply\030\005 \001(\tR\005reply\"W\n\017Chat" +
-      "TurnFailure\022\022\n\004code\030\001 \001(\tR\004code\022\030\n\007messa" +
-      "ge\030\002 \001(\tR\007message\022\026\n\006status\030\003 \001(\rR\006statu" +
-      "s\"\341\001\n\rChatTurnEvent\022\034\n\010progress\030\001 \001(\tH\000R" +
-      "\010progress\0228\n\010response\030\002 \001(\0132\032.missy.v2.C" +
-      "hatTurnResponseH\000R\010response\0225\n\007failure\030\003" +
-      " \001(\0132\031.missy.v2.ChatTurnFailureH\000R\007failu" +
-      "re\0228\n\nfile_state\030\004 \001(\0162\027.missy.v2.ChatFi" +
-      "leStateH\000R\tfileStateB\007\n\005event*N\n\010ChatRol" +
-      "e\022\031\n\025CHAT_ROLE_UNSPECIFIED\020\000\022\022\n\016CHAT_ROL" +
-      "E_USER\020\001\022\023\n\017CHAT_ROLE_MISSY\020\002*^\n\013ChatFil" +
-      "eUse\022\035\n\031CHAT_FILE_USE_UNSPECIFIED\020\000\022\030\n\024C" +
-      "HAT_FILE_USE_ANSWER\020\001\022\026\n\022CHAT_FILE_USE_S" +
-      "AVE\020\002*\261\001\n\025ChatTodoAskAnswerKind\022)\n%CHAT_" +
-      "TODO_ASK_ANSWER_KIND_UNSPECIFIED\020\000\022\"\n\036CH" +
-      "AT_TODO_ASK_ANSWER_KIND_DONE\020\001\022%\n!CHAT_T" +
-      "ODO_ASK_ANSWER_KIND_NOT_YET\020\002\022\"\n\036CHAT_TO" +
-      "DO_ASK_ANSWER_KIND_SKIP\020\003*\260\001\n\014ChatCardKi" +
-      "nd\022\036\n\032CHAT_CARD_KIND_UNSPECIFIED\020\000\022\027\n\023CH" +
-      "AT_CARD_KIND_TODO\020\001\022\030\n\024CHAT_CARD_KIND_BR" +
-      "AND\020\002\022\027\n\023CHAT_CARD_KIND_DEAL\020\003\022\032\n\026CHAT_C" +
-      "ARD_KIND_CONTACT\020\004\022\030\n\024CHAT_CARD_KIND_WAT" +
-      "CH\020\005*\224\002\n\016ChatSourceKind\022 \n\034CHAT_SOURCE_K" +
-      "IND_UNSPECIFIED\020\000\022\034\n\030CHAT_SOURCE_KIND_ME" +
-      "ETING\020\001\022\031\n\025CHAT_SOURCE_KIND_NOTE\020\002\022\033\n\027CH" +
-      "AT_SOURCE_KIND_UPDATE\020\003\022\031\n\025CHAT_SOURCE_K" +
-      "IND_FACT\020\004\022\034\n\030CHAT_SOURCE_KIND_PENDING\020\005" +
-      "\022\033\n\027CHAT_SOURCE_KIND_MEDDIC\020\006\022\031\n\025CHAT_SO" +
-      "URCE_KIND_TODO\020\007\022\031\n\025CHAT_SOURCE_KIND_DEA" +
-      "L\020\010*\310\001\n\017ChatSourceBasis\022!\n\035CHAT_SOURCE_B" +
-      "ASIS_UNSPECIFIED\020\000\022$\n CHAT_SOURCE_BASIS_" +
-      "USER_CONFIRMED\020\001\022$\n CHAT_SOURCE_BASIS_MI" +
-      "SSY_ESTIMATE\020\002\022!\n\035CHAT_SOURCE_BASIS_UNCO" +
-      "NFIRMED\020\003\022#\n\037CHAT_SOURCE_BASIS_CUSTOMER_" +
-      "HOPE\020\004*\211\001\n\017ChatFileOutcome\022!\n\035CHAT_FILE_" +
-      "OUTCOME_UNSPECIFIED\020\000\022\034\n\030CHAT_FILE_OUTCO" +
-      "ME_NEEDED\020\001\022\031\n\025CHAT_FILE_OUTCOME_ASK\020\002\022\032" +
-      "\n\026CHAT_FILE_OUTCOME_READ\020\003*i\n\rChatFileSt" +
-      "ate\022\037\n\033CHAT_FILE_STATE_UNSPECIFIED\020\000\022\032\n\026" +
-      "CHAT_FILE_STATE_QUEUED\020\001\022\033\n\027CHAT_FILE_ST" +
-      "ATE_READING\020\002Bg\n\031com.toptomcruise.missy." +
-      "v2B\tChatProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy" +
-      "\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006" +
-      "proto3"
+      "rR\007unclear\022\024\n\005reply\030\005 \001(\tR\005reply\022\035\n\nhas_" +
+      "answer\030\006 \001(\010R\thasAnswer\"W\n\017ChatTurnFailu" +
+      "re\022\022\n\004code\030\001 \001(\tR\004code\022\030\n\007message\030\002 \001(\tR" +
+      "\007message\022\026\n\006status\030\003 \001(\rR\006status\"\341\001\n\rCha" +
+      "tTurnEvent\022\034\n\010progress\030\001 \001(\tH\000R\010progress" +
+      "\0228\n\010response\030\002 \001(\0132\032.missy.v2.ChatTurnRe" +
+      "sponseH\000R\010response\0225\n\007failure\030\003 \001(\0132\031.mi" +
+      "ssy.v2.ChatTurnFailureH\000R\007failure\0228\n\nfil" +
+      "e_state\030\004 \001(\0162\027.missy.v2.ChatFileStateH\000" +
+      "R\tfileStateB\007\n\005event*N\n\010ChatRole\022\031\n\025CHAT" +
+      "_ROLE_UNSPECIFIED\020\000\022\022\n\016CHAT_ROLE_USER\020\001\022" +
+      "\023\n\017CHAT_ROLE_MISSY\020\002*^\n\013ChatFileUse\022\035\n\031C" +
+      "HAT_FILE_USE_UNSPECIFIED\020\000\022\030\n\024CHAT_FILE_" +
+      "USE_ANSWER\020\001\022\026\n\022CHAT_FILE_USE_SAVE\020\002*\261\001\n" +
+      "\025ChatTodoAskAnswerKind\022)\n%CHAT_TODO_ASK_" +
+      "ANSWER_KIND_UNSPECIFIED\020\000\022\"\n\036CHAT_TODO_A" +
+      "SK_ANSWER_KIND_DONE\020\001\022%\n!CHAT_TODO_ASK_A" +
+      "NSWER_KIND_NOT_YET\020\002\022\"\n\036CHAT_TODO_ASK_AN" +
+      "SWER_KIND_SKIP\020\003*\260\001\n\014ChatCardKind\022\036\n\032CHA" +
+      "T_CARD_KIND_UNSPECIFIED\020\000\022\027\n\023CHAT_CARD_K" +
+      "IND_TODO\020\001\022\030\n\024CHAT_CARD_KIND_BRAND\020\002\022\027\n\023" +
+      "CHAT_CARD_KIND_DEAL\020\003\022\032\n\026CHAT_CARD_KIND_" +
+      "CONTACT\020\004\022\030\n\024CHAT_CARD_KIND_WATCH\020\005*\224\002\n\016" +
+      "ChatSourceKind\022 \n\034CHAT_SOURCE_KIND_UNSPE" +
+      "CIFIED\020\000\022\034\n\030CHAT_SOURCE_KIND_MEETING\020\001\022\031" +
+      "\n\025CHAT_SOURCE_KIND_NOTE\020\002\022\033\n\027CHAT_SOURCE" +
+      "_KIND_UPDATE\020\003\022\031\n\025CHAT_SOURCE_KIND_FACT\020" +
+      "\004\022\034\n\030CHAT_SOURCE_KIND_PENDING\020\005\022\033\n\027CHAT_" +
+      "SOURCE_KIND_MEDDIC\020\006\022\031\n\025CHAT_SOURCE_KIND" +
+      "_TODO\020\007\022\031\n\025CHAT_SOURCE_KIND_DEAL\020\010*\310\001\n\017C" +
+      "hatSourceBasis\022!\n\035CHAT_SOURCE_BASIS_UNSP" +
+      "ECIFIED\020\000\022$\n CHAT_SOURCE_BASIS_USER_CONF" +
+      "IRMED\020\001\022$\n CHAT_SOURCE_BASIS_MISSY_ESTIM" +
+      "ATE\020\002\022!\n\035CHAT_SOURCE_BASIS_UNCONFIRMED\020\003" +
+      "\022#\n\037CHAT_SOURCE_BASIS_CUSTOMER_HOPE\020\004*\211\001" +
+      "\n\017ChatFileOutcome\022!\n\035CHAT_FILE_OUTCOME_U" +
+      "NSPECIFIED\020\000\022\034\n\030CHAT_FILE_OUTCOME_NEEDED" +
+      "\020\001\022\031\n\025CHAT_FILE_OUTCOME_ASK\020\002\022\032\n\026CHAT_FI" +
+      "LE_OUTCOME_READ\020\003*i\n\rChatFileState\022\037\n\033CH" +
+      "AT_FILE_STATE_UNSPECIFIED\020\000\022\032\n\026CHAT_FILE" +
+      "_STATE_QUEUED\020\001\022\033\n\027CHAT_FILE_STATE_READI" +
+      "NG\020\002Bg\n\031com.toptomcruise.missy.v2B\tChatP" +
+      "rotoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Mis" +
+      "sy\\V2\\GPBMetadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -593,7 +593,7 @@ public final class ChatProto {
     internal_static_missy_v2_ChatFileReply_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatFileReply_descriptor,
-        new java.lang.String[] { "Outcome", "Use", "Points", "Unclear", "Reply", });
+        new java.lang.String[] { "Outcome", "Use", "Points", "Unclear", "Reply", "HasAnswer", });
     internal_static_missy_v2_ChatTurnFailure_descriptor =
       getDescriptor().getMessageTypes().get(30);
     internal_static_missy_v2_ChatTurnFailure_fieldAccessorTable = new

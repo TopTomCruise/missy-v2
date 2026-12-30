@@ -15,7 +15,7 @@ interface ChatResp {
   reply?: string;
   doneReply?: string;
   notes?: string;
-  file?: { outcome?: string; use?: string; reply?: string; points?: { text: string }[]; unclear?: { label: string; value: string; hint: string }[] };
+  file?: { outcome?: string; use?: string; reply?: string; hasAnswer?: boolean; points?: { text: string }[]; unclear?: { label: string; value: string; hint: string }[] };
   actions?: { action: string; todoAdd?: { text?: string; fileItem?: number }; companyInfoSave?: { items: Record<string, unknown>[] } }[];
   error?: { code?: string; message?: string };
 }
@@ -60,6 +60,7 @@ describe("按快捷鈕讀一張照片", () => {
     expect(body.file).toEqual({
       outcome: "CHAT_FILE_OUTCOME_READ",
       use: "CHAT_FILE_USE_ANSWER",
+      hasAnswer: true,
       points: [{ text: "SL-240 崁燈單價 1,450 元" }],
     });
     expect(world.muse.seen[0]?.model).toBe("muse-ember-1.1");
@@ -432,6 +433,25 @@ describe("照讀檔回覆建待辦", () => {
 
   it("第幾點不是合理的整數：不建", async () => {
     for (const bad of [-1, 1.5, 99, "2"]) expect((await ask(justSays("", [fileTodo(bad)]), "建成待辦")).body.actions).toBeUndefined();
+  });
+});
+
+describe("讀出來的是回答，還是一句提示", () => {
+  const readOnce = async (value: Record<string, unknown>) => {
+    const world = await setup({ reader: [read(value)] });
+    return (await world.send([user("保固幾年？")], { file: PHOTO, file_use: "CHAT_FILE_USE_ANSWER" })).body;
+  };
+
+  it("有回答才標記，手機才能把整則記成待辦", async () => {
+    expect((await readOnce({ reply: "保固 3 年。" })).file?.hasAnswer).toBe(true);
+  });
+
+  it("讀不出來、沒東西可答、有看不清楚的欄位：回的是提示句，不標記", async () => {
+    for (const value of [{ status: "unreadable" }, { reply: "" }, { reply: "是晴禾。", unclear: [{ label: "公司名", value: "晴禾", hint: "糊" }] }]) {
+      const body = await readOnce(value);
+      expect(body.reply).not.toBe("");
+      expect(body.file?.hasAnswer).toBeUndefined();
+    }
   });
 });
 

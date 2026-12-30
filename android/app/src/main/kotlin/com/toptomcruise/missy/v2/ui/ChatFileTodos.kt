@@ -4,7 +4,6 @@ import com.toptomcruise.missy.v2.ChatAction
 import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.data.chat.ChatCard
 import com.toptomcruise.missy.v2.data.chat.ChatFileReplyRecord
-import com.toptomcruise.missy.v2.data.chat.ChatKind
 import com.toptomcruise.missy.v2.data.chat.PhoneMask
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 
@@ -14,6 +13,7 @@ private const val NO_REPLY = "找不到上一則讀檔回覆，沒有記。要�
 private const val STILL_UNCLEAR = "那幾個字還看不清楚，先在卡片上確認，再叫我記。"
 private const val NOTHING = "上一則讀檔回覆沒有可以記的內容，沒有記。"
 private val ENDS_CLAUSE = "。！？；，、：.!?;,:"
+private val FILE_ENTRIES = setOf(ChatCard.FILE, ChatCard.FILE_ANSWER, ChatCard.FILE_SAVE, ChatCard.FILE_REJECTED, ChatCard.FILE_REPLY)
 
 private sealed interface Copied {
     data class Text(val text: String) : Copied
@@ -46,13 +46,17 @@ internal fun copyFileTodos(data: MissyRepository, userId: String, plan: ChatTurn
     return copied.build()
 }
 
-/** [item]：第幾點（從 1 起），0＝整則。畫面上有待確認欄位時，點數的是那幾列。 */
+/**
+ * [item]：第幾點（從 1 起），0＝整則。畫面上有待確認欄位時，點數的是那幾列。
+ * 先認定現在講的是哪一份（最後傳的或最後回的那一份，含沒收下的），只抄它的回覆，不往前跳到別份。
+ */
 private fun copy(data: MissyRepository, userId: String, item: Int): Copied {
     val before = data.chat.log.entries().takeWhile { it.id != userId }
-    val reply = before.lastOrNull { it.card?.kind == ChatCard.FILE_REPLY && ChatFileReplyRecord.parse(it.actions)?.ask == false }
-    val fileId = reply?.card?.id ?: before.lastOrNull { it.kind == ChatKind.USER && it.card?.id?.startsWith("file_") == true }?.card?.id
-    if (fileId != null && data.chat.files.meta(fileId) == null) return Copied.Refused(CLEARED)
-    val record = reply?.let { ChatFileReplyRecord.parse(it.actions) } ?: return Copied.Refused(NO_REPLY)
+    val latest = before.lastOrNull { it.card?.kind in FILE_ENTRIES }?.card ?: return Copied.Refused(NO_REPLY)
+    if (latest.kind == ChatCard.FILE_REJECTED) return Copied.Refused(NOTHING)
+    if (data.chat.files.meta(latest.id) == null) return Copied.Refused(CLEARED)
+    val reply = before.lastOrNull { it.card?.kind == ChatCard.FILE_REPLY && it.card.id == latest.id && ChatFileReplyRecord.parse(it.actions)?.ask == false }
+    val record = reply?.let { ChatFileReplyRecord.parse(it.actions) } ?: return Copied.Refused(NOTHING)
     val rows = record.unclear
     val items = if (rows.isEmpty()) record.points else rows.map { "${it.label}：${it.value}" }
     val text = if (item > 0) {
@@ -61,7 +65,7 @@ private fun copy(data: MissyRepository, userId: String, item: Int): Copied {
         items[item - 1]
     } else {
         if (rows.any { !it.confirmed }) return Copied.Refused(STILL_UNCLEAR)
-        if (items.isEmpty()) reply.text else items.reduce { all, next -> if (all.last() in ENDS_CLAUSE) all + next else "$all；$next" }
+        if (items.isEmpty()) reply.text.takeIf { record.answered }.orEmpty() else items.reduce { all, next -> if (all.last() in ENDS_CLAUSE) all + next else "$all；$next" }
     }
     // 待辦不存號碼（票 #375），檔案裡的也一樣。
     val kept = PhoneMask.withoutNumbers(PhoneMask().mask(text)).trim()

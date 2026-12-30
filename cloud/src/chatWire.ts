@@ -274,6 +274,7 @@ function fileReply(file: NonNullable<ChatAnswer["file"]>) {
         points: file.points.map((text) => ({ text })),
         unclear: file.unclear.map((entry) => ({ ...entry })),
         ...(file.reply === undefined ? {} : { reply: file.reply }),
+        ...(file.hasAnswer === undefined ? {} : { hasAnswer: true }),
       };
   }
 }

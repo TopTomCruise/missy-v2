@@ -107,4 +107,14 @@ public interface ChatFileReplyOrBuilder extends
    */
   com.google.protobuf.ByteString
       getReplyBytes();
+
+  /**
+   * <pre>
+   * READ：那句回覆是讀出來的回答。讀不出來、沒東西可答之類的提示句不標，手機不把它記成待辦。
+   * </pre>
+   *
+   * <code>bool has_answer = 6 [json_name = "hasAnswer"];</code>
+   * @return The hasAnswer.
+   */
+  boolean getHasAnswer();
 }
