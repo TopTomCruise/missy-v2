@@ -42,7 +42,7 @@ import { buildImportUserMessage, checkImportRows, importBatches, importSystem, m
 import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM, runOpportunitySelection } from "./importOpportunities";
 import { SaveCompanyInfoBatchRequestSchema, SearchCompanyInfoRequestSchema, UndoCompanyInfoBatchRequestSchema, UpdateCompanyInfoRequestSchema } from "../../contract/gen/ts/missy/v2/company_info_pb.js"; import { companyInfoForDraft, MAX_COMPANY_INFO_TOTAL_ACTIVE } from "./companyInfo"; import { UpdateUserProfileRequestSchema } from "../../contract/gen/ts/missy/v2/profile_pb.js"; import { profileWire } from "./userProfile";
 import { handleProfileAudio } from "./profileAudioRoute";
-import { handleMeetingPrep } from "./meetingPrepRoute";
+import { handleMeetingPrep } from "./meetingPrepRoute"; import { draftIdFromJson, handleAnswerProgressAsk, handleEvaluateDraftProgressAsk, handleListProgressAsks, handleUndoProgressAsk, runAssignAndAutoEvaluate, tryAutoEvaluateProgressAsk, type ProgressAskRouteDeps } from "./progressAskRoute";
 import { checkBody, openBody, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
@@ -1002,8 +1002,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   });
 
   // ---------------------------------------------------------------- 會後草稿
-
-
+  const askDeps: ProgressAskRouteDeps = { workspace: (c) => workspace(c as unknown as Context<AppEnv>), traceId: (c) => (c as unknown as Context<AppEnv>).get("traceId"), durableObject: (c) => durableObject(c as unknown as Context<AppEnv>), llm: (c) => providersFor((c as unknown as Context<AppEnv>).env).llm, now: deps.now, checkedBody: (c, s) => checkedBody(c as unknown as Context<AppEnv>, s), spendQuota: (c, k) => spendQuota(c as unknown as Context<AppEnv>, k), settleTokenQuota: (c, d, r, a) => settleTokenQuota(c as unknown as Context<AppEnv>, d, r, a), refundTokenQuota: (c, d, r, a) => refundTokenQuota(c as unknown as Context<AppEnv>, d, r, a), jsonResponse };
   registerRoute(app, { method: "POST", path: "/v1/recordings/:recordingId/draft", name: "draft_create" }, async (c) => {
     const ctx = workspace(c);
     const recordingId = RecordingId.parse(c.req.param("recordingId"));
@@ -1127,6 +1126,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       await stub.completeMutation(ctx, claimed.claim, result.draftJson);
       finished = true;
       await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+      if (result.created) await tryAutoEvaluateProgressAsk(c, draftIdFromJson(result.draftJson), askDeps);
       return jsonResponse(JSON.parse(result.draftJson), result.created ? 201 : 200);
     } catch (error) {
       // 這次沒有草稿：記號與預扣的額度一起退回，同一個 recording 重送可以重做。
@@ -1470,7 +1470,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const result = await durableObject(c).dismissStageSuggestion(workspace(c), c.req.param("dealId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
-
+  registerRoute(app, { method: "GET", path: "/v1/progress-asks", name: "progress_ask_list" }, (c) => handleListProgressAsks(c as unknown as Context<never, string>, askDeps)); registerRoute(app, { method: "POST", path: "/v1/progress-asks/:questionId/answer", name: "progress_ask_answer" }, (c) => handleAnswerProgressAsk(c as unknown as Context<never, string>, askDeps)); registerRoute(app, { method: "POST", path: "/v1/progress-asks/:questionId/undo", name: "progress_ask_undo" }, (c) => handleUndoProgressAsk(c as unknown as Context<never, string>, askDeps)); registerRoute(app, { method: "POST", path: "/v1/progress-asks/evaluate-draft", name: "progress_ask_evaluate" }, (c) => handleEvaluateDraftProgressAsk(c as unknown as Context<never, string>, askDeps));
   /** 往來紀錄（票 #396）：新增、修改、刪除都只走連網。 */
   registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/notes", name: "deal_note_create" }, async (c) => {
     const raw = await checkedBody(c, CreateDealNoteSchema);
@@ -1581,7 +1581,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   /** 歸案：確認、改選、開新案都是同一個指令；改選失敗（含版本被別人推進）就全部不動。 */
   registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/assignments", name: "draft_assign" }, async (c) => {
     const raw = await checkedBody(c, AssignDraftSchema);
-    const result = await durableObject(c).assignDraft(workspace(c), c.req.param("draftId"), raw);
+    const result = await runAssignAndAutoEvaluate(c, c.req.param("draftId"), raw, () => durableObject(c).assignDraft(workspace(c), c.req.param("draftId"), raw), askDeps);
     return jsonResponse(JSON.parse(result), 200);
   });
   registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/auto-actions/undo", name: "draft_auto_undo" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).undoDraftAutoActions(workspace(c), c.req.param("draftId"), await checkedBody(c, UndoDraftAutoActionsSchema))), 200));

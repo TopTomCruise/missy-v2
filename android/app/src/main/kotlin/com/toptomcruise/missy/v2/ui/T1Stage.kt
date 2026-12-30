@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -239,17 +241,21 @@ internal fun StageChoiceRow(label: String, selected: Boolean, onClick: () -> Uni
     }
 }
 
-/** V0 `BrandStageSheet`「階段紀錄」：上面單選改階段，下面是紀錄。改階段要連網。 */
+/** V0 `BrandStageSheet`「階段紀錄」：上面階段切換（照核准示意稿 #543），中間以前記過的事，下面是紀錄。改階段要連網。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BrandStageSheet(
     panel: DealStagePanelView,
     history: List<DealStageChangeView>,
     actions: T1Actions,
     autoAction: DraftAutoAction? = null,
+    progress: com.toptomcruise.missy.v2.data.state.DealProgressUi? = null,
+    autoActions: List<DraftAutoAction> = emptyList(),
+    busyProgress: Boolean = false,
 ) {
     var choice by rememberSaveable(panel.token) { mutableStateOf(panel.current) }
     MissyBottomSheet(title = "階段紀錄", onDismissRequest = actions::dismissDealStage) {
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
             if (autoAction?.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED) {
                 T1Text("Missy 記的", MissyType.label, MissyColors.textSecondary)
                 AutoBasisDetail(
@@ -260,17 +266,39 @@ internal fun BrandStageSheet(
                     testTag = "stage",
                     openDraft = { actions.openDraftById(it, DraftTab.Summary) },
                 )
-                Spacer(Modifier.height(12.dp))
             }
-            DealPhase.entries.forEach { option ->
-                StageChoiceRow(
-                    option.label(),
-                    option == choice,
-                    onClick = { choice = option },
-                    modifier = Modifier.testTag("stage-choice:${option.name}"),
-                )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            ) {
+                DealPhase.entries.forEach { option ->
+                    val selected = option == choice
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(if (selected) MissyColors.textPrimary else MissyColors.raised)
+                            .selectable(selected = selected, role = Role.Tab, onClick = { choice = option })
+                            .testTag("stage-choice:${option.name}")
+                            .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x12),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            option.label(),
+                            style = MissyType.label,
+                            color = if (selected) MissyColors.textInverse else MissyColors.textPrimary,
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(12.dp))
+            StageRecordedItems(
+                stage = choice,
+                progress = progress,
+                autoActions = autoActions,
+                online = panel.online,
+                busy = busyProgress,
+                actions = actions,
+            )
             Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                 panel.conflict?.let {
                     Body("這個商機剛在別處改成「${it.label()}」。", modifier = Modifier.testTag("stage-conflict"))
@@ -286,8 +314,10 @@ internal fun BrandStageSheet(
                 )
             }
             if (history.isNotEmpty()) {
-                Spacer(Modifier.height(16.dp))
-                BrandStageHistoryList(history)
+                Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                    Text("階段歷史", style = MissyType.label, color = MissyColors.textSecondary)
+                    BrandStageHistoryList(history)
+                }
             }
         }
     }

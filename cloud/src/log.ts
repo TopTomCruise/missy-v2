@@ -48,6 +48,10 @@ export type RouteName =
   | "deal_progress_set"
   | "deal_progress_dismiss"
   | "deal_progress_decide"
+  | "progress_ask_list"
+  | "progress_ask_answer"
+  | "progress_ask_undo"
+  | "progress_ask_evaluate"
   | "deal_note_create"
   | "deal_note_edit"
   | "deal_note_delete"
@@ -235,7 +239,9 @@ export type ModelCallPurpose =
   | "profile_audio"
   | "call_judgement"
   | "event_judgement"
-  | "web_read";
+  | "web_read"
+  | "progress_ask_judge"
+  | "progress_ask_interpret";
 
 /** 一次嘗試的結束原因；供應商沒回報的結束原因（finishReason）另外是 null。 */
 export type ModelCallEndReason =

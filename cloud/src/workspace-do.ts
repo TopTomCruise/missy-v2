@@ -223,6 +223,7 @@ import { dealAutoActions, draftAutoActions } from "./dealAutoActions";
 import { loadSimilarCandidates, recordDraftAutoEntityFacts, resolveAndCreateDraftEntities } from "./entityAutoSql";
 import { autoUndoExtras } from "./dealAutoUndo";
 import { dealStageHistoryMessages } from "./dealRead";
+import { answerProgressAsk as execAnswerProgressAsk, getProgressAsk as execGetProgressAsk, hasProgressAskForDraftDeal, listProgressAsks as execListProgressAsks, lookupProgressAskReceipt, nextProgressAskQuoteExpiryMs, purgeExpiredProgressAskQuotes, retireDraftProgressAsksForMove, saveProgressAsk as execSaveProgressAsk, undoProgressAsk as execUndoProgressAsk, type ProgressAskOperation, type SaveProgressAskInput } from "./progressAsk"; import { loadProgressAskEvalContext } from "./progressAskSql"; import { AnswerProgressAskRequestSchema, ListProgressAsksResponseSchema, ProgressAskSchema, UndoProgressAskRequestSchema, type ProgressAskIntent, type ProgressAskStatus } from "../../contract/gen/ts/missy/v2/progress_ask_pb.js";
 import { moveDraftStage, nextStageQuoteExpiryMs, purgeExpiredStageQuotes, recordDraftStage, recordHumanStageChange } from "./dealStageAuto";
 import type { DealWriteHost } from "./dealWriteHost";
 import { writeExpectedClose, type CloseEdit, type CloseOperation } from "./dealExpectedCloseWrites";
@@ -591,7 +592,7 @@ type ReceiptOperation =
   | "todo_create"
   | "deal_rename"
   | "deal_stage"
-  | CloseOperation | ProgressOperation
+  | CloseOperation | ProgressOperation | ProgressAskOperation
   | "deal_note_create"
   | "deal_note_edit"
   | "deal_note_delete"
@@ -614,7 +615,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "deal_create",
   "deal_rename",
   "deal_stage",
-  "deal_close_set", "deal_close_undo", "deal_close_decide", "deal_progress_set", "deal_progress_dismiss", "deal_progress_decide",
+  "deal_close_set", "deal_close_undo", "deal_close_decide", "deal_progress_set", "deal_progress_dismiss", "deal_progress_decide", "progress_ask_answer", "progress_ask_undo",
   "deal_note_create",
   "deal_note_edit",
   "deal_note_delete",
@@ -935,7 +936,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.expireDealUpdateSuggestions(nowMs);
     dealClose.purgeAllExpiredCloseQuotes(this.sql(), nowIso); // 票 #412：逐字稿到期的那句話
     purgeExpiredProgressQuotes(this.sql(), nowIso); // 票 #413：同上
-    purgeExpiredStageQuotes(this.sql(), nowIso); // 票 #509：階段原句到期
+    purgeExpiredStageQuotes(this.sql(), nowIso); purgeExpiredProgressAskQuotes(this.sql(), nowIso); // 票 #509／#543：階段與提問原句到期
     purgeExpiredOpportunities(this.sql(), nowMs); // 票 #444：7 天後自動收掉
     const rows = this.sql().exec("SELECT * FROM pending_cleanup ORDER BY created_at, resource").toArray();
     let failed = 0;
@@ -1719,7 +1720,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 票 #433：連著 Gmail 就定時看信（含待處理清單）；等你決定的信到期要刪。
     const connected = loadGmailConnection(this.sql(), this.#workspaceId)?.state === GmailConnectionState.CONNECTED;
     const mailNext = nextMailAlarmMs(sql, connected, nowMs);
-    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextStageQuoteExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs), nextAsyncAlarmMs(sql, nowMs)]) {
+    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextStageQuoteExpiryMs(sql), nextProgressAskQuoteExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs), nextAsyncAlarmMs(sql, nowMs)]) {
       if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
     if (earliest === null) {
@@ -3223,7 +3224,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (num(draftRow, "auto_assignment_state") === 1) this.sql().exec("UPDATE draft SET auto_assignment_state = 3 WHERE draft_id = ?", draftId);
       dealClose.moveDraftEstimate(this.sql(), draftId, previousDealId, dealNow);
       moveDraftProgress(this.sql(), draftId, previousDealId, dealNow);
-      moveDraftStage(this.sql(), draftId, previousDealId, dealNow);
+      moveDraftStage(this.sql(), draftId, previousDealId, dealNow); if (dealNow !== previousDealId) retireDraftProgressAsksForMove(this.sql(), draftId, dealNow ?? "");
       return this.saveReceipt(
         "draft_brand_assign",
         mutation,
@@ -3618,7 +3619,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.authorize(ctx);
     const { mutation, completedItemIds } = openBody(DismissDealStageSuggestionSchema, raw);
     return dismissStageSuggestion(this.dealWriteHost("progress"), dealIdRaw, this.mutationOf(mutation), completedItemIds);
-  }
+  } async listProgressAsks(ctx: WorkspaceContext, filter: { dealId?: string; status?: ProgressAskStatus } = {}): Promise<string> { this.authorize(ctx); return JSON.stringify(toJson(ListProgressAsksResponseSchema, create(ListProgressAsksResponseSchema, { questions: execListProgressAsks(this.sql(), filter) }))); } async getProgressAsk(ctx: WorkspaceContext, questionId: string): Promise<string | null> { this.authorize(ctx); const found = execGetProgressAsk(this.sql(), questionId); return found === null ? null : JSON.stringify(toJson(ProgressAskSchema, found)); } async progressAskEvalContext(ctx: WorkspaceContext, draftId: string) { this.authorize(ctx); return loadProgressAskEvalContext(this.sql(), draftId); } async saveProgressAsk(ctx: WorkspaceContext, input: SaveProgressAskInput): Promise<string> { this.authorize(ctx); const saved = this.ctx.storage.transactionSync(() => execSaveProgressAsk(this.sql(), input)); return JSON.stringify(saved.saved ? { saved: true, question: toJson(ProgressAskSchema, saved.question) } : saved); } async answerProgressAsk(ctx: WorkspaceContext, questionId: string, raw: CheckedBody<typeof AnswerProgressAskRequestSchema>, interpreted?: { intent: ProgressAskIntent; note: string; todoDueDate: string; nowIso: string }): Promise<string> { this.authorize(ctx); const request = openBody(AnswerProgressAskRequestSchema, raw); return execAnswerProgressAsk(this.dealWriteHost("progress_ask"), questionId, this.mutationOf(request.mutation), { intent: interpreted?.intent ?? request.chosenIntent, answerText: request.answerText, ...(interpreted === undefined ? {} : { note: interpreted.note, todoDueDate: interpreted.todoDueDate }), nowIso: interpreted?.nowIso ?? new Date().toISOString() }); } async undoProgressAsk(ctx: WorkspaceContext, questionId: string, raw: CheckedBody<typeof UndoProgressAskRequestSchema>): Promise<string> { this.authorize(ctx); return execUndoProgressAsk(this.dealWriteHost("progress_ask"), questionId, this.mutationOf(openBody(UndoProgressAskRequestSchema, raw).mutation)); } async progressAskReceipt(ctx: WorkspaceContext, op: "progress_ask_answer" | "draft_assign", entityId: string, id: string): Promise<string | null> { this.authorize(ctx); return lookupProgressAskReceipt(this.sql(), op, entityId, id); } async hasProgressAskForDraft(ctx: WorkspaceContext, draftId: string, dealId: string): Promise<boolean> { this.authorize(ctx); return hasProgressAskForDraftDeal(this.sql(), draftId, dealId); }
   // ---------------------------------------------------------------- 往來紀錄（票 #396）
 
   async createDealNote(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof CreateDealNoteSchema>): Promise<string> {
@@ -3787,7 +3788,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       // 這一場的待辦與事實跟著草稿走：只搬草稿會在原案留下殘影（改選要一次搬完）。
       dealClose.moveDraftEstimate(this.sql(), draftId, currentDeal, deal.dealId);
       moveDraftProgress(this.sql(), draftId, currentDeal, deal.dealId);
-      moveDraftStage(this.sql(), draftId, currentDeal, deal.dealId);
+      moveDraftStage(this.sql(), draftId, currentDeal, deal.dealId); retireDraftProgressAsksForMove(this.sql(), draftId, deal.dealId);
       this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ? AND deal_follows_draft = 1", deal.dealId, draftId);
       this.sql().exec("UPDATE brand_fact SET deal_id = ? WHERE draft_id = ?", deal.dealId, draftId);
       if (num(draftRow, "auto_assignment_state") === 1) this.sql().exec("UPDATE draft SET auto_assignment_state = 3 WHERE draft_id = ?", draftId);

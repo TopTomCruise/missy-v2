@@ -562,6 +562,39 @@ export function applySuggestedProgress(sql: SqlExecutor, dealId: string, itemId:
   recomputeProgress(sql, dealId, { bumpOnNoEntry: true });
 }
 
+/** 票 #543：對話提問回答「做了」時寫入單一筆人的推進事實（附一句備註），並重算投影。 */
+export function recordAskedProgressDone(
+  sql: SqlExecutor,
+  dealId: string,
+  itemId: string,
+  note: string,
+  nowIso: string,
+): number {
+  const value: ProgressValue = { done: true, note: note.trim().slice(0, NOTE_MAX), valueJson: null };
+  const current = loadEntry(sql, dealId, itemId);
+  const recordedAt = recordedAtFor(current, value, false, nowIso);
+  const seq = appendHumanFact(sql, dealId, itemId, value, "manual", recordedAt);
+  recomputeProgress(sql, dealId, { bumpOnNoEntry: true });
+  return seq;
+}
+
+/** 票 #543：復原對話提問寫入的推進事實；只在後面沒有更新的人工修改時才退回。 */
+export function undoAskedProgressDone(
+  sql: SqlExecutor,
+  dealId: string,
+  itemId: string,
+  humanSeq: number,
+  nowIso: string,
+): boolean {
+  const latestHuman = sql
+    .exec("SELECT seq FROM deal_progress_human WHERE deal_id = ? AND item_id = ? ORDER BY seq DESC LIMIT 1", dealId, itemId)
+    .toArray()[0];
+  if (latestHuman === undefined || num(latestHuman, "seq") !== humanSeq) return false;
+  sql.exec("DELETE FROM deal_progress_human WHERE seq = ?", humanSeq);
+  applyProgressProjection(sql, dealId, nowIso, { bumpOnNoEntry: true });
+  return true;
+}
+
 export function progressContext(sql: SqlExecutor, dealId: string, stage: DealStage): DealUpdateProgressSnapshot {
   return {
     lost: stage === DealStage.LOST,

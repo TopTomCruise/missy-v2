@@ -11,6 +11,14 @@ import type { WebReading } from "../webReading";
 import { readMeetingPrepOutput, type MeetingPrepContext, type RawMeetingPrepOutput } from "../meetingPrepPlan";
 import { readImportPlan, type ImportBatch, type ImportBatchPlan } from "../brandImport";
 import { readOpportunityPicks, type OpportunityCandidate, type OpportunityPick } from "../importOpportunities";
+import {
+  parseProgressAskDecision,
+  parseProgressAskInterpret,
+  type ProgressAskDecisionInput,
+  type ProgressAskDecisionOutput,
+  type ProgressAskInterpretInput,
+  type ProgressAskInterpretOutput,
+} from "../progressAskPrompt";
 import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanContact, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage } from "../draftProtocol";
 import { MEDDIC_FRAMEWORK, parseDueText } from "../draftProtocol";
 import type { BrandId, DealId, TraceId, WorkspaceId } from "../ids";
@@ -247,6 +255,18 @@ export interface WebReaderClient {
   readWeb(request: WebReadRequest): Promise<LlmResult<WebReading>>;
 }
 
+/** 票 #543：剛整理完會議/通話，判斷要不要問一件卡住下一階段的事。 */
+export interface ProgressAskJudgeRequest extends ProgressAskDecisionInput {
+  readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
+}
+
+/** 票 #543：使用者自由打字回答提問，由模型判斷意思。 */
+export interface ProgressAskInterpretRequest extends ProgressAskInterpretInput {
+  readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
+}
+
 export interface LlmClient {
   /** 一次模型呼叫、回它叫的工具；迴圈在 chatLoop.ts。 */
   chat(request: ChatRequest): Promise<LlmResult<ChatStep>>;
@@ -257,6 +277,8 @@ export interface LlmClient {
   brandImport(request: BrandImportBatch): Promise<LlmResult<ImportBatchPlan>>;
   importOpportunities(request: ImportOpportunitiesRequest): Promise<LlmResult<readonly OpportunityPick[]>>;
   meetingPrep?(request: MeetingPrepContext): Promise<LlmResult<RawMeetingPrepOutput>>;
+  judgeProgressAsk?(request: ProgressAskJudgeRequest): Promise<LlmResult<ProgressAskDecisionOutput>>;
+  interpretProgressAsk?(request: ProgressAskInterpretRequest): Promise<LlmResult<ProgressAskInterpretOutput>>;
 }
 
 export interface FakeLlmOptions {
@@ -279,6 +301,12 @@ export interface FakeLlmOptions {
   /** 回傳原始模型 JSON 形狀（未經解析）；假的供應商走與正式路徑相同的 materialize。 */
   readonly dealUpdate?: (
     request: DealUpdateRequest,
+  ) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
+  readonly judgeProgressAsk?: (
+    request: ProgressAskJudgeRequest,
+  ) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
+  readonly interpretProgressAsk?: (
+    request: ProgressAskInterpretRequest,
   ) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
 }
 
@@ -475,6 +503,30 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
       const plan = materializeDealUpdatePlan(raw, request.inputText, request.context);
       if (plan === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
       return { ok: true, value: plan, ...(options.usage === undefined ? {} : { usage: options.usage }) };
+    },
+    async judgeProgressAsk(request) {
+      await sleep(options.delayMs ?? 0);
+      if (options.failure !== undefined) return { ok: false, failure: options.failure };
+      const raw =
+        options.judgeProgressAsk === undefined
+          ? { ask: false, reasonCode: "no_stage_blocker" }
+          : await options.judgeProgressAsk(request);
+      if (typeof raw === "number") return { ok: false, failure: raw };
+      const parsed = parseProgressAskDecision(raw);
+      if (parsed === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
+      return { ok: true, value: parsed, ...(options.usage === undefined ? {} : { usage: options.usage }) };
+    },
+    async interpretProgressAsk(request) {
+      await sleep(options.delayMs ?? 0);
+      if (options.failure !== undefined) return { ok: false, failure: options.failure };
+      const raw =
+        options.interpretProgressAsk === undefined
+          ? { intent: "unclear", note: "", todoDueDate: "", reply: "請再確認一次你是指哪一種。" }
+          : await options.interpretProgressAsk(request);
+      if (typeof raw === "number") return { ok: false, failure: raw };
+      const parsed = parseProgressAskInterpret(raw);
+      if (parsed === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
+      return { ok: true, value: parsed, ...(options.usage === undefined ? {} : { usage: options.usage }) };
     },
   };
 }
