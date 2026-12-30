@@ -62,7 +62,7 @@ export type ChatAnswer = Omit<ChatPlan, "ask"> &
     /** 回答產品問題附的公司資料出處（票 #463）；舊手機收不到，寫在 reply 裡。 */
     readonly companyCitations?: readonly CompanyInfoRecord[];
     /** 這一句在問哪一場會議是哪一家（票 #577）。 */
-    readonly draftAsk?: { readonly draftId: string; readonly brandId: string };
+    readonly draftAsk?: { readonly draftId: string; readonly brandId: string; readonly preview: string };
     /** 他剛說先不用的那一場（票 #577）。 */
     readonly skippedDraftId?: string;
   };
@@ -176,6 +176,8 @@ async function chatOptions(
   return offered(reply, brandChoices(context, ask.brandIds, picks));
 }
 
+const TRANSCRIPT_HIDDEN = "原話只在這支手機上，我看不到。";
+
 /**
  * 看過紀錄的回答（票 #421）：只顯示附出處的重點，開頭那句由程式寫——模型自己講的沒有出處。
  */
@@ -187,7 +189,7 @@ function historyReply(
   cards: number,
 ): string {
   const tap = context.acceptsPoints === true;
-  const hidden = transcript ? "原話只在這支手機上，我看不到。" : "";
+  const hidden = transcript ? TRANSCRIPT_HIDDEN : "";
   const named = (ids: readonly string[]): string => {
     const [only, ...more] = [...new Set(ids)];
     const name = brands.find((brand) => brand.brandId === only)?.name;
@@ -207,6 +209,8 @@ function historyReply(
 
 const SKIPPED_REPLY = "好，那一場先不歸。";
 const WEB_LATER_REPLY = "網頁那件等一下再跟我說一次。";
+/** 歸好了、但沒有留得下來的重點：不是紀錄裡沒有，不能說沒查到。 */
+const NO_POINTS_REPLY = "那一場歸好了，不過這次沒整理出答案，再問我一次。";
 
 /** 「是哪一家」：每一家都給（手機先露幾個），最可能的在前、問過的排最後；另有「先不用」。 */
 function meetingBrandOptions(context: ChatContext, draftId: string, likely: readonly RawOption[]): readonly ChatOption[] {
@@ -458,11 +462,18 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
   const wanted = rawPoints(final["points"]);
   const maxPoints = final["progress"] === true ? MAX_PROGRESS_POINTS : MAX_CHAT_POINTS;
   const read = await session.sources(wanted.flatMap((point) => point.codes));
-  const sources = new Map([
-    ...(confirmed === null ? read : [...read].filter(([, entry]) => confirmed.brandId !== "" && entry.brandId === confirmed.brandId)),
-    ...meetings.sources(confirmed?.meeting ?? null),
-  ]);
-  const points = asksMeeting === null ? sourcedPoints(wanted, sources, context, plan.actions, maxPoints) : [];
+  const sources = new Map([...read, ...meetings.sources(confirmed?.meeting ?? null)]);
+  // 歸好的那一次，引到查得到、但不是那一家（或那一場）的重點整個不要：只拿掉出處，那句話還在。
+  const foreign = new Set(
+    confirmed === null
+      ? []
+      : [
+          ...[...read].flatMap(([code, entry]) => (confirmed.brandId !== "" && entry.brandId === confirmed.brandId ? [] : [code])),
+          ...meetings.otherCodes(confirmed.meeting),
+        ],
+  );
+  const usable = wanted.filter((point) => !point.codes.some((code) => foreign.has(code)));
+  const points = asksMeeting === null ? sourcedPoints(usable, sources, context, plan.actions, maxPoints) : [];
   const rawCompanyCodes = Array.isArray(final["companySources"])
     ? final["companySources"].filter((item): item is string => typeof item === "string")
     : [];
@@ -508,7 +519,7 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
     companyCitations: context.acceptsCompanyInfo === true ? pickedCitations : [],
   };
   if (asksMeeting !== null) {
-    const { draftId, brandId, question } = asksMeeting;
+    const { draftId, brandId, question, preview } = asksMeeting;
     const asking = {
       ...PROGRAM_ONLY,
       reply: readable(question),
@@ -516,7 +527,7 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
         brandId === ""
           ? meetingBrandOptions(context, draftId, modelOptions)
           : [{ label: "是", picks: { kind: "brand" as const, id: brandId } }, { label: "否" }],
-      draftAsk: { draftId, brandId },
+      draftAsk: { draftId, brandId, preview: readable(preview) },
     };
     return { result: { ok: true, value: { ...value, ...asking }, ...usage() } };
   }
@@ -525,7 +536,9 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
     const told = [{ brandId: confirmed.brandId, name: confirmed.meeting.name, records: confirmed.meeting.meeting.entries.length }];
     // 同一句還叫它讀網頁：這一輪先回那一場，網頁那件明講沒做。
     const later = webAsk === null ? "" : WEB_LATER_REPLY;
-    const answer = `${historyReply(context, told, points, final["transcript"] === true, 0)}${program}${later}`;
+    const transcript = final["transcript"] === true;
+    const lead = points.length > 0 ? historyReply(context, told, points, transcript, 0) : `${transcript ? TRANSCRIPT_HIDDEN : ""}${NO_POINTS_REPLY}`;
+    const answer = `${lead}${program}${later}`;
     const done = { reply: readable(answer), doneReply: "", notes: readable(`${program}${later}`), cards: [], total: 0, options: [] };
     return { result: { ok: true, value: { ...value, ...done }, ...usage() } };
   }

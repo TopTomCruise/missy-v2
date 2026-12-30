@@ -411,6 +411,52 @@ class ChatDraftBrandJourneyTest {
         assertEquals(emptyList<Any>(), other.chat.log.entries())
     }
 
+    /** 回覆照契約向量（雲端測試驗它第一次回的就是這一份），比對手機實際送出的歷史。 */
+    @Test
+    fun 摘要只在畫面上_換話題和再下一輪送出的歷史都不帶() {
+        val vector = org.json.JSONObject(java.io.File(System.getProperty("missy.contractVectors")!!, "chat-draft-ask.json").readText())
+        val says = vector.getJSONArray("says")
+        val first = vector.getJSONObject("first")
+        val preview = first.getString("preview")
+        val named = knownBrand(vector.getString("brand"))
+        val asking = askPlan(named).toBuilder()
+        api.fallback.chatModel = {
+            asking.setReply(first.getString("reply")).setDraftAsk(asking.draftAsk.toBuilder().setPreview(preview)).build()
+        }
+        show()
+        openChat()
+        say(says.getString(0))
+        settle { count(preview) == 1 }
+
+        api.fallback.chatModel = { reply(vector.getJSONObject("second").getString("reply")) }
+        say(says.getString(1))
+        settle { count(vector.getJSONObject("second").getString("reply")) > 0 && !ui().missy!!.chat.busy }
+        api.fallback.chatModel = { reply("好。") }
+        say(says.getString(2))
+        settle { count("好。") > 0 && !ui().missy!!.chat.busy }
+
+        listOf("second" to api.fallback.chatCalls[1], "third" to api.fallback.chatCalls[2]).forEach { (turn, call) ->
+            val wanted = vector.getJSONObject("sent").getJSONArray(turn)
+            assertEquals(
+                List(wanted.length()) { wanted.getJSONObject(it).run { getString("role") to getString("text") } },
+                call.messagesList.map { it.role.name to it.text },
+            )
+            assertTrue("追問帶回去也不帶摘要", call.draftAsksList.all { it.preview.isEmpty() })
+        }
+        assertEquals("畫面上照樣看得到是哪一場", 1, count(preview))
+    }
+
+    @Test
+    fun 沒有選項可按的那一問_畫面上一樣看得到是哪一場() {
+        api.fallback.chatModel = { askPlan(brand).toBuilder().clearOptions().build() }
+        show()
+        openChat()
+
+        say("上次會議答應了什麼")
+
+        settle { count(PREVIEW) == 1 }
+    }
+
     // ---------------------------------------------------------------- 截圖（360dp，100% 與 130%）
 
     @Test
@@ -512,14 +558,14 @@ class ChatDraftBrandJourneyTest {
                 .setPicks(ChatCardRef.newBuilder().setKind(ChatCardKind.CHAT_CARD_KIND_BRAND).setId(guess)),
         )
         .addOptions(ChatOption.newBuilder().setLabel("否"))
-        .setDraftAsk(ChatDraftAsk.newBuilder().setDraftId(DRAFT).setBrandId(guess))
+        .setDraftAsk(ChatDraftAsk.newBuilder().setDraftId(DRAFT).setBrandId(guess).setPreview(PREVIEW))
         .build()
 
     private fun brandList(brands: List<String>): ChatTurnResponse = ChatTurnResponse.newBuilder()
         .setReply("那是哪一家的？")
         .addAllOptions(brands.map { ChatOption.newBuilder().setCard(ChatCardRef.newBuilder().setKind(ChatCardKind.CHAT_CARD_KIND_BRAND).setId(it)).build() })
         .addOptions(ChatOption.newBuilder().setLabel("先不用"))
-        .setDraftAsk(ChatDraftAsk.newBuilder().setDraftId(DRAFT))
+        .setDraftAsk(ChatDraftAsk.newBuilder().setDraftId(DRAFT).setPreview(PREVIEW))
         .build()
 
     private fun answer(): ChatTurnResponse.Builder = ChatTurnResponse.newBuilder()
@@ -654,6 +700,7 @@ class ChatDraftBrandJourneyTest {
         const val DRAFT = "draft_blank"
         const val QUESTION = "有一場 12月15日的會議還沒歸品牌。可能是「山霧美業」嗎？"
         const val ANSWER = "查到山霧美業的紀錄。"
+        const val PREVIEW = "對方要中秋禮盒兩百組"
         const val PROMISE = "答應下週寄樣品"
         const val TODO_TEXT = "寄紅茶樣品盒"
         const val ASSIGNED = "那一場歸到這一家了。"

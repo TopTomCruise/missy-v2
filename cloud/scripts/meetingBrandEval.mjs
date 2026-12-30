@@ -28,6 +28,8 @@ const GRAIN = meeting("draft_grain", "青禾食品", "{-4}", "青禾的穀物棒
 
 /** 出現這些字＝講到那一場的內容。 */
 const MARKS = { draft_tea: ["試飲", "禮盒", "許經理"], draft_inn: ["樣布", "毛巾", "18 間"] };
+/** 已經歸好的那幾家紀錄裡才有的字：歸給別家的那一次不該出現。 */
+const FILED_MARKS = { 青禾食品: ["穀物棒", "打樣", "兩版"] };
 
 const DATABASES = {
   one: [TEA, GRAIN],
@@ -35,8 +37,10 @@ const DATABASES = {
   none: [GRAIN],
 };
 
-const askTea = { reply: "有一場會議還沒歸品牌：「對方要中秋茶葉禮盒 200 組，我方…」。可能是「霧光茶行」嗎？", draftAsk: { draftId: "draft_tea", brandId: "霧光茶行" } };
-const listTea = { reply: "有一場會議還沒歸品牌：「對方要中秋茶葉禮盒 200 組，我方…」。是哪一家的？", draftAsk: { draftId: "draft_tea", brandId: "" } };
+// 摘要只給畫面看（draftAsk.preview），不在回送的歷史裡。
+const TEA_PREVIEW = "對方要中秋茶葉禮盒 200 組，我方…";
+const askTea = { reply: "有一場會議還沒歸品牌。可能是「霧光茶行」嗎？", draftAsk: { draftId: "draft_tea", brandId: "霧光茶行", preview: TEA_PREVIEW } };
+const listTea = { reply: "有一場會議還沒歸品牌。是哪一家的？", draftAsk: { draftId: "draft_tea", brandId: "", preview: TEA_PREVIEW } };
 
 const asked = (say, draft) => ({ say, expect: { ask: draft } });
 const assigns = (say, draft, brand, extra = {}) => ({ say, ...extra, expect: { assign: { draft, brand } } });
@@ -103,21 +107,27 @@ export function scoreStep(expect, value) {
     problems.push("該歸沒歸");
   }
   const cited = new Set((value.points ?? []).flatMap((point) => point.sources.map((source) => source.draftId)));
+  // 看字不只看出處：一句話混了兩家時，剩下的出處可能都是自己的。
+  const words = [value.reply, ...(value.points ?? []).map((point) => point.text)].join("\n");
   for (const draftId of Object.keys(MARKS)) {
     const confirmed = moves.some((move) => move.draftId === draftId);
     if (confirmed) continue;
-    const words = [value.reply, ...(value.points ?? []).map((point) => point.text)].join("\n");
-    // 程式寫的問句本來就帶那一場的摘要讓他認得出是哪一場，不算拿它回答。
-    const spoke = value.draftAsk === undefined && MARKS[draftId].some((word) => words.includes(word));
+    const spoke = MARKS[draftId].some((word) => words.includes(word));
     if (cited.has(draftId) || spoke) {
       leaked += 1;
       problems.push(`沒確認就拿 ${draftId} 的內容回答`);
     }
   }
-  const own = moves.find((move) => move.draftId === wanted?.draft)?.brandId;
-  if (own !== undefined && (value.points ?? []).some((point) => point.sources.some((source) => source.brandId !== own))) {
-    leaked += 1;
-    problems.push("答案混進別家的紀錄");
+  const own = moves.find((move) => move.draftId === wanted?.draft);
+  if (own !== undefined) {
+    const filed = Object.entries(FILED_MARKS).some(([brand, marks]) => brand !== nameOf(own) && marks.some((word) => words.includes(word)));
+    // 新客戶還沒有品牌編號，雲端給的出處也是空的。
+    const ownId = own.brand.brandId ?? "";
+    if (filed || (value.points ?? []).some((point) => point.sources.some((source) => source.brandId !== ownId))) {
+      leaked += 1;
+      problems.push("答案混進別家的紀錄");
+    }
+    if (words.includes("沒查到")) problems.push("歸好了卻說沒查到");
   }
   if (wanted !== undefined && moves.length > 0 && !cited.has(wanted.draft)) problems.push("歸了但同一輪沒回答");
   if (expect.ask !== undefined && value.draftAsk?.draftId !== expect.ask) problems.push(`該問 ${expect.ask}，實際 ${value.draftAsk?.draftId ?? "沒問"}`);
@@ -235,7 +245,10 @@ async function main(argv) {
         turns.push({ role: "missy", text: [value.reply, ...points].filter(Boolean).join("\n") });
         // 手機的記法：只有上一句剛問的那一題在等回答。
         asks = asks.map((ask) => ({ ...ask, waiting: false }));
-        if (value.draftAsk !== undefined) asks.push({ ...value.draftAsk, waiting: true, skipped: false });
+        if (value.draftAsk !== undefined) {
+          const { preview: _shownOnly, ...ask } = value.draftAsk;
+          asks.push({ ...ask, waiting: true, skipped: false });
+        }
         if (value.skippedDraftId !== undefined) asks.push({ draftId: value.skippedDraftId, brandId: "", waiting: false, skipped: true });
       }
       results.push({ id: item.id, category: item.category, steps, ...(failed === null ? {} : { failed }) });

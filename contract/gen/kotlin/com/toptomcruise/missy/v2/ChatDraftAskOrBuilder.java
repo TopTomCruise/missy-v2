@@ -61,4 +61,24 @@ public interface ChatDraftAskOrBuilder extends
    * @return The skipped.
    */
   boolean getSkipped();
+
+  /**
+   * <pre>
+   * 讓他認得出是哪一場的幾個字，只給畫面看：手機記著顯示，回送的 draft_asks 與對話歷史都不帶。
+   * </pre>
+   *
+   * <code>string preview = 5 [json_name = "preview"];</code>
+   * @return The preview.
+   */
+  java.lang.String getPreview();
+  /**
+   * <pre>
+   * 讓他認得出是哪一場的幾個字，只給畫面看：手機記著顯示，回送的 draft_asks 與對話歷史都不帶。
+   * </pre>
+   *
+   * <code>string preview = 5 [json_name = "preview"];</code>
+   * @return The bytes for preview.
+   */
+  com.google.protobuf.ByteString
+      getPreviewBytes();
 }

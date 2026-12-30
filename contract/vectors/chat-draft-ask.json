@@ -1,0 +1,22 @@
+{
+  "name": "chat-draft-ask-preview",
+  "note": "還沒歸品牌的那一場（票 #577）：摘要只在 draft_ask.preview 給畫面看，手機回送的對話歷史只有 reply。雲端測試驗第一次回的就是 first、再照 sent 請求讀不到摘要；Android 測試拿 first 餵手機，驗它送出的就是 sent。",
+  "brand": "山嵐茶飲",
+  "says": ["上次會議答應了什麼", "那山嵐茶飲自己有什麼承諾紀錄？", "那下一步要做什麼？"],
+  "first": { "reply": "有一場12月11日的會議還沒歸品牌。可能是「山嵐茶飲」嗎？", "preview": "這次答應下週三前寄三款樣品" },
+  "second": { "reply": "「山嵐茶飲」還沒有紀錄。" },
+  "sent": {
+    "second": [
+      { "role": "CHAT_ROLE_USER", "text": "上次會議答應了什麼" },
+      { "role": "CHAT_ROLE_MISSY", "text": "有一場12月11日的會議還沒歸品牌。可能是「山嵐茶飲」嗎？" },
+      { "role": "CHAT_ROLE_USER", "text": "那山嵐茶飲自己有什麼承諾紀錄？" }
+    ],
+    "third": [
+      { "role": "CHAT_ROLE_USER", "text": "上次會議答應了什麼" },
+      { "role": "CHAT_ROLE_MISSY", "text": "有一場12月11日的會議還沒歸品牌。可能是「山嵐茶飲」嗎？" },
+      { "role": "CHAT_ROLE_USER", "text": "那山嵐茶飲自己有什麼承諾紀錄？" },
+      { "role": "CHAT_ROLE_MISSY", "text": "「山嵐茶飲」還沒有紀錄。" },
+      { "role": "CHAT_ROLE_USER", "text": "那下一步要做什麼？" }
+    ]
+  }
+}

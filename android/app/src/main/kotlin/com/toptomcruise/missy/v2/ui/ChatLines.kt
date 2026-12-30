@@ -57,7 +57,7 @@ internal class ChatLines(
                 ChatKind.MISSY -> ChatItemView(
                     entry.id,
                     mine = false,
-                    text = entry.text,
+                    text = draftBrand.shown(all, entry),
                     retryLabel = ("再試一次".takeIf { entry.state == ChatState.CREATE_FAILED } ?: childLabel(entry))
                         ?.takeIf { entry.id !in working },
                     points = sources.views(entry, hidden),
@@ -88,7 +88,7 @@ internal class ChatLines(
             val card = choiceCard(id, choice)?.let { cardItem(data, it, rows, ready) }
             ChatChoiceView(id, choice.label, card?.let(::nameOn), card, open, chosen == index)
         }
-        return ChatItemView(entry.id, mine = false, text = entry.text, choices = choices)
+        return ChatItemView(entry.id, mine = false, text = draftBrand.shown(all, entry), choices = choices)
     }
 
     /** 選項是某一筆時，照查到的卡那樣畫；讀不到時那顆「再試一次」用另一個編號，不會被當成按了選項。 */

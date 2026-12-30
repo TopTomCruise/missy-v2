@@ -123,6 +123,31 @@ public object ChatDraftAskKt {
     public fun clearSkipped() {
       _builder.clearSkipped()
     }
+
+    /**
+     * ```
+     * 讓他認得出是哪一場的幾個字，只給畫面看：手機記著顯示，回送的 draft_asks 與對話歷史都不帶。
+     * ```
+     *
+     * `string preview = 5 [json_name = "preview"];`
+     */
+    public var preview: kotlin.String
+      @kotlin.jvm.JvmName("getPreview")
+        get() = _builder.preview
+      @kotlin.jvm.JvmName("setPreview")
+        set(value) {
+        _builder.preview = value
+      }
+    /**
+     * ```
+     * 讓他認得出是哪一場的幾個字，只給畫面看：手機記著顯示，回送的 draft_asks 與對話歷史都不帶。
+     * ```
+     *
+     * `string preview = 5 [json_name = "preview"];`
+     */
+    public fun clearPreview() {
+      _builder.clearPreview()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

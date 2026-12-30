@@ -86,7 +86,7 @@ export function queryUnassignedMeetings(sql: SqlExecutor, asked: readonly string
 export type MeetingBrand = { readonly brandId: string } | { readonly newName: string };
 
 export type MeetingDecision =
-  | { readonly kind: "ask"; readonly draftId: string; readonly brandId: string; readonly question: string }
+  | { readonly kind: "ask"; readonly draftId: string; readonly brandId: string; readonly question: string; readonly preview: string }
   | { readonly kind: "skip"; readonly draftId: string }
   | { readonly kind: "assign"; readonly meeting: UnassignedMeeting; readonly brand: MeetingBrand; readonly name: string };
 
@@ -172,6 +172,8 @@ export interface MeetingSession {
   exposed(): boolean;
   /** 這一場的出處代號換回紀錄，掛在他確認的那一家；沒確認的一筆都不給。 */
   sources(decision: MeetingDecision | null): ReadonlyMap<string, ChatHistoryEntry>;
+  /** 查得到、但不是他確認的那一場的代號。 */
+  otherCodes(decision: MeetingDecision | null): readonly string[];
 }
 
 const NONE: MeetingSession = {
@@ -183,6 +185,7 @@ const NONE: MeetingSession = {
   decide: async () => null,
   exposed: () => false,
   sources: () => new Map(),
+  otherCodes: () => [],
 };
 
 const spokenDate = (date: string): string => {
@@ -190,7 +193,7 @@ const spokenDate = (date: string): string => {
   return month === undefined || day === undefined ? "" : `${month}月${day}日`;
 };
 
-/** 問句裡讓他認得出是哪一場的那幾個字。 */
+/** 讓他認得出是哪一場的那幾個字。還沒確認是哪一家，只給畫面看：不寫進手機會當歷史帶回的問句。 */
 function gist(meeting: UnassignedMeeting): string {
   const entry = meeting.entries.find((candidate) => candidate.kind === "meeting") ?? meeting.entries[0]!;
   const line = [...(entry.text.split("\n")[0] ?? "").replace(/[「」]/g, "").replace(/[。．.]+$/, "")];
@@ -289,12 +292,12 @@ export async function meetingSession(
       // 同一場問過同一家、或他說過先不用，就不再猜是哪一家，改讓他挑。
       const guess = known !== undefined && !history.some((ask) => ask.skipped || ask.brandId === known.brandId) ? known : undefined;
       const when = spokenDate(meeting.date);
-      const opening = `有一場${when === "" ? "" : `${when}的`}會議還沒歸品牌：「${maskPhones(gist(meeting))}」。`;
+      const opening = `有一場${when === "" ? "" : `${when}的`}會議還沒歸品牌。`;
       const question =
         guess !== undefined
           ? `${opening}可能是「${guess.displayName}」嗎？`
           : `${opening}是哪一家的？${context.brands.length === 0 ? "打名字給我就好。" : ""}`;
-      return { kind: "ask", draftId: meeting.draftId, brandId: guess?.brandId ?? "", question };
+      return { kind: "ask", draftId: meeting.draftId, brandId: guess?.brandId ?? "", question, preview: maskPhones(gist(meeting)) };
     },
     // 正在等回答的那一場是直接寫在使用者訊息裡給它看的。
     exposed: () => searched || asking !== undefined,
@@ -306,6 +309,10 @@ export async function meetingSession(
           draftId === decision.meeting.draftId ? [[key, { ...entry, brandId }] as const] : [],
         ),
       );
+    },
+    otherCodes(decision) {
+      if (decision?.kind !== "assign") return [];
+      return [...entries].flatMap(([key, { draftId }]) => (draftId === decision.meeting.draftId ? [] : [key]));
     },
   };
 }

@@ -50,6 +50,8 @@ message ChatDraftAsk {
   string brand_id = 2; // 問「是不是這一家」時是哪一家；問「是哪一家」時是空字串
   bool waiting = 3; // Missy 上一句問的就是這一場
   bool skipped = 4; // 他說先不用或說不出來
+  // 讓他認得出是哪一場的幾個字，只給畫面看：手機記著顯示，回送的 draft_asks 與對話歷史都不帶。
+  string preview = 5;
 }
 
 // 把一場還沒歸品牌的會議歸過去（票 #577）。手機走 POST /v1/drafts/{draft_id}/brand-assignments。

@@ -69,8 +69,19 @@ internal class ChatDraftBrand(
             }
             .groupBy { it.draftId to it.brandId }
             .map { (_, same) ->
-                same.first().toBuilder().setWaiting(same.any { it.waiting }).setSkipped(same.any { it.skipped }).build()
+                same.first().toBuilder().setWaiting(same.any { it.waiting }).setSkipped(same.any { it.skipped }).clearPreview().build()
             }
+    }
+
+    /**
+     * 問哪一場的那一則，畫面上多一行讓他認得出是哪一場。還沒確認是哪一家，這一行只給畫面看：
+     * 對話歷史照紀錄裡的字送，不含它。
+     */
+    fun shown(all: List<ChatEntry>, entry: ChatEntry): String {
+        if (!entry.id.endsWith(REPLY)) return entry.text
+        val mark = all.firstOrNull { it.id == entry.id.removeSuffix(REPLY) + MARK } ?: return entry.text
+        val preview = parse(mark.actions)?.draftAsk?.preview.orEmpty()
+        return if (preview.isEmpty()) entry.text else "${entry.text}\n那一場的重點：$preview"
     }
 
     /** 這一則回覆問了哪一場、或他說先不歸哪一場：記一筆看不見的紀錄。 */
@@ -182,6 +193,7 @@ internal class ChatDraftBrand(
 
     private companion object {
         const val MARK = ":draft"
+        const val REPLY = ":reply"
         const val ASSIGNED_TEXT = "那一場歸到這一家了。"
         const val UNDONE_TEXT = "復原了，那一場還沒歸品牌。"
     }
