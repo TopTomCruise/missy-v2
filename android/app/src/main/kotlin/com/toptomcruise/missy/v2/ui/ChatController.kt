@@ -82,6 +82,8 @@ internal class ChatController(
 
     override fun sendSpoken(text: String) = send(text)
 
+    override val draftBlank: Boolean get() = draft.isBlank()
+
     /** 票 #527：打開對話時清掉到期的。 */
     fun opened() { repository()?.chat?.log?.prune(clock()) }
 

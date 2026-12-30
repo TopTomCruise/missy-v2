@@ -329,6 +329,26 @@ class ChatFileJourneyTest : CompanyInfoUiHarness() {
     }
 
     @Test
+    fun 讀的時候正在打下一句_額度用完也不蓋掉他打的字() {
+        val gate = CompletableDeferred<Unit>()
+        cloud.fileGate = gate
+        cloud.chatFailure = ApiException("quota_exceeded", 429, "今天的用量到上限了")
+        open()
+        attach()
+        say("交期多久？")
+        settle { exists("chat-reading") }
+        compose.onNodeWithTag("chat-input").performTextInput("下午幾點開會")
+
+        compose.runOnUiThread { gate.complete(Unit) }
+        settle { count("今天的用量到上限了") > 0 }
+        assertEquals(1, count("下午幾點開會"))
+        // 那一句沒消失：留在對話裡標沒送到，檔案還在。
+        assertTrue(count("交期多久？") > 0)
+        assertTrue(count("沒送到") > 0)
+        assertEquals(2, storedFiles().size)
+    }
+
+    @Test
     fun 離線時檔案留在輸入列_不能送_移掉就刪檔() {
         open()
         attach()

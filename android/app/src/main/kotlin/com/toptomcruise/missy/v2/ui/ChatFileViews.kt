@@ -68,6 +68,8 @@ internal interface ChatFileHost {
     suspend fun fileActions(data: MissyRepository, entry: ChatEntry, plan: ChatTurnResponse)
     fun composerNote(message: String?)
     fun restoreDraft(text: String)
+    /** 打字欄是空的：讀檔不擋對話，他可能正在打下一句。 */
+    val draftBlank: Boolean
     /** 用說的轉成字之後，跟打字走同一條路。 */
     fun sendSpoken(text: String)
 }

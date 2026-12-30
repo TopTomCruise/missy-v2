@@ -355,11 +355,12 @@ internal class ChatFileController(
         host.fileActions(data, entry, plan.toBuilder().clearFile().build())
     }
 
-    /** 重送也不會成功的（額度用完、被擋下）：檔案和字放回輸入列並說原因；其他停在「沒送到」。 */
+    /** 重送也不會成功的（額度用完、被擋下）：說原因；輸入列空著就把檔案和字放回去，其他停在「沒送到」。 */
     private fun failed(data: MissyRepository, entry: ChatEntry, error: ApiException) {
         val fileId = entry.card?.id
-        if ((error.isQuota || !error.retryable) && fileId != null && data.chat.files.attached() == null) {
-            host.composerNote(error.message)
+        val final = error.isQuota || !error.retryable
+        if (final) host.composerNote(error.message)
+        if (final && fileId != null && data.chat.files.attached() == null && host.draftBlank) {
             data.chat.files.attach(fileId)
             data.chat.log.remove(entry.id)
             host.restoreDraft(entry.text)
