@@ -25,7 +25,7 @@ import type { DraftAutoAction } from "../../contract/gen/ts/missy/v2/auto_action
 import { moveDraftProgress, undoDraftProgressAuto } from "./dealProgress";
 import { moveDraftEstimate, undoDraftCloseAuto } from "./dealExpectedClose";
 import { moveDraftStage, undoDraftStageAuto } from "./dealStageAuto";
-import { retireDraftProgressAsksForMove } from "./progressAsk";
+import { detachTodoAsksForMove } from "./todoAskCard";
 import { NEW_DEAL_REF } from "./entityAutoFacts";
 import { applyEntityAutoUndo, hasActiveAutoEntity } from "./entityAutoSql";
 import { buildBrandFactMessage, undoDraftCareItems } from "./careItemSql";
@@ -437,7 +437,7 @@ export function undoDraftAutoActions(
     moveDraftEstimate(sql, draftId, detachedFrom, null);
     moveDraftProgress(sql, draftId, detachedFrom, null);
     moveDraftStage(sql, draftId, detachedFrom, null);
-    retireDraftProgressAsksForMove(sql, draftId, "");
+    detachTodoAsksForMove(sql, draftId, "");
   }
   return {
     applied: true,

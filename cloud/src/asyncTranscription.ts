@@ -11,7 +11,7 @@ import type { SqlExecutor } from "./migrations";
 import type { Providers } from "./providers/index";
 import type { PushClient } from "./providers/fcm";
 import { sendDraftDoorbell } from "./push";
-import { tryAutoEvaluateDraftInDo } from "./progressAskRoute";
+import { tryAutoEvaluateDraftInDo } from "./todoAskRoute";
 import type { DraftIngest, DraftIngestResult } from "./workspace-do";
 import { Ephemeral } from "./ephemeral";
 import { compileDraftLines, estimateDraftTokens, type DraftSourceKind, type PlanContact } from "./draftProtocol";
@@ -638,14 +638,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       const draftId = (JSON.parse(result.draftJson) as { draftId?: unknown }).draftId;
       if (expireTranscriptIfDue(sql, recordingId, new Date().toISOString())) continue;
       if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") continue;
-      deps.transaction(() => {
-        sql.exec(
-          "UPDATE transcription_job SET draft_id = ?, draft_context_json = NULL, next_draft_at = 0, updated_at = ? WHERE recording_id = ?",
-          typeof draftId === "string" ? draftId : "",
-          nowIso,
-          recordingId,
-        );
-      });
+      // 票 #543：判斷要在工作掛上 draft_id 之前跑完，手機一看到草稿就拿得到那件待辦。
       if (typeof draftId === "string" && draftId !== "") {
         const askQuota = {
           spend: async (tokens: number, atMs: number) => {
@@ -656,6 +649,15 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
         };
         await tryAutoEvaluateDraftInDo({ sql, workspaceId: deps.workspaceId, draftId, llm: deps.providers.llm, nowMs: Date.now(), transaction: deps.transaction, quota: askQuota });
       }
+      if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") continue;
+      deps.transaction(() => {
+        sql.exec(
+          "UPDATE transcription_job SET draft_id = ?, draft_context_json = NULL, next_draft_at = 0, updated_at = ? WHERE recording_id = ?",
+          typeof draftId === "string" ? draftId : "",
+          nowIso,
+          recordingId,
+        );
+      });
       const pushDue = deps.transaction(() => {
         const row = sql.exec("SELECT push_sent_at FROM transcription_job WHERE recording_id = ?", recordingId).toArray()[0] as Row | undefined;
         if (row === undefined || maybeText(row, "push_sent_at") !== null) return false;

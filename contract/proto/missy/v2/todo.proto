@@ -56,6 +56,26 @@ enum TodoAutoState {
   TODO_AUTO_STATE_ANSWERED = 5; // 使用者在草稿回答「這件是哪個商機」後加入；可單項復原
 }
 
+// 票 #543：Missy 要把這件待辦拿出來問時帶的東西。舊版手機忽略整個欄位，照一般待辦處理。
+message TodoAsk {
+  string reason = 1; // 為什麼現在拿出來
+  string done_label = 2; // 按下＝完成這件待辦
+  string not_yet_label = 3; // 按下＝改期限（有 not_yet_due_date）或稍後
+  string skip_label = 4; // 按下＝移除，同一商機的同一件事不再拿出來
+  // YYYY-MM-DD；空＝現在沒有主動拿出來，到期限那天照一般到期待辦出現。
+  string surfaced_date = 5;
+  string not_yet_due_date = 6;
+  // 依據的原句；逐字稿到期、草稿轉私人或刪除後清掉。手機逐字稿裡有同一句才標「原話」。
+  string quote = 7;
+  google.protobuf.Timestamp quote_occurred_at = 8;
+  string quote_draft_id = 9;
+  // 剛做完那一步的結果（階段改了什麼、要不要標成交、為什麼沒改回）；沒有就空。
+  string result_text = 10;
+  bool needs_won_confirm = 11;
+  // 回過「還沒」走稍後：之後要再拿出來得等一個當天名額，手機不能只因為到期就再問。
+  bool awaiting_turn = 12;
+}
+
 message TodoCard {
   string workspace_id = 1;
   string todo_id = 2;
@@ -80,6 +100,8 @@ message TodoCard {
   TodoAutoState auto_state = 15;
   // 票 #508：這件待辦歸到哪個商機的短名稱，讓畫面直接看得出各歸到哪。
   string deal_short_name = 16;
+  // 票 #543：只有 Missy 要拿出來問的待辦才有。
+  TodoAsk ask = 17;
 }
 
 enum TodoActionKind {
@@ -139,4 +161,9 @@ message UndoCreateTodoRequest {
 message UndoCreateTodoResult {
   TodoCard todo = 1; // 收掉之後的樣子（DISMISSED）
   string removed_deal_id = 2; // 一起刪掉的商機；沒刪就空
+}
+
+// 票 #543：GET /v1/todos/asks。還沒回答的，加上最近兩天回答過的（卡片要留著「復原」）。
+message TodoAskList {
+  repeated TodoCard todos = 1;
 }

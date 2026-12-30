@@ -1620,6 +1620,7 @@ class MissyRepository(
 
     suspend fun flushOnlineTodoActions(): Long? {
         val result = editor.flushOnlineTodoActions()
+        if (result.applied.any { it.reopen || vault.todo(it.todoId)?.hasAsk() == true }) refreshTodoAsks() // 票 #543：結果文字跟雲端拿
         // 成功：卡片最後以雲端內容為準（含同一刻別台也改的欄位）。
         // 被拒（版本衝突、找不到、其他非網路原因）：回原狀態後也補一次。
         // 斷線或 5xx 不補：畫面要停在原狀態與重試圖示，不能拿回應遺失的那一筆冒充完成。

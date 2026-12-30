@@ -42,6 +42,8 @@ message ChatTurnRequest {
   bool accepts_draft_brand = 9;
   // 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
   repeated ChatDraftAsk draft_asks = 10;
+  // 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
+  bool accepts_todo_answers = 11;
 }
 
 // Missy 問過「這場會議是哪一家」（票 #577）。雲端不存，由手機記著。
@@ -205,6 +207,23 @@ message ChatCompanyInfoUpdate {
   string previous_content = 6;
 }
 
+enum ChatTodoAskAnswerKind {
+  CHAT_TODO_ASK_ANSWER_KIND_UNSPECIFIED = 0;
+  CHAT_TODO_ASK_ANSWER_KIND_DONE = 1;
+  CHAT_TODO_ASK_ANSWER_KIND_NOT_YET = 2;
+  CHAT_TODO_ASK_ANSWER_KIND_SKIP = 3;
+}
+
+// 打字回答 Missy 拿出來的那件待辦（票 #543）。手機走跟卡片三顆鈕同一條路。
+message ChatTodoAskAnswer {
+  string todo_id = 1;
+  ChatTodoAskAnswerKind kind = 2;
+  // 「還沒」而且他講了哪一天：YYYY-MM-DD；沒講是空。
+  string due_date = 3;
+  // 待辦內容（手機沒有那一筆時講得出是哪一件）。
+  string text = 4;
+}
+
 message ChatAction {
   // contract/ai-capabilities.json 的 action 名稱
   string action = 1;
@@ -223,6 +242,7 @@ message ChatAction {
     ChatCompanyInfoSave company_info_save = 13;
     ChatCompanyInfoUpdate company_info_update = 14;
     ChatDraftAssignBrand draft_assign_brand = 15;
+    ChatTodoAskAnswer todo_ask_answer = 16;
   }
 }
 

@@ -37,70 +37,9 @@ export const CHAT_CATALOG: readonly ChatCatalogEntry[] = capabilities.actions.fl
   "chat" in row && row.chat !== undefined ? [{ action: row.action, label: row.chat.label, prompt: row.chat.prompt, target: row.chat.target }] : [],
 );
 
-export interface ChatTurn {
-  readonly role: "user" | "missy";
-  readonly text: string;
-}
+import type { AskedTodo, ChatAskedEntry, ChatContext, ChatRecordText, ChatShownEntry, ChatTarget, ChatTurn, ShownCard } from "./chatTypes";
 
-export interface ChatContext extends ProfileContext, CompanyInfoContext, MeetingContext {
-  readonly turns: readonly ChatTurn[];
-  /** 這個帳號的品牌（雲端自己讀的）。 */
-  readonly brands: readonly { readonly brandId: string; readonly displayName: string }[];
-  /** 打開對話時所在的品牌；不是這個帳號的就當沒有。 */
-  readonly currentBrandId?: string;
-  /** 換算「下週三」用的現在時間；沒給就是呼叫當下。 */
-  readonly now?: Date;
-  /** 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）。 */
-  readonly recentCards?: readonly ShownCard[];
-  /** 他按下的那個選項是哪一筆（票 #436）。 */
-  readonly picked?: ShownCard;
-  /** 手機畫得出重點和出處（票 #421）。 */
-  readonly acceptsPoints?: boolean;
-  /** 這個帳號是否已連 Gmail（票 #434：說「三天沒回」但未連 Gmail 時改盯沒有新往來並說明）。 */
-  readonly gmailConnected?: boolean;
-}
-
-export interface ShownCard {
-  readonly kind: ChatRecordKind;
-  readonly id: string;
-  /** 1＝最近一次拿出的。 */
-  readonly turnsAgo: number;
-}
-
-/** 給模型看的一張卡：刪掉的沒有名稱，代號解不回任何東西。 */
-export interface ChatShownEntry {
-  readonly message: number;
-  readonly order: number;
-  readonly kind: ChatRecordKind;
-  readonly code?: string;
-  readonly name?: string;
-  readonly brand?: string;
-  readonly deal?: string;
-  readonly due?: string;
-  readonly done?: boolean;
-  readonly deleted?: boolean;
-}
-
-/** 代號指的那一筆。 */
-export interface ChatTarget {
-  readonly brandIds: readonly string[];
-  /** 掛在哪個商機；沒有是空字串。 */
-  readonly dealId: string;
-  readonly dealName: string;
-  readonly name: string;
-  readonly todoId: string;
-  readonly draftId: string;
-  readonly dueDate: string;
-  readonly dueAt: string;
-  readonly revision: number;
-  readonly done: boolean;
-  readonly changed: boolean;
-}
-
-export interface ChatRecordText {
-  readonly brandIds: readonly string[];
-  readonly text: string;
-}
+export type { AskedTodo, ChatAskedEntry, ChatContext, ChatRecordText, ChatShownEntry, ChatTarget, ChatTurn, ShownCard } from "./chatTypes";
 
 /** 一次帶幾則對話、每則幾個字；超過丟最舊的。手機用同一組數字（ChatLimits）。 */
 export const MAX_CHAT_MESSAGES = 12;
@@ -128,6 +67,13 @@ export function chatTurns(messages: readonly ChatTurn[]): ChatTurnsCheck {
 export const MAX_CHAT_ACTIONS = 5;
 
 export type ChatPlannedAction =
+  | {
+      readonly action: "todoAsk.answer";
+      readonly todoId: string;
+      readonly kind: "done" | "notYet" | "skip";
+      readonly dueDate: string;
+      readonly text: string;
+    }
   | { readonly action: "brand.create"; readonly displayName: string; readonly createDuplicate: boolean }
   | { readonly action: "brand.rename"; readonly brandIds: readonly string[]; readonly displayName: string; readonly allowDuplicate: boolean }
   | { readonly action: "recording.start" }
@@ -234,6 +180,9 @@ const ASK_TODO_REPLY = "待辦要記什麼事？";
 const ASK_WHICH_TODO_REPLY = "要改哪一件待辦？";
 const ASK_WHEN_TODO_REPLY = "要改到哪一天？";
 const UNSURE_WHEN_TODO_REPLY = "我不確定是哪一天，期限沒有改。";
+export const TODO_ANSWER_OLD_APP_REPLY = "更新 App 後才能用打字回報；現在請到待辦上按完成、稍後或移除。";
+const ASK_TODO_ANSWER_REPLY = "你要回報哪一件待辦？";
+const ANSWER_KINDS = ["done", "notYet", "skip"] as const;
 const dueDroppedReply = (words: string): string => `${words === "" ? "" : `「${words}」`}我不確定是哪一天，期限先沒填。`;
 const overLimitReply = (left: number): string => `一次最多做 ${MAX_CHAT_ACTIONS} 件事，還有 ${left} 件沒做，再跟我說一次。`;
 export const GONE_REPLY = "找不到你指的那一筆，可能已經刪掉了。";
@@ -507,6 +456,23 @@ function todoAdd(fields: Record<string, unknown> | null, context: ChatContext, c
   return dropped ? { ok: true, action, note: dueDroppedReply(words) } : { ok: true, action };
 }
 
+const isAsked = (context: ChatContext, todoId: string): boolean => context.askedTodos?.some((todo) => todo.todoId === todoId) === true;
+
+/** 打字回答正在問的那件（票 #543）：雲端只認出他回了什麼，寫入由手機走卡片三顆鈕的同一條路。 */
+function todoAskAnswer(fields: Record<string, unknown> | null, context: ChatContext, _creating: readonly string[], { target }: Pointed): Materialized {
+  if (fields === null || target === undefined || !isAsked(context, target.todoId)) return { ok: false, reply: ASK_TODO_ANSWER_REPLY };
+  const kind = ANSWER_KINDS.find((candidate) => candidate === fields["answer"]);
+  // 回答只認他這一次打的話。
+  const words = typeof fields["words"] === "string" ? (typedByUser(fields["words"], context.turns.slice(-1))?.trim() ?? "") : "";
+  if (kind === undefined || words === "") return { ok: false, reply: ASK_TODO_ANSWER_REPLY };
+  if (context.acceptsTodoAnswers !== true) return { ok: false, reply: TODO_ANSWER_OLD_APP_REPLY };
+  const dueWords = typeof fields["dueWords"] === "string" ? (typedByUser(fields["dueWords"], context.turns)?.trim() ?? "") : "";
+  const dueDate = kind === "notYet" && dueWords !== "" ? dueWithinTable(fields["dueDate"], context.now ?? new Date()) : "";
+  const action: DraftedAction = { action: "todoAsk.answer", todoId: target.todoId, kind, dueDate, text: target.name };
+  const dropped = kind === "notYet" && dueWords !== "" && dueDate === "";
+  return dropped ? { ok: true, action, note: dueDroppedReply(dueWords) } : { ok: true, action };
+}
+
 function todoChangeDue(fields: Record<string, unknown> | null, context: ChatContext, _creating: readonly string[], { target }: Pointed): Materialized {
   if (fields === null || target === undefined || target.todoId === "") return { ok: false, reply: ASK_WHICH_TODO_REPLY };
   if (target.done) return { ok: false, reply: `「${target.name}」已完成，不能改期限。` };
@@ -516,6 +482,10 @@ function todoChangeDue(fields: Record<string, unknown> | null, context: ChatCont
   if (words === "") return { ok: false, reply: `「${target.name}」${ASK_WHEN_TODO_REPLY}` };
   const dueDate = dueWithinTable(fields["dueDate"], context.now ?? new Date());
   if (dueDate === "") return { ok: false, reply: `「${target.name}」${UNSURE_WHEN_TODO_REPLY}` };
+  // 正在問的那件改期就是回「還沒」：畫面只出一張卡、一顆復原（票 #543）。舊版手機照舊改期限。
+  if (context.acceptsTodoAnswers === true && isAsked(context, target.todoId)) {
+    return { ok: true, action: { action: "todoAsk.answer", todoId: target.todoId, kind: "notYet", dueDate, text: target.name } };
+  }
   return { ok: true, action: { action: "todo.changeDue", todoId: target.todoId, text: target.name, dueDate, previousDueDate: target.dueDate,
     previousDueAt: target.dueAt, baseRevision: target.revision, dealId: target.dealId, draftId: target.draftId } };
 }
@@ -542,6 +512,7 @@ const MATERIALIZERS: Readonly<Record<string, Materializer>> = {
   "deal.create": dealCreate,
   "todo.add": todoAdd,
   "todo.changeDue": todoChangeDue,
+  "todoAsk.answer": todoAskAnswer,
   "watch.create": watchCreate,
   "brand.rename": brandRename,
   "profile.show": (_fields, context) => profileShow(context),
@@ -583,6 +554,8 @@ function actionKey(action: DraftedAction, pointed: string): string {
       const deal = action.action === "todo.add" ? `${action.dealId}:${pointed}` : "";
       return `${action.action}:${where}:${deal}:${fold(what).folded}`;
     }
+    case "todoAsk.answer":
+      return `${action.action}:${action.todoId}`;
     case "todo.changeDue":
       return `${action.action}:${action.todoId}:${action.dueDate}`;
     case "watch.create": {
@@ -599,7 +572,7 @@ function actionKey(action: DraftedAction, pointed: string): string {
  * 品牌最前、待辦在聯絡人與商機之後；其他照他講的順序。
  */
 function rank(action: DraftedAction): number {
-  if (action.action === "todo.add" || action.action === "todo.changeDue" || action.action === "watch.create") return 2;
+  if (action.action === "todo.add" || action.action === "todo.changeDue" || action.action === "todoAsk.answer" || action.action === "watch.create") return 2;
   if ("brand" in action) return 1;
   return action.action.startsWith("brand.") ? 0 : 3;
 }
