@@ -54,6 +54,11 @@ interface T1Actions {
     fun openMissy() = Unit
     fun closeMissy() = Unit
     fun openChatSource(sourceId: String) = Unit
+    /** 票 #543：對話框裡的推進提問。 */
+    fun answerProgressAsk(questionId: String, intent: com.toptomcruise.missy.v2.ProgressAskIntent, text: String) = Unit
+    fun undoProgressAsk(questionId: String) = Unit
+    fun openProgressAskSource(questionId: String) = Unit
+    fun confirmDealWonFromAsk(dealId: String) = Unit
     fun missyRecord() = Unit
     fun missyUpdateStatus() = Unit
     fun missyPickDeal(brandId: String, dealId: String) = Unit

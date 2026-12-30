@@ -79,6 +79,7 @@ const PARAM_VALUES: Record<string, string> = {
   mailId: "mail_auth_first",
   watchId: "watch_auth_first",
   opportunityId: "impopp_auth_first",
+  questionId: "ask_auth_first",
   suggestionId: "sugg_auth_first",
 };
 
@@ -545,6 +546,19 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   },
   "POST /v1/suggestions/:suggestionId/decisions": {
     body: JSON.stringify({ mutation: mutationBody("cm_slow_suggestion", "sugg_auth_first") }),
+  },
+  "POST /v1/progress-asks/:questionId/answer": {
+    body: JSON.stringify({
+      mutation: mutationBody("cm_slow_progress_ask_answer", "ask_auth_first"),
+      answerText: "送了",
+      chosenIntent: "PROGRESS_ASK_INTENT_DONE",
+    }),
+  },
+  "POST /v1/progress-asks/:questionId/undo": {
+    body: JSON.stringify({ mutation: mutationBody("cm_slow_progress_ask_undo", "ask_auth_first") }),
+  },
+  "POST /v1/progress-asks/evaluate-draft": {
+    body: JSON.stringify({ draftId: "draft_auth_first" }),
   },
 };
 
