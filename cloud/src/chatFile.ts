@@ -316,10 +316,11 @@ export async function answerFromFile(request: ChatFileRequest): Promise<ChatFile
     return { ok: true, said, file: { outcome: "read", use, ...found, ...(file.pageCount > 0 || hasAnswer === undefined ? {} : { hasAnswer }), ...unread }, ...usage };
   }
   const read: ChatFileOutcomeKind = { outcome: "read", use, points: [], unclear: [], ...unread };
-  // PDF 分批送：這一批沒東西不代表整份沒有，「沒看到」由手機讀完才說。
-  const nothing = (said: string): string => (file.pageCount > 0 ? "" : said);
-  if (reading.status === "unreadable") return { ok: true, said: nothing(FILE_UNREADABLE_REPLY), file: read, ...usage };
+  const pdf = file.pageCount > 0;
+  if (reading.status === "unreadable") return { ok: true, said: pdf ? "" : FILE_UNREADABLE_REPLY, file: read, ...usage };
   const { drafts, note } = companyInfoFrom(reading, file.name, request.now, pageOf);
-  if (drafts.length === 0) return { ok: true, said: note === "" ? nothing(FILE_NOTHING_TO_SAVE_REPLY) : note, file: read, ...usage };
-  return { ok: true, said: note, file: read, action: { action: "companyInfo.save", items: drafts }, ...usage };
+  const action = drafts.length === 0 ? {} : { action: { action: "companyInfo.save", items: drafts } as const };
+  // PDF 分批送：提醒另外放在 file 裡給手機併起來講；「沒看到」讀完整份才由手機說。
+  if (pdf) return { ok: true, said: "", file: note === "" ? read : { ...read, reply: note }, ...action, ...usage };
+  return { ok: true, said: drafts.length === 0 && note === "" ? FILE_NOTHING_TO_SAVE_REPLY : note, file: read, ...action, ...usage };
 }

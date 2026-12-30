@@ -680,6 +680,15 @@ describe("讀 PDF 的幾頁", () => {
     }
   });
 
+  it("這一批的提醒單獨給，手機才能把各批的併起來講", async () => {
+    const world = await setup({ reader: [read({ items: [{ category: "價格", content: "單價 9,999 元", quote: "單價 1,450 元", code: "111111" }] })] });
+
+    const { body } = await world.send([user("記成公司資料")], { file: PDF, file_use: "CHAT_FILE_USE_SAVE" });
+
+    expect(body.file?.reply).toBe("有 1 則跟原文對不上，沒有記。");
+    expect(body.reply ?? "").toBe("");
+  });
+
   it("超過一批、沒有頁碼、頁碼超過總頁數都拒絕", async () => {
     const world = await setup({ reader: [read({})] });
     const nine = Array.from({ length: 9 }, (_, at) => testPage(String(100000 + at), "p", at + 1));

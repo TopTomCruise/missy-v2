@@ -23,6 +23,8 @@ data class ChatPdfRead(
     val found: Boolean = false,
     /** 前幾輪已經做過幾個動作：之後的動作往後排，卡片編號才不會撞到做過的。 */
     val done: Int = 0,
+    /** 記公司資料時各批的提醒（沒記成的、看不清楚的）。 */
+    val notes: List<String> = emptyList(),
 )
 
 /**
@@ -55,7 +57,7 @@ data class ChatFileReplyRecord(
             "pdf",
             pdf?.let {
                 JSONObject().put("total", it.total).put("remaining", JSONArray(it.remaining)).put("save", it.save)
-                    .putOpt("plan", it.plan).put("stopped", it.stopped).put("later", it.later).put("found", it.found).put("done", it.done)
+                    .putOpt("plan", it.plan).put("stopped", it.stopped).put("later", it.later).put("found", it.found).put("done", it.done).put("notes", JSONArray(it.notes))
             },
         )
         .put("ask", ask)
@@ -88,6 +90,7 @@ data class ChatFileReplyRecord(
                         later = it.optBoolean("later"),
                         found = it.optBoolean("found"),
                         done = it.optInt("done"),
+                        notes = it.optJSONArray("notes")?.let { array -> List(array.length(), array::getString) }.orEmpty(),
                     )
                 },
             )

@@ -257,6 +257,34 @@ class ChatPdfJourneyTest : CompanyInfoUiHarness() {
         assertEquals(0, count("只讀到第"))
     }
 
+    @Test
+    fun 後面幾批的提醒也要講_不能只講第一批() {
+        cloud.chatModel = { request ->
+            saved("SL-${first(request)} 單價 1,450 元。", note = "有 1 則跟原文對不上，沒有記。".takeIf { first(request) == 9 })
+        }
+        open()
+        attach()
+        compose.onNodeWithTag("chat-quick-save").performClick()
+        settle { activeCount() == 2 }
+        settle { count("第 9～12 頁：有 1 則跟原文對不上，沒有記。") > 0 }
+    }
+
+    @Test
+    fun 整份都被擋下_講原因_不說沒看到() {
+        pdf = FakePdf(3)
+        cloud.chatModel = {
+            ChatTurnResponse.newBuilder().setFile(
+                ChatFileReply.newBuilder().setOutcome(ChatFileOutcome.CHAT_FILE_OUTCOME_READ).setUse(ChatFileUse.CHAT_FILE_USE_SAVE)
+                    .setReply("有 2 則跟原文對不上，沒有記。"),
+            ).build()
+        }
+        open()
+        attach()
+        compose.onNodeWithTag("chat-quick-save").performClick()
+        settle { count("有 2 則跟原文對不上，沒有記。") > 0 }
+        assertEquals(0, count("沒看到可以記的"))
+    }
+
     // ---------------------------------------------------------------- 打不開、清掉
 
     @Test
@@ -350,7 +378,7 @@ class ChatPdfJourneyTest : CompanyInfoUiHarness() {
                 .addAllUnreadPages(unread),
         ).build()
 
-    private fun saved(content: String): ChatTurnResponse = ChatTurnResponse.newBuilder()
+    private fun saved(content: String, note: String? = null): ChatTurnResponse = ChatTurnResponse.newBuilder()
         .setDoneReply("記好了，之後問產品或寫信都會用到。")
         .addActions(
             ChatAction.newBuilder().setAction("companyInfo.save").setCompanyInfoSave(
@@ -362,6 +390,9 @@ class ChatPdfJourneyTest : CompanyInfoUiHarness() {
                 ),
             ),
         )
-        .setFile(ChatFileReply.newBuilder().setOutcome(ChatFileOutcome.CHAT_FILE_OUTCOME_READ).setUse(ChatFileUse.CHAT_FILE_USE_SAVE))
+        .setFile(
+            ChatFileReply.newBuilder().setOutcome(ChatFileOutcome.CHAT_FILE_OUTCOME_READ).setUse(ChatFileUse.CHAT_FILE_USE_SAVE)
+                .setReply(note.orEmpty()),
+        )
         .build()
 }

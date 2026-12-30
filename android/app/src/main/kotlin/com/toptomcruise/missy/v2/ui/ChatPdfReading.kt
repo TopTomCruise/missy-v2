@@ -120,7 +120,7 @@ internal suspend fun ChatFileController.readPdf(data: MissyRepository, entry: Ch
 internal suspend fun ChatFileController.settle(data: MissyRepository, entry: ChatEntry, record: ChatFileReplyRecord) {
     val recordId = pdfRecordId(entry.id)
     val pdf = record.pdf ?: return
-    val wanted = pdf.plan?.let(this::parse)?.let(::capped)
+    val wanted = pdf.plan?.let(this::parse)?.let { noted(it, pdf.notes) }
     val plan = wanted?.let { after(pdf.done, it) }
     // 記完、整份讀完、卡上沒有要看的東西：結果卡自己說，這張不用留。
     val spent = pdf.save && pdf.found && pdf.remaining.isEmpty() && record.points.isEmpty() && record.unclear.isEmpty()
@@ -158,6 +158,9 @@ private fun ChatFileController.merge(record: ChatFileReplyRecord, response: Chat
         before == null -> rest.takeIf { it.actionsCount > 0 }
         else -> combined(before, rest)
     }
+    // 分批讀的提醒要說是哪幾頁，不然兩批「有 1 則」看起來像同一件事。
+    val note = file.reply.takeIf { pdf.save && it.isNotBlank() }
+        ?.let { if (pdf.total > PDF_BATCH_PAGES) "第 ${sent.first()}～${sent.last()} 頁：$it" else it }
     return record.copy(
         points = record.points + points.map { it.text },
         pages = record.pages + points.map { it.page },
@@ -166,6 +169,7 @@ private fun ChatFileController.merge(record: ChatFileReplyRecord, response: Chat
             remaining = pdf.remaining.filter { it !in read },
             plan = plan?.let(ProtoJson::write),
             found = pdf.found || rest.actionsList.any { it.hasCompanyInfoSave() },
+            notes = pdf.notes + listOfNotNull(note),
         ),
     )
 }
@@ -183,23 +187,21 @@ private fun combined(before: ChatTurnResponse, next: ChatTurnResponse): ChatTurn
         val action = before.getActions(index)
         merged.setActions(index, action.toBuilder().setCompanyInfoSave(action.companyInfoSave.toBuilder().addAllItems(items)))
     }
-    val notes = (before.notes.lines() + next.notes.lines()).filter(String::isNotBlank).distinct()
-    return merged.setNotes(notes.joinToString("\n")).build()
+    return merged.build()
 }
 
-/** 整份加起來超過一次能記的量：多的沒記，照實說。 */
-private fun capped(plan: ChatTurnResponse): ChatTurnResponse {
+/** 要記的那一份：各批的提醒接在後面；整份加起來超過一次能記的量，多的沒記也照實說。 */
+private fun noted(plan: ChatTurnResponse, notes: List<String>): ChatTurnResponse {
     val index = plan.actionsList.indexOfFirst { it.hasCompanyInfoSave() }
     if (index < 0) return plan
-    val save = plan.getActions(index).companyInfoSave
-    val over = save.itemsCount - MAX_SAVE_ITEMS
-    if (over <= 0) return plan
-    val note = "一次最多記 $MAX_SAVE_ITEMS 則，還有 $over 則沒記。"
-    val joined = listOf(plan.notes, note).filter(String::isNotBlank).joinToString("\n")
+    val items = plan.getActions(index).companyInfoSave.itemsList
+    val over = items.size - MAX_SAVE_ITEMS
+    val said = notes + listOfNotNull("一次最多記 $MAX_SAVE_ITEMS 則，還有 $over 則沒記。".takeIf { over > 0 })
     val kept: ChatAction = plan.getActions(index).toBuilder()
-        .setCompanyInfoSave(ChatCompanyInfoSave.newBuilder().addAllItems(save.itemsList.take(MAX_SAVE_ITEMS))).build()
-    return plan.toBuilder().setActions(index, kept).setNotes(joined)
-        .setDoneReply(listOf(plan.doneReply, note).filter(String::isNotBlank).joinToString("\n")).build()
+        .setCompanyInfoSave(ChatCompanyInfoSave.newBuilder().addAllItems(items.take(MAX_SAVE_ITEMS))).build()
+    fun joined(first: String) = (listOf(first) + said).filter(String::isNotBlank).joinToString("\n")
+    return plan.toBuilder().setActions(index, kept)
+        .setReply(joined(plan.reply)).setNotes(joined(plan.notes)).setDoneReply(joined(plan.doneReply.ifEmpty { SAVED })).build()
 }
 
 private fun ChatFileController.file(data: MissyRepository, meta: ChatFileMeta, pages: List<ChatFilePageData>) =
@@ -234,6 +236,10 @@ internal fun pdfLines(entry: ChatEntry, record: ChatFileReplyRecord, name: Strin
         !tail -> "${pageList(left)}沒讀到，以下只整理讀到的部分。"
         pdf.stopped -> "已停在第 $reached 頁，以下先整理讀到的部分。"
         else -> "這份有 ${numberWithUnit(pdf.total, "頁")}，目前只讀到第 $reached 頁。先整理讀到的部分，剩下的要不要接著讀？"
+    }.let { said ->
+        // 一則都沒能記的原因（記到了的話，結果卡那邊會講）。
+        val why = if (pdf.save && !pdf.found) pdf.notes.joinToString("\n") else ""
+        if (why.isEmpty()) said else listOfNotNull(said.takeIf { it != NOTHING_TO_SAVE }, why).joinToString("\n")
     }?.let { if (pdf.later) "$LATER$it" else it }
     val block = when {
         left.isNotEmpty() -> ChatFileBlock.Partial(
