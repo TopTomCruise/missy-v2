@@ -1,14 +1,16 @@
 import { DealUpdateStatus } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { DeletePrivateDraftSchema, DraftDeletionScope } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
-import { BrandFactState, PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
+import { PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import { checkBody, parseObject, readText, type CheckedBody } from "./body";
-import { parseStoredApplyOutcomes } from "./dealUpdateApply";
+import { parseStoredApplyOutcomes, type ApplyFactSnapshot } from "./dealUpdateApply";
 import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
 import { forgetDraftQuotes } from "./dealExpectedClose";
 import { forgetDraftProgress } from "./dealProgress";
 import { forgetDraftStage } from "./dealStageAuto";
+import { forgetDraftProgressAsks } from "./progressAsk";
 import { forgetBrandBrief } from "./morningBrief";
+import { detachDraftFromCareItems } from "./careItemSql";
 import { ApiError } from "./errors";
 import { isSafeIdPart } from "./ids";
 import type { SqlExecutor } from "./migrations";
@@ -26,6 +28,7 @@ export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
   letter: "delete", // 信稿（寄出紀錄不在雲端，收不回）
   evidence: "delete", // MEDDIC 依據
   brand_fact: "delete", // 案情（含人確認、改過的）：出處就是這一場
+  brand_fact_contribution: "delete", // 票 #539：這場會議對客戶在意的事的出處；卡片若還有別場出處會先留下
   draft_close_estimate: "delete", // 這場估的成交日與那句話
   draft_progress_candidate: "delete", // 這場建議勾的推進項目與那句話（你按過寫進清單的值照留）
   draft_stage_candidate: "delete", // 這場講到的階段與那句話
@@ -36,6 +39,7 @@ export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
   draft_similar_candidate: "delete", // 票 #510：這場名稱相近的既有品牌／商機候選
   draft_suggested_counterpart: "delete", // 票 #541：這場模型聽出的對方聯絡人建議（不含電話或 LINE 名稱）
   deal_stage_change: "keep", // 階段紀錄只增不改；自動改的那一列復原時刪，私人刪除只清原句與出處
+  progress_ask: "keep", // 票 #543：未回答的刪除，已回答的只清原句（保留復原紀錄）
   transcription_job: "delete", // 票 #486：非同步轉錄工作列記了 draft_id，草稿刪除時一起清
 };
 
@@ -109,24 +113,14 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: Dele
     sql.exec("UPDATE todo SET draft_id = '' WHERE todo_id = ?", todoId);
   }
 
-  // #484：已確認案情是業務確認過的商機資料，留下並脫鉤；只清掉指回已刪草稿、待查與逐字稿出處的欄位。
-  const keptFactIds = new Set<string>();
-  if (draftOnly) {
-    for (const row of rows(sql, "SELECT brand_fact_id, state FROM brand_fact WHERE draft_id = ?", draftId)) {
-      const raw = row["state"];
-      const state = raw === null || raw === undefined ? BrandFactState.CONFIRMED : Number(raw);
-      if (state !== BrandFactState.CONFIRMED && state !== BrandFactState.UNSPECIFIED) continue;
-      const factId = String(row["brand_fact_id"]);
-      keptFactIds.add(factId);
-      sql.exec("UPDATE brand_fact SET draft_id = '', pending_id = NULL, source_json = NULL WHERE brand_fact_id = ?", factId);
-    }
-  }
+  // 票 #539：拿掉這場在每張案情卡的內容，別場撐著的卡片留下重算。
+  // #484：一般刪草稿時，業務確認過的案情留下文字並脫鉤；私人刪除一律不留。
+  const factIds = detachDraftFromCareItems(sql, draftId, draftOnly);
 
   const column = (table: string, name: string): string[] =>
     rows(sql, `SELECT ${name} AS id FROM ${table} WHERE draft_id = ?`, draftId).map((row) => String(row["id"]));
   const letterIds = column("letter", "letter_id");
   const todoIds = column("todo", "todo_id").filter((id) => !keptTodoIds.has(id));
-  const factIds = column("brand_fact", "brand_fact_id").filter((id) => !keptFactIds.has(id));
   const pendingIds = column("pending", "pending_id");
   const deletedIds = new Set([draftId, ...letterIds, ...todoIds, ...factIds, ...pendingIds, ...column("evidence", "evidence_id")]);
   const dealIds = new Set(
@@ -157,12 +151,13 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: Dele
   forgetDraftQuotes(sql, draftId, assignedDealId);
   forgetDraftProgress(sql, draftId, assignedDealId); // 回執裡的建議要在下面整張刪回執之前拿掉
   forgetDraftStage(sql, draftId, assignedDealId);
+  forgetDraftProgressAsks(sql, draftId);
 
   for (const [table, decision] of Object.entries(DRAFT_ID_TABLES)) {
     if (decision === "delete") sql.exec(`DELETE FROM ${table} WHERE draft_id = ?`, draftId);
   }
 
-  pruneDealUpdates(sql, deletedIds);
+  pruneDealUpdates(sql, draftId, deletedIds);
   forgetBrandBrief(sql, brandId, String(draft["created_at"])); // 「今天先追」的理由可能寫到這場的事
 
   const mentionsDeleted = (json: string): boolean => [...deletedIds].some((id) => json.includes(JSON.stringify(id)));
@@ -187,19 +182,21 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: Dele
   }
 }
 
-/** 更新建議裡指到刪掉內容的項目拿掉；套用結果的序號跟著重排。 */
-function pruneDealUpdates(sql: SqlExecutor, deletedIds: ReadonlySet<string>): void {
+/** 更新建議裡指到刪掉內容的項目拿掉，套用結果的序號跟著重排；改之前的快照有這場內容的也拿掉。 */
+function pruneDealUpdates(sql: SqlExecutor, draftId: string, deletedIds: ReadonlySet<string>): void {
   for (const row of rows(sql, "SELECT suggestion_id, status, items_json, apply_result_json FROM deal_update_suggestion")) {
     const items = JSON.parse(String(row["items_json"])) as DealUpdatePlanItem[];
     const kept = items.map((item, index) => ({ item, index })).filter(({ item }) => !deletedIds.has(targetOf(item)));
-    if (kept.length === items.length) continue;
     const stored = parseStoredApplyOutcomes(row["apply_result_json"] === null ? null : String(row["apply_result_json"]));
+    const fromDraft = (fact: ApplyFactSnapshot | null): boolean =>
+      fact !== null && [fact.draftId, ...(fact.fromDraftIds ?? [])].includes(draftId);
+    if (kept.length === items.length && !stored?.some((outcome) => fromDraft(outcome.previousFact))) continue;
     const outcomes =
       stored === null
         ? null
         : kept.flatMap(({ index }, next) => {
             const outcome = stored.find((candidate) => candidate.index === index);
-            return outcome === undefined ? [] : [{ ...outcome, index: next }];
+            return outcome === undefined ? [] : [{ ...outcome, index: next, previousFact: fromDraft(outcome.previousFact) ? null : outcome.previousFact }];
           });
     const status = Number(row["status"]);
     sql.exec(

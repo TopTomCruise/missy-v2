@@ -326,6 +326,105 @@ public object BrandFactKt {
     public fun clearRevision() {
       _builder.clearRevision()
     }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class SourcesProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * ```
+     *
+     * `repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];`
+     */
+     public val sources: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandFactSource, SourcesProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.sourcesList
+      )
+    /**
+     * ```
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * ```
+     *
+     * `repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];`
+     * @param value The sources to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addSources")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandFactSource, SourcesProxy>.add(value: com.toptomcruise.missy.v2.BrandFactSource) {
+      _builder.addSources(value)
+    }
+    /**
+     * ```
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * ```
+     *
+     * `repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];`
+     * @param value The sources to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignSources")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandFactSource, SourcesProxy>.plusAssign(value: com.toptomcruise.missy.v2.BrandFactSource) {
+      add(value)
+    }
+    /**
+     * ```
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * ```
+     *
+     * `repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];`
+     * @param values The sources to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllSources")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandFactSource, SourcesProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.BrandFactSource>) {
+      _builder.addAllSources(values)
+    }
+    /**
+     * ```
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * ```
+     *
+     * `repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];`
+     * @param values The sources to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllSources")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandFactSource, SourcesProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.BrandFactSource>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * ```
+     *
+     * `repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];`
+     * @param index The index to set the value at.
+     * @param value The sources to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setSources")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandFactSource, SourcesProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.BrandFactSource) {
+      _builder.setSources(index, value)
+    }
+    /**
+     * ```
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * ```
+     *
+     * `repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearSources")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandFactSource, SourcesProxy>.clear() {
+      _builder.clearSources()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

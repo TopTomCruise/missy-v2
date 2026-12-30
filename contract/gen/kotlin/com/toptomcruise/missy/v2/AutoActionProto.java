@@ -53,7 +53,7 @@ public final class AutoActionProto {
       "\006dealId\022\024\n\004text\030\010 \001(\tH\000R\004text\022-\n\004term\030\t " +
       "\001(\0132\027.missy.v2.DealTermValueH\000R\004term\022\026\n\005" +
       "stage\030\n \001(\005H\000R\005stage\022\024\n\004done\030\013 \001(\010H\000R\004do" +
-      "neB\007\n\005value*\310\002\n\023DraftAutoActionKind\022&\n\"D" +
+      "neB\007\n\005value*\356\002\n\023DraftAutoActionKind\022&\n\"D" +
       "RAFT_AUTO_ACTION_KIND_UNSPECIFIED\020\000\022%\n!D" +
       "RAFT_AUTO_ACTION_KIND_ASSIGNMENT\020\001\022\037\n\033DR" +
       "AFT_AUTO_ACTION_KIND_TODO\020\002\022#\n\037DRAFT_AUT" +
@@ -61,10 +61,11 @@ public final class AutoActionProto {
       "CTION_KIND_STAGE\020\004\022)\n%DRAFT_AUTO_ACTION_" +
       "KIND_EXPECTED_CLOSE\020\005\022\'\n#DRAFT_AUTO_ACTI" +
       "ON_KIND_CREATE_BRAND\020\006\022&\n\"DRAFT_AUTO_ACT" +
-      "ION_KIND_CREATE_DEAL\020\007Bm\n\031com.toptomcrui" +
-      "se.missy.v2B\017AutoActionProtoP\001\242\002\003MXX\252\002\010M" +
-      "issy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadat" +
-      "a\352\002\tMissy::V2b\006proto3"
+      "ION_KIND_CREATE_DEAL\020\007\022$\n DRAFT_AUTO_ACT" +
+      "ION_KIND_CARE_ITEM\020\010Bm\n\031com.toptomcruise" +
+      ".missy.v2B\017AutoActionProtoP\001\242\002\003MXX\252\002\010Mis" +
+      "sy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352" +
+      "\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,

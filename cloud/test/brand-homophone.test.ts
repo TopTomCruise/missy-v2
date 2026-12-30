@@ -4,6 +4,8 @@ import { env, runInDurableObject } from "cloudflare:test";
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { DRAFT_SYSTEM } from "../src/draftProtocol";
 import { planAutoEntityCreation } from "../src/entityAutoFacts";
+import type { SqlExecutor } from "../src/migrations";
+import { saveProgressAsk } from "../src/progressAsk";
 import { createFakeProviders } from "../src/providers/index";
 import { FIXED_DRAFT_PLAN, type DraftPlan } from "../src/providers/llm";
 import {
@@ -711,5 +713,141 @@ describe("票 #577 第 2、3 點：同音錯字唯一既有品牌直接歸，兩
     const view = await w.view();
     expect(view.expectedClose?.date).toBe("2030-05-01");
     expect(view.expectedClose?.suggestion).toBeUndefined();
+  });
+
+  const hope = (text: string, extra: { matchFactId?: string; change?: "new" | "same" | "updated" } = {}) => ({
+    customerHopes: [{ text, change: "new" as const, sourceRef: { startMs: 0, endMs: 1000, excerpt: text }, ...extra }],
+  });
+
+  /** 兩場歸到同一案、第二場併進第一場那張「客戶在意的事」。 */
+  async function mergedCard(change: "same" | "updated") {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const deal = await createDeal(makeApp(), token, workspace, "cm_merged_deal", "門市POS");
+    await seedExistingBrand(workspace);
+    const app = appWithPlan({ brandId: BRAND_QINGHE, dealId: deal.dealId, todos: [], ...hope("五店同月上線") });
+    const first = await createHomophoneDraft(app, token, "rec_card_first");
+    const factId = first.brandFacts![0]!.brandFactId;
+    const secondText = change === "same" ? "五間門市一起開" : "改為三店先上線";
+    const cards = async () =>
+      (await call<DealSnapshotJson>(app, "GET", `/v1/deals/${deal.dealId}`, { token })).body.facts ?? [];
+    const meetAgain = async (day = 12, text = secondText, how = change) => {
+      const laterApp = appWithPlan({
+        brandId: BRAND_QINGHE,
+        dealId: deal.dealId,
+        todos: [],
+        ...hope(text, { matchFactId: factId, change: how }),
+      });
+      const next = await call<DraftJson>(laterApp, "POST", `/v1/recordings/rec_card_${day}/draft`, {
+        token,
+        json: draftRequestJson("晴禾選品下一次的進度", undefined, { startedAt: `2026-12-${day}T06:00:00.000Z` }),
+      });
+      return next.body.draftId;
+    };
+    const act = async (kind: "PROMOTE_TO_CONFIRMED" | "SNOOZE") => {
+      const res = await call(app, "POST", `/v1/facts/${factId}/actions`, {
+        token,
+        json: {
+          mutation: { workspaceId: workspace, clientMutationId: `cm_card_${kind}`, entityId: factId, baseRevision: (await cards())[0]!.revision },
+          kind: `BRAND_FACT_ACTION_KIND_${kind}`,
+          ...(kind === "SNOOZE" ? { laterUntil: "2027-01-10T01:00:00.000Z" } : {}),
+        },
+      });
+      expect(res.status).toBe(200);
+    };
+    const undo = async (draftId = first.draftId) => {
+      const latest = await call<DraftJson>(app, "GET", `/v1/drafts/${draftId}`, { token });
+      const res = await undoAuto(app, token, workspace, draftId, latest.body.revision, "cm_card_undo");
+      expect(res.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+      return res.body.draft;
+    };
+    return { factId, secondText, cards, meetAgain, act, undo };
+  }
+
+  it("後一場講同一件事併進來 → 復原前一場仍解除歸屬，卡片與後一場的出處留在原商機", async () => {
+    const w = await mergedCard("same");
+    const secondDraftId = await w.meetAgain();
+    const draft = await w.undo();
+    expect(draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
+    expect(draft.dealId ?? "").toBe("");
+    const left = await w.cards();
+    expect(left.map((card) => card.brandFactId)).toEqual([w.factId]);
+    expect(left[0]!.sources?.map((source) => source.draftId)).toEqual([secondDraftId]);
+  });
+
+  it("後一場改了說法、使用者才按確認 → 確認的是後一場，前一場照樣解除，已確認的卡不動", async () => {
+    const w = await mergedCard("updated");
+    await w.meetAgain();
+    await w.act("PROMOTE_TO_CONFIRMED");
+    const draft = await w.undo();
+    expect(draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
+    const left = await w.cards();
+    expect(left.map((card) => [card.brandFactId, card.text, card.state])).toEqual([
+      [w.factId, w.secondText, "BRAND_FACT_STATE_CONFIRMED"],
+    ]);
+  });
+
+  it("中間那一場的說法已被再下一場改掉、使用者才按確認 → 中間那一場照樣解除", async () => {
+    const w = await mergedCard("updated");
+    const middle = await w.meetAgain();
+    await w.meetAgain(13, "改為兩店先上線");
+    await w.act("PROMOTE_TO_CONFIRMED");
+    const draft = await w.undo(middle);
+    expect(draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
+    expect((await w.cards()).map((card) => [card.text, card.state])).toEqual([["改為兩店先上線", "BRAND_FACT_STATE_CONFIRMED"]]);
+  });
+
+  it("使用者先按確認、後一場才改說法 → 前一場算確認過，復原不解除", async () => {
+    const w = await mergedCard("updated");
+    await w.act("PROMOTE_TO_CONFIRMED");
+    await w.meetAgain();
+    const draft = await w.undo();
+    expect(draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_SUGGESTED");
+    expect(draft.dealId ?? "").not.toBe("");
+  });
+
+  it("只按了稍後不算確認 → 復原照樣解除，卡片離開原商機", async () => {
+    const w = await mergedCard("same");
+    await w.act("SNOOZE");
+    const draft = await w.undo();
+    expect(draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
+    expect(await w.cards()).toEqual([]);
+  });
+
+  it("解除歸屬時，Missy 為這一場在原商機問的問題一起收掉", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const deal = await createDeal(makeApp(), token, workspace, "cm_ask_deal", "門市POS");
+    await seedExistingBrand(workspace);
+    const app = appWithPlan({ brandId: BRAND_QINGHE, dealId: deal.dealId, todos: [] });
+    const draft = await createHomophoneDraft(app, token, "rec_ask");
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    await runInDurableObject(stub, (_instance, state) => {
+      const saved = saveProgressAsk(state.storage.sql as unknown as SqlExecutor, {
+        questionId: "ask_detach",
+        dealId: deal.dealId,
+        brandId: BRAND_QINGHE,
+        draftId: draft.draftId,
+        itemId: "proposal_and_quote_sent",
+        topicKey: "quote",
+        trigger: "post_meeting",
+        question: "晴禾的報價送出去了嗎？",
+        reason: "下週一送審",
+        options: { done: "送了", notYet: "還沒", skip: "不用送" },
+        sourceQuote: "下週一預算要送審",
+        sourceOccurredAt: "2026-12-11T06:00:00.000Z",
+        targetStage: DealStage.NEGOTIATION,
+        suggestedTodoText: "寄報價",
+        suggestedTodoDue: "",
+        askedDate: "2026-12-11",
+        askedAt: "2026-12-11T07:00:00.000Z",
+      });
+      expect(saved.saved).toBe(true);
+    });
+    const asks = async () =>
+      (await call<{ questions?: unknown[] }>(app, "GET", `/v1/progress-asks?dealId=${deal.dealId}`, { token })).body.questions ?? [];
+    expect(await asks()).toHaveLength(1);
+    await undoAuto(app, token, workspace, draft.draftId, draft.revision, "cm_ask_undo");
+    expect(await asks()).toEqual([]);
   });
 });

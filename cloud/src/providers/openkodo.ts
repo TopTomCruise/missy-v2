@@ -4,6 +4,14 @@ import { BRIEF_SYSTEM, buildBriefUserMessage, readBriefPicks } from "../briefPla
 import { buildImportUserMessage, importSystem, readImportPlan } from "../brandImport";
 import { buildOpportunityUserMessage, OPPORTUNITY_SYSTEM, readOpportunityPicks } from "../importOpportunities";
 import { buildMeetingPrepUserMessage, MEETING_PREP_SYSTEM, readMeetingPrepOutput } from "../meetingPrepPlan";
+import {
+  buildProgressAskDecisionUser,
+  buildProgressAskInterpretUser,
+  PROGRESS_ASK_DECISION_SYSTEM,
+  PROGRESS_ASK_INTERPRET_SYSTEM,
+  parseProgressAskDecision,
+  parseProgressAskInterpret,
+} from "../progressAskPrompt";
 import { FOLLOW_UP_JUDGE_SYSTEM, MAIL_JUDGE_SYSTEM, buildFollowUpUserMessage, buildMailJudgeUserMessage, readFollowUpDecision, readMailJudgement } from "../mailJudgement";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import {
@@ -770,13 +778,13 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
       });
     },
     async dealUpdate(request) {
-      const user = buildDealUpdateUserMessage(request.context, request.inputText);
-      return single(
-        dealUpdateSystemPrompt(),
-        user,
-        (raw) => materializeDealUpdatePlan(raw, request.inputText, request.context),
-        { purpose: "deal_update", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() },
-      );
+      return single(dealUpdateSystemPrompt(), buildDealUpdateUserMessage(request.context, request.inputText), (raw) => materializeDealUpdatePlan(raw, request.inputText, request.context), { purpose: "deal_update", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() });
+    },
+    async judgeProgressAsk(request) {
+      return single(PROGRESS_ASK_DECISION_SYSTEM, buildProgressAskDecisionUser(request), parseProgressAskDecision, { purpose: "progress_ask_judge", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() });
+    },
+    async interpretProgressAsk(request) {
+      return single(PROGRESS_ASK_INTERPRET_SYSTEM, buildProgressAskInterpretUser(request), parseProgressAskInterpret, { purpose: "progress_ask_interpret", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() });
     },
   };
 }

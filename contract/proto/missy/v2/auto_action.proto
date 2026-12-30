@@ -16,6 +16,7 @@ enum DraftAutoActionKind {
   DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE = 5;
   DRAFT_AUTO_ACTION_KIND_CREATE_BRAND = 6; // 票 #510：Missy 直接新建品牌（item_id 為 brand_id，value.text 為目前或初始名稱）
   DRAFT_AUTO_ACTION_KIND_CREATE_DEAL = 7; // 票 #510：Missy 直接新建商機（deal_id 為商機 id，item_id 為所屬 brand_id，value.text 為目前或初始名稱）
+  DRAFT_AUTO_ACTION_KIND_CARE_ITEM = 8; // 票 #539：這場會議合併／更新到既有的客戶在意的事（item_id 為 brand_fact_id，value.text 為這場的短話）
 }
 
 message DraftAutoAction {

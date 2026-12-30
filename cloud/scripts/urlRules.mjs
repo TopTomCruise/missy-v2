@@ -36,6 +36,7 @@ const ID_PARAMS = new Set([
   "mailId",
   "watchId",
   "opportunityId",
+  "questionId",
 ]);
 
 export function pathParamProblems(paths) {

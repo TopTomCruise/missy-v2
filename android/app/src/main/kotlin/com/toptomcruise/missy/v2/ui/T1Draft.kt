@@ -1411,6 +1411,16 @@ internal fun SourceSheet(ui: T1Ui, source: SourceView?, onDismiss: () -> Unit, a
                 }
                 Meta(source.speakerName?.let { "這句是 $it 說的" } ?: "逐字稿中有這句話，無法辨識發言者")
                 Meta(source.audioUntilLabel?.let { "原音保留到 $it，之後只留逐字稿" } ?: "原音保留在手機")
+                if (source.recordingId.isNotBlank()) {
+                    SmallPillButton(
+                        "看逐字稿",
+                        onClick = {
+                            onDismiss()
+                            actions.openTranscript(source.recordingId)
+                        },
+                        modifier = Modifier.testTag("source-open-transcript"),
+                    )
+                }
             }
             SourceAvailability.SOURCE_AVAILABILITY_AUDIO_EXPIRED -> {
                 T1Text("「${source.text}」", MissyType.body, MissyColors.pen)
@@ -1422,6 +1432,16 @@ internal fun SourceSheet(ui: T1Ui, source: SourceView?, onDismiss: () -> Unit, a
                         .padding(MissySpacing.x12),
                 ) {
                     Body(source.audioUntilLabel?.let { "原音已在 $it 自動清除，逐字稿保留到 ${source.transcriptUntilLabel}。" } ?: "原音已自動清除，逐字稿還在。")
+                }
+                if (source.recordingId.isNotBlank()) {
+                    SmallPillButton(
+                        "看逐字稿",
+                        onClick = {
+                            onDismiss()
+                            actions.openTranscript(source.recordingId)
+                        },
+                        modifier = Modifier.testTag("source-open-transcript"),
+                    )
                 }
             }
             SourceAvailability.SOURCE_AVAILABILITY_TRANSCRIPT_EXPIRED -> {

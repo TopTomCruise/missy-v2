@@ -25,8 +25,11 @@ import type { DraftAutoAction } from "../../contract/gen/ts/missy/v2/auto_action
 import { moveDraftProgress, undoDraftProgressAuto } from "./dealProgress";
 import { moveDraftEstimate, undoDraftCloseAuto } from "./dealExpectedClose";
 import { moveDraftStage, undoDraftStageAuto } from "./dealStageAuto";
+import { retireDraftProgressAsksForMove } from "./progressAsk";
 import { NEW_DEAL_REF } from "./entityAutoFacts";
 import { applyEntityAutoUndo, hasActiveAutoEntity } from "./entityAutoSql";
+import { buildBrandFactMessage, undoDraftCareItems } from "./careItemSql";
+import type { BrandFact } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { ApiError } from "./errors";
 import type { SqlExecutor } from "./migrations";
@@ -320,6 +323,7 @@ export interface UndoAutoSqlOutcome {
   readonly removedDealId: string;
   readonly revertedToBrandId: string;
   readonly revertedFromDealId: string;
+  readonly affectedFactIds?: readonly string[];
 }
 
 const NO_UNDO_IDS = { removedBrandId: "", removedDealId: "", revertedToBrandId: "", revertedFromDealId: "" } as const;
@@ -346,7 +350,8 @@ export function undoDraftAutoActions(
   const fieldScope =
     scope === DraftAutoUndoScope.PROGRESS ||
     scope === DraftAutoUndoScope.STAGE ||
-    scope === DraftAutoUndoScope.EXPECTED_CLOSE;
+    scope === DraftAutoUndoScope.EXPECTED_CLOSE ||
+    scope === DraftAutoUndoScope.CARE_ITEM;
   const hasAutoEntity = hasActiveAutoEntity(sql, draftId);
   const skipAssignmentConflict =
     scope === DraftAutoUndoScope.ASSIGNMENT && hasAutoEntity && assignment !== DraftAutoAssignmentState.APPLIED;
@@ -392,26 +397,39 @@ export function undoDraftAutoActions(
     scope === DraftAutoUndoScope.EXPECTED_CLOSE
       ? undoDraftCloseAuto(sql, draftId)
       : { changed: false, kept: 0, conflict: false };
+  let affectedFactIds: readonly string[] = [];
+  // 客戶在意的事有沒有人動過，由解除歸屬那一步看出處判斷，不併進其他欄位的保留數。
+  let careKept = 0;
   if (scope === DraftAutoUndoScope.PROGRESS) field = progressUndo();
   else if (scope === DraftAutoUndoScope.STAGE) field = stageUndo();
   else if (scope === DraftAutoUndoScope.EXPECTED_CLOSE) field = closeUndo();
-  else if (scope === DraftAutoUndoScope.ASSIGNMENT && assignment === DraftAutoAssignmentState.APPLIED) {
+  else if (scope === DraftAutoUndoScope.CARE_ITEM) {
+    const care = undoDraftCareItems(sql, draftId, itemId);
+    field = { changed: care.changed, kept: care.kept, conflict: care.conflict };
+    affectedFactIds = care.factIds;
+  } else if (scope === DraftAutoUndoScope.ASSIGNMENT && assignment === DraftAutoAssignmentState.APPLIED) {
     const progress = undoDraftProgressAuto(sql, draftId, dealId);
     const stage = undoDraftStageAuto(sql, draftId, false);
     const close = undoDraftCloseAuto(sql, draftId);
-    field = { changed: progress.changed || stage.changed || close.changed, kept: progress.kept + stage.kept + close.kept, conflict: false };
+    const care = undoDraftCareItems(sql, draftId, "");
+    affectedFactIds = care.factIds;
+    careKept = care.kept;
+    field = { changed: progress.changed || stage.changed || close.changed || care.changed, kept: progress.kept + stage.kept + close.kept + care.kept, conflict: false };
   } else if (scope === DraftAutoUndoScope.ALL) {
     const progress = undoDraftProgressAuto(sql, draftId, dealId);
     const stage = undoDraftStageAuto(sql, draftId, false);
     const close = undoDraftCloseAuto(sql, draftId);
-    field = { changed: progress.changed || stage.changed || close.changed, kept: progress.kept + stage.kept + close.kept, conflict: false };
+    const care = undoDraftCareItems(sql, draftId, "");
+    affectedFactIds = care.factIds;
+    careKept = care.kept;
+    field = { changed: progress.changed || stage.changed || close.changed || care.changed, kept: progress.kept + stage.kept + close.kept + care.kept, conflict: false };
   }
   if (field.conflict) {
-    return { applied: false, changed: false, keptTodoCount: 0, keptCount: field.kept, ...NO_UNDO_IDS };
+    return { applied: false, changed: false, keptTodoCount: 0, keptCount: field.kept, ...NO_UNDO_IDS, affectedFactIds };
   }
   const entityUndo =
     scope === DraftAutoUndoScope.ALL || scope === DraftAutoUndoScope.ASSIGNMENT
-      ? applyEntityAutoUndo(sql, draftId, new Date().toISOString(), field.kept > 0)
+      ? applyEntityAutoUndo(sql, draftId, new Date().toISOString(), field.kept > careKept)
       : { changed: false, keptCount: 0, ...NO_UNDO_IDS };
   // 解除歸屬的那一場不再算進原商機：照剩下的會議與手改重算，歷程不留它那一筆。
   const detachedFrom = entityUndo.revertedFromDealId;
@@ -419,6 +437,7 @@ export function undoDraftAutoActions(
     moveDraftEstimate(sql, draftId, detachedFrom, null);
     moveDraftProgress(sql, draftId, detachedFrom, null);
     moveDraftStage(sql, draftId, detachedFrom, null);
+    retireDraftProgressAsksForMove(sql, draftId, "");
   }
   return {
     applied: true,
@@ -429,6 +448,7 @@ export function undoDraftAutoActions(
     removedDealId: entityUndo.removedDealId,
     revertedToBrandId: entityUndo.revertedToBrandId,
     revertedFromDealId: entityUndo.revertedFromDealId,
+    affectedFactIds,
   };
 }
 
@@ -457,6 +477,7 @@ export function draftAutoAssignmentStateMessage(row: unknown): DraftAutoAssignme
 
 export interface UndoAutoResultHost {
   readonly sql: SqlExecutor;
+  readonly workspaceId?: string;
   readonly draftId: string;
   readonly mutation: MutationRef;
   readonly request: UndoDraftAutoActions;
@@ -476,6 +497,7 @@ export interface UndoResultExtras {
   readonly keptCount?: number;
   readonly removedBrandId?: string;
   readonly removedDealId?: string;
+  readonly facts?: readonly BrandFact[];
 }
 
 function undoResultJson(receipt: Receipt, draftJson: string, keptTodoCount: number, extras: UndoResultExtras = {}): string {
@@ -490,6 +512,7 @@ function undoResultJson(receipt: Receipt, draftJson: string, keptTodoCount: numb
     keptCount: extras.keptCount ?? keptTodoCount,
     ...(extras.removedBrandId ? { removedBrandId: extras.removedBrandId } : {}),
     ...(extras.removedDealId ? { removedDealId: extras.removedDealId } : {}),
+    ...(extras.facts === undefined || extras.facts.length === 0 ? {} : { facts: [...extras.facts] }),
   });
   return JSON.stringify(toJson(UndoDraftAutoActionsResultSchema, result));
 }
@@ -552,9 +575,20 @@ export function undoDraftAutoActionsResult(host: UndoAutoResultHost): string {
   if (host.mutation.baseRevision !== BigInt(revision)) {
     return host.saveReceipt(undoResultJson(host.staleReceipt(revision), host.draftJson(), 0, host.extras?.(0)));
   }
+  const factsOf = (ids: readonly string[] | undefined): BrandFact[] => {
+    if (ids === undefined || ids.length === 0) return [];
+    const ws = host.workspaceId ?? "";
+    return ids.flatMap((id) => {
+      const factRow = host.sql.exec("SELECT * FROM brand_fact WHERE brand_fact_id = ?", id).toArray()[0];
+      return factRow === undefined ? [] : [buildBrandFactMessage(host.sql, ws, factRow)];
+    });
+  };
   const outcome = undoDraftAutoActions(host.sql, host.draftId, host.request.scope, host.request.todoId, host.request.itemId);
   if (!outcome.applied) {
-    return host.saveReceipt(undoResultJson(host.staleReceipt(revision), host.draftJson(), 0, host.extras?.(outcome.keptCount)));
+    return host.saveReceipt(undoResultJson(host.staleReceipt(revision), host.draftJson(), 0, {
+      ...(host.extras?.(outcome.keptCount) ?? {}),
+      facts: factsOf(outcome.affectedFactIds),
+    }));
   }
   const nextRevision = outcome.changed ? revision + 1 : revision;
   if (outcome.changed) host.sql.exec("UPDATE draft SET revision = ? WHERE draft_id = ?", nextRevision, host.draftId);
@@ -564,6 +598,7 @@ export function undoDraftAutoActionsResult(host: UndoAutoResultHost): string {
       ...(host.extras?.(outcome.keptCount, outcome.revertedFromDealId) ?? {}),
       removedBrandId: outcome.removedBrandId,
       removedDealId: outcome.removedDealId,
+      facts: factsOf(outcome.affectedFactIds),
     }),
   );
 }

@@ -3,6 +3,7 @@
  * 所有決策都交給 `entityAutoFacts.ts` 的純函式；這裡只負責在單一交易內查事實與落帳。
  */
 import { create } from "@bufbuild/protobuf";
+import { ProgressAskStatus } from "../../contract/gen/ts/missy/v2/progress_ask_pb.js";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 
 import {
@@ -17,11 +18,11 @@ import {
   DraftAssignmentStatus,
   type DealStage,
 } from "../../contract/gen/ts/missy/v2/deal_pb.js";
-import { BrandFactState } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { ContactState } from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import { ExpectedCloseOrigin } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import { UNNAMED_BRAND_DISPLAY_NAME } from "./brands";
+import { draftCareItemsKeptByHuman, reassignDraftCareItems } from "./careItemSql";
 import { humanActedOnProgress, humanActedOnStage } from "./dealAutoFacts";
 import { loadStored } from "./dealCloseView";
 import { PROGRESS_DECISION_CONFIRM, PROGRESS_DECISION_KEEP, loadProgressItems } from "./dealProgressCandidates";
@@ -37,7 +38,7 @@ import {
   type ExistingDealInfo,
   type ModelEntityProposal,
 } from "./entityAutoFacts";
-import { BrandId, DealId, RecordingId, brandIdFor } from "./ids";
+import { BrandId, DealId, DraftId, RecordingId, brandIdFor } from "./ids";
 import type { SqlExecutor } from "./migrations";
 import { maybeText, num } from "./rows";
 
@@ -369,7 +370,7 @@ function loadDealAutoFact(sql: SqlExecutor, draftId: string): DealAutoFact | nul
       ]);
     hasKeptDraftContent = anyCheck([
       () => hasAny(sql, "SELECT 1 FROM todo WHERE draft_id = ? AND deal_id = ? AND (auto_state IN (1, 3, 4) OR state <> ?) LIMIT 1", draftId, dealId, TodoState.SUGGESTED),
-      () => hasAny(sql, "SELECT 1 FROM brand_fact WHERE draft_id = ? AND deal_id = ? AND (state = ? OR revision > 1) LIMIT 1", draftId, dealId, BrandFactState.CONFIRMED),
+      () => draftCareItemsKeptByHuman(sql, draftId),
       () => hasAny(sql, "SELECT 1 FROM draft_progress_decision pd JOIN draft_progress_candidate pc ON pc.draft_id = pd.draft_id AND pc.item_id = pd.item_id WHERE pd.draft_id = ? AND pd.decision IN (1, 2) LIMIT 1", draftId),
       () => hasAny(sql, "SELECT 1 FROM draft_close_estimate WHERE draft_id = ? AND auto_state IN (1, 3) LIMIT 1", draftId),
       () => hasAny(sql, "SELECT 1 FROM deal_stage_change WHERE draft_id = ? AND deal_id = ? AND actor = 1 LIMIT 1", draftId, dealId),
@@ -420,13 +421,7 @@ function loadBrandAutoFact(sql: SqlExecutor, draftId: string, exceptDealId: stri
       // 「以後別再問」是使用者在這個品牌上的設定；移除單張待辦寫的 projection: 列不算。
       () => hasAny(sql, "SELECT 1 FROM suppression WHERE brand_id = ? AND question_key NOT LIKE 'projection:%' LIMIT 1", brandId),
     ]);
-    hasUserTouchedDraftFact = hasAny(
-      sql,
-      "SELECT 1 FROM brand_fact WHERE draft_id = ? AND brand_id = ? AND (state = ? OR revision > 1) LIMIT 1",
-      draftId,
-      brandId,
-      BrandFactState.CONFIRMED,
-    );
+    hasUserTouchedDraftFact = draftCareItemsKeptByHuman(sql, draftId);
   }
 
   return {
@@ -574,7 +569,6 @@ function revertModelAssignedExistingBrand(
   const recordingId = RecordingId.parse(maybeText(draft, "recording_id") ?? "");
   if (recordingId === null) return NO_REVERT;
   const fallback = brandIdFor(recordingId);
-  const oldBrandId = maybeText(draft, "brand_id") ?? "";
   const oldDealId = maybeText(draft, "deal_id");
   const hasKeptTodo = hasAny(
     sql,
@@ -582,13 +576,9 @@ function revertModelAssignedExistingBrand(
     draftId,
     TodoState.SUGGESTED,
   );
-  const hasKeptFact = hasAny(
-    sql,
-    "SELECT 1 FROM brand_fact WHERE draft_id = ? AND (state = ? OR revision > 1) LIMIT 1",
-    draftId,
-    BrandFactState.CONFIRMED,
-  );
-  if (hasKeptTodo || hasKeptFact || hasHumanKeptDealFields(sql, draftId, oldDealId)) return NO_REVERT;
+  if (hasKeptTodo || draftCareItemsKeptByHuman(sql, draftId) || hasHumanKeptDealFields(sql, draftId, oldDealId)) {
+    return NO_REVERT;
+  }
 
   sql.exec(
     `INSERT OR IGNORE INTO brand (brand_id, display_name, revision, created_at, updated_at, listed)
@@ -625,13 +615,7 @@ function revertModelAssignedExistingBrand(
     draftId,
     TodoState.SUGGESTED,
   );
-  sql.exec(
-    "UPDATE brand_fact SET brand_id = ?, deal_id = NULL WHERE draft_id = ? AND brand_id = ? AND state <> ? AND revision = 1",
-    fallback,
-    draftId,
-    oldBrandId,
-    BrandFactState.CONFIRMED,
-  );
+  reassignDraftCareItems(sql, { draftId: DraftId.trust(draftId), brandId: fallback, dealId: null });
   return { reverted: true, revertedToBrandId: fallback, revertedFromDealId: oldDealId ?? "" };
 }
 
@@ -674,7 +658,8 @@ export function applyEntityAutoUndo(
       deal.dealId,
     );
     sql.exec("UPDATE todo SET deal_id = NULL WHERE draft_id = ? AND deal_id = ?", draftId, deal.dealId);
-    sql.exec("UPDATE brand_fact SET deal_id = NULL WHERE draft_id = ? AND deal_id = ?", draftId, deal.dealId);
+    sql.exec("DELETE FROM progress_ask WHERE draft_id = ? AND status = ?", draftId, ProgressAskStatus.ASKED);
+    reassignDraftCareItems(sql, { draftId: DraftId.trust(draftId), brandId: BrandId.trust(deal.brandId), dealId: null });
     sql.exec("DELETE FROM deal_stage_base WHERE deal_id = ?", deal.dealId);
     sql.exec("DELETE FROM deal_stage_change WHERE deal_id = ? AND actor <> 1", deal.dealId);
     sql.exec("DELETE FROM deal_progress_base WHERE deal_id = ?", deal.dealId);
@@ -713,7 +698,7 @@ export function applyEntityAutoUndo(
       draftId,
       brand.brandId,
     );
-    sql.exec("UPDATE brand_fact SET brand_id = ? WHERE draft_id = ? AND brand_id = ?", fallback, draftId, brand.brandId);
+    reassignDraftCareItems(sql, { draftId: DraftId.trust(draftId), brandId: BrandId.trust(fallback), dealId: null });
     sql.exec("DELETE FROM brand WHERE brand_id = ?", brand.brandId);
     removedBrandId = brand.brandId;
   }

@@ -27,6 +27,7 @@ import com.toptomcruise.missy.v2.laterUntilOrNull
 import com.toptomcruise.missy.v2.occurredAtOrNull
 import com.toptomcruise.missy.v2.sourceOrNull
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.domain.Retention
 import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
@@ -369,6 +370,7 @@ object DealProjection {
         // 階段只認商機清單那一份：改階段的回執先寫那裡，快照可能還是舊的。
         val stored = vault.deal(dealId)
         val drafts = localDrafts(vault)
+        val draftById = drafts.associate { (draftId, draft) -> draftId to draft }
         val localDraftDeals = drafts.associate { (draftId, draft) -> draftId to draft.dealId }
         val factsOfDraft: Map<String, String> = buildMap {
             for ((draftId, draft) in drafts) {
@@ -419,7 +421,7 @@ object DealProjection {
                     // 這一場已改到別的案子：原案的快照不能再留下它的事實。
                     if (assigned != null && assigned != dealId) continue
                 }
-                putFact(facts, fact, nowMs, factActions, factSync)
+                putFact(facts, fact, nowMs, factActions, factSync, vault, draftById)
             }
             for (todo in snapshot.todosList) {
                 val assigned = localDraftDeals[todo.draftId]
@@ -451,7 +453,7 @@ object DealProjection {
                 val fact = displayFact(source)
                 // 快照已有的同一筆（含剛補答的答案）一律以雲端為準，不讓本機舊 payload 蓋回來。
                 if (facts.containsKey(fact.brandFactId)) continue
-                putFact(facts, fact, nowMs, factActions, factSync)
+                putFact(facts, fact, nowMs, factActions, factSync, vault, draftById)
             }
         }
         for ((id, todo) in localTodos) todos[id] = todo
@@ -474,7 +476,7 @@ object DealProjection {
                                 .setCreatedAt(timestampFromEpochMillis(item.timeMs))
                                 .setSource(supplementSource(item.quote, item.timeMs))
                                 .build()
-                            putFact(facts, added, nowMs, factActions, factSync)
+                            putFact(facts, added, nowMs, factActions, factSync, vault, draftById)
                         }
                     }
                     DealUpdateOverlayKind.REPLACE_FACT -> {
@@ -529,7 +531,7 @@ object DealProjection {
                                 .setRevision(0)
                                 .setCreatedAt(timestampFromEpochMillis(item.timeMs))
                                 .build()
-                            putFact(facts, added, nowMs, factActions, factSync)
+                            putFact(facts, added, nowMs, factActions, factSync, vault, draftById)
                         }
                     }
                     DealUpdateOverlayKind.UPDATE_TODO -> {
@@ -607,10 +609,12 @@ object DealProjection {
         nowMs: Long,
         factActions: (String) -> FactActionAvailability,
         factSync: (String) -> MutationSyncUi?,
+        vault: Vault? = null,
+        draftById: Map<String, com.toptomcruise.missy.v2.Draft> = emptyMap(),
     ) {
         val existing = into[fact.brandFactId]
         if (existing != null && existing.revision > fact.revision) return
-        into[fact.brandFactId] = dealFact(fact, nowMs, factActions, factSync)
+        into[fact.brandFactId] = dealFact(fact, nowMs, factActions, factSync, vault, draftById)
     }
 
     /** 缺欄位（舊資料）與保留值都當已確認；客戶希望才需要問「要不要改成已確認」。 */
@@ -619,35 +623,62 @@ object DealProjection {
         nowMs: Long,
         factActions: (String) -> FactActionAvailability,
         factSync: (String) -> MutationSyncUi?,
+        vault: Vault? = null,
+        draftById: Map<String, com.toptomcruise.missy.v2.Draft> = emptyMap(),
     ): DealFactUi {
         val state = when (fact.state) {
             BrandFactState.BRAND_FACT_STATE_CUSTOMER_HOPE -> DealFactState.CUSTOMER_HOPE
             else -> DealFactState.CONFIRMED
         }
         val laterUntilMs = fact.laterUntilOrNull?.let { it.toEpochMs() }
-        val source = fact.source?.takeIf {
-            (it.kind == BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_MEETING && it.draftId.isNotBlank()) ||
-                it.kind == BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT
+        fun mapSource(raw: com.toptomcruise.missy.v2.BrandFactSource): DealFactSourceUi? {
+            val isSupplement = raw.kind == BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT
+            val isMeeting = raw.kind == BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_MEETING && raw.draftId.isNotBlank()
+            if (!isSupplement && !isMeeting) return null
+            var recordingId = ""
+            var deviceId = ""
+            var digest = ""
+            var transcriptAvailable = false
+            if (isMeeting && vault != null) {
+                val draft = draftById[raw.draftId] ?: runCatching { vault.draft(raw.draftId) }.getOrNull()
+                if (draft != null && draft.recordingId.isNotBlank()) {
+                    recordingId = draft.recordingId
+                    val session = vault.session(recordingId)
+                    val segments = vault.segments(recordingId)
+                    digest = segments.firstOrNull { raw.startMs >= it.start_ms && raw.startMs < it.end_ms }?.local_digest.orEmpty()
+                    deviceId = session?.device_id.orEmpty()
+                    val lines = vault.transcriptLines(recordingId)
+                    val expired = session?.transcript_expires_at?.let { Retention.isExpired(it, nowMs) } ?: false
+                    transcriptAvailable = lines.isNotEmpty() && !expired
+                }
+            }
+            return DealFactSourceUi(
+                draftId = raw.draftId,
+                quote = raw.quote,
+                startMs = raw.startMs,
+                occurredAtMs = raw.occurredAtOrNull?.let { at -> at.toEpochMs() },
+                isBusinessSupplement = isSupplement,
+                endMs = raw.endMs,
+                recordingId = recordingId,
+                deviceId = deviceId,
+                localDigest = digest,
+                transcriptAvailable = transcriptAvailable,
+            )
         }
+        val source = fact.source?.let(::mapSource)
+        val allSources = fact.sourcesList.mapNotNull(::mapSource).ifEmpty { listOfNotNull(source) }
         return DealFactUi(
             factId = fact.brandFactId,
             text = fact.text,
             state = state,
-            source = source?.let {
-                DealFactSourceUi(
-                    draftId = it.draftId,
-                    quote = it.quote,
-                    startMs = it.startMs,
-                    occurredAtMs = it.occurredAtOrNull?.let { at -> at.toEpochMs() },
-                    isBusinessSupplement = it.kind == BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT,
-                )
-            },
+            source = source,
             confirmedAtMs = fact.confirmedAtOrNull?.let { it.toEpochMs() },
             laterUntilMs = laterUntilMs,
             revision = fact.revision,
             asksNow = state == DealFactState.CUSTOMER_HOPE && (laterUntilMs == null || laterUntilMs <= nowMs),
             actions = factActions(fact.brandFactId),
             sync = factSync(fact.brandFactId),
+            sources = allSources,
         )
     }
 
