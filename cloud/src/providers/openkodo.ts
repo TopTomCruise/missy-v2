@@ -532,10 +532,11 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
     meta: { readonly purpose: ModelCallPurpose; readonly workspaceId: WorkspaceId | null; readonly traceId: TraceId },
     copies = 1,
     deadlineAt = Date.now() + totalTimeoutMs,
+    tries = attempts,
   ): Promise<{ readonly result: LlmResult<T>; readonly run: DraftRun }> {
     // 重試共用同一個 deadline；手機只有 300 秒，不能每次嘗試各拿 240 秒。
     const remaining = (): number => deadlineAt - Date.now();
-    const maxCalls = copies === 1 ? attempts : Math.min(MAX_DRAFT_CALLS, attempts + copies - 1);
+    const maxCalls = copies === 1 ? tries : Math.min(MAX_DRAFT_CALLS, attempts + copies - 1);
     const spent = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
     let thinking = 0;
     let reported = false;
@@ -777,7 +778,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
       });
     },
     async judgeTerms(request) {
-      return single(TERM_JUDGE_SYSTEM, buildTermJudgeUserMessage(request), readTermJudgement, { purpose: "term_judge", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() });
+      return (await complete(jsonCall(TERM_JUDGE_SYSTEM, buildTermJudgeUserMessage(request), readTermJudgement), { purpose: "term_judge", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() }, 1, undefined, 1)).result; // 只打一次（票 #578：失敗就這次不記）
     },
     async meetingPrep(request) {
       return single(MEETING_PREP_SYSTEM, buildMeetingPrepUserMessage(request), readMeetingPrepOutput, {

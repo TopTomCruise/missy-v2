@@ -29,6 +29,11 @@ import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.brand.BrandRenameResult
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionPair
+import com.toptomcruise.missy.v2.data.contact.CallSource
+import com.toptomcruise.missy.v2.data.contact.ContactDraft
+import com.toptomcruise.missy.v2.data.contact.ContactOrigin
+import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
+import com.toptomcruise.missy.v2.data.contact.LocalCallMatchRecord
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
@@ -231,6 +236,50 @@ class TermLearningJourneyTest {
     }
 
     @Test
+    fun 通話卡改聯絡人姓名_記住正確寫法() {
+        cloud.judged = { listOf("王曉明" to "王小明") }
+        val contactId = seedContact("王曉明")
+        vault.insertLocalCallMatchIfAbsent(
+            LocalCallMatchRecord(
+                recordingId = vault.draft(draftId).recordingId,
+                source = CallSource.PHONE_CALL,
+                chosenBrandId = brandId,
+                rememberPrompted = true,
+                rememberedContactId = contactId,
+            ),
+        )
+
+        presenter.saveCallContactName(draftId, "王小明")
+
+        awaitTerms("王曉明" to "王小明")
+        assertTrue("附上那一通逐字稿", "王曉明" in cloud.judgeCalls.single().transcript)
+    }
+
+    @Test
+    fun 聯絡人卡片改姓名_記住正確寫法() {
+        cloud.judged = { listOf("王曉明" to "王小明") }
+        val contactId = seedContact("王曉明")
+
+        presenter.contactCards.edit(contactId, ContactField.NAME, "page")
+        presenter.contactCards.type(contactId, ContactField.NAME, "王小明")
+        presenter.contactCards.save(contactId, ContactField.NAME)
+
+        awaitTerms("王曉明" to "王小明")
+        assertEquals(TermEditKind.TERM_EDIT_KIND_CONTACT_NAME, cloud.judgeCalls.single().kind)
+    }
+
+    @Test
+    fun 聯絡人卡片換品牌_記住正確寫法() {
+        cloud.judged = { listOf("山霧設計" to "晴禾選品") }
+        val contactId = seedContact("王曉明")
+
+        presenter.contactCards.setBrands(contactId, listOf(otherBrandId), emptyList())
+
+        awaitTerms("山霧設計" to "晴禾選品")
+        assertEquals(TermEditKind.TERM_EDIT_KIND_BRAND_ASSIGNMENT, cloud.judgeCalls.single().kind)
+    }
+
+    @Test
     fun 改待辦文字_送出成功才判斷() {
         cloud.judged = { listOf("王曉明" to "王小明") }
         editTodo("寄給王小明報價")
@@ -287,6 +336,70 @@ class TermLearningJourneyTest {
         presenter.undo(requireNotNull(presenter.ui.value.notice?.undo).clientMutationId)
         awaitTerms("山霧" to "山嵐")
         assertEquals("杉嵐設計", cloud.brands.getValue(brandId).displayName)
+    }
+
+    @Test
+    fun 連改兩次重開後直接改回原名_詞表清空() {
+        cloud.judged = { listOf("山霧" to "山嵐") }
+        rename("山嵐設計")
+        awaitTerms("山霧" to "山嵐")
+        cloud.judged = { listOf("山嵐" to "杉嵐") }
+        rename("杉嵐設計")
+        awaitTerms("山霧" to "杉嵐")
+        repository = newRepository()
+        cloud.judged = { emptyList() }
+
+        rename("山霧設計")
+
+        awaitTerms()
+    }
+
+    @Test
+    fun 連改兩次逐步改回_退一步留前一個詞_再退清空() {
+        cloud.judged = { listOf("山霧" to "山嵐") }
+        rename("山嵐設計")
+        awaitTerms("山霧" to "山嵐")
+        cloud.judged = { listOf("山嵐" to "杉嵐") }
+        rename("杉嵐設計")
+        awaitTerms("山霧" to "杉嵐")
+        cloud.judged = { emptyList() }
+
+        rename("山嵐設計")
+        awaitTerms("山霧" to "山嵐")
+        rename("山霧設計")
+
+        awaitTerms()
+    }
+
+    @Test
+    fun 等判斷時自己記了同一個詞_晚回來的結果不蓋掉() {
+        val gate = CompletableDeferred<Unit>()
+        cloud.judgeGate = gate
+        cloud.judged = { if (it.after == "山嵐設計") listOf("山霧" to "山嵐") else emptyList() }
+        rename("山嵐設計")
+        awaitCalls(1)
+        repository.rememberTerm("山霧", "杉霧")
+        gate.complete(Unit)
+        // 判斷是一件做完才做下一件：第二件送出時，第一件已經落地。
+        editTodo("寄給王小明報價")
+        sendTodos()
+
+        awaitCalls(2)
+        assertEquals(listOf("山霧" to "杉霧"), terms())
+    }
+
+    @Test
+    fun 自己記住同樣寫法後按快訊復原_詞還在() {
+        cloud.judged = { listOf("山霧" to "山嵐") }
+        rename("山嵐設計")
+        awaitText("記住「山嵐」")
+        val undo = requireNotNull(presenter.ui.value.notice?.undo)
+        repository.rememberTerm("山霧", "山嵐")
+
+        presenter.undo(undo.clientMutationId)
+        settle()
+
+        assertEquals(listOf("山霧" to "山嵐"), terms())
     }
 
     @Test
@@ -391,6 +504,13 @@ class TermLearningJourneyTest {
         val out = File("build/reports/misheard-578").apply { mkdirs() }
         File(out, name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         bitmap.recycle()
+    }
+
+    private fun seedContact(name: String): String {
+        val result = vault.createContact(
+            ContactDraft(name = name, brandIds = listOf(brandId), phone = "0900-000-000", origin = ContactOrigin.PHONE_REMEMBER),
+        )
+        return (result as ContactWriteResult.Saved).contact.id
     }
 
     private fun revision(): Long = cloud.brands.getValue(brandId).revision

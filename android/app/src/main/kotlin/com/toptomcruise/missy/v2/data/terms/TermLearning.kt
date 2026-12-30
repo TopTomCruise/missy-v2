@@ -57,8 +57,8 @@ class TermLearning(
     private val isOnline: () -> Boolean,
     private val maxTerms: Int,
 ) {
-    /** [before] 是那一步改之前的整段文字；[from] 是那一步被換掉的寫法。 */
-    private data class Step(val entityId: String, val before: String, val from: String)
+    /** [before] 是那一步改之前的整段文字；[from] 是被換掉的寫法；[was] 是那一步之前自動記的寫法（還沒記就是 null）。 */
+    private data class Step(val entityId: String, val before: String, val from: String, val was: String?)
 
     /** 自動記的一個詞：[previous] 是自動記之前詞表裡的寫法（沒有就是 null）。 */
     private data class Learned(val original: String, val replacement: String, val previous: String?, val steps: List<Step>)
@@ -73,6 +73,9 @@ class TermLearning(
     private val latest = ConcurrentHashMap<String, String>()
     /** 快訊上的「復原」：這一次動到的詞原本長什麼樣。快訊只有幾秒，不必落地。 */
     private val undoable = HashMap<String, List<Pair<Learned?, Learned>>>()
+    /** 使用者自己動過哪個詞、第幾次動的：之前送出的判斷回來不能蓋掉它。 */
+    private val released = HashMap<String, Long>()
+    private var releases = 0L
 
     fun edited(edit: UserEdit) {
         if (edit.before.trim() == edit.after.trim()) return
@@ -82,6 +85,7 @@ class TermLearning(
         if (edit.before.length > MAX_EDIT_CHARS || edit.after.length > MAX_EDIT_CHARS) return
         if (!isOnline()) return
         val client = api ?: return
+        val since = synchronized(lock) { releases }
         scope.launch(Dispatchers.IO) {
             judging.withLock {
                 try {
@@ -91,7 +95,7 @@ class TermLearning(
                         .setAfter(edit.after)
                         .setTranscript(transcriptFor(edit))
                         .build()
-                    learn(edit, client.judgeTerms(request).termsList)
+                    learn(edit, client.judgeTerms(request).termsList, since)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -101,8 +105,13 @@ class TermLearning(
         }
     }
 
-    /** 使用者自己記住、改掉或刪掉這個詞：之後自動收回都不再碰它。 */
-    fun release(original: String) = synchronized(lock) { drop(original.trim()) }
+    /** 使用者自己記住、改掉或刪掉這個詞：之後晚到的判斷、快訊復原與自動收回都不再碰它。 */
+    fun release(original: String): Unit = synchronized(lock) {
+        val word = original.trim()
+        released[word] = ++releases
+        undoable.replaceAll { _, changes -> changes.filterNot { it.second.original == word } }
+        drop(word)
+    }
 
     /** 快訊上的「復原」：只退回剛學到的詞。 */
     fun undo(token: String): Boolean = synchronized(lock) {
@@ -110,27 +119,39 @@ class TermLearning(
         var undone = false
         for ((earlier, learned) in changes.asReversed()) {
             if (current(learned.original) != learned.replacement) continue
-            restore(learned.original, earlier?.replacement ?: learned.previous)
-            if (earlier == null) drop(learned.original) else write(earlier)
+            vault.transaction {
+                restore(learned.original, if (earlier == null) learned.previous else earlier.replacement)
+                if (earlier == null) drop(learned.original) else write(earlier)
+            }
             undone = true
         }
         undone
     }
 
-    /** 這一次把先前學到詞的那次改動改回去了：收回，而且不把反方向學起來。 */
+    /** 這一次把先前學到詞的那次改動改回去了：退回那一步之前，而且不把反方向學起來。 */
     private fun retractReverted(edit: UserEdit): Boolean = synchronized(lock) {
-        val reverted = read().values.filter { record ->
-            record.steps.any { it.entityId == edit.entityId && reverts(edit.before, edit.after, it, record.replacement) }
+        var reverted = false
+        for (record in read().values) {
+            val index = record.steps.indexOfFirst { it.entityId == edit.entityId && reverts(edit.before, edit.after, it, record.replacement) }
+            if (index < 0) continue
+            reverted = true
+            val was = record.steps[index].was
+            vault.transaction {
+                if (current(record.original) != record.replacement) {
+                    drop(record.original)
+                } else if (was == null) {
+                    restore(record.original, record.previous)
+                    drop(record.original)
+                } else {
+                    restore(record.original, was)
+                    write(record.copy(replacement = was, steps = record.steps.take(index)))
+                }
+            }
         }
-        if (reverted.isEmpty()) return false
-        for (record in reverted) {
-            if (current(record.original) == record.replacement) restore(record.original, record.previous)
-            drop(record.original)
-        }
-        true
+        reverted
     }
 
-    private fun learn(edit: UserEdit, terms: List<RememberedTerm>) {
+    private fun learn(edit: UserEdit, terms: List<RememberedTerm>, since: Long) {
         val words = mutableListOf<String>()
         val full = mutableListOf<String>()
         val token = UUID.randomUUID().toString()
@@ -142,20 +163,22 @@ class TermLearning(
                 val from = term.original.trim()
                 val to = term.replacement.trim()
                 if (from.isEmpty() || to.isEmpty() || from == to) continue
-                val step = Step(edit.entityId, edit.before, from)
-                if (now != edit.after && reverts(edit.after, now, step, to)) continue
+                if (now != edit.after && reverts(edit.after, now, Step(edit.entityId, edit.before, from, was = null), to)) continue
                 // 同一個詞連續改：先前自動記成「這次的錯字」的那幾個，直接改指最後的寫法。
                 val chained = records.values.filter { it.replacement == from && current(it.original) == from }
                 for (original in chained.map { it.original }.ifEmpty { listOf(from) }) {
+                    if ((released[original] ?: 0L) > since) continue
                     val before = current(original)
                     if (before == to) continue
                     val earlier = records[original]?.takeIf { it.replacement == before }
                     if (original == to) {
                         // 改了一圈回到原詞：那一條不用記了。
                         if (earlier != null) {
-                            restore(original, earlier.previous)
+                            vault.transaction {
+                                restore(original, earlier.previous)
+                                drop(original)
+                            }
                             records.remove(original)
-                            drop(original)
                         }
                         continue
                     }
@@ -163,10 +186,18 @@ class TermLearning(
                         full += to
                         continue
                     }
-                    val learned = Learned(original, to, earlier?.previous ?: before, earlier?.steps.orEmpty() + step)
-                    vault.rememberTerm(original, to)
+                    val learned = Learned(
+                        original = original,
+                        replacement = to,
+                        // 先前自動記過就沿用最早那一次之前的寫法（可能是「本來沒有」）。
+                        previous = if (earlier == null) before else earlier.previous,
+                        steps = earlier?.steps.orEmpty() + Step(edit.entityId, edit.before, from, earlier?.replacement),
+                    )
+                    vault.transaction {
+                        vault.rememberTerm(original, to)
+                        write(learned)
+                    }
                     records[original] = learned
-                    write(learned)
                     changes += earlier to learned
                     words += to
                 }
@@ -220,7 +251,7 @@ class TermLearning(
                     previous = row.optString("previous").ifEmpty { null },
                     steps = (0 until steps.length()).map { i ->
                         val step = steps.getJSONObject(i)
-                        Step(step.getString("entity"), step.getString("before"), step.getString("from"))
+                        Step(step.getString("entity"), step.getString("before"), step.getString("from"), step.optString("was").ifEmpty { null })
                     },
                 )
             }
@@ -231,7 +262,7 @@ class TermLearning(
     private fun write(record: Learned) {
         val steps = JSONArray()
         for (step in record.steps.takeLast(MAX_STEPS)) {
-            steps.put(JSONObject().put("entity", step.entityId).put("before", step.before).put("from", step.from))
+            steps.put(JSONObject().put("entity", step.entityId).put("before", step.before).put("from", step.from).put("was", step.was.orEmpty()))
         }
         vault.setSetting(
             KEY_PREFIX + record.original,
