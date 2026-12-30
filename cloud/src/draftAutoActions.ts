@@ -407,7 +407,7 @@ export function undoDraftAutoActions(
   }
   const entityUndo =
     scope === DraftAutoUndoScope.ALL || scope === DraftAutoUndoScope.ASSIGNMENT
-      ? applyEntityAutoUndo(sql, draftId)
+      ? applyEntityAutoUndo(sql, draftId, new Date().toISOString(), field.kept > 0)
       : { changed: false, keptCount: 0, removedBrandId: "", removedDealId: "" };
   return {
     applied: true,

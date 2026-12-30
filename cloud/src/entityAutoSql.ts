@@ -32,7 +32,7 @@ import {
   type ExistingDealInfo,
   type ModelEntityProposal,
 } from "./entityAutoFacts";
-import { BrandId, DealId } from "./ids";
+import { BrandId, DealId, RecordingId, brandIdFor } from "./ids";
 import type { SqlExecutor } from "./migrations";
 import { maybeText, num } from "./rows";
 
@@ -441,14 +441,17 @@ function loadBrandAutoFact(sql: SqlExecutor, draftId: string, exceptDealId: stri
   };
 }
 
-/** 是否有尚未復原的自動新建品牌或商機（讓復原端點知道即使沒有 auto_assignment_state 也能復原）。 */
+/** 是否有尚未復原的自動新建品牌／商機，或由模型自動歸入的既有品牌（讓復原端點能直接處理）。 */
 export function hasActiveAutoEntity(sql: SqlExecutor, draftId: string): boolean {
   return hasAny(
     sql,
     `SELECT 1 FROM draft_auto_brand WHERE draft_id = ?1 AND undone_at IS NULL
      UNION ALL SELECT 1 FROM draft_auto_deal WHERE draft_id = ?1 AND undone_at IS NULL
+     UNION ALL SELECT 1 FROM draft WHERE draft_id = ?1 AND brand_assignment_status = ?2 AND brand_assignment_source = ?3
      LIMIT 1`,
     draftId,
+    DraftAssignmentStatus.SUGGESTED,
+    DraftAssignmentSource.MODEL,
   );
 }
 
@@ -501,14 +504,115 @@ export interface EntityAutoUndoOutcome {
 }
 
 /**
+ * 票 #577：當草稿是模型自動歸入「既有品牌」（沒有 `draft_auto_brand` 列）且這次復原後
+ * 沒有留下任何待辦、事實或已確認內容時，把草稿退回未歸（不刪既有品牌／商機），避免殘影。
+ */
+function revertModelAssignedExistingBrand(
+  sql: SqlExecutor,
+  draftId: string,
+  nowIso: string,
+  keptDealContent: boolean,
+): boolean {
+  if (keptDealContent) return false;
+  const draft = sql
+    .exec(
+      `SELECT recording_id, brand_id, brand_assignment_status, brand_assignment_source, deal_id, assignment_status
+         FROM draft WHERE draft_id = ?`,
+      draftId,
+    )
+    .toArray()[0];
+  if (draft === undefined) return false;
+  if (
+    num(draft, "brand_assignment_status") !== DraftAssignmentStatus.SUGGESTED ||
+    num(draft, "brand_assignment_source") !== DraftAssignmentSource.MODEL
+  ) {
+    return false;
+  }
+  if (num(draft, "assignment_status") === DraftAssignmentStatus.CONFIRMED) return false;
+  const recordingId = RecordingId.parse(maybeText(draft, "recording_id") ?? "");
+  if (recordingId === null) return false;
+  const fallback = brandIdFor(recordingId);
+  const oldBrandId = maybeText(draft, "brand_id") ?? "";
+  const oldDealId = maybeText(draft, "deal_id");
+  const hasKeptTodo = hasAny(
+    sql,
+    "SELECT 1 FROM todo WHERE draft_id = ? AND (state <> ? OR auto_state IN (3, 4)) LIMIT 1",
+    draftId,
+    TodoState.SUGGESTED,
+  );
+  const hasKeptFact = hasAny(
+    sql,
+    "SELECT 1 FROM brand_fact WHERE draft_id = ? AND (state = ? OR revision > 1) LIMIT 1",
+    draftId,
+    BrandFactState.CONFIRMED,
+  );
+  const hasKeptOther = anyCheck([
+    () => hasAny(sql, "SELECT 1 FROM draft_progress_decision WHERE draft_id = ? AND decision IN (1, 2) LIMIT 1", draftId),
+    () => hasAny(sql, "SELECT 1 FROM draft_close_estimate WHERE draft_id = ? AND auto_state IN (1, 3) LIMIT 1", draftId),
+    () => hasAny(sql, "SELECT 1 FROM deal_stage_change WHERE draft_id = ? AND actor = 1 LIMIT 1", draftId),
+  ]);
+  if (hasKeptTodo || hasKeptFact || hasKeptOther) return false;
+
+  sql.exec(
+    `INSERT OR IGNORE INTO brand (brand_id, display_name, revision, created_at, updated_at, listed)
+     VALUES (?, ?, 1, ?, ?, 0)`,
+    fallback,
+    UNNAMED_BRAND_DISPLAY_NAME,
+    nowIso,
+    nowIso,
+  );
+  if (oldDealId !== null) {
+    sql.exec(
+      `UPDATE draft SET brand_id = ?, brand_assignment_status = ?, brand_assignment_source = ?,
+                        deal_id = NULL, assignment_status = ?, assignment_source = ?, auto_assignment_state = 2
+        WHERE draft_id = ?`,
+      fallback,
+      DraftAssignmentStatus.UNASSIGNED,
+      DraftAssignmentSource.UNSPECIFIED,
+      DraftAssignmentStatus.UNASSIGNED,
+      DraftAssignmentSource.UNSPECIFIED,
+      draftId,
+    );
+  } else {
+    sql.exec(
+      `UPDATE draft SET brand_id = ?, brand_assignment_status = ?, brand_assignment_source = ?
+        WHERE draft_id = ?`,
+      fallback,
+      DraftAssignmentStatus.UNASSIGNED,
+      DraftAssignmentSource.UNSPECIFIED,
+      draftId,
+    );
+  }
+  sql.exec(
+    "UPDATE todo SET deal_id = NULL WHERE draft_id = ? AND state = ? AND auto_state = 2 AND deal_id IS NOT NULL",
+    draftId,
+    TodoState.SUGGESTED,
+  );
+  sql.exec(
+    "UPDATE brand_fact SET brand_id = ?, deal_id = NULL WHERE draft_id = ? AND brand_id = ? AND state <> ? AND revision = 1",
+    fallback,
+    draftId,
+    oldBrandId,
+    BrandFactState.CONFIRMED,
+  );
+  return true;
+}
+
+/**
  * 在待辦／推進／階段／預期成交日復原之後呼叫：
  * 依當下真實使用狀況決定刪除空商機／空品牌，或留下使用者改過／加過內容的實體。
  */
-export function applyEntityAutoUndo(sql: SqlExecutor, draftId: string, nowIso = new Date().toISOString()): EntityAutoUndoOutcome {
+export function applyEntityAutoUndo(
+  sql: SqlExecutor,
+  draftId: string,
+  nowIso = new Date().toISOString(),
+  keptDealContent = false,
+): EntityAutoUndoOutcome {
   const deal = loadDealAutoFact(sql, draftId);
   const brand = loadBrandAutoFact(sql, draftId, deal?.dealId ?? null);
   if (brand === null && deal === null) {
-    return { changed: false, keptCount: 0, removedBrandId: "", removedDealId: "" };
+    const reverted = revertModelAssignedExistingBrand(sql, draftId, nowIso, keptDealContent);
+    return { changed: reverted, keptCount: 0, removedBrandId: "", removedDealId: "" };
   }
   const decision = projectEntityAuto({ brand, deal, undoRequested: true });
   let removedDealId = "";
@@ -573,8 +677,14 @@ export function applyEntityAutoUndo(sql: SqlExecutor, draftId: string, nowIso = 
     sql.exec("UPDATE draft_auto_brand SET undone_at = ? WHERE draft_id = ? AND undone_at IS NULL", nowIso, draftId);
   }
 
+  const dealKept = deal !== null && deal.currentExists && !decision.deleteDeal;
+  const revertedExistingBrand =
+    brand === null && !dealKept
+      ? revertModelAssignedExistingBrand(sql, draftId, nowIso, keptDealContent)
+      : false;
+
   return {
-    changed: decision.changed,
+    changed: decision.changed || revertedExistingBrand,
     keptCount: decision.keptCount,
     removedBrandId,
     removedDealId,

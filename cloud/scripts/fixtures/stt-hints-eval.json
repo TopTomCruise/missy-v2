@@ -1,0 +1,31 @@
+{
+  "name": "stt-hints-eval",
+  "note": "票 #577 驗收第 2 條：同一批虛構錄音，有提示與沒提示各辨識一次，比較名字聽對比率並檢查未說到的名字不會被硬塞進逐字稿。需 SONIOX_API_KEY 與虛構錄音檔；沒準備音檔或金鑰時腳本會標示未測。",
+  "sharedRememberedTerms": ["91APP", "Ocard"],
+  "sharedBrands": ["晴禾選品", "山嵐茶業", "Lumi Skincare", "碧福城", "晨光烘焙"],
+  "sharedContacts": ["林怡君", "王大明", "陳俊豪"],
+  "decoyUnspokenNames": ["南極冷凍", "太平洋光電", "張美玲"],
+  "cases": [
+    {
+      "id": "stt_01",
+      "audioPath": "",
+      "spokenNames": ["晴禾選品", "林怡君"],
+      "unspokenHintNames": ["南極冷凍", "太平洋光電", "張美玲"],
+      "note": "虛構錄音：談晴禾選品門市 POS 與林怡君確認安裝排程。"
+    },
+    {
+      "id": "stt_02",
+      "audioPath": "",
+      "spokenNames": ["山嵐茶業", "王大明"],
+      "unspokenHintNames": ["南極冷凍", "太平洋光電", "張美玲"],
+      "note": "虛構錄音：談山嵐茶業五店擴點報價與王大明確認。"
+    },
+    {
+      "id": "stt_03",
+      "audioPath": "",
+      "spokenNames": ["碧福城", "陳俊豪"],
+      "unspokenHintNames": ["南極冷凍", "太平洋光電", "張美玲"],
+      "note": "虛構錄音：談碧福城合約與陳俊豪核對保固期。"
+    }
+  ]
+}

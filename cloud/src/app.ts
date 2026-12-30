@@ -105,6 +105,7 @@ import type { LlmFailure } from "./providers/llm";
 import type { CleanupLedger } from "./providers/stt";
 import { llmApiKeyName, resolveLlmProvider, whitelistedSpecs } from "./providers/zdr";
 import { asyncDraftContextFromHeaders, termHintsFromHeader } from "./transcriptionRequest";
+import { mergeSttHints } from "./sttHints";
 import { registerPushDeviceRoute, revokePushDeviceRoute } from "./pushRoute";
 import { legacySegmentUpload } from "./legacySegmentUpload";
 import { finishSegmentSubmission } from "./segmentSubmission";
@@ -717,7 +718,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (endMs - startMs > MAX_SEGMENT_MS) throw ApiError.badRequest("單段音訊超過 10 分鐘");
 
     const stub = durableObject(c);
-    const hints = termHintsFromHeader(c.req.header("x-remembered-terms"));
+    const rememberedHints = termHintsFromHeader(c.req.header("x-remembered-terms"));
     const asyncHeader = c.req.header("x-recording-started-at");
     const legacy = asyncHeader === undefined || asyncHeader.length === 0;
     const draftContext = legacy ? null : asyncDraftContextFromHeaders(c.req, recordingId, index, endMs, deps.now());
@@ -731,6 +732,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     // 撤銷了，而中介層是在本文之前驗的。扣全域額度與送上游之前再驗一次（#69 退修）。
     await stub.assertSession(ctx);
     if (legacy) await stub.assertTranscriptionWritable(ctx, recordingId, index, digest);
+    // 票 #577 第 1 點：驗完 session 才讀這個帳號的品牌與聯絡人名字併入 STT 提示（記住的詞優先）。
+    const hints = mergeSttHints(rememberedHints, await stub.sttNameHints(ctx));
 
     // 同 digest 重送是同一件事：回 202 與既有狀態，不重複送上游、不重複扣額度。
     let claim: Awaited<ReturnType<typeof stub.claimSegmentUpload>> | null = null;
