@@ -103,6 +103,45 @@ public object ChatOptionKt {
     public fun hasLabel(): kotlin.Boolean {
       return _builder.hasLabel()
     }
+
+    /**
+     * ```
+     * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+     * ```
+     *
+     * `.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];`
+     */
+    public var picks: com.toptomcruise.missy.v2.ChatCardRef
+      @kotlin.jvm.JvmName("getPicks")
+        get() = _builder.picks
+      @kotlin.jvm.JvmName("setPicks")
+        set(value) {
+        _builder.picks = value
+      }
+    /**
+     * ```
+     * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+     * ```
+     *
+     * `.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];`
+     */
+    public fun clearPicks() {
+      _builder.clearPicks()
+    }
+    /**
+     * ```
+     * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+     * ```
+     *
+     * `.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];`
+     * @return Whether the picks field is set.
+     */
+    public fun hasPicks(): kotlin.Boolean {
+      return _builder.hasPicks()
+    }
+
+    public val ChatOptionKt.Dsl.picksOrNull: com.toptomcruise.missy.v2.ChatCardRef?
+      get() = _builder.picksOrNull
     public val choiceCase: com.toptomcruise.missy.v2.ChatOption.ChoiceCase
     @kotlin.jvm.JvmName("getChoiceCase")
       get() = _builder.getChoiceCase()
@@ -118,4 +157,7 @@ public inline fun com.toptomcruise.missy.v2.ChatOption.copy(block: `com.toptomcr
 
 public val com.toptomcruise.missy.v2.ChatOptionOrBuilder.cardOrNull: com.toptomcruise.missy.v2.ChatCardRef?
   get() = if (hasCard()) getCard() else null
+
+public val com.toptomcruise.missy.v2.ChatOptionOrBuilder.picksOrNull: com.toptomcruise.missy.v2.ChatCardRef?
+  get() = if (hasPicks()) getPicks() else null
 

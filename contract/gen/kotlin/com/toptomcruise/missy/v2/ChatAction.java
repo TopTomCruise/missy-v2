@@ -63,6 +63,7 @@ private static final long serialVersionUID = 0L;
     PROFILE_UPDATE(12),
     COMPANY_INFO_SAVE(13),
     COMPANY_INFO_UPDATE(14),
+    DRAFT_ASSIGN_BRAND(15),
     FIELDS_NOT_SET(0);
     private final int value;
     private FieldsCase(int value) {
@@ -93,6 +94,7 @@ private static final long serialVersionUID = 0L;
         case 12: return PROFILE_UPDATE;
         case 13: return COMPANY_INFO_SAVE;
         case 14: return COMPANY_INFO_UPDATE;
+        case 15: return DRAFT_ASSIGN_BRAND;
         case 0: return FIELDS_NOT_SET;
         default: return null;
       }
@@ -558,6 +560,37 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.ChatCompanyInfoUpdate.getDefaultInstance();
   }
 
+  public static final int DRAFT_ASSIGN_BRAND_FIELD_NUMBER = 15;
+  /**
+   * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+   * @return Whether the draftAssignBrand field is set.
+   */
+  @java.lang.Override
+  public boolean hasDraftAssignBrand() {
+    return fieldsCase_ == 15;
+  }
+  /**
+   * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+   * @return The draftAssignBrand.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatDraftAssignBrand getDraftAssignBrand() {
+    if (fieldsCase_ == 15) {
+       return (com.toptomcruise.missy.v2.ChatDraftAssignBrand) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatDraftAssignBrand.getDefaultInstance();
+  }
+  /**
+   * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatDraftAssignBrandOrBuilder getDraftAssignBrandOrBuilder() {
+    if (fieldsCase_ == 15) {
+       return (com.toptomcruise.missy.v2.ChatDraftAssignBrand) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatDraftAssignBrand.getDefaultInstance();
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -613,6 +646,9 @@ private static final long serialVersionUID = 0L;
     }
     if (fieldsCase_ == 14) {
       output.writeMessage(14, (com.toptomcruise.missy.v2.ChatCompanyInfoUpdate) fields_);
+    }
+    if (fieldsCase_ == 15) {
+      output.writeMessage(15, (com.toptomcruise.missy.v2.ChatDraftAssignBrand) fields_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -677,6 +713,10 @@ private static final long serialVersionUID = 0L;
     if (fieldsCase_ == 14) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(14, (com.toptomcruise.missy.v2.ChatCompanyInfoUpdate) fields_);
+    }
+    if (fieldsCase_ == 15) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(15, (com.toptomcruise.missy.v2.ChatDraftAssignBrand) fields_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -749,6 +789,10 @@ private static final long serialVersionUID = 0L;
         if (!getCompanyInfoUpdate()
             .equals(other.getCompanyInfoUpdate())) return false;
         break;
+      case 15:
+        if (!getDraftAssignBrand()
+            .equals(other.getDraftAssignBrand())) return false;
+        break;
       case 0:
       default:
     }
@@ -817,6 +861,10 @@ private static final long serialVersionUID = 0L;
       case 14:
         hash = (37 * hash) + COMPANY_INFO_UPDATE_FIELD_NUMBER;
         hash = (53 * hash) + getCompanyInfoUpdate().hashCode();
+        break;
+      case 15:
+        hash = (37 * hash) + DRAFT_ASSIGN_BRAND_FIELD_NUMBER;
+        hash = (53 * hash) + getDraftAssignBrand().hashCode();
         break;
       case 0:
       default:
@@ -992,6 +1040,9 @@ private static final long serialVersionUID = 0L;
       if (companyInfoUpdateBuilder_ != null) {
         companyInfoUpdateBuilder_.clear();
       }
+      if (draftAssignBrandBuilder_ != null) {
+        draftAssignBrandBuilder_.clear();
+      }
       fieldsCase_ = 0;
       fields_ = null;
       return this;
@@ -1088,6 +1139,10 @@ private static final long serialVersionUID = 0L;
           companyInfoUpdateBuilder_ != null) {
         result.fields_ = companyInfoUpdateBuilder_.build();
       }
+      if (fieldsCase_ == 15 &&
+          draftAssignBrandBuilder_ != null) {
+        result.fields_ = draftAssignBrandBuilder_.build();
+      }
     }
 
     @java.lang.Override
@@ -1158,6 +1213,10 @@ private static final long serialVersionUID = 0L;
         }
         case COMPANY_INFO_UPDATE: {
           mergeCompanyInfoUpdate(other.getCompanyInfoUpdate());
+          break;
+        }
+        case DRAFT_ASSIGN_BRAND: {
+          mergeDraftAssignBrand(other.getDraftAssignBrand());
           break;
         }
         case FIELDS_NOT_SET: {
@@ -1286,6 +1345,13 @@ private static final long serialVersionUID = 0L;
               fieldsCase_ = 14;
               break;
             } // case 114
+            case 122: {
+              input.readMessage(
+                  internalGetDraftAssignBrandFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              fieldsCase_ = 15;
+              break;
+            } // case 122
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -3254,6 +3320,148 @@ private static final long serialVersionUID = 0L;
       fieldsCase_ = 14;
       onChanged();
       return companyInfoUpdateBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatDraftAssignBrand, com.toptomcruise.missy.v2.ChatDraftAssignBrand.Builder, com.toptomcruise.missy.v2.ChatDraftAssignBrandOrBuilder> draftAssignBrandBuilder_;
+    /**
+     * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+     * @return Whether the draftAssignBrand field is set.
+     */
+    @java.lang.Override
+    public boolean hasDraftAssignBrand() {
+      return fieldsCase_ == 15;
+    }
+    /**
+     * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+     * @return The draftAssignBrand.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatDraftAssignBrand getDraftAssignBrand() {
+      if (draftAssignBrandBuilder_ == null) {
+        if (fieldsCase_ == 15) {
+          return (com.toptomcruise.missy.v2.ChatDraftAssignBrand) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatDraftAssignBrand.getDefaultInstance();
+      } else {
+        if (fieldsCase_ == 15) {
+          return draftAssignBrandBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.ChatDraftAssignBrand.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+     */
+    public Builder setDraftAssignBrand(com.toptomcruise.missy.v2.ChatDraftAssignBrand value) {
+      if (draftAssignBrandBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        fields_ = value;
+        onChanged();
+      } else {
+        draftAssignBrandBuilder_.setMessage(value);
+      }
+      fieldsCase_ = 15;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+     */
+    public Builder setDraftAssignBrand(
+        com.toptomcruise.missy.v2.ChatDraftAssignBrand.Builder builderForValue) {
+      if (draftAssignBrandBuilder_ == null) {
+        fields_ = builderForValue.build();
+        onChanged();
+      } else {
+        draftAssignBrandBuilder_.setMessage(builderForValue.build());
+      }
+      fieldsCase_ = 15;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+     */
+    public Builder mergeDraftAssignBrand(com.toptomcruise.missy.v2.ChatDraftAssignBrand value) {
+      if (draftAssignBrandBuilder_ == null) {
+        if (fieldsCase_ == 15 &&
+            fields_ != com.toptomcruise.missy.v2.ChatDraftAssignBrand.getDefaultInstance()) {
+          fields_ = com.toptomcruise.missy.v2.ChatDraftAssignBrand.newBuilder((com.toptomcruise.missy.v2.ChatDraftAssignBrand) fields_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          fields_ = value;
+        }
+        onChanged();
+      } else {
+        if (fieldsCase_ == 15) {
+          draftAssignBrandBuilder_.mergeFrom(value);
+        } else {
+          draftAssignBrandBuilder_.setMessage(value);
+        }
+      }
+      fieldsCase_ = 15;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+     */
+    public Builder clearDraftAssignBrand() {
+      if (draftAssignBrandBuilder_ == null) {
+        if (fieldsCase_ == 15) {
+          fieldsCase_ = 0;
+          fields_ = null;
+          onChanged();
+        }
+      } else {
+        if (fieldsCase_ == 15) {
+          fieldsCase_ = 0;
+          fields_ = null;
+        }
+        draftAssignBrandBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatDraftAssignBrand.Builder getDraftAssignBrandBuilder() {
+      return internalGetDraftAssignBrandFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatDraftAssignBrandOrBuilder getDraftAssignBrandOrBuilder() {
+      if ((fieldsCase_ == 15) && (draftAssignBrandBuilder_ != null)) {
+        return draftAssignBrandBuilder_.getMessageOrBuilder();
+      } else {
+        if (fieldsCase_ == 15) {
+          return (com.toptomcruise.missy.v2.ChatDraftAssignBrand) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatDraftAssignBrand.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatDraftAssignBrand, com.toptomcruise.missy.v2.ChatDraftAssignBrand.Builder, com.toptomcruise.missy.v2.ChatDraftAssignBrandOrBuilder> 
+        internalGetDraftAssignBrandFieldBuilder() {
+      if (draftAssignBrandBuilder_ == null) {
+        if (!(fieldsCase_ == 15)) {
+          fields_ = com.toptomcruise.missy.v2.ChatDraftAssignBrand.getDefaultInstance();
+        }
+        draftAssignBrandBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ChatDraftAssignBrand, com.toptomcruise.missy.v2.ChatDraftAssignBrand.Builder, com.toptomcruise.missy.v2.ChatDraftAssignBrandOrBuilder>(
+                (com.toptomcruise.missy.v2.ChatDraftAssignBrand) fields_,
+                getParentForChildren(),
+                isClean());
+        fields_ = null;
+      }
+      fieldsCase_ = 15;
+      onChanged();
+      return draftAssignBrandBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatAction)

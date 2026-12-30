@@ -311,4 +311,51 @@ public interface ChatTurnResponseOrBuilder extends
    */
   com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder getCompanyCitationsOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+   * @return Whether the draftAsk field is set.
+   */
+  boolean hasDraftAsk();
+  /**
+   * <pre>
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+   * @return The draftAsk.
+   */
+  com.toptomcruise.missy.v2.ChatDraftAsk getDraftAsk();
+  /**
+   * <pre>
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatDraftAskOrBuilder getDraftAskOrBuilder();
+
+  /**
+   * <pre>
+   * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+   * </pre>
+   *
+   * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+   * @return The skippedDraftId.
+   */
+  java.lang.String getSkippedDraftId();
+  /**
+   * <pre>
+   * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+   * </pre>
+   *
+   * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+   * @return The bytes for skippedDraftId.
+   */
+  com.google.protobuf.ByteString
+      getSkippedDraftIdBytes();
 }

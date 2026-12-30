@@ -47,6 +47,7 @@ private static final long serialVersionUID = 0L;
             com.toptomcruise.missy.v2.ChatOption.class, com.toptomcruise.missy.v2.ChatOption.Builder.class);
   }
 
+  private int bitField0_;
   private int choiceCase_ = 0;
   @SuppressWarnings("serial")
   private java.lang.Object choice_;
@@ -196,6 +197,44 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int PICKS_FIELD_NUMBER = 3;
+  private com.toptomcruise.missy.v2.ChatCardRef picks_;
+  /**
+   * <pre>
+   * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];</code>
+   * @return Whether the picks field is set.
+   */
+  @java.lang.Override
+  public boolean hasPicks() {
+    return ((bitField0_ & 0x00000001) != 0);
+  }
+  /**
+   * <pre>
+   * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];</code>
+   * @return The picks.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatCardRef getPicks() {
+    return picks_ == null ? com.toptomcruise.missy.v2.ChatCardRef.getDefaultInstance() : picks_;
+  }
+  /**
+   * <pre>
+   * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatCardRefOrBuilder getPicksOrBuilder() {
+    return picks_ == null ? com.toptomcruise.missy.v2.ChatCardRef.getDefaultInstance() : picks_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -216,6 +255,9 @@ private static final long serialVersionUID = 0L;
     if (choiceCase_ == 2) {
       com.google.protobuf.GeneratedMessage.writeString(output, 2, choice_);
     }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      output.writeMessage(3, getPicks());
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -232,6 +274,10 @@ private static final long serialVersionUID = 0L;
     if (choiceCase_ == 2) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(2, choice_);
     }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(3, getPicks());
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -247,6 +293,11 @@ private static final long serialVersionUID = 0L;
     }
     com.toptomcruise.missy.v2.ChatOption other = (com.toptomcruise.missy.v2.ChatOption) obj;
 
+    if (hasPicks() != other.hasPicks()) return false;
+    if (hasPicks()) {
+      if (!getPicks()
+          .equals(other.getPicks())) return false;
+    }
     if (!getChoiceCase().equals(other.getChoiceCase())) return false;
     switch (choiceCase_) {
       case 1:
@@ -271,6 +322,10 @@ private static final long serialVersionUID = 0L;
     }
     int hash = 41;
     hash = (19 * hash) + getDescriptor().hashCode();
+    if (hasPicks()) {
+      hash = (37 * hash) + PICKS_FIELD_NUMBER;
+      hash = (53 * hash) + getPicks().hashCode();
+    }
     switch (choiceCase_) {
       case 1:
         hash = (37 * hash) + CARD_FIELD_NUMBER;
@@ -406,13 +461,19 @@ private static final long serialVersionUID = 0L;
 
     // Construct using com.toptomcruise.missy.v2.ChatOption.newBuilder()
     private Builder() {
-
+      maybeForceBuilderInitialization();
     }
 
     private Builder(
         com.google.protobuf.GeneratedMessage.BuilderParent parent) {
       super(parent);
-
+      maybeForceBuilderInitialization();
+    }
+    private void maybeForceBuilderInitialization() {
+      if (com.google.protobuf.GeneratedMessage
+              .alwaysUseFieldBuilders) {
+        internalGetPicksFieldBuilder();
+      }
     }
     @java.lang.Override
     public Builder clear() {
@@ -420,6 +481,11 @@ private static final long serialVersionUID = 0L;
       bitField0_ = 0;
       if (cardBuilder_ != null) {
         cardBuilder_.clear();
+      }
+      picks_ = null;
+      if (picksBuilder_ != null) {
+        picksBuilder_.dispose();
+        picksBuilder_ = null;
       }
       choiceCase_ = 0;
       choice_ = null;
@@ -457,6 +523,14 @@ private static final long serialVersionUID = 0L;
 
     private void buildPartial0(com.toptomcruise.missy.v2.ChatOption result) {
       int from_bitField0_ = bitField0_;
+      int to_bitField0_ = 0;
+      if (((from_bitField0_ & 0x00000004) != 0)) {
+        result.picks_ = picksBuilder_ == null
+            ? picks_
+            : picksBuilder_.build();
+        to_bitField0_ |= 0x00000001;
+      }
+      result.bitField0_ |= to_bitField0_;
     }
 
     private void buildPartialOneofs(com.toptomcruise.missy.v2.ChatOption result) {
@@ -480,6 +554,9 @@ private static final long serialVersionUID = 0L;
 
     public Builder mergeFrom(com.toptomcruise.missy.v2.ChatOption other) {
       if (other == com.toptomcruise.missy.v2.ChatOption.getDefaultInstance()) return this;
+      if (other.hasPicks()) {
+        mergePicks(other.getPicks());
+      }
       switch (other.getChoiceCase()) {
         case CARD: {
           mergeCard(other.getCard());
@@ -534,6 +611,13 @@ private static final long serialVersionUID = 0L;
               choice_ = s;
               break;
             } // case 18
+            case 26: {
+              input.readMessage(
+                  internalGetPicksFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000004;
+              break;
+            } // case 26
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -859,6 +943,163 @@ private static final long serialVersionUID = 0L;
       choice_ = value;
       onChanged();
       return this;
+    }
+
+    private com.toptomcruise.missy.v2.ChatCardRef picks_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatCardRef, com.toptomcruise.missy.v2.ChatCardRef.Builder, com.toptomcruise.missy.v2.ChatCardRefOrBuilder> picksBuilder_;
+    /**
+     * <pre>
+     * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];</code>
+     * @return Whether the picks field is set.
+     */
+    public boolean hasPicks() {
+      return ((bitField0_ & 0x00000004) != 0);
+    }
+    /**
+     * <pre>
+     * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];</code>
+     * @return The picks.
+     */
+    public com.toptomcruise.missy.v2.ChatCardRef getPicks() {
+      if (picksBuilder_ == null) {
+        return picks_ == null ? com.toptomcruise.missy.v2.ChatCardRef.getDefaultInstance() : picks_;
+      } else {
+        return picksBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];</code>
+     */
+    public Builder setPicks(com.toptomcruise.missy.v2.ChatCardRef value) {
+      if (picksBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        picks_ = value;
+      } else {
+        picksBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];</code>
+     */
+    public Builder setPicks(
+        com.toptomcruise.missy.v2.ChatCardRef.Builder builderForValue) {
+      if (picksBuilder_ == null) {
+        picks_ = builderForValue.build();
+      } else {
+        picksBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];</code>
+     */
+    public Builder mergePicks(com.toptomcruise.missy.v2.ChatCardRef value) {
+      if (picksBuilder_ == null) {
+        if (((bitField0_ & 0x00000004) != 0) &&
+          picks_ != null &&
+          picks_ != com.toptomcruise.missy.v2.ChatCardRef.getDefaultInstance()) {
+          getPicksBuilder().mergeFrom(value);
+        } else {
+          picks_ = value;
+        }
+      } else {
+        picksBuilder_.mergeFrom(value);
+      }
+      if (picks_ != null) {
+        bitField0_ |= 0x00000004;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];</code>
+     */
+    public Builder clearPicks() {
+      bitField0_ = (bitField0_ & ~0x00000004);
+      picks_ = null;
+      if (picksBuilder_ != null) {
+        picksBuilder_.dispose();
+        picksBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatCardRef.Builder getPicksBuilder() {
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return internalGetPicksFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatCardRefOrBuilder getPicksOrBuilder() {
+      if (picksBuilder_ != null) {
+        return picksBuilder_.getMessageOrBuilder();
+      } else {
+        return picks_ == null ?
+            com.toptomcruise.missy.v2.ChatCardRef.getDefaultInstance() : picks_;
+      }
+    }
+    /**
+     * <pre>
+     * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatCardRef, com.toptomcruise.missy.v2.ChatCardRef.Builder, com.toptomcruise.missy.v2.ChatCardRefOrBuilder> 
+        internalGetPicksFieldBuilder() {
+      if (picksBuilder_ == null) {
+        picksBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ChatCardRef, com.toptomcruise.missy.v2.ChatCardRef.Builder, com.toptomcruise.missy.v2.ChatCardRefOrBuilder>(
+                getPicks(),
+                getParentForChildren(),
+                isClean());
+        picks_ = null;
+      }
+      return picksBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatOption)

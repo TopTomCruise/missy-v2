@@ -225,5 +225,20 @@ public interface ChatActionOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatCompanyInfoUpdateOrBuilder getCompanyInfoUpdateOrBuilder();
 
+  /**
+   * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+   * @return Whether the draftAssignBrand field is set.
+   */
+  boolean hasDraftAssignBrand();
+  /**
+   * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+   * @return The draftAssignBrand.
+   */
+  com.toptomcruise.missy.v2.ChatDraftAssignBrand getDraftAssignBrand();
+  /**
+   * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatDraftAssignBrandOrBuilder getDraftAssignBrandOrBuilder();
+
   com.toptomcruise.missy.v2.ChatAction.FieldsCase getFieldsCase();
 }
