@@ -145,7 +145,7 @@ describe("對話問到還沒歸的會議", () => {
   const assignTo = (seen: Seen, fields: Record<string, unknown>) => [{ action: "draft.assignBrand", fields: { meeting: askingOf(seen).code, ...fields } }];
   const assigning = (fields: (seen: Seen) => Record<string, unknown>) =>
     scriptedModel((seen) => [
-      done({ actions: assignTo(seen, fields(seen)), points: [{ text: PROMISE, from: [promiseCode(askingOf(seen).entries)] }] }),
+      done({ meetingAnswered: true, actions: assignTo(seen, fields(seen)), points: [{ text: PROMISE, from: [promiseCode(askingOf(seen).entries)] }] }),
     ]);
 
   it("回「對啊就是他們」：同一輪交出歸屬動作並回答原本的問題，出處掛在那一家", async () => {
@@ -205,6 +205,24 @@ describe("對話問到還沒歸的會議", () => {
     expect(result.body.options!.at(-1)).toEqual({ label: "先不用" });
     expect(result.body.reply).toContain("是哪一家的？");
     expect(result.body.draftAsk).toEqual({ draftId: draft.draftId });
+    expect(result.body.points ?? []).toEqual([]);
+  });
+
+  it("接話後叫他做別的事（模型判斷沒在回答）：就算放了歸屬動作也不歸，別的事照做", async () => {
+    const who = await account();
+    const brandId = await addBrand(who, "山嵐茶飲");
+    const draft = await unassigned(who);
+    const model = scriptedModel((seen) => [
+      done({
+        meetingAnswered: false,
+        actions: [{ action: "recording.start", fields: {} }, ...assignTo(seen, { brandCode: askingOf(seen).brandCode })],
+        points: [{ text: PROMISE, from: [promiseCode(askingOf(seen).entries)] }],
+      }),
+    ]);
+
+    const result = await ask(model.app, who, "好，那幫我開始錄音", { before: ASKED_BRAND("山嵐茶飲"), asks: WAITING(draft.draftId, brandId) });
+
+    expect(result.body.actions?.map((action) => action.action)).toEqual(["recording.start"]);
     expect(result.body.points ?? []).toEqual([]);
   });
 
@@ -313,6 +331,7 @@ describe("對話問到還沒歸的會議", () => {
     const newer = await unassigned(who, "這次約好月底再看展場");
     const model = scriptedModel(lookUp, (seen) => [
       done({
+        meetingAnswered: true,
         actions: assignTo(seen, { brandCode: askingOf(seen).brandCode }),
         points: [
           { text: PROMISE, from: [promiseCode(askingOf(seen).entries)] },

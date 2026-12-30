@@ -259,7 +259,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     ...finishSpec,
     label: finishSpec.name,
     // 模型漏給選項不算錯：沒有按鈕照樣回得了話（清單寫必填是為了讓它記得給）。
-    prepareArguments: (args) => (typeof args === "object" && args !== null ? { options: [], points: [], companySources: [], ...args } : {}),
+    prepareArguments: (args) => (typeof args === "object" && args !== null ? { options: [], points: [], companySources: [], ...meetings.defaults, ...args } : {}),
     async execute(_id, args) {
       answer = args as Record<string, unknown>;
       return { ...toolResult("ok"), terminate: true };

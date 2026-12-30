@@ -87,6 +87,13 @@ const MEETING_PARAMETER = {
   },
 } as const;
 
+/** 有一題在等回答時要先答的一格：和歸屬動作是兩次判斷，都說是才歸。 */
+const MEETING_ANSWERED = {
+  type: "boolean",
+  description:
+    "最先判斷這一格：他最後一句有沒有在回答你上一句問的那一場是哪一家（是、不是、某一家、先不用）。整句是在叫你做別的事或問別的事就是 false；開頭的「好」「好啊」只是接話，不算回答。",
+} as const;
+
 const PROMPT = `
 
 還沒歸品牌的會議（使用者訊息有 unassignedMeetings 或 asking 時才適用）：
@@ -95,7 +102,8 @@ const PROMPT = `
 - 判斷某一場可能就是他在問的：finish 帶 meeting {"code": "m1", "decision": "ask", "brandCode": "b2"}。brandCode 是你照會議內容（人名、產品、前後文、打開著的品牌）猜最可能的那一家；猜不出就給空字串，並把可能的品牌代號照可能性放進 options。問句由程式寫：reply 給空字串、points 給空陣列。
 - 還沒確認之前，不可以拿那一場的內容回答，也不可以說它是哪一家的。
 - 他叫你把那一場歸到某一家、而上一句不是你在問：照樣用 meeting 的 ask 帶那一家，讓他按一下確認。
-- 使用者訊息有 asking（你上一句問的就是那一場；brandCode 是你問的那一家，沒有代表你問的是「哪一家」）：看他最後一句的意思。
+- 他這一句沒有在問會議的事（閒聊、附和、問待辦或商機數量），就不要主動提沒歸的那幾場。
+- 使用者訊息有 asking（你上一句問的就是那一場；brandCode 是你問的那一家，沒有代表你問的是「哪一家」）：看他最後一句的意思，先填 meetingAnswered。
   - 是那一家，或他說了、按了（picked）某一家：actions 放 draft.assignBrand。
   - 說不是、沒說是哪一家：meeting 的 decision 給 ask、brandCode 給空字串，options 放其他可能的品牌代號。
   - 說先不用、晚點再說、不知道、想不起來是哪一家：meeting 的 decision 給 skip。
@@ -139,6 +147,8 @@ export interface MeetingSession {
   readonly prompt: string;
   /** 使用者訊息多的欄位。 */
   readonly message: Readonly<Record<string, unknown>>;
+  /** 模型漏給收尾欄位時補的值：漏了「有沒有在回答」就當沒有。 */
+  readonly defaults: Readonly<Record<string, unknown>>;
   finish(spec: ChatToolSpec): ChatToolSpec;
   /**
    * 模型的收尾哪些算數：`meeting`（問、先不用）與 draft.assignBrand 動作（歸屬）。
@@ -154,6 +164,7 @@ const NONE: MeetingSession = {
   prompt: "",
   message: {},
   finish: (spec) => spec,
+  defaults: {},
   decide: async () => null,
   sources: () => new Map(),
 };
@@ -219,10 +230,13 @@ export async function meetingSession(
     tools: [tool],
     prompt: PROMPT,
     message: { unassignedMeetings: meetings.length, ...(asking === undefined ? {} : { asking }) },
-    finish: (spec) => ({
-      ...spec,
-      parameters: { ...spec.parameters, properties: { ...(spec.parameters["properties"] as object), meeting: MEETING_PARAMETER } },
-    }),
+    defaults: asking === undefined ? {} : { meetingAnswered: false },
+    finish(spec) {
+      const answered = asking === undefined ? {} : { meetingAnswered: MEETING_ANSWERED };
+      const required = [...Object.keys(answered), ...((spec.parameters["required"] as readonly string[] | undefined) ?? [])];
+      const properties = { ...answered, ...(spec.parameters["properties"] as object), meeting: MEETING_PARAMETER };
+      return { ...spec, parameters: { ...spec.parameters, properties, required } };
+    },
     async decide(final, pickedBrandId) {
       const assign = assignFields(final);
       const raw = assign === null ? final["meeting"] : { ...assign, code: assign["meeting"], decision: "assign" };
@@ -244,6 +258,8 @@ export async function meetingSession(
       const picked = context.brands.find((brand) => brand.brandId === pickedBrandId);
       const sameName = named === "" ? [] : context.brands.filter((brand) => bare(brand.displayName) === bare(named));
       const known = picked ?? byCode ?? (sameName.length === 1 ? sameName[0] : undefined);
+      // 模型自己說他這句沒在回答：那個歸屬動作不算數（他按了某一家除外）。
+      if (decision === "assign" && answering && picked === undefined && final["meetingAnswered"] !== true) return null;
       // 沒問過就不歸：模型自己猜的只能拿來問。
       if (decision === "assign" && answering) {
         if (known !== undefined) return { kind: "assign", meeting, brand: { brandId: known.brandId }, name: known.displayName };
