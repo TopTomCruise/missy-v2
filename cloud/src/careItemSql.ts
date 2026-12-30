@@ -1,6 +1,8 @@
 /**
- * 票 #539：客戶在意的事（brand_fact + brand_fact_contribution）的 SQL 讀寫、合併、復原與刪除協作。
- * 獨立成檔讓 workspace-do.ts 留在行數預算內。
+ * 票 #539：客戶在意的事（brand_fact + brand_fact_contribution）的 SQL 讀寫、補種、合併、改歸、復原與刪除。
+ * 單一真相規則：
+ * - 升級時不動舊資料；舊卡第一次被寫入前，先於同一交易補成一列出處，之後只認 brand_fact_contribution。
+ * - brand_fact.text 與 brand_fact.source_json 只是快取，只寫不讀回當輸入。
  */
 import { create, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
@@ -22,13 +24,14 @@ import {
 import {
   canUndoCareItemContribution,
   projectCareItem,
-  type CareItemBase,
   type CareItemChangeKind,
   type CareItemContribution,
   type CareItemProjection,
   type CareItemSource,
+  type CareItemSourceKind,
 } from "./careItems";
 import type { PlanCustomerHope } from "./draftProtocol";
+import type { BrandId, DealId, DraftId } from "./ids";
 import type { SqlExecutor } from "./migrations";
 import { maybeText, num, text } from "./rows";
 
@@ -43,7 +46,6 @@ export function nextCareItemSeq(sql: SqlExecutor): number {
     .exec(
       `SELECT MAX(n) AS n FROM (
          SELECT COALESCE(MAX(fact_seq), 0) AS n FROM brand_fact_contribution
-         UNION ALL SELECT COALESCE(MAX(human_edited_seq), 0) AS n FROM brand_fact
          UNION ALL SELECT COALESCE(MAX(human_action_seq), 0) AS n FROM brand_fact
        )`,
     )
@@ -58,22 +60,6 @@ export function parseBrandFactSourceJson(raw: string | null): BrandFactSource | 
   } catch {
     return null;
   }
-}
-
-function sourceToCareItemSource(source: BrandFactSource | null, fallbackOccurredAt: string): CareItemSource | null {
-  if (source === null) return null;
-  const occurredAt =
-    source.occurredAt !== undefined
-      ? new Date(Number(source.occurredAt.seconds) * 1_000 + Math.floor(source.occurredAt.nanos / 1_000_000)).toISOString()
-      : fallbackOccurredAt;
-  return {
-    kind: source.kind === BrandFactSourceKind.BUSINESS_SUPPLEMENT ? "business_supplement" : "meeting",
-    draftId: source.draftId,
-    quote: source.quote,
-    startMs: Number(source.startMs),
-    endMs: Number(source.endMs),
-    occurredAt,
-  };
 }
 
 export function careItemSourceToProto(source: CareItemSource): BrandFactSource {
@@ -96,15 +82,24 @@ export function careItemSourceToJson(source: CareItemSource): string {
   return JSON.stringify(toJson(BrandFactSourceSchema, careItemSourceToProto(source)));
 }
 
+function humanActionSeqOf(row: unknown): number | null {
+  const raw = (row as Record<string, unknown>)["human_action_seq"];
+  return typeof raw === "number" ? raw : null;
+}
+
 function rowToContribution(row: Row): CareItemContribution {
-  const rawKind = text(row, "change_kind");
+  const rawChange = text(row, "change_kind");
   const changeKind: CareItemChangeKind =
-    rawKind === "same" ? "same" : rawKind === "updated" ? "updated" : "new";
+    rawChange === "same" ? "same" : rawChange === "updated" ? "updated" : rawChange === "human_edit" ? "human_edit" : "new";
+  const rawSource = text(row, "source_kind");
+  const sourceKind: CareItemSourceKind =
+    rawSource === "business_supplement" ? "business_supplement" : rawSource === "pending_answer" ? "pending_answer" : "meeting";
   return {
     contributionId: text(row, "contribution_id"),
     draftId: text(row, "draft_id"),
     text: text(row, "text"),
     changeKind,
+    sourceKind,
     quote: text(row, "quote"),
     startMs: num(row, "start_ms"),
     endMs: num(row, "end_ms"),
@@ -122,39 +117,99 @@ export function loadCareItemContributions(sql: SqlExecutor, brandFactId: string)
   ).map(rowToContribution);
 }
 
-function loadCareItemBase(row: unknown, contributions: readonly CareItemContribution[]): CareItemBase {
+/**
+ * 唯讀／補種共用：從尚未有出處列的舊版 brand_fact 推出唯一一列原始出處。
+ * 規則 3：舊的待查答案或無來源已確認卡片分不出是不是手填時，一律當手填（pending_answer），寧可不更新。
+ */
+function legacySeedContribution(row: unknown): CareItemContribution {
+  const factId = text(row, "brand_fact_id");
   const createdAt = text(row, "created_at");
-  const baseText = maybeText(row, "base_text");
-  const baseOccurredAt = maybeText(row, "base_occurred_at");
-  const currentSourceProto = parseBrandFactSourceJson(maybeText(row, "source_json"));
-  const baseSourceProto = parseBrandFactSourceJson(maybeText(row, "base_source_json"));
-  const humanEditedSeqRaw = (row as Record<string, unknown>)["human_edited_seq"];
-  const humanActionSeqRaw = (row as Record<string, unknown>)["human_action_seq"];
-  const humanEditedSeq = typeof humanEditedSeqRaw === "number" ? humanEditedSeqRaw : null;
-  const humanActionSeq = typeof humanActionSeqRaw === "number" ? humanActionSeqRaw : null;
-  const humanEdited =
-    humanEditedSeq !== null ||
-    currentSourceProto?.kind === BrandFactSourceKind.BUSINESS_SUPPLEMENT;
-  const isLegacy = baseText !== null || contributions.length === 0;
-  const sourceProto = humanEdited
-    ? currentSourceProto
-    : baseText !== null
-      ? baseSourceProto
-      : currentSourceProto;
-  const occurredAt = humanEdited
-    ? (maybeText(row, "human_edited_at") ?? maybeText(row, "updated_at") ?? createdAt)
-    : (baseOccurredAt ?? (sourceProto?.occurredAt ? new Date(Number(sourceProto.occurredAt.seconds) * 1_000).toISOString() : createdAt));
+  const sourceProto = parseBrandFactSourceJson(maybeText(row, "source_json"));
+  const rawState = (row as Record<string, unknown>)["state"];
+  const state = rawState === null || rawState === undefined ? BrandFactState.CONFIRMED : Number(rawState);
+  const pendingId = maybeText(row, "pending_id") ?? "";
+  const sourceOccurredAt =
+    sourceProto?.occurredAt !== undefined
+      ? new Date(Number(sourceProto.occurredAt.seconds) * 1_000 + Math.floor(sourceProto.occurredAt.nanos / 1_000_000)).toISOString()
+      : null;
+
+  if (sourceProto?.kind === BrandFactSourceKind.BUSINESS_SUPPLEMENT) {
+    return {
+      contributionId: `seed:${factId}`,
+      draftId: "",
+      text: text(row, "text"),
+      changeKind: "human_edit",
+      sourceKind: "business_supplement",
+      quote: sourceProto.quote,
+      startMs: 0,
+      endMs: 0,
+      occurredAt: sourceOccurredAt ?? maybeText(row, "updated_at") ?? createdAt,
+      factSeq: 0,
+      undone: false,
+    };
+  }
+  if (pendingId !== "" || (sourceProto === null && state === BrandFactState.CONFIRMED)) {
+    return {
+      contributionId: `seed:${factId}`,
+      draftId: "",
+      text: text(row, "text"),
+      changeKind: "human_edit",
+      sourceKind: "pending_answer",
+      quote: "",
+      startMs: 0,
+      endMs: 0,
+      occurredAt: maybeText(row, "updated_at") ?? maybeText(row, "confirmed_at") ?? createdAt,
+      factSeq: 0,
+      undone: false,
+    };
+  }
   return {
-    text: humanEdited ? text(row, "text") : (baseText ?? text(row, "text")),
-    occurredAt,
-    source: sourceToCareItemSource(sourceProto, occurredAt),
-    isLegacy,
-    humanEdited,
-    humanEditedSeq,
-    humanActionSeq,
+    contributionId: `seed:${factId}`,
+    draftId: sourceProto?.draftId || text(row, "draft_id"),
+    text: text(row, "text"),
+    changeKind: "new",
+    sourceKind: "meeting",
+    quote: sourceProto?.quote ?? "",
+    startMs: Number(sourceProto?.startMs ?? 0n),
+    endMs: Number(sourceProto?.endMs ?? 0n),
+    occurredAt: sourceOccurredAt ?? createdAt,
+    factSeq: 0,
+    undone: false,
   };
 }
 
+/** 規則 2：舊卡第一次被寫入操作碰到前，先在同一交易把原本內容補成一列出處；已有出處列則完全不動。 */
+export function ensureSeededContribution(sql: SqlExecutor, brandFactId: string): void {
+  if (rows(sql, "SELECT 1 FROM brand_fact_contribution WHERE brand_fact_id = ? LIMIT 1", brandFactId).length > 0) {
+    return;
+  }
+  const row = rows(sql, "SELECT * FROM brand_fact WHERE brand_fact_id = ?", brandFactId)[0];
+  if (row === undefined) return;
+  const seed = legacySeedContribution(row);
+  sql.exec(
+    `INSERT INTO brand_fact_contribution
+       (contribution_id, brand_fact_id, draft_id, deal_id, text, change_kind, source_kind, quote, start_ms, end_ms,
+        occurred_at, fact_seq, auto_state, undone_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+     ON CONFLICT (contribution_id) DO NOTHING`,
+    seed.contributionId,
+    brandFactId,
+    seed.draftId,
+    maybeText(row, "deal_id"),
+    seed.text,
+    seed.changeKind,
+    seed.sourceKind,
+    seed.quote,
+    seed.startMs,
+    seed.endMs,
+    seed.occurredAt,
+    seed.factSeq,
+    DraftAutoState.APPLIED,
+    text(row, "created_at"),
+  );
+}
+
+/** 規則 1：只從出處列重算並寫回快取欄位 brand_fact.text 與 brand_fact.source_json。 */
 export function reprojectBrandFactRow(
   sql: SqlExecutor,
   brandFactId: string,
@@ -164,18 +219,16 @@ export function reprojectBrandFactRow(
   const row = rows(sql, "SELECT * FROM brand_fact WHERE brand_fact_id = ?", brandFactId)[0];
   if (row === undefined) return null;
   const contributions = loadCareItemContributions(sql, brandFactId);
-  const base = loadCareItemBase(row, contributions);
-  const projected = projectCareItem(base, contributions);
+  const projected = projectCareItem(contributions, humanActionSeqOf(row));
   const nextSourceJson = projected.primarySource === null ? null : careItemSourceToJson(projected.primarySource);
   const nextRevision = bumpRevision ? Math.max(1, num(row, "revision")) + 1 : Math.max(1, num(row, "revision"));
   const nextUpdatedAt = bumpRevision ? nowIso : maybeText(row, "updated_at");
-  // 不清 later_until、不降級 state；使用者自己改過字時只更新出處，不動文字。
   sql.exec(
     `UPDATE brand_fact
         SET text = ?, source_json = ?, revision = ?, updated_at = ?
       WHERE brand_fact_id = ?`,
-    base.humanEdited ? text(row, "text") : projected.text,
-    nextSourceJson,
+    projected.alive ? projected.text : "",
+    projected.alive ? nextSourceJson : null,
     nextRevision,
     nextUpdatedAt,
     brandFactId,
@@ -195,16 +248,16 @@ export function buildBrandFactMessage(
   const rawState = (row as Record<string, unknown>)["state"];
   const state =
     rawState === null || rawState === undefined ? BrandFactState.CONFIRMED : (Number(rawState) as BrandFactState);
-  const contributions = loadCareItemContributions(sql, factId);
-  const base = loadCareItemBase(row, contributions);
-  const projected = projectCareItem(base, contributions);
+  const stored = loadCareItemContributions(sql, factId);
+  const contributions = stored.length > 0 ? stored : [legacySeedContribution(row)];
+  const projected = projectCareItem(contributions, humanActionSeqOf(row));
   const primaryProto = projected.primarySource === null ? null : careItemSourceToProto(projected.primarySource);
   const sourceProtos = projected.sources.map(careItemSourceToProto);
   return create(BrandFactSchema, {
     workspaceId,
     brandFactId: factId,
     brandId: text(row, "brand_id"),
-    text: text(row, "text"),
+    text: projected.text,
     pendingId: maybeText(row, "pending_id") ?? "",
     createdAt: timestampFromDate(new Date(text(row, "created_at"))),
     ...(dealId === null ? {} : { dealId }),
@@ -217,23 +270,166 @@ export function buildBrandFactMessage(
   });
 }
 
+export interface RecordPendingAnswerInput {
+  readonly factId: string;
+  readonly draftId: DraftId;
+  readonly brandId: BrandId;
+  readonly dealId: DealId | null;
+  readonly pendingId: string;
+  readonly text: string;
+  readonly createdAt: string;
+}
+
+/** 待查填答與再次補答：一律記為一列 pending_answer 出處並鎖住文字，不碰會議出處。 */
+export function recordHumanPendingAnswer(sql: SqlExecutor, input: RecordPendingAnswerInput): void {
+  const existing = rows(sql, "SELECT 1 FROM brand_fact WHERE brand_fact_id = ?", input.factId).length > 0;
+  if (existing) {
+    ensureSeededContribution(sql, input.factId);
+  } else {
+    sql.exec(
+      `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
+                               state, source_json, confirmed_at, later_until, revision, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1, ?)`,
+      input.factId,
+      input.draftId,
+      input.brandId,
+      input.text,
+      input.pendingId,
+      input.createdAt,
+      input.dealId,
+      BrandFactState.CONFIRMED,
+      input.createdAt,
+      input.createdAt,
+    );
+  }
+  const seq = nextCareItemSeq(sql);
+  sql.exec(
+    `INSERT INTO brand_fact_contribution
+       (contribution_id, brand_fact_id, draft_id, deal_id, text, change_kind, source_kind, quote, start_ms, end_ms,
+        occurred_at, fact_seq, auto_state, undone_at, created_at)
+     VALUES (?, ?, '', ?, ?, 'human_edit', 'pending_answer', '', 0, 0, ?, ?, ?, NULL, ?)`,
+    `ans:${input.factId}:${seq}`,
+    input.factId,
+    input.dealId,
+    input.text,
+    input.createdAt,
+    seq,
+    DraftAutoState.APPLIED,
+    input.createdAt,
+  );
+  sql.exec(
+    `UPDATE brand_fact
+        SET state = ?, confirmed_at = ?, later_until = NULL, human_action_seq = ?
+      WHERE brand_fact_id = ?`,
+    BrandFactState.CONFIRMED,
+    input.createdAt,
+    seq,
+    input.factId,
+  );
+  reprojectBrandFactRow(sql, input.factId, input.createdAt, existing);
+}
+
+export interface RecordSupplementEditInput {
+  readonly factId: string;
+  readonly dealId: DealId;
+  readonly text: string;
+  readonly quote: string;
+  readonly occurredAt: string;
+}
+
+/** 更新狀況 replace_fact：補一列 business_supplement 出處並鎖住文字。 */
+export function recordHumanSupplementEdit(sql: SqlExecutor, input: RecordSupplementEditInput): boolean {
+  const row = rows(sql, "SELECT 1 FROM brand_fact WHERE brand_fact_id = ? AND deal_id = ?", input.factId, input.dealId)[0];
+  if (row === undefined) return false;
+  ensureSeededContribution(sql, input.factId);
+  const seq = nextCareItemSeq(sql);
+  sql.exec(
+    `INSERT INTO brand_fact_contribution
+       (contribution_id, brand_fact_id, draft_id, deal_id, text, change_kind, source_kind, quote, start_ms, end_ms,
+        occurred_at, fact_seq, auto_state, undone_at, created_at)
+     VALUES (?, ?, '', ?, ?, 'human_edit', 'business_supplement', ?, 0, 0, ?, ?, ?, NULL, ?)`,
+    `supp:${input.factId}:${seq}`,
+    input.factId,
+    input.dealId,
+    input.text,
+    input.quote,
+    input.occurredAt,
+    seq,
+    DraftAutoState.APPLIED,
+    input.occurredAt,
+  );
+  sql.exec(
+    "UPDATE brand_fact SET later_until = NULL, human_action_seq = ? WHERE brand_fact_id = ?",
+    seq,
+    input.factId,
+  );
+  reprojectBrandFactRow(sql, input.factId, input.occurredAt, true);
+  return true;
+}
+
+export interface RecordSupplementAddInput {
+  readonly factId: string;
+  readonly brandId: BrandId;
+  readonly dealId: DealId;
+  readonly text: string;
+  readonly quote: string;
+  readonly occurredAt: string;
+}
+
+/** 更新狀況 add_fact：建立卡片並同時寫下 business_supplement 出處列。 */
+export function recordHumanAddedFact(sql: SqlExecutor, input: RecordSupplementAddInput): void {
+  const sourceJson = careItemSourceToJson({
+    kind: "business_supplement",
+    draftId: "",
+    quote: input.quote,
+    startMs: 0,
+    endMs: 0,
+    occurredAt: input.occurredAt,
+  });
+  const seq = nextCareItemSeq(sql);
+  sql.exec(
+    `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
+                             state, source_json, confirmed_at, later_until, revision, updated_at, human_action_seq)
+     VALUES (?, '', ?, ?, NULL, ?, ?, ?, ?, ?, NULL, 1, ?, ?)`,
+    input.factId,
+    input.brandId,
+    input.text,
+    input.occurredAt,
+    input.dealId,
+    BrandFactState.CONFIRMED,
+    sourceJson,
+    input.occurredAt,
+    input.occurredAt,
+    seq,
+  );
+  sql.exec(
+    `INSERT INTO brand_fact_contribution
+       (contribution_id, brand_fact_id, draft_id, deal_id, text, change_kind, source_kind, quote, start_ms, end_ms,
+        occurred_at, fact_seq, auto_state, undone_at, created_at)
+     VALUES (?, ?, '', ?, ?, 'human_edit', 'business_supplement', ?, 0, 0, ?, ?, ?, NULL, ?)`,
+    `supp:${input.factId}:${seq}`,
+    input.factId,
+    input.dealId,
+    input.text,
+    input.quote,
+    input.occurredAt,
+    seq,
+    DraftAutoState.APPLIED,
+    input.occurredAt,
+  );
+}
+
 export interface ApplyCustomerHopesInput {
-  readonly draftId: string;
-  readonly brandId: string;
-  readonly dealId: string | null;
+  readonly draftId: DraftId;
+  readonly brandId: BrandId;
+  readonly dealId: DealId | null;
   readonly startedAt: string;
   readonly createdAt: string;
   readonly hopes: readonly PlanCustomerHope[];
-  readonly newFactIdFor: (draftId: string, index: number) => string;
+  readonly newFactIdFor: (draftId: DraftId, index: number) => string;
 }
 
-/**
- * 寫入會後草稿的客戶希望（票 #539）：
- * - 模型回 matchFactId 且 change 為 same／updated，且目標確實屬於這個 deal → 合併出處、不新建卡片。
- * - 目標不存在、不屬於這個 deal（含跨租戶／幻覺 id）、沒把握或重複配對 → 當新卡片建立。
- * - 舊卡片首次被合併時才把原貌存進 base_*；絕不自動改舊卡片。
- * - 同一個 draftId 重送（contribution_id 已存在）完全冪等。
- */
+/** 寫入會後草稿的客戶希望：合併前先替舊卡補種，之後一律只操作 brand_fact_contribution。 */
 export function applyCustomerHopes(sql: SqlExecutor, input: ApplyCustomerHopesInput): void {
   const usedFactIds = new Set<string>();
   input.hopes.forEach((hope, index) => {
@@ -257,31 +453,13 @@ export function applyCustomerHopes(sql: SqlExecutor, input: ApplyCustomerHopesIn
     if (targetRow !== undefined) {
       const targetId = text(targetRow, "brand_fact_id");
       usedFactIds.add(targetId);
-      const existingContribs = loadCareItemContributions(sql, targetId);
-      // 舊卡（從來沒有 contribution 列）第一次被合併時，快照原貌供復原與比較會議時間。
-      if (existingContribs.length === 0 && maybeText(targetRow, "base_text") === null) {
-        const oldSourceJson = maybeText(targetRow, "source_json");
-        const oldSource = parseBrandFactSourceJson(oldSourceJson);
-        const oldOccurredAt =
-          oldSource?.occurredAt !== undefined
-            ? new Date(Number(oldSource.occurredAt.seconds) * 1_000 + Math.floor(oldSource.occurredAt.nanos / 1_000_000)).toISOString()
-            : text(targetRow, "created_at");
-        sql.exec(
-          `UPDATE brand_fact
-              SET base_text = ?, base_source_json = ?, base_occurred_at = ?
-            WHERE brand_fact_id = ?`,
-          text(targetRow, "text"),
-          oldSourceJson,
-          oldOccurredAt,
-          targetId,
-        );
-      }
+      ensureSeededContribution(sql, targetId);
       const seq = nextCareItemSeq(sql);
       sql.exec(
         `INSERT INTO brand_fact_contribution
-           (contribution_id, brand_fact_id, draft_id, deal_id, text, change_kind, quote, start_ms, end_ms,
+           (contribution_id, brand_fact_id, draft_id, deal_id, text, change_kind, source_kind, quote, start_ms, end_ms,
             occurred_at, fact_seq, auto_state, undone_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, 'meeting', ?, ?, ?, ?, ?, ?, NULL, ?)`,
         contributionId,
         targetId,
         input.draftId,
@@ -301,13 +479,13 @@ export function applyCustomerHopes(sql: SqlExecutor, input: ApplyCustomerHopesIn
     }
 
     const factId = input.newFactIdFor(input.draftId, index);
-    const source = create(BrandFactSourceSchema, {
-      kind: BrandFactSourceKind.MEETING,
+    const sourceJson = careItemSourceToJson({
+      kind: "meeting",
       draftId: input.draftId,
       quote,
-      startMs: BigInt(startMs),
-      endMs: BigInt(endMs),
-      occurredAt: timestampFromDate(new Date(input.startedAt)),
+      startMs,
+      endMs,
+      occurredAt: input.startedAt,
     });
     sql.exec(
       `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
@@ -321,14 +499,14 @@ export function applyCustomerHopes(sql: SqlExecutor, input: ApplyCustomerHopesIn
       input.createdAt,
       input.dealId,
       BrandFactState.CUSTOMER_HOPE,
-      JSON.stringify(toJson(BrandFactSourceSchema, source)),
+      sourceJson,
     );
     const seq = nextCareItemSeq(sql);
     sql.exec(
       `INSERT INTO brand_fact_contribution
-         (contribution_id, brand_fact_id, draft_id, deal_id, text, change_kind, quote, start_ms, end_ms,
+         (contribution_id, brand_fact_id, draft_id, deal_id, text, change_kind, source_kind, quote, start_ms, end_ms,
           occurred_at, fact_seq, auto_state, undone_at, created_at)
-       VALUES (?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, NULL, ?)
+       VALUES (?, ?, ?, ?, ?, 'new', 'meeting', ?, ?, ?, ?, ?, ?, NULL, ?)
        ON CONFLICT (contribution_id) DO NOTHING`,
       contributionId,
       factId,
@@ -350,7 +528,7 @@ export function careItemAutoActions(sql: SqlExecutor, draftId: string): DraftAut
   const list = rows(
     sql,
     `SELECT * FROM brand_fact_contribution
-      WHERE draft_id = ? AND change_kind IN ('same', 'updated')
+      WHERE draft_id = ? AND source_kind = 'meeting' AND change_kind IN ('same', 'updated')
       ORDER BY occurred_at ASC, contribution_id ASC`,
     draftId,
   );
@@ -361,8 +539,7 @@ export function careItemAutoActions(sql: SqlExecutor, draftId: string): DraftAut
     if (factRow !== undefined && maybeText(row, "undone_at") === null) {
       const contrib = rowToContribution(row);
       const contribs = loadCareItemContributions(sql, factId);
-      const base = loadCareItemBase(factRow, contribs);
-      if (canUndoCareItemContribution(base, contrib) === "conflict_human_modified") {
+      if (canUndoCareItemContribution(humanActionSeqOf(factRow), contribs, contrib) === "conflict_human_modified") {
         state = DraftAutoState.KEPT;
       }
     }
@@ -397,14 +574,14 @@ export function undoDraftCareItems(
       ? rows(
           sql,
           `SELECT * FROM brand_fact_contribution
-            WHERE draft_id = ? AND brand_fact_id = ? AND change_kind IN ('same', 'updated')`,
+            WHERE draft_id = ? AND brand_fact_id = ? AND source_kind = 'meeting' AND change_kind IN ('same', 'updated')`,
           draftId,
           itemId,
         )
       : rows(
           sql,
           `SELECT * FROM brand_fact_contribution
-            WHERE draft_id = ? AND change_kind IN ('same', 'updated')`,
+            WHERE draft_id = ? AND source_kind = 'meeting' AND change_kind IN ('same', 'updated')`,
           draftId,
         );
   if (targets.length === 0) {
@@ -418,11 +595,11 @@ export function undoDraftCareItems(
     const contrib = rowToContribution(row);
     const factId = text(row, "brand_fact_id");
     factIds.push(factId);
+    ensureSeededContribution(sql, factId);
     const factRow = rows(sql, "SELECT * FROM brand_fact WHERE brand_fact_id = ?", factId)[0];
     if (factRow === undefined) continue;
     const allContribs = loadCareItemContributions(sql, factId);
-    const base = loadCareItemBase(factRow, allContribs);
-    const decision = canUndoCareItemContribution(base, contrib);
+    const decision = canUndoCareItemContribution(humanActionSeqOf(factRow), allContribs, contrib);
     if (decision === "already_undone") continue;
     if (decision === "conflict_human_modified") {
       kept += 1;
@@ -437,25 +614,14 @@ export function undoDraftCareItems(
     );
     const projected = reprojectBrandFactRow(sql, factId, nowIso, true);
     if (projected !== null && !projected.alive) {
-      const rawState = (factRow as Record<string, unknown>)["state"];
-      const state = rawState === null || rawState === undefined ? BrandFactState.CONFIRMED : Number(rawState);
-      if (state === BrandFactState.CONFIRMED || base.humanEdited) {
-        sql.exec("UPDATE brand_fact SET draft_id = '', source_json = NULL WHERE brand_fact_id = ?", factId);
-      } else {
-        // 原場已刪、唯一撐著這張卡的更新也被復原：不留幽靈卡與失效出處。
-        sql.exec("DELETE FROM brand_fact WHERE brand_fact_id = ?", factId);
-      }
+      sql.exec("DELETE FROM brand_fact WHERE brand_fact_id = ?", factId);
     }
     changed = true;
   }
   return { changed, kept, conflict, factIds };
 }
 
-/**
- * 刪掉某一場草稿時（票 #539）：
- * 移除那一場的出處；如果這張卡片還有別場的非復原出處撐著，卡片留下並重算出處與文字。
- * 回傳必須留下、不能被 DRAFT_ID_TABLES 整張刪掉的 brand_fact_id 集合。
- */
+/** 規則 4：刪掉某一場草稿時，先補種舊卡再刪那一場的列；沒剩下任何有效列就不留在卡片清單。 */
 export function detachDraftFromCareItems(sql: SqlExecutor, draftId: string): Set<string> {
   const affected = new Set<string>();
   for (const row of rows(sql, "SELECT brand_fact_id FROM brand_fact_contribution WHERE draft_id = ?", draftId)) {
@@ -464,21 +630,20 @@ export function detachDraftFromCareItems(sql: SqlExecutor, draftId: string): Set
   for (const row of rows(sql, "SELECT brand_fact_id FROM brand_fact WHERE draft_id = ?", draftId)) {
     affected.add(text(row, "brand_fact_id"));
   }
+  for (const factId of affected) ensureSeededContribution(sql, factId);
   sql.exec("DELETE FROM brand_fact_contribution WHERE draft_id = ?", draftId);
   const kept = new Set<string>();
   const nowIso = new Date().toISOString();
   for (const factId of affected) {
     const factRow = rows(sql, "SELECT * FROM brand_fact WHERE brand_fact_id = ?", factId)[0];
     if (factRow === undefined) continue;
-    const baseSource = parseBrandFactSourceJson(maybeText(factRow, "base_source_json"));
-    if (baseSource?.draftId === draftId) {
-      sql.exec("UPDATE brand_fact SET base_source_json = NULL WHERE brand_fact_id = ?", factId);
-    }
     const remaining = loadCareItemContributions(sql, factId).filter((c) => !c.undone);
-    const isLegacyBaseAlive =
-      maybeText(factRow, "base_text") !== null &&
-      text(factRow, "draft_id") !== draftId;
-    if (remaining.length > 0 || isLegacyBaseAlive) {
+    const remainingMeetings = remaining.filter((c) => c.sourceKind === "meeting");
+    const remainingHuman = remaining.filter((c) => c.sourceKind !== "meeting");
+    const shouldKeep =
+      remainingMeetings.length > 0 ||
+      (remainingHuman.length > 0 && text(factRow, "draft_id") !== draftId);
+    if (shouldKeep) {
       kept.add(factId);
       const projected = reprojectBrandFactRow(sql, factId, nowIso, true);
       if (text(factRow, "draft_id") === draftId) {
@@ -494,15 +659,17 @@ export function detachDraftFromCareItems(sql: SqlExecutor, draftId: string): Set
 }
 
 export interface ReassignDraftCareItemsInput {
-  readonly draftId: string;
-  readonly brandId: string;
-  readonly dealId: string | null;
+  readonly draftId: DraftId;
+  readonly brandId: BrandId;
+  readonly dealId: DealId | null;
 }
 
 /**
- * 改歸某一份草稿（換商機或換品牌）時（票 #539）：
- * - 只有這一場撐著的卡片：整張跟著搬，保留 id、狀態與版本。
- * - 與其他場次共用的卡片：拆出這一場的出處搬到目標，原卡留在原案並重算標題與出處。
+ * 規則 2／4／5：改歸某一份草稿（換商機或換品牌）：
+ * - 目的品牌與商機都沒變 → 什麼都不動、絕不拆卡。
+ * - 舊卡先補種出處列再統一處理。
+ * - 只有這一場撐著的卡 → 整張跟著搬。
+ * - 共用卡片 → 拆出這一場的出處列到目標商機／品牌，原卡留在原案並重算快取。
  */
 export function reassignDraftCareItems(sql: SqlExecutor, input: ReassignDraftCareItemsInput): void {
   const affected = new Set<string>();
@@ -514,19 +681,31 @@ export function reassignDraftCareItems(sql: SqlExecutor, input: ReassignDraftCar
   }
   const nowIso = new Date().toISOString();
   for (const factId of affected) {
+    ensureSeededContribution(sql, factId);
     const factRow = rows(sql, "SELECT * FROM brand_fact WHERE brand_fact_id = ?", factId)[0];
     if (factRow === undefined) continue;
-    const allContribs = rows(sql, "SELECT * FROM brand_fact_contribution WHERE brand_fact_id = ?", factId);
-    const mine = allContribs.filter((row) => text(row, "draft_id") === input.draftId);
-    const others = allContribs.filter((row) => text(row, "draft_id") !== input.draftId && maybeText(row, "undone_at") === null);
-    const baseSource = parseBrandFactSourceJson(maybeText(factRow, "base_source_json"));
-    const otherBaseAlive =
-      maybeText(factRow, "base_text") !== null &&
-      text(factRow, "draft_id") !== input.draftId &&
-      baseSource?.draftId !== input.draftId;
-    const isShared = others.length > 0 || otherBaseAlive;
+    const currentBrand = text(factRow, "brand_id");
+    const currentDeal = maybeText(factRow, "deal_id");
+    // 規則 5：目的品牌與商機都沒變，直接保留原卡不拆卡。
+    if (currentBrand === input.brandId && currentDeal === input.dealId) continue;
 
-    if (!isShared) {
+    const allContribs = loadCareItemContributions(sql, factId);
+    const mine = allContribs.filter((c) => c.sourceKind === "meeting" && c.draftId === input.draftId);
+    if (mine.length === 0) {
+      // 沒有這一場的會議出處（例如純手填待查卡片跟著原本草稿走）。
+      if (text(factRow, "draft_id") === input.draftId) {
+        sql.exec(
+          "UPDATE brand_fact SET brand_id = ?, deal_id = ? WHERE brand_fact_id = ?",
+          input.brandId,
+          input.dealId,
+          factId,
+        );
+      }
+      continue;
+    }
+    const others = allContribs.filter((c) => !c.undone && !(c.sourceKind === "meeting" && c.draftId === input.draftId));
+
+    if (others.length === 0) {
       sql.exec(
         "UPDATE brand_fact SET brand_id = ?, deal_id = ? WHERE brand_fact_id = ?",
         input.brandId,
@@ -542,26 +721,19 @@ export function reassignDraftCareItems(sql: SqlExecutor, input: ReassignDraftCar
       continue;
     }
 
-    // 共用卡片：只拆出這一場的出處到目標商機／品牌，原卡留在原案。
-    mine.forEach((row, index) => {
-      const contribId = text(row, "contribution_id");
-      const undone = maybeText(row, "undone_at") !== null;
-      if (undone) {
-        sql.exec("DELETE FROM brand_fact_contribution WHERE contribution_id = ?", contribId);
+    mine.forEach((contrib, index) => {
+      if (contrib.undone) {
+        sql.exec("DELETE FROM brand_fact_contribution WHERE contribution_id = ?", contrib.contributionId);
         return;
       }
-      const newFactId = `bfact_split_${input.draftId}_${index}_${contribId.replace(/[^A-Za-z0-9_]/g, "_")}`;
-      const quote = text(row, "quote");
-      const startMs = num(row, "start_ms");
-      const endMs = num(row, "end_ms");
-      const occurredAt = text(row, "occurred_at");
-      const source = create(BrandFactSourceSchema, {
-        kind: BrandFactSourceKind.MEETING,
+      const newFactId = `bfact_split_${input.draftId}_${index}_${contrib.contributionId.replace(/[^A-Za-z0-9_]/g, "_")}`;
+      const sourceJson = careItemSourceToJson({
+        kind: "meeting",
         draftId: input.draftId,
-        quote,
-        startMs: BigInt(Math.max(0, startMs)),
-        endMs: BigInt(Math.max(0, endMs)),
-        occurredAt: timestampFromDate(new Date(occurredAt)),
+        quote: contrib.quote,
+        startMs: contrib.startMs,
+        endMs: contrib.endMs,
+        occurredAt: contrib.occurredAt,
       });
       sql.exec(
         `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
@@ -571,11 +743,11 @@ export function reassignDraftCareItems(sql: SqlExecutor, input: ReassignDraftCar
         newFactId,
         input.draftId,
         input.brandId,
-        text(row, "text"),
-        text(row, "created_at"),
+        contrib.text,
+        nowIso,
         input.dealId,
         BrandFactState.CUSTOMER_HOPE,
-        JSON.stringify(toJson(BrandFactSourceSchema, source)),
+        sourceJson,
       );
       sql.exec(
         `UPDATE brand_fact_contribution
@@ -583,13 +755,10 @@ export function reassignDraftCareItems(sql: SqlExecutor, input: ReassignDraftCar
           WHERE contribution_id = ?`,
         newFactId,
         input.dealId,
-        contribId,
+        contrib.contributionId,
       );
     });
 
-    if (baseSource?.draftId === input.draftId) {
-      sql.exec("UPDATE brand_fact SET base_source_json = NULL WHERE brand_fact_id = ?", factId);
-    }
     const projected = reprojectBrandFactRow(sql, factId, nowIso, true);
     if (text(factRow, "draft_id") === input.draftId) {
       sql.exec(

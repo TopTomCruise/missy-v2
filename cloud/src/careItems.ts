@@ -1,9 +1,11 @@
 /**
  * 票 #539：客戶在意的事（brand_fact）純投影與復原判斷。
- * 不碰 SQL 或 protobuf；由會議時間決定最新說法，不看處理先後順序。
+ * 唯一真相是出處列（contributions）：會議一列、使用者手填或改字也一列。
+ * 卡片的字、主要出處、出處清單、還在不在，全部只從出處列算。
  */
 
-export type CareItemChangeKind = "new" | "same" | "updated";
+export type CareItemChangeKind = "new" | "same" | "updated" | "human_edit";
+export type CareItemSourceKind = "meeting" | "business_supplement" | "pending_answer";
 
 export interface CareItemSource {
   readonly kind: "meeting" | "business_supplement";
@@ -19,6 +21,7 @@ export interface CareItemContribution {
   readonly draftId: string;
   readonly text: string;
   readonly changeKind: CareItemChangeKind;
+  readonly sourceKind: CareItemSourceKind;
   readonly quote: string;
   readonly startMs: number;
   readonly endMs: number;
@@ -27,18 +30,7 @@ export interface CareItemContribution {
   readonly undone: boolean;
 }
 
-export interface CareItemBase {
-  readonly text: string;
-  readonly occurredAt: string;
-  readonly source: CareItemSource | null;
-  readonly isLegacy: boolean;
-  readonly humanEdited: boolean;
-  readonly humanEditedSeq: number | null;
-  readonly humanActionSeq: number | null;
-}
-
 export type CareItemContributionState = "applied" | "undone" | "kept" | "superseded";
-
 export type CareItemUndoDecision = "allow" | "already_undone" | "conflict_human_modified";
 
 export interface CareItemProjection {
@@ -47,7 +39,12 @@ export interface CareItemProjection {
   readonly sources: readonly CareItemSource[];
   readonly alive: boolean;
   readonly ownerDraftId: string | null;
+  readonly hasHumanEdit: boolean;
   readonly contributionStates: Readonly<Record<string, CareItemContributionState>>;
+}
+
+function isHumanEdit(item: CareItemContribution): boolean {
+  return item.sourceKind === "pending_answer" || item.sourceKind === "business_supplement";
 }
 
 function compareTimeAsc(
@@ -70,14 +67,15 @@ export function compareCareItemContributions(left: CareItemContribution, right: 
   );
 }
 
-function contributionToSource(contribution: CareItemContribution): CareItemSource {
+function contributionToSource(item: CareItemContribution): CareItemSource | null {
+  if (item.sourceKind === "pending_answer") return null;
   return {
-    kind: "meeting",
-    draftId: contribution.draftId,
-    quote: contribution.quote,
-    startMs: contribution.startMs,
-    endMs: contribution.endMs,
-    occurredAt: contribution.occurredAt,
+    kind: item.sourceKind,
+    draftId: item.sourceKind === "business_supplement" ? "" : item.draftId,
+    quote: item.quote,
+    startMs: item.sourceKind === "business_supplement" ? 0 : item.startMs,
+    endMs: item.sourceKind === "business_supplement" ? 0 : item.endMs,
+    occurredAt: item.occurredAt,
   };
 }
 
@@ -90,71 +88,96 @@ function isSameSource(left: CareItemSource, right: CareItemSource): boolean {
   );
 }
 
+function latestHumanSeq(contributions: readonly CareItemContribution[]): number | null {
+  let latest: number | null = null;
+  for (const item of contributions) {
+    if (item.undone || !isHumanEdit(item)) continue;
+    if (latest === null || item.factSeq > latest) latest = item.factSeq;
+  }
+  return latest;
+}
+
 export function canUndoCareItemContribution(
-  base: CareItemBase,
-  contribution: CareItemContribution,
+  humanActionSeq: number | null,
+  contributions: readonly CareItemContribution[],
+  target: CareItemContribution,
 ): CareItemUndoDecision {
-  if (contribution.undone) return "already_undone";
-  if (base.humanActionSeq !== null && base.humanActionSeq > contribution.factSeq) {
+  if (target.undone) return "already_undone";
+  if (humanActionSeq !== null && humanActionSeq > target.factSeq) {
+    return "conflict_human_modified";
+  }
+  const lastHuman = latestHumanSeq(contributions);
+  if (lastHuman !== null && lastHuman > target.factSeq) {
     return "conflict_human_modified";
   }
   return "allow";
 }
 
 /**
- * 由基底與所有出處投影出目前該顯示的文字、出處清單與每筆貢獻的狀態。
- * - 使用者改過字（humanEdited）：文字永遠鎖住，只附加新出處。
- * - 舊卡片（isLegacy）：沒有新會議更新時一字不動；有更新且會議時間較新才換字；換說法（same）維持原標題。
- * - 新卡片：依會議時間排序，最早的設初始標題，較晚的 updated/new 覆寫標題，same 保留原標題。
+ * 單一真相投影：全部只從出處列算，不讀快取欄位。
+ * - 沒有任何有效出處列 → alive = false，不顯示、不回傳失效出處。
+ * - 有使用者列（pending_answer / business_supplement）→ 文字鎖住為最新使用者列，會議列只補出處。
+ * - 只有會議列 → 依會議時間排序，最早設初始標題，較晚 updated 覆寫，same 保留原標題（正逆序收斂一致）。
  */
 export function projectCareItem(
-  base: CareItemBase,
   contributions: readonly CareItemContribution[],
+  humanActionSeq: number | null = null,
 ): CareItemProjection {
   const active = contributions.filter((item) => !item.undone).slice().sort(compareCareItemContributions);
+  const contributionStates: Record<string, CareItemContributionState> = {};
 
-  let text = base.text;
-  if (!base.humanEdited) {
-    if (base.isLegacy) {
-      let titleAt = base.occurredAt;
-      let titleDraft = base.source?.draftId ?? "";
-      for (const item of active) {
-        if (item.changeKind === "updated") {
-          const cmp = compareTimeAsc(
-            { occurredAt: item.occurredAt, draftId: item.draftId, id: item.contributionId },
-            { occurredAt: titleAt, draftId: titleDraft, id: "" },
-          );
-          if (cmp >= 0) {
-            text = item.text;
-            titleAt = item.occurredAt;
-            titleDraft = item.draftId;
-          }
-        }
-      }
-    } else if (active.length > 0) {
-      text = active[0]!.text;
-      let sawUpdated = active[0]!.changeKind === "updated";
-      for (const item of active.slice(1)) {
-        if (item.changeKind === "updated") {
-          text = item.text;
-          sawUpdated = true;
-        } else if (sawUpdated && item.changeKind === "new") {
-          text = item.text;
-        }
+  if (active.length === 0) {
+    for (const item of contributions) {
+      if (item.undone) contributionStates[item.contributionId] = "undone";
+    }
+    return {
+      text: "",
+      primarySource: null,
+      sources: [],
+      alive: false,
+      ownerDraftId: null,
+      hasHumanEdit: false,
+      contributionStates,
+    };
+  }
+
+  const humanEdits = active.filter(isHumanEdit).sort((left, right) =>
+    (left.factSeq - right.factSeq) || compareCareItemContributions(left, right),
+  );
+  const meetings = active.filter((item) => item.sourceKind === "meeting");
+  const hasHumanEdit = humanEdits.length > 0;
+  const latestHuman = humanEdits.at(-1);
+
+  let text: string;
+  if (latestHuman !== undefined) {
+    text = latestHuman.text;
+  } else {
+    text = meetings[0]!.text;
+    let sawUpdated = meetings[0]!.changeKind === "updated";
+    for (const item of meetings.slice(1)) {
+      if (item.changeKind === "updated") {
+        text = item.text;
+        sawUpdated = true;
+      } else if (sawUpdated && item.changeKind === "new") {
+        text = item.text;
       }
     }
   }
 
   const sourcesDesc: CareItemSource[] = [];
   for (const item of active.slice().reverse()) {
+    // 使用者後續以待查補答取代業務補充時，舊的業務補充不再冒充主要出處。
+    if (
+      latestHuman?.sourceKind === "pending_answer" &&
+      item.sourceKind === "business_supplement" &&
+      item.factSeq < latestHuman.factSeq
+    ) {
+      continue;
+    }
     const source = contributionToSource(item);
+    if (source === null) continue;
     if (!sourcesDesc.some((existing) => isSameSource(existing, source))) {
       sourcesDesc.push(source);
-    }
-  }
-  if ((base.isLegacy || base.humanEdited) && base.source !== null) {
-    if (!sourcesDesc.some((existing) => isSameSource(existing, base.source!))) {
-      sourcesDesc.push(base.source);
     }
   }
   sourcesDesc.sort((left, right) =>
@@ -164,29 +187,29 @@ export function projectCareItem(
     ),
   );
 
-  const ownerDraftId = active.at(-1)?.draftId ?? (base.source?.kind === "meeting" && base.source.draftId !== "" ? base.source.draftId : null);
-  const alive = active.length > 0 || base.isLegacy || base.humanEdited;
+  const primarySource: CareItemSource | null =
+    latestHuman?.sourceKind === "business_supplement"
+      ? contributionToSource(latestHuman)
+      : (sourcesDesc[0] ?? null);
 
-  const latestActive = active.at(-1);
-  const contributionStates: Record<string, CareItemContributionState> = {};
+  const latestMeeting = meetings.at(-1);
+  const lastHumanSeq = latestHuman?.factSeq ?? null;
   for (const item of contributions) {
     if (item.undone) {
       contributionStates[item.contributionId] = "undone";
-    } else if (base.humanActionSeq !== null && base.humanActionSeq > item.factSeq) {
+    } else if (
+      item.sourceKind === "meeting" &&
+      ((humanActionSeq !== null && humanActionSeq > item.factSeq) ||
+        (lastHumanSeq !== null && lastHumanSeq > item.factSeq))
+    ) {
       contributionStates[item.contributionId] = "kept";
-    } else if (latestActive?.contributionId === item.contributionId || item.changeKind === "same") {
+    } else if (latestMeeting?.contributionId === item.contributionId || item.changeKind === "same" || isHumanEdit(item)) {
       contributionStates[item.contributionId] = "applied";
     } else {
       contributionStates[item.contributionId] = "superseded";
     }
   }
 
-  const primarySource: CareItemSource | null =
-    base.humanEdited && base.source?.kind === "business_supplement"
-      ? base.source
-      : !alive
-        ? null
-        : (sourcesDesc[0] ?? (base.isLegacy ? base.source : null));
-
-  return { text, primarySource, sources: alive ? sourcesDesc : [], alive, ownerDraftId, contributionStates };
+  const ownerDraftId = latestMeeting !== undefined && latestMeeting.draftId !== "" ? latestMeeting.draftId : null;
+  return { text, primarySource, sources: sourcesDesc, alive: true, ownerDraftId, hasHumanEdit, contributionStates };
 }

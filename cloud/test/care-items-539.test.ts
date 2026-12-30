@@ -372,12 +372,20 @@ describe("客戶在意的事：短標題、合併、復原、刪除與完整原�
     await runInDurableObject(stub, (_instance, state) => {
       const sql = state.storage.sql as unknown as SqlExecutor;
       sql.exec(
-        `UPDATE brand_fact
-            SET text = ?, source_json = ?, human_edited_seq = 50, human_edited_at = ?, human_action_seq = 50, revision = revision + 1
-          WHERE brand_fact_id = ?`,
+        `INSERT INTO brand_fact_contribution
+           (contribution_id, brand_fact_id, draft_id, deal_id, text, change_kind, source_kind, quote, start_ms, end_ms,
+            occurred_at, fact_seq, auto_state, undone_at, created_at)
+         VALUES (?, ?, '', ?, ?, 'human_edit', 'business_supplement', ?, 0, 0, ?, 50, 1, NULL, ?)`,
+        `supp:${factId}:50`,
+        factId,
+        deal.dealId,
         "林經理親口改為先上兩店",
-        JSON.stringify({ kind: "BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT", quote: "先上兩店", occurredAt: "2026-12-20T05:00:00Z" }),
+        "先上兩店",
         "2026-12-20T05:00:00.000Z",
+        "2026-12-20T05:00:00.000Z",
+      );
+      sql.exec(
+        "UPDATE brand_fact SET human_action_seq = 50, revision = revision + 1 WHERE brand_fact_id = ?",
         factId,
       );
     });
@@ -581,5 +589,76 @@ describe("PR #572 高風險退修案例（票 #539）", () => {
     expect(facts).toHaveLength(1);
     expect(facts[0]?.text).toBe("六店上線");
     expect(facts[0]?.sources?.map((s) => s.quote)).toEqual(["六店上線", "四店上線", "三店上線", "五店上線"]);
+  });
+
+  async function reviewAssign(ctx: Awaited<ReturnType<typeof reviewPair>>, d: DraftJson, dealId: string) {
+    const moved = await call<{ receipt: { status: string } }>(ctx.app, "POST", "/v1/drafts/" + d.draftId + "/assignments", {
+      token: ctx.token,
+      json: {
+        mutation: { workspaceId: ctx.workspace, clientMutationId: "cm_confirm_review", entityId: d.draftId, baseRevision: d.revision },
+        target: "DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL",
+        dealId,
+      },
+    });
+    expect(moved.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+  }
+
+  it("確認原本的商機應保留合併結果", async () => {
+    const ctx = await reviewPair();
+    await reviewAssign(ctx, ctx.b, ctx.deal.dealId);
+    expect((await ctx.read()).map((f) => [f.text, f.sources?.length])).toEqual([["三店上線", 2]]);
+  });
+
+  it("改歸升級前原場要在新案看得到原場", async () => {
+    const ctx = await reviewPair(true);
+    const other = await createDeal(ctx.app, ctx.token, ctx.workspace, "cm_rev_other", "新案");
+    await reviewAssign(ctx, ctx.a, other.dealId);
+    expect((await ctx.read(other.dealId)).map((f) => [f.text, f.source?.quote])).toEqual([["五店上線", "五店上線"]]);
+  });
+
+  it("舊卡刪原場再復原不得復活已刪標題", async () => {
+    const { app, token, workspace, remove, read, b, id } = await reviewPair(true);
+    await remove(1);
+    const result = await undoCareItem(app, token, workspace, b.draftId, b.revision, id, "cm_review_undo");
+    expect(["RECEIPT_STATUS_APPLIED", "RECEIPT_STATUS_CONFLICT"]).toContain(result.body.receipt.status);
+    expect((await read()).map((f) => f.text)).not.toContain("五店上線");
+  });
+
+  it.each(["舊卡", "復原", "刪除"])("手填答案 %s 合併保字且移除失效出處", async (mode) => {
+    const { app, token, workspace, read, a, meeting } = await reviewPair();
+    const p = a.pending.find((x) => x.questionKey === "quant_target")!;
+    const answer = await call(app, "POST", "/v1/pending/" + p.pendingId + "/answers", {
+      token,
+      json: {
+        mutation: { workspaceId: workspace, clientMutationId: "cm_rev_answer", entityId: p.pendingId, baseRevision: p.revision },
+        pendingId: p.pendingId,
+        kind: "PENDING_ANSWER_KIND_TEXT",
+        text: "去化目標兩成",
+      },
+    });
+    expect(answer.status).toBe(200);
+    const id = (await read()).find((f) => f.text === "去化目標兩成")!.brandFactId;
+    if (mode === "舊卡") {
+      const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+      await runInDurableObject(stub, (_, state) => {
+        state.storage.sql.exec("DELETE FROM brand_fact_contribution WHERE brand_fact_id=?", id);
+        state.storage.sql.exec("UPDATE brand_fact SET human_action_seq=NULL WHERE brand_fact_id=?", id);
+      });
+    }
+    const c = await meeting(3, "去化目標三成", id);
+    expect((await read()).find((f) => f.brandFactId === id)?.text).toBe("去化目標兩成");
+    if (mode === "刪除") {
+      const entityId = "rec_review_3";
+      const res = await call(app, "POST", "/v1/recordings/" + entityId + "/private-deletion", {
+        token,
+        json: { mutation: { workspaceId: workspace, clientMutationId: "cm_del_merge", entityId, baseRevision: "0" } },
+      });
+      expect(res.status).toBe(200);
+    } else {
+      const result = await undoCareItem(app, token, workspace, c.draftId, c.revision, id, "cm_answer_undo");
+      expect(result.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    }
+    const fact = (await read()).find((f) => f.brandFactId === id)!;
+    expect([fact.source?.quote, fact.sources ?? []]).toEqual([undefined, []]);
   });
 });

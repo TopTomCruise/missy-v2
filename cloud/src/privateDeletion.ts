@@ -165,6 +165,9 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: Dele
   for (const [table, decision] of Object.entries(DRAFT_ID_TABLES)) {
     if (decision === "delete") sql.exec(`DELETE FROM ${table} WHERE draft_id = ?`, draftId);
   }
+  for (const factId of factIds) {
+    sql.exec("DELETE FROM brand_fact_contribution WHERE brand_fact_id = ?", factId);
+  }
 
   pruneDealUpdates(sql, deletedIds);
   forgetBrandBrief(sql, brandId, String(draft["created_at"])); // 「今天先追」的理由可能寫到這場的事

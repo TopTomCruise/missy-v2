@@ -25,7 +25,7 @@ import {
   type SuggestedCounterpart,
 } from "../../contract/gen/ts/missy/v2/draft_pb.js";
 import { assignDraftTodoDealResult, AssignDraftTodoDealSchema, autoAddTodosOnAssign, createTodoAutoPlan, draftAutoAssignmentStateMessage, undoDraftAutoActionsResult, UndoDraftAutoActionsSchema } from "./draftAutoActions";
-import { applyCustomerHopes, buildBrandFactMessage, nextCareItemSeq, reassignDraftCareItems } from "./careItemSql";
+import { applyCustomerHopes, buildBrandFactMessage, nextCareItemSeq, reassignDraftCareItems, recordHumanAddedFact, recordHumanPendingAnswer, recordHumanSupplementEdit } from "./careItemSql";
 import { insertTodoRow, todoCardMessage, type InsertTodoInput } from "./workspaceTodos";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import {
@@ -1318,38 +1318,24 @@ export class WorkspaceDO extends DurableObject<Env> {
         for (const change of decision.changes) {
           switch (change.kind) {
             case "add_fact":
-              this.sql().exec(
-                `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
-                                         state, source_json, confirmed_at, later_until, revision, updated_at)
-                 VALUES (?, '', ?, ?, NULL, ?, ?, ?, ?, ?, NULL, 1, ?)`,
-                change.factId,
-                change.brandId,
-                change.text,
-                change.occurredAt,
-                change.dealId,
-                BrandFactState.CONFIRMED,
-                this.businessSupplementSourceJson(change.quote, change.occurredAt),
-                change.occurredAt,
-                change.occurredAt,
-              );
+              recordHumanAddedFact(this.sql(), {
+                factId: change.factId,
+                brandId: BrandId.trust(change.brandId),
+                dealId: DealId.trust(change.dealId),
+                text: change.text,
+                quote: change.quote,
+                occurredAt: change.occurredAt,
+              });
               break;
             case "replace_fact": {
-              const editSeq = nextCareItemSeq(this.sql());
-              const updated = this.sql().exec(
-                `UPDATE brand_fact
-                    SET text = ?, source_json = ?, later_until = NULL, revision = revision + 1, updated_at = ?,
-                        human_edited_seq = ?, human_edited_at = ?, human_action_seq = ?
-                  WHERE brand_fact_id = ? AND deal_id = ?`,
-                change.text,
-                this.businessSupplementSourceJson(change.quote, change.occurredAt),
-                change.occurredAt,
-                editSeq,
-                change.occurredAt,
-                editSeq,
-                change.factId,
+              const updated = recordHumanSupplementEdit(this.sql(), {
+                factId: change.factId,
                 dealId,
-              );
-              if (updated.rowsWritten !== 1) throw new Error("取代案情時目標已不在這個商機");
+                text: change.text,
+                quote: change.quote,
+                occurredAt: change.occurredAt,
+              });
+              if (!updated) throw new Error("取代案情時目標已不在這個商機");
               break;
             }
             case "close_todo": {
@@ -2066,7 +2052,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       });
       // 客戶希望（票 #539）：合併／更新由模型判斷，狀態、來源與復原由雲端決定。
       applyCustomerHopes(this.sql(), {
-        draftId, brandId: brand.brandId, dealId: guess, startedAt: input.startedAt, createdAt,
+        draftId, brandId: brand.brandId, dealId: guess === null ? null : DealId.trust(guess), startedAt: input.startedAt, createdAt,
         hopes: input.plan.customerHopes, newFactIdFor: (_id, index) => customerHopeFactIdFor(draftId, index),
       });
     });
@@ -2229,31 +2215,16 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 新事實跟著這一場的案子走；未歸案的草稿留空，之後歸案時一起搬。
     const dealId = maybeText(draftRow, "deal_id");
     const factId = brandFactIdFor(pendingId);
-    const answerSeq = nextCareItemSeq(this.sql());
-    this.sql().exec(
-      `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
-                                 state, source_json, confirmed_at, later_until, revision, updated_at,
-                                 human_edited_seq, human_edited_at, human_action_seq)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1, ?, ?, ?, ?)
-       ON CONFLICT (brand_fact_id) DO UPDATE SET text = excluded.text,
-         state = excluded.state, source_json = NULL, confirmed_at = excluded.confirmed_at,
-         later_until = NULL, revision = brand_fact.revision + 1, updated_at = excluded.updated_at,
-         human_edited_seq = excluded.human_edited_seq, human_edited_at = excluded.human_edited_at,
-         human_action_seq = excluded.human_action_seq`,
+    const dealIdTyped = dealId === null ? null : DealId.trust(dealId);
+    recordHumanPendingAnswer(this.sql(), {
       factId,
-      text(row, "draft_id"),
+      draftId: DraftId.trust(text(row, "draft_id")),
       brandId,
-      answerText,
+      dealId: dealIdTyped,
       pendingId,
+      text: answerText,
       createdAt,
-      dealId,
-      BrandFactState.CONFIRMED,
-      createdAt,
-      createdAt,
-      answerSeq,
-      createdAt,
-      answerSeq,
-    );
+    });
     this.sql().exec(
       "UPDATE pending SET status = ?, brand_fact_id = ?, answered_with = ?, revision = ? WHERE pending_id = ?",
       PendingStatus.ANSWERED,
@@ -3184,7 +3155,9 @@ export class WorkspaceDO extends DurableObject<Env> {
           draftId,
         );
         this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ? AND deal_follows_draft = 1", restoreDeal.dealId, draftId);
-        reassignDraftCareItems(this.sql(), { draftId, brandId: brand.brandId, dealId: restoreDeal.dealId });
+        if (brandChanged || restoreDeal.dealId !== previousDealId) {
+          reassignDraftCareItems(this.sql(), { draftId, brandId: brand.brandId, dealId: restoreDeal.dealId });
+        }
       } else if (brandChanged) {
         // 案子不屬於新品牌：一起退回未歸；只搬草稿會在原案留下殘影。
         this.sql().exec(
@@ -3772,7 +3745,9 @@ export class WorkspaceDO extends DurableObject<Env> {
       moveDraftProgress(this.sql(), draftId, currentDeal, deal.dealId);
       moveDraftStage(this.sql(), draftId, currentDeal, deal.dealId);
       this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ? AND deal_follows_draft = 1", deal.dealId, draftId);
-      reassignDraftCareItems(this.sql(), { draftId, brandId: deal.brandId, dealId: deal.dealId });
+      if (currentDeal !== deal.dealId || brandId !== deal.brandId) {
+        reassignDraftCareItems(this.sql(), { draftId, brandId: deal.brandId, dealId: deal.dealId });
+      }
       if (num(draftRow, "auto_assignment_state") === 1) this.sql().exec("UPDATE draft SET auto_assignment_state = 3 WHERE draft_id = ?", draftId);
       if (num(draftRow, "auto_actions_enabled") === 1 && num(draftRow, "assignment_status") === DraftAssignmentStatus.UNASSIGNED) autoAddTodosOnAssign(this.sql(), draftId, deal.dealId);
       return this.saveReceipt("draft_assign", mutation, this.dealMutationResult(this.appliedReceipt(mutation, nextRevision), deal));

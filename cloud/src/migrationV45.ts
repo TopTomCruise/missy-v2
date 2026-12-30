@@ -1,8 +1,9 @@
 import type { MigrationStep } from "./migrations";
 
 /**
- * 票 #539：客戶在意的事（brand_fact）多場會議出處、短標題更新與復原。
- * 舊資料一列都不動（字和張數不自動改）；第一次有新會議合併到舊卡時，才把原貌快照進 base_*。
+ * 票 #539：客戶在意的事（brand_fact）以出處列（brand_fact_contribution）為唯一真相。
+ * 每一份內容來源（會議、業務補充、待查填答）都是一列；brand_fact.text 與 source_json 只是快取。
+ * 升級時不動任何舊資料；舊卡第一次被寫入時才補成一列出處。
  * （編號先用 45；41～44 已分給別張。）
  */
 export const V45: readonly MigrationStep[] = [
@@ -13,6 +14,7 @@ export const V45: readonly MigrationStep[] = [
      deal_id TEXT,
      text TEXT NOT NULL,
      change_kind TEXT NOT NULL,
+     source_kind TEXT NOT NULL DEFAULT 'meeting',
      quote TEXT NOT NULL DEFAULT '',
      start_ms INTEGER NOT NULL DEFAULT 0,
      end_ms INTEGER NOT NULL DEFAULT 0,
@@ -24,10 +26,5 @@ export const V45: readonly MigrationStep[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS brand_fact_contribution_fact ON brand_fact_contribution (brand_fact_id)`,
   `CREATE INDEX IF NOT EXISTS brand_fact_contribution_draft ON brand_fact_contribution (draft_id)`,
-  { addColumn: ["brand_fact", "base_text"], sql: "ALTER TABLE brand_fact ADD COLUMN base_text TEXT" },
-  { addColumn: ["brand_fact", "base_source_json"], sql: "ALTER TABLE brand_fact ADD COLUMN base_source_json TEXT" },
-  { addColumn: ["brand_fact", "base_occurred_at"], sql: "ALTER TABLE brand_fact ADD COLUMN base_occurred_at TEXT" },
-  { addColumn: ["brand_fact", "human_edited_seq"], sql: "ALTER TABLE brand_fact ADD COLUMN human_edited_seq INTEGER" },
-  { addColumn: ["brand_fact", "human_edited_at"], sql: "ALTER TABLE brand_fact ADD COLUMN human_edited_at TEXT" },
   { addColumn: ["brand_fact", "human_action_seq"], sql: "ALTER TABLE brand_fact ADD COLUMN human_action_seq INTEGER" },
 ];
