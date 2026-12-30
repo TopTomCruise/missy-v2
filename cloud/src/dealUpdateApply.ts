@@ -31,6 +31,8 @@ export interface ApplyFactSnapshot {
   readonly confirmedAt: string | null;
   readonly laterUntil: string | null;
   readonly sourceJson: string | null;
+  /** 這份內容來自哪幾場；刪掉其中一場時整份快照要拿掉。票 #539 前存的沒有這欄，只看 draftId。 */
+  readonly fromDraftIds?: readonly string[];
 }
 
 export interface ApplyTodoSnapshot {
@@ -483,7 +485,8 @@ function isFactSnapshot(value: unknown): value is ApplyFactSnapshot {
     (value["updatedAt"] === null || typeof value["updatedAt"] === "string") &&
     (value["confirmedAt"] === null || typeof value["confirmedAt"] === "string") &&
     (value["laterUntil"] === null || typeof value["laterUntil"] === "string") &&
-    (value["sourceJson"] === null || typeof value["sourceJson"] === "string")
+    (value["sourceJson"] === null || typeof value["sourceJson"] === "string") &&
+    (value["fromDraftIds"] === undefined || Array.isArray(value["fromDraftIds"]))
   );
 }
 

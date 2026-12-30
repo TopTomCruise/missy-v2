@@ -198,8 +198,9 @@ describe("第二場會議接續同一案（票 #59）", () => {
 
     expect(seen).toHaveLength(1);
     const contextA = seen[0]?.deals?.find((deal) => deal.dealId === dealA.dealId);
-    // 最新在前；已確認與客戶希望分得開（三店是希望，不是確認）。
-    expect(contextA?.facts).toEqual([
+    // 最新在前；已確認與客戶希望分得開（三店是希望，不是確認），且附 factId 供 #539 判斷同件。
+    expect(contextA?.facts?.every((item) => typeof item.factId === "string" && item.factId.length > 0)).toBe(true);
+    expect(contextA?.facts?.map(({ text, state }) => ({ text, state }))).toEqual([
       { text: PAUSED, state: "confirmed" },
       { text: FIVE_STORES, state: "confirmed" },
       { text: THREE_STORES, state: "customer_hope" },
@@ -253,7 +254,9 @@ describe("第二場會議接續同一案（票 #59）", () => {
     const nextMeeting = appWithPlan(secondMeetingPlan(dealA.dealId), seen);
     await createDraft(nextMeeting, token, "rec_ctx_after_stale", BRAND_QINGHE);
     const contextA = seen[0]?.deals?.find((deal) => deal.dealId === dealA.dealId);
-    expect(contextA?.facts).toEqual(expect.arrayContaining([{ text: "五店同月", state: "confirmed" }]));
+    expect(contextA?.facts?.map(({ text, state }) => ({ text, state }))).toEqual(
+      expect.arrayContaining([{ text: "五店同月", state: "confirmed" }]),
+    );
     expect(contextA?.facts?.some((item) => item.text === "三店同月")).toBe(false);
   });
 
@@ -306,7 +309,7 @@ describe("第二場會議接續同一案（票 #59）", () => {
     await createDraft(nextMeeting, token, "rec_ctx_after_promote", BRAND_QINGHE);
     const contextA = seen[0]?.deals?.find((deal) => deal.dealId === dealA.dealId);
     // 希望轉確認後以確認時間排到最新，不再停在原本建立的舊位置。
-    expect(contextA?.facts).toEqual([
+    expect(contextA?.facts?.map(({ text, state }) => ({ text, state }))).toEqual([
       { text: THREE_STORES, state: "confirmed" },
       { text: PAUSED, state: "confirmed" },
       { text: FIVE_STORES, state: "confirmed" },
@@ -367,7 +370,7 @@ describe("第二場會議接續同一案（票 #59）", () => {
     const draft = await createDraft(app, token, "rec_ctx_no_brand", "");
 
     expect(seen[0]?.deals?.map((deal) => deal.dealId)).toEqual([dealA.dealId, dealB.dealId]);
-    expect(seen[0]?.deals?.find((deal) => deal.dealId === dealA.dealId)?.facts).toEqual([
+    expect(seen[0]?.deals?.find((deal) => deal.dealId === dealA.dealId)?.facts?.map(({ text, state }) => ({ text, state }))).toEqual([
       { text: PAUSED, state: "confirmed" },
       { text: FIVE_STORES, state: "confirmed" },
       { text: THREE_STORES, state: "customer_hope" },
@@ -430,7 +433,7 @@ describe("答案更新與排序（票 #59 回歸）", () => {
       expect(second.dealId).toBe(deal.dealId);
       expect(seen).toHaveLength(1);
       const context = seen[0]?.deals?.find((candidate) => candidate.dealId === deal.dealId);
-      expect(context?.facts).toEqual(
+      expect(context?.facts?.map(({ text, state }) => ({ text, state }))).toEqual(
         [PAUSED, FIVE_STORES, ...DETAILS.slice(1).reverse()].map((text) => ({ text, state: "confirmed" })),
       );
     });
@@ -466,7 +469,7 @@ describe("答案更新與排序（票 #59 回歸）", () => {
       expect(second.dealId).toBe(deal.dealId);
       expect(seen).toHaveLength(1);
       const context = seen[0]?.deals?.find((candidate) => candidate.dealId === deal.dealId);
-      expect(context?.facts).toEqual([
+      expect(context?.facts?.map(({ text, state }) => ({ text, state }))).toEqual([
         { text: PAUSED, state: "confirmed" },
         { text: FIVE_STORES, state: "confirmed" },
         { text: FOUR_STORES, state: "confirmed" },
@@ -552,7 +555,7 @@ describe("更新狀況套用後的下一場草稿（票 #223）", () => {
     await createDraft(next, token, "rec_ctx_apply_next", BRAND_QINGHE);
     const contextA = seen[0]?.deals?.find((deal) => deal.dealId === dealA.dealId);
     const contextB = seen[0]?.deals?.find((deal) => deal.dealId === dealB.dealId);
-    expect(contextA?.facts).toContainEqual({ text: "本季先暫緩", state: "confirmed" });
+    expect(contextA?.facts?.map(({ text, state }) => ({ text, state }))).toContainEqual({ text: "本季先暫緩", state: "confirmed" });
     expect(contextA?.facts?.some((fact) => fact.text === "錯案機密內容")).toBe(false);
     expect(contextB?.facts?.some((fact) => fact.text === "本季先暫緩")).toBe(false);
     expect(contextB?.facts?.some((fact) => fact.text === "錯案機密內容")).toBe(true);
@@ -598,7 +601,7 @@ describe("更新狀況套用後的下一場草稿（票 #223）", () => {
     await createDraft(next, token, "rec_ctx_apply_old_next", BRAND_QINGHE);
     const context = seen[0]?.deals?.find((candidate) => candidate.dealId === deal.dealId);
     expect(context?.facts).toHaveLength(10);
-    expect(context?.facts?.[0]).toEqual({ text: "最新取代內容", state: "customer_hope" });
+    expect(context?.facts?.[0]).toMatchObject({ text: "最新取代內容", state: "customer_hope" });
     expect(context?.facts?.some((fact) => fact.text === "舊事實0")).toBe(false);
   });
 
@@ -658,7 +661,7 @@ describe("更新狀況套用後的下一場草稿（票 #223）", () => {
     const next = appWithPlan(secondMeetingPlan(deal.dealId), seen);
     await createDraft(next, token, "rec_ctx_reanswer_next", BRAND_QINGHE);
     const context = seen[0]?.deals?.find((candidate) => candidate.dealId === deal.dealId);
-    expect(context?.facts).toEqual([
+    expect(context?.facts?.map(({ text, state }) => ({ text, state }))).toEqual([
       { text: "補答後的最新內容", state: "confirmed" },
       { text: "後來的新事實", state: "confirmed" },
     ]);

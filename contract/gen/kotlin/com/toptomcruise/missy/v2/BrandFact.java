@@ -43,6 +43,7 @@ private static final long serialVersionUID = 0L;
     pendingId_ = "";
     dealId_ = "";
     state_ = 0;
+    sources_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -462,6 +463,67 @@ private static final long serialVersionUID = 0L;
     return revision_;
   }
 
+  public static final int SOURCES_FIELD_NUMBER = 13;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.BrandFactSource> sources_;
+  /**
+   * <pre>
+   * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.BrandFactSource> getSourcesList() {
+    return sources_;
+  }
+  /**
+   * <pre>
+   * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.BrandFactSourceOrBuilder> 
+      getSourcesOrBuilderList() {
+    return sources_;
+  }
+  /**
+   * <pre>
+   * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+   */
+  @java.lang.Override
+  public int getSourcesCount() {
+    return sources_.size();
+  }
+  /**
+   * <pre>
+   * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.BrandFactSource getSources(int index) {
+    return sources_.get(index);
+  }
+  /**
+   * <pre>
+   * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.BrandFactSourceOrBuilder getSourcesOrBuilder(
+      int index) {
+    return sources_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -511,6 +573,9 @@ private static final long serialVersionUID = 0L;
     }
     if (revision_ != 0L) {
       output.writeInt64(12, revision_);
+    }
+    for (int i = 0; i < sources_.size(); i++) {
+      output.writeMessage(13, sources_.get(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -563,6 +628,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeInt64Size(12, revision_);
     }
+    for (int i = 0; i < sources_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(13, sources_.get(i));
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -613,6 +682,8 @@ private static final long serialVersionUID = 0L;
     }
     if (getRevision()
         != other.getRevision()) return false;
+    if (!getSourcesList()
+        .equals(other.getSourcesList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -657,6 +728,10 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + REVISION_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
         getRevision());
+    if (getSourcesCount() > 0) {
+      hash = (37 * hash) + SOURCES_FIELD_NUMBER;
+      hash = (53 * hash) + getSourcesList().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -799,6 +874,7 @@ private static final long serialVersionUID = 0L;
         internalGetSourceFieldBuilder();
         internalGetConfirmedAtFieldBuilder();
         internalGetLaterUntilFieldBuilder();
+        internalGetSourcesFieldBuilder();
       }
     }
     @java.lang.Override
@@ -833,6 +909,13 @@ private static final long serialVersionUID = 0L;
         laterUntilBuilder_ = null;
       }
       revision_ = 0L;
+      if (sourcesBuilder_ == null) {
+        sources_ = java.util.Collections.emptyList();
+      } else {
+        sources_ = null;
+        sourcesBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00001000);
       return this;
     }
 
@@ -859,9 +942,22 @@ private static final long serialVersionUID = 0L;
     @java.lang.Override
     public com.toptomcruise.missy.v2.BrandFact buildPartial() {
       com.toptomcruise.missy.v2.BrandFact result = new com.toptomcruise.missy.v2.BrandFact(this);
+      buildPartialRepeatedFields(result);
       if (bitField0_ != 0) { buildPartial0(result); }
       onBuilt();
       return result;
+    }
+
+    private void buildPartialRepeatedFields(com.toptomcruise.missy.v2.BrandFact result) {
+      if (sourcesBuilder_ == null) {
+        if (((bitField0_ & 0x00001000) != 0)) {
+          sources_ = java.util.Collections.unmodifiableList(sources_);
+          bitField0_ = (bitField0_ & ~0x00001000);
+        }
+        result.sources_ = sources_;
+      } else {
+        result.sources_ = sourcesBuilder_.build();
+      }
     }
 
     private void buildPartial0(com.toptomcruise.missy.v2.BrandFact result) {
@@ -978,6 +1074,32 @@ private static final long serialVersionUID = 0L;
       if (other.getRevision() != 0L) {
         setRevision(other.getRevision());
       }
+      if (sourcesBuilder_ == null) {
+        if (!other.sources_.isEmpty()) {
+          if (sources_.isEmpty()) {
+            sources_ = other.sources_;
+            bitField0_ = (bitField0_ & ~0x00001000);
+          } else {
+            ensureSourcesIsMutable();
+            sources_.addAll(other.sources_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.sources_.isEmpty()) {
+          if (sourcesBuilder_.isEmpty()) {
+            sourcesBuilder_.dispose();
+            sourcesBuilder_ = null;
+            sources_ = other.sources_;
+            bitField0_ = (bitField0_ & ~0x00001000);
+            sourcesBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetSourcesFieldBuilder() : null;
+          } else {
+            sourcesBuilder_.addAllMessages(other.sources_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -1072,6 +1194,19 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000800;
               break;
             } // case 96
+            case 106: {
+              com.toptomcruise.missy.v2.BrandFactSource m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.BrandFactSource.parser(),
+                      extensionRegistry);
+              if (sourcesBuilder_ == null) {
+                ensureSourcesIsMutable();
+                sources_.add(m);
+              } else {
+                sourcesBuilder_.addMessage(m);
+              }
+              break;
+            } // case 106
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2190,6 +2325,318 @@ private static final long serialVersionUID = 0L;
       revision_ = 0L;
       onChanged();
       return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.BrandFactSource> sources_ =
+      java.util.Collections.emptyList();
+    private void ensureSourcesIsMutable() {
+      if (!((bitField0_ & 0x00001000) != 0)) {
+        sources_ = new java.util.ArrayList<com.toptomcruise.missy.v2.BrandFactSource>(sources_);
+        bitField0_ |= 0x00001000;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.BrandFactSource, com.toptomcruise.missy.v2.BrandFactSource.Builder, com.toptomcruise.missy.v2.BrandFactSourceOrBuilder> sourcesBuilder_;
+
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.BrandFactSource> getSourcesList() {
+      if (sourcesBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(sources_);
+      } else {
+        return sourcesBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public int getSourcesCount() {
+      if (sourcesBuilder_ == null) {
+        return sources_.size();
+      } else {
+        return sourcesBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandFactSource getSources(int index) {
+      if (sourcesBuilder_ == null) {
+        return sources_.get(index);
+      } else {
+        return sourcesBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public Builder setSources(
+        int index, com.toptomcruise.missy.v2.BrandFactSource value) {
+      if (sourcesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureSourcesIsMutable();
+        sources_.set(index, value);
+        onChanged();
+      } else {
+        sourcesBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public Builder setSources(
+        int index, com.toptomcruise.missy.v2.BrandFactSource.Builder builderForValue) {
+      if (sourcesBuilder_ == null) {
+        ensureSourcesIsMutable();
+        sources_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        sourcesBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public Builder addSources(com.toptomcruise.missy.v2.BrandFactSource value) {
+      if (sourcesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureSourcesIsMutable();
+        sources_.add(value);
+        onChanged();
+      } else {
+        sourcesBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public Builder addSources(
+        int index, com.toptomcruise.missy.v2.BrandFactSource value) {
+      if (sourcesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureSourcesIsMutable();
+        sources_.add(index, value);
+        onChanged();
+      } else {
+        sourcesBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public Builder addSources(
+        com.toptomcruise.missy.v2.BrandFactSource.Builder builderForValue) {
+      if (sourcesBuilder_ == null) {
+        ensureSourcesIsMutable();
+        sources_.add(builderForValue.build());
+        onChanged();
+      } else {
+        sourcesBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public Builder addSources(
+        int index, com.toptomcruise.missy.v2.BrandFactSource.Builder builderForValue) {
+      if (sourcesBuilder_ == null) {
+        ensureSourcesIsMutable();
+        sources_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        sourcesBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public Builder addAllSources(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.BrandFactSource> values) {
+      if (sourcesBuilder_ == null) {
+        ensureSourcesIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, sources_);
+        onChanged();
+      } else {
+        sourcesBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public Builder clearSources() {
+      if (sourcesBuilder_ == null) {
+        sources_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00001000);
+        onChanged();
+      } else {
+        sourcesBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public Builder removeSources(int index) {
+      if (sourcesBuilder_ == null) {
+        ensureSourcesIsMutable();
+        sources_.remove(index);
+        onChanged();
+      } else {
+        sourcesBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandFactSource.Builder getSourcesBuilder(
+        int index) {
+      return internalGetSourcesFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandFactSourceOrBuilder getSourcesOrBuilder(
+        int index) {
+      if (sourcesBuilder_ == null) {
+        return sources_.get(index);  } else {
+        return sourcesBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.BrandFactSourceOrBuilder> 
+         getSourcesOrBuilderList() {
+      if (sourcesBuilder_ != null) {
+        return sourcesBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(sources_);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandFactSource.Builder addSourcesBuilder() {
+      return internalGetSourcesFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.BrandFactSource.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandFactSource.Builder addSourcesBuilder(
+        int index) {
+      return internalGetSourcesFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.BrandFactSource.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.BrandFactSource.Builder> 
+         getSourcesBuilderList() {
+      return internalGetSourcesFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.BrandFactSource, com.toptomcruise.missy.v2.BrandFactSource.Builder, com.toptomcruise.missy.v2.BrandFactSourceOrBuilder> 
+        internalGetSourcesFieldBuilder() {
+      if (sourcesBuilder_ == null) {
+        sourcesBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.BrandFactSource, com.toptomcruise.missy.v2.BrandFactSource.Builder, com.toptomcruise.missy.v2.BrandFactSourceOrBuilder>(
+                sources_,
+                ((bitField0_ & 0x00001000) != 0),
+                getParentForChildren(),
+                isClean());
+        sources_ = null;
+      }
+      return sourcesBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.BrandFact)

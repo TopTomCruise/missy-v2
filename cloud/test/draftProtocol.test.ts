@@ -531,6 +531,61 @@ describe("會後草稿協定：逐項收與行號查表", () => {
     expect(result.dropped.filter((entry) => entry.reason === "human_state_not_allowed")).toHaveLength(3);
   });
 
+  it("客戶希望保留超過 60 字的完整原話，並正確解析 matchFactId 與 change（票 #539）", () => {
+    const longQuote = "我們希望北區五間直營門市可以在明年三月底以前同一個月份一起完成 POS 系統切換與教育訓練，不然總部對帳會非常麻煩而且店長們也會抱怨。";
+    expect([...longQuote].length).toBeGreaterThan(60);
+    const longLines = [
+      { lineNo: 1, startMs: 120_000, endMs: 132_000, speaker: "客戶", text: longQuote },
+    ];
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({
+        customerHopes: [
+          { text: "北區五店三月同月上線", lines: [1], matchFactId: "bfact_old_1", change: "same" },
+          { text: "改為三店先切換", lines: [1], matchFactId: "bfact_old_2", change: "updated" },
+          { text: "模糊配對不亂合", lines: [1], matchFactId: "bfact_old_3", change: "maybe" },
+          { text: "缺 change 不亂合", lines: [1], matchFactId: "bfact_old_4" },
+          { text: "沒有 id 是新增", lines: [1], matchFactId: "", change: "updated" },
+        ],
+      }),
+      longLines,
+      "Asia/Taipei",
+    );
+    const hopes = result.plan?.customerHopes ?? [];
+    expect(hopes).toHaveLength(5);
+    expect(hopes[0]?.sourceRef?.excerpt).toBe(longQuote);
+    expect(hopes[0]?.sourceRef?.startMs).toBe(120_000);
+    expect(hopes[0]?.sourceRef?.endMs).toBe(132_000);
+    expect(hopes[0]?.matchFactId).toBe("bfact_old_1");
+    expect(hopes[0]?.change).toBe("same");
+    expect(hopes[1]?.matchFactId).toBe("bfact_old_2");
+    expect(hopes[1]?.change).toBe("updated");
+    // 沒有把握或格式不對的一律當新的一件，寧可多一張不合錯。
+    expect(hopes[2]?.matchFactId).toBeUndefined();
+    expect(hopes[2]?.change).toBe("new");
+    expect(hopes[3]?.matchFactId).toBeUndefined();
+    expect(hopes[3]?.change).toBe("new");
+    expect(hopes[4]?.matchFactId).toBeUndefined();
+    expect(hopes[4]?.change).toBe("new");
+
+    const message = buildDraftUserMessage(
+      longLines,
+      MEETING_TIME,
+      [
+        {
+          dealId: "deal_abc",
+          brandId: "brand_qinghe",
+          shortName: "五店擴點",
+          facts: [{ factId: "bfact_old_1", text: "五店同月上線", state: "customer_hope" }],
+        },
+      ],
+      [{ brandId: "brand_qinghe", displayName: "晴禾選品" }],
+    );
+    expect(message).toContain("　・客戶希望｜bfact_old_1｜五店同月上線");
+    expect(DRAFT_SYSTEM).toContain("20 字內");
+    expect(DRAFT_SYSTEM).toContain("matchFactId");
+    expect(DRAFT_SYSTEM).toContain("寧可多一張");
+  });
+
   it("記住的詞：prompt 只建議明顯聽錯的專有名詞、最多 3 個、已在詞表不重複，使用者訊息列出已記住的詞", () => {
     expect(DRAFT_SYSTEM).toContain("專有名詞");
     expect(DRAFT_SYSTEM).toContain("最多 3 個");

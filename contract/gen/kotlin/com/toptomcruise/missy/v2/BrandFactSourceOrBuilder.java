@@ -35,7 +35,7 @@ public interface BrandFactSourceOrBuilder extends
 
   /**
    * <pre>
-   * 逐字稿摘錄，上限 60 字
+   * 逐字稿摘錄（上限 60 字）；客戶希望存完整那一句
    * </pre>
    *
    * <code>string quote = 3 [json_name = "quote"];</code>
@@ -44,7 +44,7 @@ public interface BrandFactSourceOrBuilder extends
   java.lang.String getQuote();
   /**
    * <pre>
-   * 逐字稿摘錄，上限 60 字
+   * 逐字稿摘錄（上限 60 字）；客戶希望存完整那一句
    * </pre>
    *
    * <code>string quote = 3 [json_name = "quote"];</code>
@@ -73,4 +73,14 @@ public interface BrandFactSourceOrBuilder extends
    * <code>.google.protobuf.Timestamp occurred_at = 5 [json_name = "occurredAt"];</code>
    */
   com.google.protobuf.TimestampOrBuilder getOccurredAtOrBuilder();
+
+  /**
+   * <pre>
+   * 票 #539：原話結束時間（毫秒），跳逐字稿定位用；舊資料為 0
+   * </pre>
+   *
+   * <code>int64 end_ms = 6 [json_name = "endMs"];</code>
+   * @return The endMs.
+   */
+  long getEndMs();
 }
