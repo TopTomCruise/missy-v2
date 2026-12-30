@@ -29,11 +29,12 @@ import { applyPrivateDeletion } from "../src/privateDeletion";
  *    - 標成私人的那一場，卡片與出處兩張表都找不到它的任何字（含手填的待查答案）。
  *    - 待查的答案跟著它那一場走；沒有空白卡；快取等於投影。
  * 2. 對照模型（下面的 Topic）：每張卡的標題與出處。
- *    所有字都不重複，用標題就能對到卡片，所以模型不需要知道正式程式怎麼取卡片編號。
+ *    原話都不重複，用標題加出處就能對到卡片，所以模型不需要知道正式程式怎麼取卡片編號。
+ *    會議的短標題有時刻意跟卡片原本的字一樣，才抓得到「看起來沒變」就漏掉的情況。
  *
  * 紅燈紀錄（careItemSql.ts、careItems.ts 各改壞一處，皆變紅）：填答或舊填答不記哪一場、離開後不換歸屬、
  * 只剩業務補充仍留卡、同商機也拆卡、填答不留原編號、有別場也整張搬、已確認不留字、私人也留字、
- * 不鎖使用者的字、照到達順序排、快取不更新。
+ * 不鎖使用者的字、照到達順序排、快取不更新、刪草稿時字看起來沒變就不留。
  */
 
 /** 升級過的空資料庫；每一輪在交易裡跑完就回滾，不必每輪重跑升級。 */
@@ -141,10 +142,10 @@ const dealIdOf = (deal: string) => (deal === "" ? null : DealId.trust(deal));
 const draftOf = (n: number) => DraftId.trust(`draft_${n}`);
 
 const nth = fc.nat({ max: 20 });
-const meetingNo = fc.integer({ min: 1, max: 6 });
+const meetingNo = fc.integer({ min: 1, max: 5 }); // 場次少，動作才會落在同一張卡上
 const dealArb = fc.constantFrom("deal_a", "deal_a", "deal_a", ...DEALS);
-const hopeArb = fc.record({ target: fc.option(nth, { nil: null, freq: 5 }), change: fc.constantFrom("same" as const, "updated" as const) });
-const START = ["會議", "舊會議", "舊的已確認", "舊的手填答案", "舊的業務改字", "業務自己加的"] as const;
+const hopeArb = fc.record({ target: fc.option(nth, { nil: null, freq: 5 }), echo: fc.boolean(), change: fc.constantFrom("same" as const, "updated" as const) });
+const START = ["會議", "舊會議", "舊的已確認", "舊的手填答案", "舊的業務改字", "業務自己加的", "手填後別場講同樣的字"] as const;
 
 const opArb = fc.oneof(
   { weight: 5, arbitrary: fc.record({ kind: fc.constant("meeting" as const), n: meetingNo, deal: dealArb, day: fc.integer({ min: 1, max: 28 }), hopes: fc.array(hopeArb, { minLength: 1, maxLength: 2 }) }) },
@@ -153,7 +154,7 @@ const opArb = fc.oneof(
   { weight: 1, arbitrary: fc.record({ kind: fc.constant("add" as const), deal: fc.constantFrom("deal_a", "deal_b") }) },
   { weight: 1, arbitrary: fc.record({ kind: fc.constant("confirm" as const), target: nth }) },
   { weight: 2, arbitrary: fc.record({ kind: fc.constant("undo" as const), n: meetingNo }) },
-  { weight: 2, arbitrary: fc.record({ kind: fc.constant("delete" as const), n: meetingNo, scope: fc.constantFrom("private_call" as const, "draft_only" as const) }) },
+  { weight: 3, arbitrary: fc.record({ kind: fc.constant("delete" as const), n: meetingNo, scope: fc.constantFrom("private_call" as const, "draft_only" as const) }) },
   { weight: 3, arbitrary: fc.record({ kind: fc.constant("reassign" as const), n: meetingNo, deal: fc.constantFrom(...DEALS) }) },
   { weight: 1, arbitrary: fc.record({ kind: fc.constant("same_deal" as const), n: meetingNo }) },
 );
@@ -167,6 +168,9 @@ class World {
   readonly privateOnes = new Set<number>();
   readonly answered = new Set<number>();
   private tick = 0;
+  private clock = 0;
+  private readonly echoed = new Set<string>();
+  private readonly words = new Map<number, string[]>();
 
   constructor({ db, sql }: ReturnType<typeof makeSqliteExecutor>) {
     this.db = db;
@@ -187,21 +191,32 @@ class World {
     return { at: `2026-12-${String(day).padStart(2, "0")}T02:${String(this.tick).padStart(2, "0")}:00.000Z`, id: this.tick };
   }
 
+  /** 模型自己的先後，不讀正式程式的序號。 */
   private get order(): number {
-    return nextCareItemSeq(this.sql);
+    this.clock += 10;
+    return this.clock;
+  }
+
+  private remember(n: number, ...words: string[]): void {
+    this.words.set(n, [...(this.words.get(n) ?? []), ...words]);
   }
 
   private rowsIn(deal: string): Record<string, unknown>[] {
     return this.sql.exec("SELECT * FROM brand_fact WHERE COALESCE(deal_id, '') = ? ORDER BY rowid", deal).toArray() as Record<string, unknown>[];
   }
 
-  private factIdOf(topic: Topic): string {
-    const found = this.rowsIn(topic.deal).filter((row) => buildBrandFactMessage(this.sql, "ws", row).text === titleOf(topic));
-    expect(found).toHaveLength(1);
-    return String(found[0]!["brand_fact_id"]);
+  /** 用標題與出處對到卡片；兩張都沒有出處又同字時分不出來，回 null 跳過這個動作。 */
+  private factIdOf(topic: Topic): string | null {
+    const want = JSON.stringify([titleOf(topic), quotesOf(topic)]);
+    const found = this.rowsIn(topic.deal).filter((row) => {
+      const message = buildBrandFactMessage(this.sql, "ws", row);
+      return JSON.stringify([message.text, message.sources.map((source) => source.quote).sort()]) === want;
+    });
+    expect(found.length).toBeGreaterThan(0);
+    return found.length === 1 ? String(found[0]!["brand_fact_id"]) : null;
   }
 
-  meeting(n: number, deal: string, day: number, hopes: readonly { target: number | null; change: "same" | "updated" }[]): void {
+  meeting(n: number, deal: string, day: number, hopes: readonly { target: number | null; echo: boolean; change: "same" | "updated" }[]): void {
     if (this.dealOfDraft.has(n)) return;
     const { at, id } = this.stamp(day);
     this.dealOfDraft.set(n, deal);
@@ -214,10 +229,13 @@ class World {
     let order = this.order;
     const added: Topic[] = [];
     const plan = hopes.map((hope, index) => {
-      const text = `第${n}場說法${id}-${index}`;
       const quote = `第${n}場原話${id}-${index}`;
-      const target = hope.target === null || here.length === 0 ? undefined : here[hope.target % here.length]!;
-      const matchFactId = target === undefined ? undefined : this.factIdOf(target);
+      const picked = hope.target === null || here.length === 0 ? undefined : here[hope.target % here.length]!;
+      const matchFactId = picked === undefined ? undefined : (this.factIdOf(picked) ?? undefined);
+      const target = matchFactId === undefined ? undefined : picked;
+      const text = hope.echo && target !== undefined ? titleOf(target) : `第${n}場說法${id}-${index}`;
+      if (hope.echo && target !== undefined) this.echoed.add(text);
+      this.remember(n, text, quote);
       const merged = target !== undefined && !used.has(target);
       if (merged) used.add(target);
       const said: Said = { by: n, kind: "meeting", text, quote, at, order: order++, change: merged ? hope.change : "new", undone: false };
@@ -242,6 +260,7 @@ class World {
     if (deal === undefined || this.gone.has(n)) return;
     const { at, id } = this.stamp();
     const text = `第${n}場手填${id}`;
+    this.remember(n, text);
     const said: Said = { by: n, kind: "answer", text, quote: null, at, order: this.order, change: "new", undone: false };
     const own = this.topics.find((topic) => topic.said.some((item) => item.kind === "answer" && item.by === n));
     const topic = own ?? { deal, home: n, confirmed: true, touchedAt: 0, said: [] };
@@ -257,6 +276,7 @@ class World {
   supplement(topic: Topic): void {
     if (topic.deal === "") return;
     const factId = this.factIdOf(topic);
+    if (factId === null) return;
     const { at, id } = this.stamp();
     const said: Said = { by: null, kind: "supplement", text: `補充${id}`, quote: `補充原話${id}`, at, order: this.order, change: "new", undone: false };
     topic.said.push(said);
@@ -275,9 +295,10 @@ class World {
   confirm(topic: Topic): void {
     if (topic.confirmed) return;
     const factId = this.factIdOf(topic);
+    if (factId === null) return;
     topic.confirmed = true;
     topic.touchedAt = this.order;
-    this.sql.exec("UPDATE brand_fact SET state = ?, human_action_seq = ? WHERE brand_fact_id = ?", BrandFactState.CONFIRMED, topic.touchedAt, factId);
+    this.sql.exec("UPDATE brand_fact SET state = ?, human_action_seq = ? WHERE brand_fact_id = ?", BrandFactState.CONFIRMED, nextCareItemSeq(this.sql), factId);
   }
 
   undo(n: number): void {
@@ -301,11 +322,8 @@ class World {
     this.answered.delete(n);
     if (scope === "private_call") this.privateOnes.add(n);
     this.topics = this.topics.filter((topic) => {
-      const rest = { ...topic, said: topic.said.filter((item) => item.by !== n) };
       if (scope === "draft_only" && topic.confirmed) {
-        if (titleOf(rest) !== titleOf(topic)) {
-          for (const item of live(topic)) if (item.by === n) Object.assign(item, { by: null, quote: null });
-        }
+        for (const item of live(topic)) if (item.by === n) Object.assign(item, { by: null, quote: null });
         if (topic.home === n) topic.home = null;
       }
       topic.said = topic.said.filter((item) => item.by !== n);
@@ -378,7 +396,7 @@ class World {
         }
         return { title: message.text, quotes: message.sources.map((source) => source.quote).sort() };
       });
-      const byTitle = (list: { title: string; quotes: string[] }[]) => [...list].sort((a, b) => a.title.localeCompare(b.title));
+      const byTitle = (list: { title: string; quotes: string[] }[]) => [...list].sort((a, b) => `${a.title}|${a.quotes}`.localeCompare(`${b.title}|${b.quotes}`));
 
       expect(cards.map((card) => card.title)).not.toContain("");
       // 定律：看得到的會議原話＝現在歸在這裡的那幾場講的。
@@ -398,7 +416,10 @@ class World {
       this.sql.exec("SELECT * FROM brand_fact").toArray(),
       this.sql.exec("SELECT * FROM brand_fact_contribution").toArray(),
     ]);
-    for (const n of this.privateOnes) expect(stored).not.toContain(`第${n}場`);
+    // 別場也講過同樣的字，就是別場的內容，不算殘留。
+    for (const n of this.privateOnes) {
+      for (const word of this.words.get(n) ?? []) if (!this.echoed.has(word)) expect(stored).not.toContain(word);
+    }
     for (const n of this.answered) {
       const at = this.sql.exec("SELECT COALESCE(deal_id, '') AS deal FROM brand_fact WHERE brand_fact_id = ?", `bfact_answer_${n}`).toArray();
       expect(at).toEqual([{ deal: this.dealOfDraft.get(n) }]);
@@ -414,11 +435,12 @@ describe("票 #539 客戶在意的事屬性定律（oracle）", () => {
         const world = new World(base);
         try {
           if (start === "業務自己加的") world.add("deal_a");
-          else if (start === "舊的手填答案") {
+          else if (start === "舊的手填答案" || start === "手填後別場講同樣的字") {
             world.dealOfDraft.set(1, "deal_a");
             world.sql.exec("INSERT INTO draft (draft_id, recording_id, brand_id, deal_id, revision, state, created_at, framework_json) VALUES ('draft_1', 'rec_1', 'brand_main', 'deal_a', 1, 1, '2026-12-01T00:00:00.000Z', '{}')");
             world.answer(1);
-          } else world.meeting(1, "deal_a", 15, [{ target: null, change: "same" }]);
+            if (start === "手填後別場講同樣的字") world.meeting(2, "deal_a", 20, [{ target: 0, echo: true, change: "same" }]);
+          } else world.meeting(1, "deal_a", 15, [{ target: null, echo: false, change: "same" }]);
           if (start.startsWith("舊")) world.downgrade(start);
           world.check();
 

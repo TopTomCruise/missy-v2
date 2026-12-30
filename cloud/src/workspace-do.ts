@@ -25,7 +25,7 @@ import {
   type SuggestedCounterpart,
 } from "../../contract/gen/ts/missy/v2/draft_pb.js";
 import { assignDraftTodoDealResult, AssignDraftTodoDealSchema, autoAddTodosOnAssign, createTodoAutoPlan, draftAutoAssignmentStateMessage, undoDraftAutoActionsResult, UndoDraftAutoActionsSchema } from "./draftAutoActions";
-import { applyCustomerHopes, buildBrandFactMessage, nextCareItemSeq, reassignDraftCareItems, recordHumanAddedFact, recordHumanPendingAnswer, recordHumanSupplementEdit } from "./careItemSql";
+import { applyCustomerHopes, buildBrandFactMessage, careItemDraftIds, nextCareItemSeq, reassignDraftCareItems, recordHumanAddedFact, recordHumanPendingAnswer, recordHumanSupplementEdit } from "./careItemSql";
 import { insertTodoRow, todoCardMessage, type InsertTodoInput } from "./workspaceTodos";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import {
@@ -1494,6 +1494,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       confirmedAt: maybeText(row, "confirmed_at"),
       laterUntil: maybeText(row, "later_until"),
       sourceJson: maybeText(row, "source_json"),
+      fromDraftIds: careItemDraftIds(this.sql(), row),
     };
   }
 

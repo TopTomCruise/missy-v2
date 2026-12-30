@@ -9,6 +9,7 @@ import {
   call,
   createDeal,
   makeApp,
+  storageContains,
   tokenFor,
   uniqueWorkspace,
   type BrandFactMutationResultJson,
@@ -703,4 +704,100 @@ it("刪原場、復原最新場、刪剩餘場後不留空卡", async () => {
   });
   expect(res.status).toBe(200);
   expect((await read()).map(f => f.text)).toEqual([]);
+});
+
+it.each(["去化目標兩成", "目標去化兩成"])("一般刪草稿後仍保留手填鎖字 %s", async wording => {
+  const { app, workspace, token, a, read, meeting, deal } = await reviewPair();
+  const p = a.pending.find(x => x.questionKey === "quant_target")!;
+  const answer = await call<{status:string}>(app, "POST", "/v1/pending/" + p.pendingId + "/answers", {
+    token, json: { mutation: { workspaceId: workspace, clientMutationId: "cm_keep_ans",
+      entityId: p.pendingId, baseRevision: p.revision }, pendingId: p.pendingId,
+      kind: "PENDING_ANSWER_KIND_TEXT", text: "去化目標兩成" },
+  });
+  expect(answer.body.status).toBe("RECEIPT_STATUS_APPLIED");
+  const id = (await read()).find(f => f.text === "去化目標兩成")!.brandFactId;
+  await createDraftAt(appWithPlan({ ...FIXED_DRAFT_PLAN, dealId: deal.dealId,
+    customerHopes: [{ text: wording, matchFactId: id, change: "same",
+      sourceRef: { startMs: 120000, endMs: 135000, excerpt: wording } }],
+  }), token, "rec_review_4", "2026-12-24T02:00:00.000Z", BRAND_QINGHE, wording);
+  expect((await read()).find(f => f.brandFactId === id)?.source?.quote).toBe(wording);
+  const del = await call(app, "POST", "/v1/recordings/rec_review_1/draft-deletion", {
+    token, json: { mutation: { workspaceId: workspace, entityId: "rec_review_1", clientMutationId: "cm_keep_del", baseRevision: "0" },
+      scope: "DRAFT_DELETION_SCOPE_DRAFT_ONLY" },
+  });
+  expect(del.status).toBe(200);
+  const title = async () => (await read()).find(f => f.brandFactId === id)?.text;
+  expect(await title()).toBe("去化目標兩成");
+  await meeting(5, "去化目標三成", id);
+  expect(await title()).toBe("去化目標兩成");
+});
+
+it("私人刪除合併場，更新前快照也不得保留原話", async () => {
+  const { app, workspace, token, id, read, remove, deal } = await reviewPair();
+  const updater = makeApp({ providers: createFakeProviders({ llm: {
+    dealUpdate: () => ({ items: [{ kind: "replace_fact", factId: id, text: "等總部通知", quote: "等總部通知" }] }),
+  } }) });
+  const path = "/v1/deals/" + deal.dealId + "/update-suggestions";
+  const s = await call<{suggestionId:string}>(updater, "POST", path, {
+    token, json: { text: "等總部通知", clientMutationId: "cm_new_edit" },
+  });
+  expect(s.status).toBe(201);
+  const applied = await call(app, "POST", path + "/" + s.body.suggestionId + "/apply", {
+    token, json: { mutation: { workspaceId: workspace, clientMutationId: "cm_new_apply",
+      entityId: s.body.suggestionId, baseRevision: "0" } },
+  });
+  expect(applied.status).toBe(200);
+  expect((await read())[0]?.text).toBe("等總部通知");
+  await remove(2);
+  const snapshot = await call<DealSnapshotJson>(app, "GET", "/v1/deals/" + deal.dealId, {token});
+  expect(JSON.stringify(snapshot.body)).not.toContain("三店上線");
+  const replay = await call(app, "POST", path + "/" + s.body.suggestionId + "/apply", {
+    token, json: { mutation: { workspaceId: workspace, clientMutationId: "cm_new_apply",
+      entityId: s.body.suggestionId, baseRevision: "0" } },
+  });
+  expect(JSON.stringify(replay.body)).not.toContain("三店上線");
+});
+
+it.each(["直接刪", "更新後改歸", "主要出處是別場", "手填答案"])("私人刪除合併場後整個資料庫找不到那場的字：%s", async (mode) => {
+  const ctx = await reviewPair();
+  const { app, workspace, token, a, b, deal, meeting, read, remove } = ctx;
+  const secret = mode === "手填答案" ? "手填只有這場知道" : "三店上線";
+  let id = ctx.id;
+  if (mode === "手填答案") {
+    const p = a.pending.find((x) => x.questionKey === "quant_target")!;
+    await call(app, "POST", "/v1/pending/" + p.pendingId + "/answers", {
+      token, json: { mutation: { workspaceId: workspace, clientMutationId: "cm_scan_ans", entityId: p.pendingId, baseRevision: p.revision },
+        pendingId: p.pendingId, kind: "PENDING_ANSWER_KIND_TEXT", text: secret },
+    });
+    id = (await read()).find((f) => f.text === secret)!.brandFactId;
+    await meeting(3, "別場說法", id);
+  }
+  if (mode === "主要出處是別場") {
+    await createDraftAt(appWithPlan({ ...FIXED_DRAFT_PLAN, dealId: deal.dealId,
+      customerHopes: [{ text: "同一件事", matchFactId: id, change: "same", sourceRef: { startMs: 1000, endMs: 2000, excerpt: "同一件事" } }],
+    }), token, "rec_review_4", "2026-12-24T02:00:00.000Z", BRAND_QINGHE, "同一件事");
+  }
+  const before = (await read()).find((f) => f.brandFactId === id)!;
+  expect(before.text).toBe(secret);
+  const updater = makeApp({ providers: createFakeProviders({ llm: {
+    dealUpdate: () => ({ items: [{ kind: "replace_fact", factId: id, text: "等總部通知", quote: "等總部通知" }] }),
+  } }) });
+  const path = "/v1/deals/" + deal.dealId + "/update-suggestions";
+  const s = await call<{ suggestionId: string }>(updater, "POST", path, { token, json: { text: "等總部通知", clientMutationId: "cm_scan_edit" } });
+  const applied = await call<{ items: { previousFact?: { text: string } }[] }>(app, "POST", path + "/" + s.body.suggestionId + "/apply", {
+    token, json: { mutation: { workspaceId: workspace, clientMutationId: "cm_scan_apply", entityId: s.body.suggestionId, baseRevision: "0" } },
+  });
+  expect(applied.body.items[0]?.previousFact?.text).toBe(secret);
+  if (mode === "更新後改歸") {
+    const other = await createDeal(app, token, workspace, "cm_scan_other", "另一案");
+    const moved = await call<{ receipt: { status: string } }>(app, "POST", "/v1/drafts/" + b.draftId + "/assignments", {
+      token, json: { mutation: { workspaceId: workspace, clientMutationId: "cm_scan_move", entityId: b.draftId, baseRevision: b.revision },
+        target: "DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL", dealId: other.dealId },
+    });
+    expect(moved.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+  }
+  expect(await storageContains(workspace, secret)).toBe(true);
+  await remove(mode === "手填答案" ? 1 : 2);
+  expect(await storageContains(workspace, secret)).toBe(false);
+  expect((await read()).find((f) => f.brandFactId === id)?.text).toBe("等總部通知");
 });

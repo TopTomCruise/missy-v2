@@ -597,6 +597,14 @@ function settleCareItem(sql: SqlExecutor, factId: string, leavingDraftId: string
   return "kept";
 }
 
+/** 這張卡目前的內容來自哪幾場；舊卡還沒補種時照補種規則推。 */
+export function careItemDraftIds(sql: SqlExecutor, row: unknown): string[] {
+  const stored = loadCareItemContributions(sql, text(row, "brand_fact_id"));
+  const items = stored.length > 0 ? stored : [legacySeedContribution(row)];
+  const ids = items.filter((item) => !item.undone).map((item) => item.draftId);
+  return [...new Set([...ids, text(row, "draft_id")])].filter((id) => id !== "");
+}
+
 /** 這一場有出處列、或目前歸這一場的卡片；舊卡先補種。 */
 function careItemsOfDraft(sql: SqlExecutor, draftId: string): string[] {
   const ids = rows(
@@ -611,26 +619,22 @@ function careItemsOfDraft(sql: SqlExecutor, draftId: string): string[] {
 
 /**
  * 規則 4：刪掉某一場草稿的所有列（會議出處與待查填答），回傳因此拿掉的卡片。
- * keepConfirmed（#484 一般刪草稿）：已確認的卡片字不能變，少了這場就會變的話，
- * 把這場的列脫鉤留下：清掉原話與草稿編號，只留文字。
+ * keepConfirmed（#484 一般刪草稿）：已確認的卡片，這場的列脫鉤留下，清掉原話與草稿編號、只留文字，
+ * 這樣標題與「使用者寫過就鎖住」都照舊。不看當下字有沒有變：別場剛好講同樣的字時會誤判。
  */
 export function detachDraftFromCareItems(sql: SqlExecutor, draftId: string, keepConfirmed: boolean): string[] {
   const nowIso = new Date().toISOString();
   return careItemsOfDraft(sql, draftId).filter((factId) => {
     const factRow = rows(sql, "SELECT * FROM brand_fact WHERE brand_fact_id = ?", factId)[0];
     if (factRow !== undefined && keepConfirmed && isConfirmed(factRow)) {
-      const all = loadCareItemContributions(sql, factId);
-      const without = projectCareItem(all.filter((item) => item.draftId !== draftId));
-      if (without.text !== projectCareItem(all).text) {
-        sql.exec(
-          `UPDATE brand_fact_contribution
-              SET contribution_id = 'kept:' || fact_seq || ':' || brand_fact_id,
-                  draft_id = '', quote = '', start_ms = 0, end_ms = 0
-            WHERE brand_fact_id = ? AND draft_id = ? AND undone_at IS NULL`,
-          factId,
-          draftId,
-        );
-      }
+      sql.exec(
+        `UPDATE brand_fact_contribution
+            SET contribution_id = 'kept:' || fact_seq || ':' || brand_fact_id,
+                draft_id = '', quote = '', start_ms = 0, end_ms = 0
+          WHERE brand_fact_id = ? AND draft_id = ? AND undone_at IS NULL`,
+        factId,
+        draftId,
+      );
       if (text(factRow, "draft_id") === draftId) {
         sql.exec("UPDATE brand_fact SET draft_id = '', pending_id = NULL WHERE brand_fact_id = ?", factId);
       }

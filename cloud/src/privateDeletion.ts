@@ -3,7 +3,7 @@ import { DeletePrivateDraftSchema, DraftDeletionScope } from "../../contract/gen
 import { PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import { checkBody, parseObject, readText, type CheckedBody } from "./body";
-import { parseStoredApplyOutcomes } from "./dealUpdateApply";
+import { parseStoredApplyOutcomes, type ApplyFactSnapshot } from "./dealUpdateApply";
 import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
 import { forgetDraftQuotes } from "./dealExpectedClose";
 import { forgetDraftProgress } from "./dealProgress";
@@ -154,7 +154,7 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: Dele
     if (decision === "delete") sql.exec(`DELETE FROM ${table} WHERE draft_id = ?`, draftId);
   }
 
-  pruneDealUpdates(sql, deletedIds);
+  pruneDealUpdates(sql, draftId, deletedIds);
   forgetBrandBrief(sql, brandId, String(draft["created_at"])); // 「今天先追」的理由可能寫到這場的事
 
   const mentionsDeleted = (json: string): boolean => [...deletedIds].some((id) => json.includes(JSON.stringify(id)));
@@ -179,19 +179,21 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: Dele
   }
 }
 
-/** 更新建議裡指到刪掉內容的項目拿掉；套用結果的序號跟著重排。 */
-function pruneDealUpdates(sql: SqlExecutor, deletedIds: ReadonlySet<string>): void {
+/** 更新建議裡指到刪掉內容的項目拿掉，套用結果的序號跟著重排；改之前的快照有這場內容的也拿掉。 */
+function pruneDealUpdates(sql: SqlExecutor, draftId: string, deletedIds: ReadonlySet<string>): void {
   for (const row of rows(sql, "SELECT suggestion_id, status, items_json, apply_result_json FROM deal_update_suggestion")) {
     const items = JSON.parse(String(row["items_json"])) as DealUpdatePlanItem[];
     const kept = items.map((item, index) => ({ item, index })).filter(({ item }) => !deletedIds.has(targetOf(item)));
-    if (kept.length === items.length) continue;
     const stored = parseStoredApplyOutcomes(row["apply_result_json"] === null ? null : String(row["apply_result_json"]));
+    const fromDraft = (fact: ApplyFactSnapshot | null): boolean =>
+      fact !== null && [fact.draftId, ...(fact.fromDraftIds ?? [])].includes(draftId);
+    if (kept.length === items.length && !stored?.some((outcome) => fromDraft(outcome.previousFact))) continue;
     const outcomes =
       stored === null
         ? null
         : kept.flatMap(({ index }, next) => {
             const outcome = stored.find((candidate) => candidate.index === index);
-            return outcome === undefined ? [] : [{ ...outcome, index: next }];
+            return outcome === undefined ? [] : [{ ...outcome, index: next, previousFact: fromDraft(outcome.previousFact) ? null : outcome.previousFact }];
           });
     const status = Number(row["status"]);
     sql.exec(
