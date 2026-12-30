@@ -773,6 +773,14 @@ describe("網址裡像電話的寧可多遮（票 #530）", () => {
     expect(world.muse.seen[0]!.user.question).toBe("https://www.qinghe.example〔電話網址1〕在做什麼");
   });
 
+  it("代號對回原網址時保留查詢值末尾的中文", async () => {
+    const url = `${HOME}contact?text=0912%20345%20678&name=王先生`;
+    const world = await setup({ pages: { [new URL(url).href]: HOME_PAGE }, model: [wantsSeen(0)], reader: [answers("做常溫禮盒。")] });
+    await world.send([user(`${url} 在做什麼`)]);
+
+    expect(world.site.fetched).toEqual([new URL(url).href]);
+  });
+
   it("沒有電話的網址原樣給模型：金額、日期、相加不受影響", async () => {
     const asked = `${HOME}list?date=2024-09-12&price=3000+4500`;
     const world = await setup({ pages: { [asked]: html("<p>晴禾食品常溫禮盒價目表。</p>") }, model: [wantsSeen(-1)], reader: [answers("價目。")] });
@@ -882,5 +890,55 @@ describe("讀的頁是中文路徑（票 #530）", () => {
 
     expect(body.reply).toContain(`${asked} 這頁說做禮盒。\n`);
     expect(body.reply).not.toContain("qinghe.example/沒讀過");
+  });
+
+  it("只讀首頁，不能留模型編的同站中文路徑", async () => {
+    const world = await setup({ model: [wantsWeb(HOME, "answer")], reader: [answers(`做常溫禮盒。\n來源：${HOME}批發價目表`)] });
+    const { body } = await world.send([user(`${HOME} 做什麼`)]);
+
+    expect(body.reply).toBe("做常溫禮盒。\n出處：www.qinghe.example");
+  });
+
+  it("產品頁有中文路徑的型錄連結，回答要留下完整網址", async () => {
+    const world = await setup({
+      pages: { [PRODUCTS]: html('<p>晴禾食品常溫禮盒，完整規格請下載型錄。</p><a href="/產品型錄">型錄</a>') },
+      model: [wantsWeb(PRODUCTS, "answer")],
+      reader: [answers(`型錄在 ${HOME}產品型錄`)],
+    });
+    const { body } = await world.send([user(`${PRODUCTS} 型錄在哪`)]);
+
+    expect(body.reply).toContain(`${HOME}產品型錄`);
+  });
+
+  it("網址後面直接接中文：讀過的留著，沒讀過的只拿掉網址、話留著", async () => {
+    const world = await setup({ model: [wantsWeb(PRODUCTS, "answer")], reader: [answers(`${PRODUCTS}有寫單價\n${HOME}never-read也有寫`)] });
+    const { body } = await world.send([user(`${PRODUCTS} 單價多少`)]);
+
+    expect(body.reply).toBe(`${PRODUCTS}有寫單價\n也有寫\n出處：www.qinghe.example/products`);
+  });
+
+  it("任意路徑與查詢（中文、英數、編碼與否、有沒有協定）：頁面連結裡有的留著，沒有的拿掉", { timeout: 120_000 }, async () => {
+    // 英數後面直接接中文分不出是網址還是接著說的話，上一條另外測；這裡用「-」隔開。
+    const word = fc.array(fc.constantFrom("產品", "型錄", "價目", "a", "b2"), { minLength: 1, maxLength: 4 }).map((parts) => parts.join("-"));
+    const path = fc
+      .record({ parts: fc.array(word, { minLength: 1, maxLength: 3 }), query: fc.option(word, { nil: undefined }) })
+      .map(({ parts, query }) => `${parts.join("/")}${query === undefined ? "" : `?q=${query}`}`);
+    await fc.assert(
+      fc.asyncProperty(fc.uniqueArray(path, { minLength: 2, maxLength: 4 }), fc.boolean(), fc.boolean(), async ([made, ...linked], encoded, schemed) => {
+        const shown = (at: string) => {
+          const url = encoded ? new URL(HOME + at).href : HOME + at;
+          return schemed ? url : url.replace("https://", "");
+        };
+        const world = await setup({
+          pages: { [HOME]: html(`<p>晴禾食品做常溫禮盒，公司在台中。</p>${linked.map((at) => `<a href="/${at}">看更多</a>`).join("")}`) },
+          model: [wantsWeb(HOME, "answer")],
+          reader: [answers([made!, ...linked].map((at, index) => `第${index}點 ${shown(at)} 可以看`).join("\n"))],
+        });
+        const { body } = await world.send([user(`${HOME} 有什麼`)]);
+
+        expect(body.reply!.split("\n")).toEqual(["第0點  可以看", ...linked.map((at, index) => `第${index + 1}點 ${shown(at)} 可以看`), "出處：www.qinghe.example"]);
+      }),
+      { numRuns: 100, seed: 530 },
+    );
   });
 });

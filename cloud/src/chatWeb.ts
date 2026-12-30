@@ -65,7 +65,7 @@ export function webAskOf(final: Record<string, unknown>): ChatWebAsk | null {
 }
 
 const TYPED_URL = /(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#][^\s<>"'，。！？、；：「」『』（）《》【】]*)?/gi;
-const TRAILING = /[.,;:!?)\]}]+$/;
+const TRAILING = /[.,;:!?)\]}*`]+$/;
 /** 明寫了別的協定（ftp:// 之類）。 */
 const OTHER_SCHEME = /\b(?!https?:\/\/)[a-z][a-z0-9+.-]*:\/\//i;
 
@@ -198,9 +198,14 @@ function companyInfoFrom(items: ReadItems, pages: readonly WebPage[], now: Date)
   return { drafts, note };
 }
 
-/** 回答裡算網址的字：帶協定的、「www.」開頭的、常見結尾的網域（型號、檔名不算）；信箱不算。 */
+/**
+ * 回答裡算網址的字：帶協定的、「www.」開頭的、常見結尾的網域（型號、檔名不算）；信箱不算。
+ * 路徑和查詢的中文一起算，到空白、引號、括號或中文標點為止。
+ */
 const LINK =
-  /(?<![@A-Za-z0-9._-])(?:https?:\/\/[A-Za-z0-9\-._~:/?#@!$&*+,;=%]+|https?:\/\/(?=[^\x00-\x7f])[^\s，。！？、；：（）()「」『』【】《》]+|(?:www\.(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}|(?:[A-Za-z0-9-]+\.)+(?:(?:com|net|org|tw|cn|hk|jp|io|co|me|cc|app|shop|store|info|biz|asia|site|online|xyz|ai|dev|example)(?![A-Za-z0-9-])|[A-Za-z]{2,}(?=\/)))(?::\d+)?(?:[/?#][A-Za-z0-9\-._~:/?#@!$&*+,;=%]*)?)/g;
+  /(?<![@A-Za-z0-9._-])(?:https?:\/\/[^\s，。！？、；：「」『』（）()《》【】<>"']+|(?:www\.(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}|(?:[A-Za-z0-9-]+\.)+(?:(?:com|net|org|tw|cn|hk|jp|io|co|me|cc|app|shop|store|info|biz|asia|site|online|xyz|ai|dev|example)(?![A-Za-z0-9-])|[A-Za-z]{2,}(?=\/)))(?::\d+)?(?:[/?#][^\s，。！？、；：「」『』（）()《》【】<>"']*)?)/g;
+/** 緊跟在英數後面的中文是接著說的話（「…/products有寫」）；跟在「/」「=」後面的是網址的一部分。 */
+const SPOKEN_AFTER = /(?<=[A-Za-z0-9])\p{Script=Han}[^/.?&=%]*$/u;
 const BRACKETED = /[（(【[]([^（）()【】[\]]*)[）)】\]]/g;
 /** 網址拿掉後懸著的「某某：」。 */
 const DANGLING_LABEL = /(^|[\s，,。；;！!？?])[^\s，,。；;！!？?：:\d]{0,8}[：:]\s*$/u;
@@ -210,22 +215,27 @@ const linkKey = (link: string): string => {
   return url === null ? link.toLowerCase() : sameTarget(url).replace(/^www\./, "");
 };
 
+/** 整條網址，和去掉後面接著說的話之後的網址。 */
+const linkReadings = (match: string): readonly [string, string] => {
+  const whole = match.replace(TRAILING, "");
+  return [whole, whole.replace(SPOKEN_AFTER, "")];
+};
+
 /**
- * 回答裡的網址只留這次讀過的頁，和讀到的內容、連結裡真的有的（票 #530）；
+ * 回答裡的網址只留這次讀過的頁，和讀到的內容、連結裡真的有的（票 #530）：整條路徑和查詢都要一樣。
  * 其他的拿掉，同一行的字留著，只剩標籤的行整行拿掉。
  */
 function onlyReadLinks(reply: string, readUrls: readonly string[], pages: readonly WebPage[]): string[] {
-  const written = pages.flatMap((page) => [page.url, ...page.links.map((link) => link.url), ...(pageWords(page).match(LINK) ?? [])]);
-  const known = new Set([...readUrls, ...written].map((link) => linkKey(link.replace(TRAILING, ""))));
-  // 中文路徑照原字寫的那種：`LINK` 只比得到中文之前，整段對讀過的網址。
-  const spelled = readUrls
-    .map((link) => decoded(link, decodeURI))
-    .filter((link) => /[^\x00-\x7f]/.test(link))
-    .flatMap((link) => [link, link.replace(/^https?:\/\//i, "")]);
+  const known = new Set(
+    [
+      ...readUrls,
+      ...pages.flatMap((page) => [page.url, ...page.links.map((link) => link.url), ...(pageWords(page).match(LINK) ?? []).flatMap(linkReadings)]),
+    ].map(linkKey),
+  );
   const strip = (words: string): string =>
-    words.replace(LINK, (match: string, at: number) => {
-      const link = match.replace(TRAILING, "");
-      return known.has(linkKey(link)) || spelled.some((whole) => words.startsWith(whole, at)) ? match : match.slice(link.length);
+    words.replace(LINK, (match: string) => {
+      const readings = linkReadings(match);
+      return readings.some((link) => known.has(linkKey(link))) ? match : match.slice(readings[1].length);
     });
   const tidy = (words: string): string => words.replace(DANGLING_LABEL, "$1").replace(/[\s，,；;]+$/u, "");
   const kept: string[] = [];

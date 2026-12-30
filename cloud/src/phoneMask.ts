@@ -77,8 +77,8 @@ export function urlHasPhone(url: string): boolean {
 const RUN = /[^\s，。！？、；：「」『』（）《》【】]+/g;
 /** 這一段是網址的寫法（含相對路徑、查詢字串、帶編碼的字）。一般文字不在此列。 */
 const URL_LIKE = /%[0-9a-f]{2}|:\/\/|^\/|[?&][^=]*=|tel:|(?:[a-z0-9-]+\.)+[a-z]{2,}/i;
-/** 前後黏著的中文、引號、括號、句點不是網址。 */
-const AROUND = /^([\p{Script=Han}"'<([{]*)(.*?)([\p{Script=Han}"'>.,;:!?)\]}]*)$/su;
+/** 前後黏著的中文、引號、括號、句點不是網址；緊跟在「/」「=」後面的中文是（「&name=王先生」）。 */
+const AROUND = /^([\p{Script=Han}"'<([{]*)(.*?)((?<![/=]\p{Script=Han}*)[\p{Script=Han}"'>.,;:!?)\]}]*)$/su;
 const URL_START = /(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/|(?=[?#]))|https?:\/\//i;
 const HIDDEN = /〔電話網址(\d+)〕/g;
 
