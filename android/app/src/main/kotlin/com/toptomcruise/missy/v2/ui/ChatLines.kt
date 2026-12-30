@@ -208,7 +208,6 @@ data class ChatView(
     val progressAsks: List<ProgressAskView> = emptyList(),
     val profileEditor: ProfileEditorView? = null,
     val profileRecorder: ProfileRecorderView? = null,
-    val companyInfoEditor: CompanyInfoEditorView? = null,
     val companyInfoCitation: CompanyInfoCitationView? = null,
 )
 

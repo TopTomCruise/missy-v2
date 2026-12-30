@@ -34,6 +34,7 @@ private static final long serialVersionUID = 0L;
   private CompanyInfoDraft() {
     category_ = "";
     content_ = "";
+    reviewChoices_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -154,6 +155,62 @@ private static final long serialVersionUID = 0L;
     return source_ == null ? com.toptomcruise.missy.v2.CompanyInfoSource.getDefaultInstance() : source_;
   }
 
+  public static final int NEEDS_REVIEW_FIELD_NUMBER = 4;
+  private boolean needsReview_ = false;
+  /**
+   * <pre>
+   * 來源讀不清楚（#526）：存成待確認
+   * </pre>
+   *
+   * <code>bool needs_review = 4 [json_name = "needsReview"];</code>
+   * @return The needsReview.
+   */
+  @java.lang.Override
+  public boolean getNeedsReview() {
+    return needsReview_;
+  }
+
+  public static final int REVIEW_CHOICES_FIELD_NUMBER = 5;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.CompanyInfoChoice> reviewChoices_;
+  /**
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.CompanyInfoChoice> getReviewChoicesList() {
+    return reviewChoices_;
+  }
+  /**
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder> 
+      getReviewChoicesOrBuilderList() {
+    return reviewChoices_;
+  }
+  /**
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+   */
+  @java.lang.Override
+  public int getReviewChoicesCount() {
+    return reviewChoices_.size();
+  }
+  /**
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.CompanyInfoChoice getReviewChoices(int index) {
+    return reviewChoices_.get(index);
+  }
+  /**
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder getReviewChoicesOrBuilder(
+      int index) {
+    return reviewChoices_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -177,6 +234,12 @@ private static final long serialVersionUID = 0L;
     if (((bitField0_ & 0x00000001) != 0)) {
       output.writeMessage(3, getSource());
     }
+    if (needsReview_ != false) {
+      output.writeBool(4, needsReview_);
+    }
+    for (int i = 0; i < reviewChoices_.size(); i++) {
+      output.writeMessage(5, reviewChoices_.get(i));
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -195,6 +258,14 @@ private static final long serialVersionUID = 0L;
     if (((bitField0_ & 0x00000001) != 0)) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(3, getSource());
+    }
+    if (needsReview_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(4, needsReview_);
+    }
+    for (int i = 0; i < reviewChoices_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(5, reviewChoices_.get(i));
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -220,6 +291,10 @@ private static final long serialVersionUID = 0L;
       if (!getSource()
           .equals(other.getSource())) return false;
     }
+    if (getNeedsReview()
+        != other.getNeedsReview()) return false;
+    if (!getReviewChoicesList()
+        .equals(other.getReviewChoicesList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -238,6 +313,13 @@ private static final long serialVersionUID = 0L;
     if (hasSource()) {
       hash = (37 * hash) + SOURCE_FIELD_NUMBER;
       hash = (53 * hash) + getSource().hashCode();
+    }
+    hash = (37 * hash) + NEEDS_REVIEW_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getNeedsReview());
+    if (getReviewChoicesCount() > 0) {
+      hash = (37 * hash) + REVIEW_CHOICES_FIELD_NUMBER;
+      hash = (53 * hash) + getReviewChoicesList().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -374,6 +456,7 @@ private static final long serialVersionUID = 0L;
       if (com.google.protobuf.GeneratedMessage
               .alwaysUseFieldBuilders) {
         internalGetSourceFieldBuilder();
+        internalGetReviewChoicesFieldBuilder();
       }
     }
     @java.lang.Override
@@ -387,6 +470,14 @@ private static final long serialVersionUID = 0L;
         sourceBuilder_.dispose();
         sourceBuilder_ = null;
       }
+      needsReview_ = false;
+      if (reviewChoicesBuilder_ == null) {
+        reviewChoices_ = java.util.Collections.emptyList();
+      } else {
+        reviewChoices_ = null;
+        reviewChoicesBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000010);
       return this;
     }
 
@@ -413,9 +504,22 @@ private static final long serialVersionUID = 0L;
     @java.lang.Override
     public com.toptomcruise.missy.v2.CompanyInfoDraft buildPartial() {
       com.toptomcruise.missy.v2.CompanyInfoDraft result = new com.toptomcruise.missy.v2.CompanyInfoDraft(this);
+      buildPartialRepeatedFields(result);
       if (bitField0_ != 0) { buildPartial0(result); }
       onBuilt();
       return result;
+    }
+
+    private void buildPartialRepeatedFields(com.toptomcruise.missy.v2.CompanyInfoDraft result) {
+      if (reviewChoicesBuilder_ == null) {
+        if (((bitField0_ & 0x00000010) != 0)) {
+          reviewChoices_ = java.util.Collections.unmodifiableList(reviewChoices_);
+          bitField0_ = (bitField0_ & ~0x00000010);
+        }
+        result.reviewChoices_ = reviewChoices_;
+      } else {
+        result.reviewChoices_ = reviewChoicesBuilder_.build();
+      }
     }
 
     private void buildPartial0(com.toptomcruise.missy.v2.CompanyInfoDraft result) {
@@ -432,6 +536,9 @@ private static final long serialVersionUID = 0L;
             ? source_
             : sourceBuilder_.build();
         to_bitField0_ |= 0x00000001;
+      }
+      if (((from_bitField0_ & 0x00000008) != 0)) {
+        result.needsReview_ = needsReview_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -460,6 +567,35 @@ private static final long serialVersionUID = 0L;
       }
       if (other.hasSource()) {
         mergeSource(other.getSource());
+      }
+      if (other.getNeedsReview() != false) {
+        setNeedsReview(other.getNeedsReview());
+      }
+      if (reviewChoicesBuilder_ == null) {
+        if (!other.reviewChoices_.isEmpty()) {
+          if (reviewChoices_.isEmpty()) {
+            reviewChoices_ = other.reviewChoices_;
+            bitField0_ = (bitField0_ & ~0x00000010);
+          } else {
+            ensureReviewChoicesIsMutable();
+            reviewChoices_.addAll(other.reviewChoices_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.reviewChoices_.isEmpty()) {
+          if (reviewChoicesBuilder_.isEmpty()) {
+            reviewChoicesBuilder_.dispose();
+            reviewChoicesBuilder_ = null;
+            reviewChoices_ = other.reviewChoices_;
+            bitField0_ = (bitField0_ & ~0x00000010);
+            reviewChoicesBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetReviewChoicesFieldBuilder() : null;
+          } else {
+            reviewChoicesBuilder_.addAllMessages(other.reviewChoices_);
+          }
+        }
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -504,6 +640,24 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000004;
               break;
             } // case 26
+            case 32: {
+              needsReview_ = input.readBool();
+              bitField0_ |= 0x00000008;
+              break;
+            } // case 32
+            case 42: {
+              com.toptomcruise.missy.v2.CompanyInfoChoice m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.CompanyInfoChoice.parser(),
+                      extensionRegistry);
+              if (reviewChoicesBuilder_ == null) {
+                ensureReviewChoicesIsMutable();
+                reviewChoices_.add(m);
+              } else {
+                reviewChoicesBuilder_.addMessage(m);
+              }
+              break;
+            } // case 42
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -784,6 +938,290 @@ private static final long serialVersionUID = 0L;
         source_ = null;
       }
       return sourceBuilder_;
+    }
+
+    private boolean needsReview_ ;
+    /**
+     * <pre>
+     * 來源讀不清楚（#526）：存成待確認
+     * </pre>
+     *
+     * <code>bool needs_review = 4 [json_name = "needsReview"];</code>
+     * @return The needsReview.
+     */
+    @java.lang.Override
+    public boolean getNeedsReview() {
+      return needsReview_;
+    }
+    /**
+     * <pre>
+     * 來源讀不清楚（#526）：存成待確認
+     * </pre>
+     *
+     * <code>bool needs_review = 4 [json_name = "needsReview"];</code>
+     * @param value The needsReview to set.
+     * @return This builder for chaining.
+     */
+    public Builder setNeedsReview(boolean value) {
+
+      needsReview_ = value;
+      bitField0_ |= 0x00000008;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 來源讀不清楚（#526）：存成待確認
+     * </pre>
+     *
+     * <code>bool needs_review = 4 [json_name = "needsReview"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearNeedsReview() {
+      bitField0_ = (bitField0_ & ~0x00000008);
+      needsReview_ = false;
+      onChanged();
+      return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.CompanyInfoChoice> reviewChoices_ =
+      java.util.Collections.emptyList();
+    private void ensureReviewChoicesIsMutable() {
+      if (!((bitField0_ & 0x00000010) != 0)) {
+        reviewChoices_ = new java.util.ArrayList<com.toptomcruise.missy.v2.CompanyInfoChoice>(reviewChoices_);
+        bitField0_ |= 0x00000010;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.CompanyInfoChoice, com.toptomcruise.missy.v2.CompanyInfoChoice.Builder, com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder> reviewChoicesBuilder_;
+
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.CompanyInfoChoice> getReviewChoicesList() {
+      if (reviewChoicesBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(reviewChoices_);
+      } else {
+        return reviewChoicesBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public int getReviewChoicesCount() {
+      if (reviewChoicesBuilder_ == null) {
+        return reviewChoices_.size();
+      } else {
+        return reviewChoicesBuilder_.getCount();
+      }
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoChoice getReviewChoices(int index) {
+      if (reviewChoicesBuilder_ == null) {
+        return reviewChoices_.get(index);
+      } else {
+        return reviewChoicesBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public Builder setReviewChoices(
+        int index, com.toptomcruise.missy.v2.CompanyInfoChoice value) {
+      if (reviewChoicesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureReviewChoicesIsMutable();
+        reviewChoices_.set(index, value);
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public Builder setReviewChoices(
+        int index, com.toptomcruise.missy.v2.CompanyInfoChoice.Builder builderForValue) {
+      if (reviewChoicesBuilder_ == null) {
+        ensureReviewChoicesIsMutable();
+        reviewChoices_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public Builder addReviewChoices(com.toptomcruise.missy.v2.CompanyInfoChoice value) {
+      if (reviewChoicesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureReviewChoicesIsMutable();
+        reviewChoices_.add(value);
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public Builder addReviewChoices(
+        int index, com.toptomcruise.missy.v2.CompanyInfoChoice value) {
+      if (reviewChoicesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureReviewChoicesIsMutable();
+        reviewChoices_.add(index, value);
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public Builder addReviewChoices(
+        com.toptomcruise.missy.v2.CompanyInfoChoice.Builder builderForValue) {
+      if (reviewChoicesBuilder_ == null) {
+        ensureReviewChoicesIsMutable();
+        reviewChoices_.add(builderForValue.build());
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public Builder addReviewChoices(
+        int index, com.toptomcruise.missy.v2.CompanyInfoChoice.Builder builderForValue) {
+      if (reviewChoicesBuilder_ == null) {
+        ensureReviewChoicesIsMutable();
+        reviewChoices_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public Builder addAllReviewChoices(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.CompanyInfoChoice> values) {
+      if (reviewChoicesBuilder_ == null) {
+        ensureReviewChoicesIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, reviewChoices_);
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public Builder clearReviewChoices() {
+      if (reviewChoicesBuilder_ == null) {
+        reviewChoices_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000010);
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public Builder removeReviewChoices(int index) {
+      if (reviewChoicesBuilder_ == null) {
+        ensureReviewChoicesIsMutable();
+        reviewChoices_.remove(index);
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoChoice.Builder getReviewChoicesBuilder(
+        int index) {
+      return internalGetReviewChoicesFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder getReviewChoicesOrBuilder(
+        int index) {
+      if (reviewChoicesBuilder_ == null) {
+        return reviewChoices_.get(index);  } else {
+        return reviewChoicesBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder> 
+         getReviewChoicesOrBuilderList() {
+      if (reviewChoicesBuilder_ != null) {
+        return reviewChoicesBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(reviewChoices_);
+      }
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoChoice.Builder addReviewChoicesBuilder() {
+      return internalGetReviewChoicesFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.CompanyInfoChoice.getDefaultInstance());
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoChoice.Builder addReviewChoicesBuilder(
+        int index) {
+      return internalGetReviewChoicesFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.CompanyInfoChoice.getDefaultInstance());
+    }
+    /**
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.CompanyInfoChoice.Builder> 
+         getReviewChoicesBuilderList() {
+      return internalGetReviewChoicesFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.CompanyInfoChoice, com.toptomcruise.missy.v2.CompanyInfoChoice.Builder, com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder> 
+        internalGetReviewChoicesFieldBuilder() {
+      if (reviewChoicesBuilder_ == null) {
+        reviewChoicesBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.CompanyInfoChoice, com.toptomcruise.missy.v2.CompanyInfoChoice.Builder, com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder>(
+                reviewChoices_,
+                ((bitField0_ & 0x00000010) != 0),
+                getParentForChildren(),
+                isClean());
+        reviewChoices_ = null;
+      }
+      return reviewChoicesBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.CompanyInfoDraft)

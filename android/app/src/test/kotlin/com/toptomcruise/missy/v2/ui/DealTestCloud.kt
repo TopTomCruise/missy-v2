@@ -1121,12 +1121,27 @@ class DealFakeCloud(
             undoAutoReceipts[clientId] = result
             return result
         }
+        // 票 #577：模型歸入的既有品牌，沒有要保留的內容就退回未歸；回應仍帶原商機現況。
+        val detach = (body.scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ALL ||
+            body.scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT) &&
+            draft.brandAssignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED &&
+            draft.brandAssignmentSource == com.toptomcruise.missy.v2.DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_MODEL &&
+            kept + fieldKept == 0
+        if (detach) changed = true
         val nextRevision = if (changed) draft.revision + 1 else draft.revision
         val updated = draft.toBuilder()
             .setAutoAssignmentState(assignment)
-            .clearTodos().addAllTodos(todos)
+            .clearTodos().addAllTodos(if (detach) todos.map { it.toBuilder().setDealId("").setDealShortName("").build() } else todos)
             .clearAutoActions().addAllAutoActions(actions)
             .setRevision(nextRevision)
+            .apply {
+                if (detach) {
+                    setBrandId("brand_unassigned_$draftId").setBrandDisplayName("").clearBrandAssignmentSource()
+                    setBrandAssignmentStatus(com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED)
+                    setDealId("").setDealShortName("")
+                    setAssignmentStatus(com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED)
+                }
+            }
             .build()
         serverDrafts[draftId] = updated
         val dealId = draft.dealId

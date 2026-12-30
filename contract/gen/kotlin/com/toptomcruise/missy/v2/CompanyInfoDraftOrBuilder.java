@@ -48,4 +48,38 @@ public interface CompanyInfoDraftOrBuilder extends
    * <code>.missy.v2.CompanyInfoSource source = 3 [json_name = "source"];</code>
    */
   com.toptomcruise.missy.v2.CompanyInfoSourceOrBuilder getSourceOrBuilder();
+
+  /**
+   * <pre>
+   * 來源讀不清楚（#526）：存成待確認
+   * </pre>
+   *
+   * <code>bool needs_review = 4 [json_name = "needsReview"];</code>
+   * @return The needsReview.
+   */
+  boolean getNeedsReview();
+
+  /**
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.CompanyInfoChoice> 
+      getReviewChoicesList();
+  /**
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+   */
+  com.toptomcruise.missy.v2.CompanyInfoChoice getReviewChoices(int index);
+  /**
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+   */
+  int getReviewChoicesCount();
+  /**
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder> 
+      getReviewChoicesOrBuilderList();
+  /**
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];</code>
+   */
+  com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder getReviewChoicesOrBuilder(
+      int index);
 }

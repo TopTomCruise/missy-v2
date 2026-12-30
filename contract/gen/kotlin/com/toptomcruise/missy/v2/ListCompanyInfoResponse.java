@@ -7,7 +7,7 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * GET /v1/company-info 或 POST /v1/company-info/search 的回應。
+ * GET /v1/company-info、GET /v1/company-info/library 或 POST /v1/company-info/search 的回應。
  * </pre>
  *
  * Protobuf type {@code missy.v2.ListCompanyInfoResponse}
@@ -33,6 +33,7 @@ private static final long serialVersionUID = 0L;
   }
   private ListCompanyInfoResponse() {
     items_ = java.util.Collections.emptyList();
+    deleted_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -100,6 +101,67 @@ private static final long serialVersionUID = 0L;
     return total_;
   }
 
+  public static final int DELETED_FIELD_NUMBER = 3;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.CompanyInfoItem> deleted_;
+  /**
+   * <pre>
+   * 只有 library 帶：30 天內可救回的（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.CompanyInfoItem> getDeletedList() {
+    return deleted_;
+  }
+  /**
+   * <pre>
+   * 只有 library 帶：30 天內可救回的（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.CompanyInfoItemOrBuilder> 
+      getDeletedOrBuilderList() {
+    return deleted_;
+  }
+  /**
+   * <pre>
+   * 只有 library 帶：30 天內可救回的（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+   */
+  @java.lang.Override
+  public int getDeletedCount() {
+    return deleted_.size();
+  }
+  /**
+   * <pre>
+   * 只有 library 帶：30 天內可救回的（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.CompanyInfoItem getDeleted(int index) {
+    return deleted_.get(index);
+  }
+  /**
+   * <pre>
+   * 只有 library 帶：30 天內可救回的（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.CompanyInfoItemOrBuilder getDeletedOrBuilder(
+      int index) {
+    return deleted_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -120,6 +182,9 @@ private static final long serialVersionUID = 0L;
     if (total_ != 0) {
       output.writeUInt32(2, total_);
     }
+    for (int i = 0; i < deleted_.size(); i++) {
+      output.writeMessage(3, deleted_.get(i));
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -136,6 +201,10 @@ private static final long serialVersionUID = 0L;
     if (total_ != 0) {
       size += com.google.protobuf.CodedOutputStream
         .computeUInt32Size(2, total_);
+    }
+    for (int i = 0; i < deleted_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(3, deleted_.get(i));
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -156,6 +225,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getItemsList())) return false;
     if (getTotal()
         != other.getTotal()) return false;
+    if (!getDeletedList()
+        .equals(other.getDeletedList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -173,6 +244,10 @@ private static final long serialVersionUID = 0L;
     }
     hash = (37 * hash) + TOTAL_FIELD_NUMBER;
     hash = (53 * hash) + getTotal();
+    if (getDeletedCount() > 0) {
+      hash = (37 * hash) + DELETED_FIELD_NUMBER;
+      hash = (53 * hash) + getDeletedList().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -272,7 +347,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * GET /v1/company-info 或 POST /v1/company-info/search 的回應。
+   * GET /v1/company-info、GET /v1/company-info/library 或 POST /v1/company-info/search 的回應。
    * </pre>
    *
    * Protobuf type {@code missy.v2.ListCompanyInfoResponse}
@@ -316,6 +391,13 @@ private static final long serialVersionUID = 0L;
       }
       bitField0_ = (bitField0_ & ~0x00000001);
       total_ = 0;
+      if (deletedBuilder_ == null) {
+        deleted_ = java.util.Collections.emptyList();
+      } else {
+        deleted_ = null;
+        deletedBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000004);
       return this;
     }
 
@@ -357,6 +439,15 @@ private static final long serialVersionUID = 0L;
         result.items_ = items_;
       } else {
         result.items_ = itemsBuilder_.build();
+      }
+      if (deletedBuilder_ == null) {
+        if (((bitField0_ & 0x00000004) != 0)) {
+          deleted_ = java.util.Collections.unmodifiableList(deleted_);
+          bitField0_ = (bitField0_ & ~0x00000004);
+        }
+        result.deleted_ = deleted_;
+      } else {
+        result.deleted_ = deletedBuilder_.build();
       }
     }
 
@@ -408,6 +499,32 @@ private static final long serialVersionUID = 0L;
       if (other.getTotal() != 0) {
         setTotal(other.getTotal());
       }
+      if (deletedBuilder_ == null) {
+        if (!other.deleted_.isEmpty()) {
+          if (deleted_.isEmpty()) {
+            deleted_ = other.deleted_;
+            bitField0_ = (bitField0_ & ~0x00000004);
+          } else {
+            ensureDeletedIsMutable();
+            deleted_.addAll(other.deleted_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.deleted_.isEmpty()) {
+          if (deletedBuilder_.isEmpty()) {
+            deletedBuilder_.dispose();
+            deletedBuilder_ = null;
+            deleted_ = other.deleted_;
+            bitField0_ = (bitField0_ & ~0x00000004);
+            deletedBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetDeletedFieldBuilder() : null;
+          } else {
+            deletedBuilder_.addAllMessages(other.deleted_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -452,6 +569,19 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000002;
               break;
             } // case 16
+            case 26: {
+              com.toptomcruise.missy.v2.CompanyInfoItem m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.CompanyInfoItem.parser(),
+                      extensionRegistry);
+              if (deletedBuilder_ == null) {
+                ensureDeletedIsMutable();
+                deleted_.add(m);
+              } else {
+                deletedBuilder_.addMessage(m);
+              }
+              break;
+            } // case 26
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -739,6 +869,318 @@ private static final long serialVersionUID = 0L;
       total_ = 0;
       onChanged();
       return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.CompanyInfoItem> deleted_ =
+      java.util.Collections.emptyList();
+    private void ensureDeletedIsMutable() {
+      if (!((bitField0_ & 0x00000004) != 0)) {
+        deleted_ = new java.util.ArrayList<com.toptomcruise.missy.v2.CompanyInfoItem>(deleted_);
+        bitField0_ |= 0x00000004;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.CompanyInfoItem, com.toptomcruise.missy.v2.CompanyInfoItem.Builder, com.toptomcruise.missy.v2.CompanyInfoItemOrBuilder> deletedBuilder_;
+
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.CompanyInfoItem> getDeletedList() {
+      if (deletedBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(deleted_);
+      } else {
+        return deletedBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public int getDeletedCount() {
+      if (deletedBuilder_ == null) {
+        return deleted_.size();
+      } else {
+        return deletedBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoItem getDeleted(int index) {
+      if (deletedBuilder_ == null) {
+        return deleted_.get(index);
+      } else {
+        return deletedBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public Builder setDeleted(
+        int index, com.toptomcruise.missy.v2.CompanyInfoItem value) {
+      if (deletedBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureDeletedIsMutable();
+        deleted_.set(index, value);
+        onChanged();
+      } else {
+        deletedBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public Builder setDeleted(
+        int index, com.toptomcruise.missy.v2.CompanyInfoItem.Builder builderForValue) {
+      if (deletedBuilder_ == null) {
+        ensureDeletedIsMutable();
+        deleted_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        deletedBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public Builder addDeleted(com.toptomcruise.missy.v2.CompanyInfoItem value) {
+      if (deletedBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureDeletedIsMutable();
+        deleted_.add(value);
+        onChanged();
+      } else {
+        deletedBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public Builder addDeleted(
+        int index, com.toptomcruise.missy.v2.CompanyInfoItem value) {
+      if (deletedBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureDeletedIsMutable();
+        deleted_.add(index, value);
+        onChanged();
+      } else {
+        deletedBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public Builder addDeleted(
+        com.toptomcruise.missy.v2.CompanyInfoItem.Builder builderForValue) {
+      if (deletedBuilder_ == null) {
+        ensureDeletedIsMutable();
+        deleted_.add(builderForValue.build());
+        onChanged();
+      } else {
+        deletedBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public Builder addDeleted(
+        int index, com.toptomcruise.missy.v2.CompanyInfoItem.Builder builderForValue) {
+      if (deletedBuilder_ == null) {
+        ensureDeletedIsMutable();
+        deleted_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        deletedBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public Builder addAllDeleted(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.CompanyInfoItem> values) {
+      if (deletedBuilder_ == null) {
+        ensureDeletedIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, deleted_);
+        onChanged();
+      } else {
+        deletedBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public Builder clearDeleted() {
+      if (deletedBuilder_ == null) {
+        deleted_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000004);
+        onChanged();
+      } else {
+        deletedBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public Builder removeDeleted(int index) {
+      if (deletedBuilder_ == null) {
+        ensureDeletedIsMutable();
+        deleted_.remove(index);
+        onChanged();
+      } else {
+        deletedBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoItem.Builder getDeletedBuilder(
+        int index) {
+      return internalGetDeletedFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoItemOrBuilder getDeletedOrBuilder(
+        int index) {
+      if (deletedBuilder_ == null) {
+        return deleted_.get(index);  } else {
+        return deletedBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.CompanyInfoItemOrBuilder> 
+         getDeletedOrBuilderList() {
+      if (deletedBuilder_ != null) {
+        return deletedBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(deleted_);
+      }
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoItem.Builder addDeletedBuilder() {
+      return internalGetDeletedFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.CompanyInfoItem.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoItem.Builder addDeletedBuilder(
+        int index) {
+      return internalGetDeletedFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.CompanyInfoItem.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 只有 library 帶：30 天內可救回的（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.CompanyInfoItem.Builder> 
+         getDeletedBuilderList() {
+      return internalGetDeletedFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.CompanyInfoItem, com.toptomcruise.missy.v2.CompanyInfoItem.Builder, com.toptomcruise.missy.v2.CompanyInfoItemOrBuilder> 
+        internalGetDeletedFieldBuilder() {
+      if (deletedBuilder_ == null) {
+        deletedBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.CompanyInfoItem, com.toptomcruise.missy.v2.CompanyInfoItem.Builder, com.toptomcruise.missy.v2.CompanyInfoItemOrBuilder>(
+                deleted_,
+                ((bitField0_ & 0x00000004) != 0),
+                getParentForChildren(),
+                isClean());
+        deleted_ = null;
+      }
+      return deletedBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ListCompanyInfoResponse)

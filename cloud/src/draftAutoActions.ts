@@ -22,9 +22,10 @@ import type { Deal } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import type { DealProgress } from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
 import type { ExpectedClose } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import type { DraftAutoAction } from "../../contract/gen/ts/missy/v2/auto_action_pb.js";
-import { undoDraftProgressAuto } from "./dealProgress";
-import { undoDraftCloseAuto } from "./dealExpectedClose";
-import { undoDraftStageAuto } from "./dealStageAuto";
+import { moveDraftProgress, undoDraftProgressAuto } from "./dealProgress";
+import { moveDraftEstimate, undoDraftCloseAuto } from "./dealExpectedClose";
+import { moveDraftStage, undoDraftStageAuto } from "./dealStageAuto";
+import { retireDraftProgressAsksForMove } from "./progressAsk";
 import { NEW_DEAL_REF } from "./entityAutoFacts";
 import { applyEntityAutoUndo, hasActiveAutoEntity } from "./entityAutoSql";
 import { buildBrandFactMessage, undoDraftCareItems } from "./careItemSql";
@@ -320,8 +321,12 @@ export interface UndoAutoSqlOutcome {
   readonly keptCount: number;
   readonly removedBrandId: string;
   readonly removedDealId: string;
+  readonly revertedToBrandId: string;
+  readonly revertedFromDealId: string;
   readonly affectedFactIds?: readonly string[];
 }
+
+const NO_UNDO_IDS = { removedBrandId: "", removedDealId: "", revertedToBrandId: "", revertedFromDealId: "" } as const;
 
 interface FieldUndoOutcome {
   readonly changed: boolean;
@@ -355,7 +360,7 @@ export function undoDraftAutoActions(
       ? { applied: true, problem: "none" as const, assignment, todos: current, keptTodoCount: 0, changed: false }
       : planUndoAuto({ assignment, todos: current, scope, todoId });
   if (plan.problem === "not_found") throw ApiError.notFound("找不到這張待辦");
-  if (!plan.applied) return { applied: false, changed: false, keptTodoCount: 0, keptCount: 0, removedBrandId: "", removedDealId: "" };
+  if (!plan.applied) return { applied: false, changed: false, keptTodoCount: 0, keptCount: 0, ...NO_UNDO_IDS };
   if (plan.assignment !== assignment) {
     sql.exec("UPDATE draft SET auto_assignment_state = ? WHERE draft_id = ?", plan.assignment, draftId);
   }
@@ -393,6 +398,8 @@ export function undoDraftAutoActions(
       ? undoDraftCloseAuto(sql, draftId)
       : { changed: false, kept: 0, conflict: false };
   let affectedFactIds: readonly string[] = [];
+  // 客戶在意的事有沒有人動過，由解除歸屬那一步看出處判斷，不併進其他欄位的保留數。
+  let careKept = 0;
   if (scope === DraftAutoUndoScope.PROGRESS) field = progressUndo();
   else if (scope === DraftAutoUndoScope.STAGE) field = stageUndo();
   else if (scope === DraftAutoUndoScope.EXPECTED_CLOSE) field = closeUndo();
@@ -406,6 +413,7 @@ export function undoDraftAutoActions(
     const close = undoDraftCloseAuto(sql, draftId);
     const care = undoDraftCareItems(sql, draftId, "");
     affectedFactIds = care.factIds;
+    careKept = care.kept;
     field = { changed: progress.changed || stage.changed || close.changed || care.changed, kept: progress.kept + stage.kept + close.kept + care.kept, conflict: false };
   } else if (scope === DraftAutoUndoScope.ALL) {
     const progress = undoDraftProgressAuto(sql, draftId, dealId);
@@ -413,15 +421,24 @@ export function undoDraftAutoActions(
     const close = undoDraftCloseAuto(sql, draftId);
     const care = undoDraftCareItems(sql, draftId, "");
     affectedFactIds = care.factIds;
+    careKept = care.kept;
     field = { changed: progress.changed || stage.changed || close.changed || care.changed, kept: progress.kept + stage.kept + close.kept + care.kept, conflict: false };
   }
   if (field.conflict) {
-    return { applied: false, changed: false, keptTodoCount: 0, keptCount: field.kept, removedBrandId: "", removedDealId: "", affectedFactIds };
+    return { applied: false, changed: false, keptTodoCount: 0, keptCount: field.kept, ...NO_UNDO_IDS, affectedFactIds };
   }
   const entityUndo =
     scope === DraftAutoUndoScope.ALL || scope === DraftAutoUndoScope.ASSIGNMENT
-      ? applyEntityAutoUndo(sql, draftId)
-      : { changed: false, keptCount: 0, removedBrandId: "", removedDealId: "" };
+      ? applyEntityAutoUndo(sql, draftId, new Date().toISOString(), field.kept > careKept)
+      : { changed: false, keptCount: 0, ...NO_UNDO_IDS, remainingFactIds: [] };
+  // 解除歸屬的那一場不再算進原商機：照剩下的會議與手改重算，歷程不留它那一筆。
+  const detachedFrom = entityUndo.revertedFromDealId;
+  if (detachedFrom !== "") {
+    moveDraftEstimate(sql, draftId, detachedFrom, null);
+    moveDraftProgress(sql, draftId, detachedFrom, null);
+    moveDraftStage(sql, draftId, detachedFrom, null);
+    retireDraftProgressAsksForMove(sql, draftId, "");
+  }
   return {
     applied: true,
     changed: plan.changed || field.changed || entityUndo.changed,
@@ -429,7 +446,9 @@ export function undoDraftAutoActions(
     keptCount: plan.keptTodoCount + field.kept + entityUndo.keptCount,
     removedBrandId: entityUndo.removedBrandId,
     removedDealId: entityUndo.removedDealId,
-    affectedFactIds,
+    revertedToBrandId: entityUndo.revertedToBrandId,
+    revertedFromDealId: entityUndo.revertedFromDealId,
+    affectedFactIds: [...new Set([...affectedFactIds, ...entityUndo.remainingFactIds])],
   };
 }
 
@@ -466,7 +485,8 @@ export interface UndoAutoResultHost {
   readonly staleReceipt: (revision: number) => Receipt;
   readonly draftJson: () => string;
   readonly saveReceipt: (json: string) => string;
-  readonly extras?: (keptCount: number) => UndoResultExtras;
+  readonly extras?: (keptCount: number, detachedDealId?: string) => UndoResultExtras;
+  readonly onBrandReverted?: (brandId: string) => void;
 }
 
 export interface UndoResultExtras {
@@ -572,9 +592,10 @@ export function undoDraftAutoActionsResult(host: UndoAutoResultHost): string {
   }
   const nextRevision = outcome.changed ? revision + 1 : revision;
   if (outcome.changed) host.sql.exec("UPDATE draft SET revision = ? WHERE draft_id = ?", nextRevision, host.draftId);
+  if (outcome.revertedToBrandId.length > 0) host.onBrandReverted?.(outcome.revertedToBrandId);
   return host.saveReceipt(
     undoResultJson(host.appliedReceipt(nextRevision), host.draftJson(), outcome.keptTodoCount, {
-      ...(host.extras?.(outcome.keptCount) ?? {}),
+      ...(host.extras?.(outcome.keptCount, outcome.revertedFromDealId) ?? {}),
       removedBrandId: outcome.removedBrandId,
       removedDealId: outcome.removedDealId,
       facts: factsOf(outcome.affectedFactIds),

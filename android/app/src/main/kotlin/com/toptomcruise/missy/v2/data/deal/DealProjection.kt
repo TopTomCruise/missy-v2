@@ -15,9 +15,11 @@ import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.ExpectedCloseBasis
 import com.toptomcruise.missy.v2.ExpectedCloseOrigin
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.DraftAssignmentSource
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.DraftAutoAssignmentState
 import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.TodoAutoState
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.confirmedAtOrNull
@@ -196,6 +198,9 @@ object DealProjection {
         val shortName = crossTarget?.targetDealShortName ?: pendingTarget?.displayShortName ?: draft.dealShortName
         val autoAssigned = crossTarget == null && pendingTarget == null &&
             draft.autoAssignmentState == DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED
+        val brandByMissy = crossTarget == null && pendingTarget == null && draft.autoActionsEnabled && dealId.isBlank() &&
+            draft.brandAssignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED &&
+            draft.brandAssignmentSource == DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_MODEL
         // 等復原／送出中先照使用者的動作顯示；新品牌沒有案子、或復原到原本未歸，都是未歸案。
         val status = when {
             crossTarget != null -> if (crossTarget.newBrand) {
@@ -244,6 +249,7 @@ object DealProjection {
             shortName = shortName,
             status = status,
             autoAssigned = autoAssigned,
+            brandByMissy = brandByMissy,
             suggestedShortName = draft.suggestedDealShortName,
             choices = choices,
             allChoices = allChoices,
@@ -428,6 +434,11 @@ object DealProjection {
                 } else if (assigned == dealId && vault.todos(todo.draftId).isNotEmpty()) {
                     continue
                 }
+                // 復原收回的建議待辦可能已跟著解除歸屬：舊快照裡的那一筆不能再留在原商機（票 #577）。
+                val undone = vault.todo(todo.todoId)?.takeIf {
+                    it.state == TodoState.TODO_STATE_SUGGESTED && it.autoState == TodoAutoState.TODO_AUTO_STATE_UNDONE
+                }
+                if (undone != null && undone.revision >= todo.revision) continue
                 // 手動案（draft_id 留空）的待辦也存在 todo_card：本機最新狀態優先於快照，
                 // 按完成／稍後／移除的回執落地後才不會被舊快照蓋回未完成而復活。
                 val current = if (todo.draftId.isBlank()) vault.todo(todo.todoId) ?: todo else todo

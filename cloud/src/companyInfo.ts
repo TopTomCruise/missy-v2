@@ -1,6 +1,6 @@
 /**
  * 票 #463：公司與產品資料的儲存、繁中短詞＋產品代碼搜尋、去重、改過不被蓋掉與復原。
- * #530（網址）、#527（PDF／圖檔）、#526（管理畫面）共用同一張表與同一組來源／狀態欄位。
+ * #530（網址）、#527（PDF／圖檔）、#526（管理畫面，companyInfoManage.ts）共用同一張表與同一組來源／狀態欄位。
  * 個人輪廓（#495 user_profile）分開存，不放這裡。
  */
 import { create, toJson } from "@bufbuild/protobuf";
@@ -37,6 +37,9 @@ export const MAX_COMPANY_INFO_SOURCE_LABEL_CHARS = 80;
 export const MAX_COMPANY_INFO_SOURCE_REF_CHARS = 2048;
 export const MAX_COMPANY_INFO_EXCERPT_CHARS = 400;
 export const MAX_COMPANY_INFO_TOTAL_ACTIVE = 200;
+/** 待確認選項的上限（組數、每組個數、每個字數）。 */
+const MAX_REVIEW_CHOICES = 4;
+const MAX_REVIEW_OPTION_CHARS = 40;
 /** Durable Object SQLite 單條語句綁定參數上限是 100；分批查詢留足餘裕。 */
 const SQL_PARAM_CHUNK = 50;
 /** 帶進會後草稿／信稿的公司資料上限（字數）。 */
@@ -56,6 +59,12 @@ export interface CompanyInfoSourceRecord {
   readonly excerpt: string;
 }
 
+export interface CompanyInfoChoiceRecord {
+  readonly label: string;
+  /** `options[0]` 是目前寫在內容裡的值。 */
+  readonly options: string[];
+}
+
 export interface CompanyInfoRecord {
   readonly infoId: string;
   readonly category: string;
@@ -65,12 +74,18 @@ export interface CompanyInfoRecord {
   readonly edited: boolean;
   readonly revision: number;
   readonly updatedAt: string;
+  /** 只有待確認的才有（含停用中的待確認）。 */
+  readonly reviewChoices?: CompanyInfoChoiceRecord[];
+  /** 只有刪除的才有。 */
+  readonly deletedAt?: string;
 }
 
 export interface CompanyInfoDraftInput {
   readonly category: string;
   readonly content: string;
   readonly source: CompanyInfoSourceRecord;
+  /** 非 null＝來源讀不清楚，存成待確認（選項可以是空的）。 */
+  readonly reviewChoices?: CompanyInfoChoiceRecord[] | null;
 }
 
 const clip = (value: string, max: number): string => [...value.trim()].slice(0, max).join("");
@@ -148,7 +163,7 @@ function queryTerms(query: string): { readonly codes: string[]; readonly bigrams
   return { codes: [...codes], bigrams: [...bigrams], unigrams: [...unigrams] };
 }
 
-function indexCompanyInfoTerms(sql: SqlExecutor, infoId: string, category: string, content: string): void {
+export function indexCompanyInfoTerms(sql: SqlExecutor, infoId: string, category: string, content: string): void {
   sql.exec("DELETE FROM company_info_term WHERE info_id = ?", infoId);
   const terms = extractSearchTerms(`${category} ${content}`);
   for (const term of terms) {
@@ -156,7 +171,12 @@ function indexCompanyInfoTerms(sql: SqlExecutor, infoId: string, category: strin
   }
 }
 
-const rowToRecord = (row: Row): CompanyInfoRecord => ({
+const storedChoices = (row: Row): CompanyInfoChoiceRecord[] => {
+  const json = textOf(row, "review_choices");
+  return json === "" ? [] : (JSON.parse(json) as CompanyInfoChoiceRecord[]);
+};
+
+export const rowToRecord = (row: Row): CompanyInfoRecord => ({
   infoId: textOf(row, "info_id"),
   category: textOf(row, "category"),
   content: textOf(row, "content"),
@@ -171,11 +191,13 @@ const rowToRecord = (row: Row): CompanyInfoRecord => ({
   edited: Number(row["edited"]) === 1,
   revision: Number(row["revision"] ?? 1),
   updatedAt: textOf(row, "updated_at"),
+  reviewChoices: storedChoices(row),
+  deletedAt: textOf(row, "deleted_at"),
 });
 
-const SELECT_COLUMNS = `info_id, category, content, source_kind, source_label, source_ref, source_date, source_excerpt, state, edited, revision, updated_at`;
+export const SELECT_COLUMNS = `info_id, category, content, source_kind, source_label, source_ref, source_date, source_excerpt, state, edited, revision, updated_at, review_choices, deleted_at`;
 
-const toProtoItem = (record: CompanyInfoRecord): CompanyInfoItem =>
+export const toProtoItem = (record: CompanyInfoRecord): CompanyInfoItem =>
   create(CompanyInfoItemSchema, {
     infoId: record.infoId,
     category: record.category,
@@ -185,6 +207,8 @@ const toProtoItem = (record: CompanyInfoRecord): CompanyInfoItem =>
     edited: record.edited,
     revision: BigInt(record.revision),
     updatedAt: record.updatedAt,
+    reviewChoices: record.reviewChoices ?? [],
+    deletedAt: record.state === CompanyInfoState.DELETED ? (record.deletedAt ?? "") : "",
   });
 
 export const companyInfoCitationOf = (record: CompanyInfoRecord): CompanyInfoCitation => ({
@@ -243,23 +267,33 @@ export function companyInfoForDraft(
     .map((entry) => entry.item);
 }
 
+/** 清單上看得到的狀態（不含刪除的）。 */
+export const LISTED_STATES = `${CompanyInfoState.ACTIVE}, ${CompanyInfoState.DISABLED}, ${CompanyInfoState.REVIEW}`;
+
 /**
  * 列出或搜尋公司資料。
  * - `query` 空白時回傳最新建立／更新的項目（預設只含 ACTIVE；`includeDisabled` 供 #526 使用）。
  * - `query` 非空時用倒排索引找出產品代碼與繁中短詞命中的項目，依命中權重排序。
+ * - 管理頁（`includeDisabled`）先照字面比對內容、類別與來源（停用與待確認也算）；沒有才走倒排索引。
  */
 export function searchCompanyInfo(
   sql: SqlExecutor,
   options: { readonly query?: string; readonly includeDisabled?: boolean; readonly limit?: number } = {},
 ): CompanyInfoRecord[] {
   const limit = Math.max(1, Math.min(options.limit ?? 20, MAX_COMPANY_INFO_TOTAL_ACTIVE));
-  const states = options.includeDisabled
-    ? `state IN (${CompanyInfoState.ACTIVE}, ${CompanyInfoState.DISABLED})`
-    : `state = ${CompanyInfoState.ACTIVE}`;
+  const states = options.includeDisabled ? `state IN (${LISTED_STATES})` : `state = ${CompanyInfoState.ACTIVE}`;
   const rawQuery = (options.query ?? "").trim();
   if (rawQuery === "") {
     const rows = sql.exec(`SELECT ${SELECT_COLUMNS} FROM company_info WHERE ${states} ORDER BY updated_at DESC, rowid DESC LIMIT ?`, limit).toArray() as Row[];
     return rows.map(rowToRecord);
+  }
+  if (options.includeDisabled) {
+    const wanted = companyInfoContentKey(rawQuery);
+    const rows = sql.exec(`SELECT ${SELECT_COLUMNS} FROM company_info WHERE ${states} ORDER BY updated_at DESC, rowid DESC`).toArray() as Row[];
+    const literal = rows
+      .map(rowToRecord)
+      .filter((item) => wanted !== "" && companyInfoContentKey(`${item.category} ${item.content} ${item.source.label} ${item.source.ref}`).includes(wanted));
+    if (literal.length > 0) return literal.slice(0, limit);
   }
   const { codes, bigrams, unigrams } = queryTerms(rawQuery);
   const allTerms = [...new Set([...codes, ...bigrams, ...unigrams])];
@@ -335,9 +369,7 @@ export function listCompanyInfoWire(
   const totalRow = sql
     .exec(
       `SELECT COUNT(*) AS count FROM company_info WHERE ${
-        options.includeDisabled
-          ? `state IN (${CompanyInfoState.ACTIVE}, ${CompanyInfoState.DISABLED})`
-          : `state = ${CompanyInfoState.ACTIVE}`
+        options.includeDisabled ? `state IN (${LISTED_STATES})` : `state = ${CompanyInfoState.ACTIVE}`
       }`,
     )
     .one() as Record<string, unknown> | undefined;
@@ -380,6 +412,18 @@ function normalizeSource(raw: { kind?: number; label?: string; ref?: string; dat
   return { kind, label, ref, date, excerpt };
 }
 
+/** 只留「標籤有字、至少兩個不同選項、第一個選項真的寫在內容裡」的組；壞掉的丟掉那一組。 */
+function reviewChoicesOf(raw: readonly { label: string; options: readonly string[] }[], content: string): CompanyInfoChoiceRecord[] {
+  const choices: CompanyInfoChoiceRecord[] = [];
+  for (const choice of raw) {
+    const label = clip(toTaiwanTraditional(choice.label), MAX_COMPANY_INFO_CATEGORY_CHARS);
+    const options = [...new Set(choice.options.map((option) => clip(toTaiwanTraditional(option), MAX_REVIEW_OPTION_CHARS)).filter((option) => option !== ""))];
+    if (label === "" || options.length < 2 || !content.includes(options[0]!)) continue;
+    choices.push({ label, options: options.slice(0, MAX_REVIEW_CHOICES) });
+  }
+  return choices.slice(0, MAX_REVIEW_CHOICES);
+}
+
 export function companyInfoSearchRequest(raw: CheckedBody<typeof SearchCompanyInfoRequestSchema>): {
   readonly query: string;
   readonly includeDisabled: boolean;
@@ -405,7 +449,8 @@ export function companyInfoBatchRequest(
     if ([...rawContent].length > MAX_COMPANY_INFO_CONTENT_CHARS) {
       throw ApiError.badRequest(`單則公司資料最多 ${MAX_COMPANY_INFO_CONTENT_CHARS} 字，請拆短再存。`);
     }
-    return { category, content: rawContent, source: normalizeSource(item.source, now) };
+    const reviewChoices = item.needsReview || item.reviewChoices.length > 0 ? reviewChoicesOf(item.reviewChoices, rawContent) : null;
+    return { category, content: rawContent, source: normalizeSource(item.source, now), reviewChoices };
   });
   return { clientMutationId: request.clientMutationId, items };
 }
@@ -485,7 +530,7 @@ export function saveCompanyInfoBatch(
     const existing = sql
       .exec(
         `SELECT state, edited FROM company_info
-         WHERE state IN (${CompanyInfoState.ACTIVE}, ${CompanyInfoState.DISABLED})
+         WHERE state IN (${LISTED_STATES})
            AND (content_hash = ? OR original_hash = ?)
          LIMIT 1`,
         hash,
@@ -499,6 +544,8 @@ export function saveCompanyInfoBatch(
       continue;
     }
 
+    const reviewChoices = item.reviewChoices ?? null;
+    const state = reviewChoices === null ? CompanyInfoState.ACTIVE : CompanyInfoState.REVIEW;
     if (activeCount >= MAX_COMPANY_INFO_TOTAL_ACTIVE) {
       throw ApiError.badRequest(`公司資料最多存 ${MAX_COMPANY_INFO_TOTAL_ACTIVE} 則，請先清理不用的項目。`);
     }
@@ -508,8 +555,8 @@ export function saveCompanyInfoBatch(
       `INSERT INTO company_info (
          info_id, category, content, original_content, content_hash, original_hash,
          source_kind, source_label, source_ref, source_date, source_excerpt,
-         state, edited, revision, created_at, updated_at, deleted_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, NULL)`,
+         state, edited, revision, created_at, updated_at, deleted_at, review_choices
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, NULL, ?)`,
       infoId,
       item.category,
       item.content,
@@ -521,21 +568,24 @@ export function saveCompanyInfoBatch(
       item.source.ref,
       item.source.date,
       item.source.excerpt,
-      CompanyInfoState.ACTIVE,
+      state,
       nowIso,
       nowIso,
+      reviewChoices === null ? null : JSON.stringify(reviewChoices),
     );
     indexCompanyInfoTerms(sql, infoId, item.category, item.content);
-    activeCount += 1;
+    if (state === CompanyInfoState.ACTIVE) activeCount += 1;
     saved.push({
       infoId,
       category: item.category,
       content: item.content,
       source: item.source,
-      state: CompanyInfoState.ACTIVE,
+      state,
       edited: false,
       revision: 1,
       updatedAt: nowIso,
+      reviewChoices: reviewChoices ?? [],
+      deletedAt: "",
     });
   }
 
@@ -565,15 +615,18 @@ export function updateCompanyInfo(
 
   const nextRevision = current.revision + 1;
   const nextHash = companyInfoContentKey(input.content);
+  // 使用者親手改過就算確認了；停用中的照舊停用。
+  const nextState = current.state === CompanyInfoState.REVIEW ? CompanyInfoState.ACTIVE : current.state;
   sql.exec(
     `UPDATE company_info
-     SET category = ?, content = ?, content_hash = ?, edited = 1, revision = ?, updated_at = ?
+     SET category = ?, content = ?, content_hash = ?, edited = 1, revision = ?, updated_at = ?, state = ?, review_choices = NULL
      WHERE info_id = ?`,
     input.category,
     input.content,
     nextHash,
     nextRevision,
     nowIso,
+    nextState,
     input.infoId,
   );
   indexCompanyInfoTerms(sql, input.infoId, input.category, input.content);
@@ -585,6 +638,8 @@ export function updateCompanyInfo(
     edited: true,
     revision: nextRevision,
     updatedAt: nowIso,
+    state: nextState,
+    reviewChoices: [],
   };
   return JSON.stringify(
     toJson(

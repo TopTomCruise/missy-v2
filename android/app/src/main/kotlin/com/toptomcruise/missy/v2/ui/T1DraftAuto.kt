@@ -62,6 +62,7 @@ internal fun DraftMissyAutoSection(
             it.dealLabel.isBlank()
     }
     val autoAssigned = draft.deal?.autoAssigned == true
+    val brandByMissy = draft.deal?.brandByMissy == true
     val createdEntities = draft.autoActions.filter {
         (it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_BRAND ||
             it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_DEAL) &&
@@ -82,8 +83,9 @@ internal fun DraftMissyAutoSection(
     val pendingFields = autoFields.count { it.state == DraftAutoState.DRAFT_AUTO_STATE_PENDING }
     val pendingCount = unresolved.size + pendingFields
     val hasUndoableFields = appliedFields > 0
-    if (autoTodos.isEmpty() && unresolved.isEmpty() && !autoAssigned && autoFields.isEmpty() && createdEntities.isEmpty() && !hasSimilar) return
-    val showSummary = autoAssigned || autoTodos.isNotEmpty() || autoFields.isNotEmpty() || createdEntities.isNotEmpty()
+    val assignedByMissy = autoAssigned || brandByMissy
+    if (autoTodos.isEmpty() && unresolved.isEmpty() && !assignedByMissy && autoFields.isEmpty() && createdEntities.isEmpty() && !hasSimilar) return
+    val showSummary = assignedByMissy || autoTodos.isNotEmpty() || autoFields.isNotEmpty() || createdEntities.isNotEmpty()
     var expanded by remember(draft.draftId) { mutableStateOf(false) }
     var renameTarget by remember(draft.draftId) { mutableStateOf<DraftAutoRenameTarget?>(null) }
     /** 這次開面板送出前，已經有過幾次改名；之後的結果才是這次的。 */
@@ -93,7 +95,7 @@ internal fun DraftMissyAutoSection(
     }
     LaunchedEffect(renameResult?.saved) { if (renameResult?.saved == true) renameTarget = null }
     // 「全部復原」一張卡只放一次：有新建的東西可復原時放在摘要上，否則收在細節裡。
-    val undoAllInDetails = !hasUndoableCreated && (autoTodos.isNotEmpty() || autoAssigned || hasUndoableFields)
+    val undoAllInDetails = !hasUndoableCreated && (autoTodos.isNotEmpty() || assignedByMissy || hasUndoableFields)
     val hasDetails = (includeAssignmentCard && draft.deal != null) || autoTodos.isNotEmpty() ||
         autoFields.isNotEmpty() || undoAllInDetails
     var similarPickerOpen by remember(draft.draftId) { mutableStateOf(false) }
@@ -129,17 +131,18 @@ internal fun DraftMissyAutoSection(
                 horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-                    val assignedDeal = draft.deal?.takeIf { autoAssigned }
+                    val assignedLabel = draft.deal?.takeIf { assignedByMissy }
+                        ?.let { if (autoAssigned) it.fullLabel else it.brandDisplayName }
                     if (createdEntities.isNotEmpty()) {
                         T1Text(
                             if (hasUndoableCreated) "Missy 新建並歸入" else "Missy 新建紀錄",
                             MissyType.titleRow,
                             modifier = Modifier.testTag("draft-auto-created-title"),
                         )
-                    } else if (assignedDeal != null) {
+                    } else if (assignedLabel != null) {
                         T1Text("Missy 直接歸到這裡", MissyType.label, MissyColors.textSecondary)
                         T1Text(
-                            assignedDeal.fullLabel,
+                            assignedLabel,
                             MissyType.titleRow,
                             modifier = Modifier.testTag("draft-auto-assigned-label"),
                         )

@@ -162,7 +162,7 @@ describe("先記下、再處理（mail_queue）", () => {
     expect(await queryRows(context, "SELECT message_id FROM mail_queue")).toEqual([]);
   });
 
-  it("一封寄件備份一直讀不到：試滿 3 次就放掉，不會讓陌生信每分鐘無限重抓", async () => {
+  it("一封寄件備份一直讀不到：自己留著拉長間隔，不會讓陌生信每分鐘無限重抓", async () => {
     const context = await mailSetup();
     context.gmail.mails = [
       { id: "bad_sent", at: "2030-03-08T10:00:00", from: "tom@qinghe.example", labels: ["SENT"], headers: { To: "x@shop.example" } },
@@ -172,9 +172,12 @@ describe("先記下、再處理（mail_queue）", () => {
     await context.connect();
     await drainAlarms(context, "2030-03-10T16:00:00");
 
-    expect(await queryRows(context, "SELECT message_id FROM mail_queue")).toEqual([]);
-    const sentTries = context.gmail.requests.filter((request) => request.includes("/bad_sent?")).length;
-    expect(sentTries).toBeLessThanOrEqual(3);
+    expect(await queryRows(context, "SELECT message_id FROM mail_queue")).toEqual([{ message_id: "bad_sent" }]);
+    const tries = (id: string) => context.gmail.requests.filter((request) => request.includes(`/${id}?`)).length;
+    // 6 小時：退避重試 7 次，加上固定時段補查寄件備份的 1 次。
+    expect(tries("bad_sent")).toBeLessThanOrEqual(8);
+    // 第 3 次失敗（10:20）前陌生信每分鐘等一次：10:00～10:21 共 22 次，加固定時段補查 1 次。
+    expect(tries("stranger")).toBeLessThanOrEqual(23);
   });
 
   it("寄過信但沒存成聯絡人的客戶：試滿 3 次先不丟，每次固定檢查再試一次；3 天內恢復就記下", async () => {

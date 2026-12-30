@@ -64,7 +64,7 @@ internal fun parentScreen(screen: T1Screen): T1Screen = when (screen) {
     -> T1Screen.Home
     T1Screen.Brand -> T1Screen.BrandList
     T1Screen.Deal -> T1Screen.Brand
-    T1Screen.CallRecording -> T1Screen.Settings
+    T1Screen.CallRecording, T1Screen.CompanyInfo -> T1Screen.Settings
 }
 
 /** 沒有品牌可畫的品牌頁、以及清單本身，一律是清單（不帶上一家的資料）。 */

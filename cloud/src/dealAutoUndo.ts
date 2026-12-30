@@ -13,9 +13,11 @@ export function autoUndoExtras(
   draftId: string,
   keptCount: number,
   dealMessage: (dealId: DealId) => Deal | null,
+  detachedDealId = "",
 ): UndoResultExtras {
   const draftRow = sql.exec("SELECT deal_id FROM draft WHERE draft_id = ?", draftId).toArray()[0];
-  const dealId = draftRow === undefined ? null : DealId.parse(maybeText(draftRow, "deal_id") ?? "");
+  const currentDealId = draftRow === undefined ? "" : (maybeText(draftRow, "deal_id") ?? "");
+  const dealId = DealId.parse(currentDealId.length > 0 ? currentDealId : detachedDealId);
   const deal = dealId === null ? null : dealMessage(dealId);
   return {
     ...(deal === null ? {} : { deal }),
