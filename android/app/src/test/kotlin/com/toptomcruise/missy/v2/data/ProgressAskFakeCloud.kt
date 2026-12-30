@@ -118,7 +118,7 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
 
         if (path == "/v1/progress-asks" && bodyJson == null) {
             listCalls++
-            val snapshot = ProtoJson.write(ListProgressAsksResponse.newBuilder().addAllQuestions(asks.values))
+            val snapshot = ProtoJson.write(ListProgressAsksResponse.newBuilder().addAllQuestions(asks.values.map(::named)))
             listGate?.await()
             return snapshot
         }
@@ -151,7 +151,7 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
         if (current.revision != req.mutation.baseRevision) {
             val conflict = ProgressAskMutationResult.newBuilder()
                 .setReceipt(receipt(req.mutation, ReceiptStatus.RECEIPT_STATUS_CONFLICT, current.revision))
-                .setQuestion(current)
+                .setQuestion(named(current))
                 .build()
             return ProtoJson.write(conflict)
         }
@@ -206,7 +206,7 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
         return ProtoJson.write(
             ProgressAskMutationResult.newBuilder()
                 .setReceipt(receipt(req.mutation, ReceiptStatus.RECEIPT_STATUS_APPLIED, nextRev))
-                .setQuestion(updated)
+                .setQuestion(named(updated))
                 .setResultSummary(summary)
                 .setNeedsWonConfirm(needsWonConfirm)
                 .build(),
@@ -220,7 +220,7 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
             return ProtoJson.write(
                 ProgressAskMutationResult.newBuilder()
                     .setReceipt(receipt(req.mutation, ReceiptStatus.RECEIPT_STATUS_CONFLICT, current.revision))
-                    .setQuestion(current)
+                    .setQuestion(named(current))
                     .build(),
             )
         }
@@ -251,11 +251,17 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
         return ProtoJson.write(
             ProgressAskMutationResult.newBuilder()
                 .setReceipt(receipt(req.mutation, ReceiptStatus.RECEIPT_STATUS_APPLIED, nextRev))
-                .setQuestion(restored)
+                .setQuestion(named(restored))
                 .setResultSummary(undoSummary)
                 .build(),
         ).also { receipts[req.mutation.clientMutationId] = it }
     }
+
+    /** 雲端回題目時帶上品牌與商機名（rowToProgressAsk），這裡照做。 */
+    private fun named(ask: ProgressAsk): ProgressAsk = ask.toBuilder()
+        .setBrandName(base.base.brands[ask.brandId]?.displayName.orEmpty())
+        .setDealName(base.deals[ask.dealId]?.shortName.orEmpty())
+        .build()
 
     private fun receipt(mutation: com.toptomcruise.missy.v2.MutationRef, status: ReceiptStatus, rev: Long): Receipt =
         Receipt.newBuilder()

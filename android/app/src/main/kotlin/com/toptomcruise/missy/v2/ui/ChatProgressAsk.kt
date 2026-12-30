@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -107,6 +109,7 @@ internal fun PenChip(label: String, onClick: (() -> Unit)? = null, modifier: Mod
     val clickable = if (onClick != null) {
         Modifier
             .heightIn(min = MissySizes.minTouch)
+            .widthIn(min = MissySizes.minTouch)
             .clickable(role = Role.Button, onClick = onClick)
     } else {
         Modifier
@@ -143,23 +146,168 @@ private fun DoneBadge(label: String) {
     }
 }
 
+/** 「品牌・商機」，和「今天先追」同一種寫法。 */
+@Composable
+private fun AskBrandLine(ask: ProgressAskView) {
+    val line = listOf(ask.brandName, ask.dealName).filter { it.isNotBlank() }.joinToString("・")
+    if (line.isNotBlank()) Text(line, style = MissyType.meta, color = MissyColors.textSecondary)
+}
+
+@Composable
+private fun AskQuestion(ask: ProgressAskView) {
+    Text(
+        noOrphan(ask.question),
+        style = MissyType.titleRow.copy(fontWeight = FontWeight.Bold),
+        color = MissyColors.textPrimary,
+    )
+}
+
+@Composable
+private fun AskSourceChip(ask: ProgressAskView, tag: String, actions: T1Actions) {
+    if (ask.sourceTimecode.isBlank()) return
+    PenChip(
+        label = ask.sourceTimecode,
+        onClick = { actions.openProgressAskSource(ask.questionId) },
+        modifier = Modifier
+            .testTag("$tag-source:${ask.questionId}")
+            .semantics { contentDescription = "查看來源：${ask.sourceTimecode}" },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AskOptions(ask: ProgressAskView, canAct: Boolean, tag: String, actions: T1Actions) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        ask.options.forEach { option ->
+            SmallPillButton(
+                text = option.label,
+                onClick = { actions.answerProgressAsk(ask.questionId, option.intent, option.label) },
+                enabled = canAct,
+                modifier = Modifier.testTag("$tag-opt:${ask.questionId}:${option.intent.name}"),
+            )
+        }
+    }
+}
+
+/** 回答「做了」之後改了什麼：等你確認成交、階段改動、記下完成，三者只講一個。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AskDoneChange(ask: ProgressAskView, tag: String) {
+    when {
+        ask.needsWonConfirm -> Text(
+            noOrphan("要標成成交嗎？我還沒幫你改。"),
+            style = MissyType.body,
+            color = MissyColors.textPrimary,
+            modifier = Modifier.testTag("$tag-won-gate:${ask.questionId}"),
+        )
+        ask.stageChangeLabel.isNotBlank() -> FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            DoneBadge("已更新")
+            Text(ask.stageChangeLabel, style = MissyType.body.copy(fontWeight = FontWeight.SemiBold), color = MissyColors.textPrimary)
+        }
+        ask.recordedText.isNotBlank() -> Text(noOrphan(ask.recordedText), style = MissyType.body, color = MissyColors.textPrimary)
+    }
+}
+
+@Composable
+private fun AskUndoButton(ask: ProgressAskView, canAct: Boolean, tag: String, actions: T1Actions) {
+    if (!ask.canUndo) return
+    SmallPillButton(
+        text = "復原",
+        onClick = { actions.undoProgressAsk(ask.questionId) },
+        enabled = canAct,
+        modifier = Modifier.testTag("$tag-undo:${ask.questionId}"),
+    )
+}
+
 /**
- * 對話框裡的提問卡：
- * - 未回答（`ASKED`）：霧灰泡泡（`sunken`）＋「Missy 問你」＋題目＋原因＋藍字時間碼＋三顆可換行選項按鈕。
- * - 已回答：泡泡標「已回答・…」並拿掉選項；下方接使用者泡泡與白底結果卡（附「復原」）。
- * - 復原後：題目回到可回答狀態，下方附「已復原，可以重新回答。」卡。
- *
- * [onHome]：首頁「要你回答」用同一張卡；不畫使用者泡泡（示意稿早報），「標成成交」改小膠囊。
+ * 首頁「要你回答」的一張卡。待答：品牌・商機、題目、為什麼問＋依據、選項。
+ * 答過收成一張小卡：答了什麼、改了什麼、復原；復原後回到原本的題目卡。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ChatProgressAskCard(
-    ask: ProgressAskView,
-    canAct: Boolean,
-    actions: T1Actions,
-    onHome: Boolean = false,
-) {
-    val tag = if (onHome) "home-progress-ask" else "progress-ask"
+private fun HomeProgressAskCard(ask: ProgressAskView, canAct: Boolean, actions: T1Actions) {
+    val tag = "home-progress-ask"
+    val isAsked = ask.status == ProgressAskStatus.PROGRESS_ASK_STATUS_ASKED
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MissyRadii.card))
+            .background(if (isAsked) MissyColors.sunken else MissyColors.raised)
+            .testTag("$tag:${ask.questionId}")
+            .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x12),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+    ) {
+        AskBrandLine(ask)
+        AskQuestion(ask)
+        if (isAsked) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(noOrphan(ask.reason), style = MissyType.meta, color = MissyColors.textSecondary, modifier = Modifier.weight(1f))
+                AskSourceChip(ask, tag, actions)
+            }
+            AskOptions(ask, canAct, tag, actions)
+        } else {
+            Column(
+                Modifier.fillMaxWidth().testTag("$tag-result:${ask.questionId}"),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+            ) {
+                if (ask.answerText.isNotBlank()) {
+                    Text("已回答・${ask.answerText}", style = MissyType.label, color = MissyColors.textPrimary)
+                }
+                when (ask.status) {
+                    ProgressAskStatus.PROGRESS_ASK_STATUS_ANSWERED -> AskDoneChange(ask, tag)
+                    ProgressAskStatus.PROGRESS_ASK_STATUS_TODO_CREATED -> {
+                        Text(
+                            noOrphan("已加入待辦：${ask.todoText.ifBlank { ask.question }}"),
+                            style = MissyType.body,
+                            color = MissyColors.textPrimary,
+                        )
+                        if (ask.todoDueLabel.isNotBlank()) {
+                            Text(ask.todoDueLabel, style = MissyType.titleRow.copy(fontWeight = FontWeight.Bold), color = MissyColors.textPrimary)
+                        }
+                    }
+                    ProgressAskStatus.PROGRESS_ASK_STATUS_SUPPRESSED ->
+                        Text("好，以後不再問這件事", style = MissyType.body, color = MissyColors.textPrimary)
+                    // 復原時會議已改歸別的商機：不能再答，照雲端的說明寫。
+                    else -> Text(noOrphan(ask.resultSummary), style = MissyType.body, color = MissyColors.textPrimary)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                    if (ask.status == ProgressAskStatus.PROGRESS_ASK_STATUS_ANSWERED && ask.needsWonConfirm) {
+                        // 首頁已經有自己的實心主鈕，一個畫面不放兩顆。
+                        SmallPillButton(
+                            text = "標成成交",
+                            onClick = { actions.confirmDealWonFromAsk(ask.dealId) },
+                            enabled = canAct,
+                            modifier = Modifier.testTag("$tag-won-confirm:${ask.questionId}"),
+                        )
+                    }
+                    AskUndoButton(ask, canAct, tag, actions)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 對話框裡的提問卡（照核准示意稿）：
+ * - 未回答（`ASKED`）：霧灰泡泡（`sunken`）＋「Missy 問你」＋品牌・商機＋題目＋原因＋藍字時間碼＋三顆可換行選項按鈕。
+ * - 已回答：泡泡標「已回答・…」並拿掉選項；下方接使用者泡泡與白底結果卡（附「復原」）。
+ * - 復原後：題目回到可回答狀態，下方附一張復原說明卡。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ChatProgressAskCard(ask: ProgressAskView, canAct: Boolean, actions: T1Actions) {
+    val tag = "progress-ask"
     val isAsked = ask.status == ProgressAskStatus.PROGRESS_ASK_STATUS_ASKED
     val isDone = ask.status == ProgressAskStatus.PROGRESS_ASK_STATUS_ANSWERED
     val isTodo = ask.status == ProgressAskStatus.PROGRESS_ASK_STATUS_TODO_CREATED
@@ -188,7 +336,7 @@ internal fun ChatProgressAskCard(
                     horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                 ) {
-                    Text(if (onHome && isAsked) "Missy 想問你" else "Missy 問你", style = MissyType.label, color = MissyColors.textSecondary)
+                    Text("Missy 問你", style = MissyType.label, color = MissyColors.textSecondary)
                     if (!isAsked && ask.answerText.isNotBlank()) {
                         Text(
                             "已回答・${ask.answerText}",
@@ -198,46 +346,17 @@ internal fun ChatProgressAskCard(
                         )
                     }
                 }
-                Text(
-                    noOrphan(ask.question),
-                    style = MissyType.titleRow.copy(fontWeight = FontWeight.Bold),
-                    color = MissyColors.textPrimary,
-                )
+                AskBrandLine(ask)
+                AskQuestion(ask)
                 if (ask.reason.isNotBlank()) {
-                    Text(
-                        noOrphan(ask.reason),
-                        style = MissyType.meta,
-                        color = MissyColors.textSecondary,
-                    )
+                    Text(noOrphan(ask.reason), style = MissyType.meta, color = MissyColors.textSecondary)
                 }
-                if (ask.sourceTimecode.isNotBlank()) {
-                    PenChip(
-                        label = ask.sourceTimecode,
-                        onClick = { actions.openProgressAskSource(ask.questionId) },
-                        modifier = Modifier
-                            .testTag("$tag-source:${ask.questionId}")
-                            .semantics { contentDescription = "查看來源：${ask.sourceTimecode}" },
-                    )
-                }
-                if (isAsked) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                    ) {
-                        ask.options.forEach { option ->
-                            SmallPillButton(
-                                text = option.label,
-                                onClick = { actions.answerProgressAsk(ask.questionId, option.intent, option.label) },
-                                enabled = canAct,
-                                modifier = Modifier.testTag("$tag-opt:${ask.questionId}:${option.intent.name}"),
-                            )
-                        }
-                    }
-                }
+                AskSourceChip(ask, tag, actions)
+                if (isAsked) AskOptions(ask, canAct, tag, actions)
             }
         }
 
-        if (!onHome && !isAsked && ask.answerText.isNotBlank()) {
+        if (!isAsked && ask.answerText.isNotBlank()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Box(
                     Modifier
@@ -251,126 +370,96 @@ internal fun ChatProgressAskCard(
         }
 
         if (isDone || isTodo || isSkip) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                Spacer(Modifier.size(28.dp))
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(MissyRadii.card))
-                        .background(MissyColors.raised)
-                        .border(1.dp, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
-                        .padding(MissySpacing.x16)
-                        .testTag("$tag-result:${ask.questionId}"),
-                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                ) {
-                    when {
-                        isDone -> {
-                            Text("記下來了", style = MissyType.label, color = MissyColors.textSecondary)
-                            if (ask.recordedText.isNotBlank()) {
-                                Text(noOrphan(ask.recordedText), style = MissyType.body, color = MissyColors.textPrimary)
-                            }
-                            if (ask.stageChangeLabel.isNotBlank()) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-                                    itemVerticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    DoneBadge("已更新")
-                                    Text(ask.stageChangeLabel, style = MissyType.body.copy(fontWeight = FontWeight.SemiBold), color = MissyColors.textPrimary)
-                                }
-                            }
-                            if (ask.needsWonConfirm) {
-                                Text(
-                                    noOrphan("要標成成交嗎？我還沒幫你改。"),
-                                    style = MissyType.body,
-                                    color = MissyColors.textPrimary,
-                                    modifier = Modifier.testTag("$tag-won-gate:${ask.questionId}"),
-                                )
-                                val confirm = { actions.confirmDealWonFromAsk(ask.dealId) }
-                                val confirmTag = Modifier.testTag("$tag-won-confirm:${ask.questionId}")
-                                // 首頁已經有自己的實心主鈕，一個畫面不放兩顆。
-                                if (onHome) SmallPillButton(text = "標成成交", onClick = confirm, enabled = canAct, modifier = confirmTag)
-                                else PrimaryPillButton(text = "標成成交", onClick = confirm, enabled = canAct, modifier = confirmTag)
-                            }
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                                verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-                                itemVerticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (ask.dateLabel.isNotBlank()) {
-                                    Text(ask.dateLabel, style = MissyType.meta, color = MissyColors.textPrimary)
-                                }
-                                PenChip("你說的")
-                            }
+            ChatAskResultCard("$tag-result:${ask.questionId}") {
+                when {
+                    isDone -> {
+                        Text("記下來了", style = MissyType.label, color = MissyColors.textSecondary)
+                        AskDoneChange(ask, tag)
+                        if (ask.needsWonConfirm) {
+                            PrimaryPillButton(
+                                text = "標成成交",
+                                onClick = { actions.confirmDealWonFromAsk(ask.dealId) },
+                                enabled = canAct,
+                                modifier = Modifier.testTag("$tag-won-confirm:${ask.questionId}"),
+                            )
                         }
-                        isTodo -> {
-                            Text("已加入待辦", style = MissyType.label, color = MissyColors.textSecondary)
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                            ) {
-                                Box(
-                                    Modifier.size(20.dp)
-                                        .border(1.5.dp, MissyColors.borderUi, RoundedCornerShape(6.dp)),
-                                )
-                                Text(
-                                    noOrphan(ask.todoText.ifBlank { ask.question }),
-                                    style = MissyType.body,
-                                    color = MissyColors.textPrimary,
-                                )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (ask.dateLabel.isNotBlank()) {
+                                Text(ask.dateLabel, style = MissyType.meta, color = MissyColors.textPrimary)
                             }
-                            if (ask.todoDueLabel.isNotBlank()) {
-                                Text(ask.todoDueLabel, style = MissyType.titleRow.copy(fontWeight = FontWeight.Bold), color = MissyColors.textPrimary)
-                            }
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                                verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-                                itemVerticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (ask.sourceTimecode.isNotBlank()) {
-                                    PenChip("看來源", onClick = { actions.openProgressAskSource(ask.questionId) })
-                                }
-                                if (ask.dateLabel.isNotBlank()) {
-                                    Text(ask.dateLabel, style = MissyType.meta, color = MissyColors.textSecondary)
-                                }
-                            }
-                        }
-                        isSkip -> {
-                            Text("記下來了", style = MissyType.label, color = MissyColors.textSecondary)
-                            Text("好，以後不再問這件事", style = MissyType.titleRow, color = MissyColors.textPrimary)
-                            Text("這個問題不會再出現", style = MissyType.meta, color = MissyColors.textSecondary)
                             PenChip("你說的")
                         }
                     }
-                    if (ask.canUndo) {
-                        SmallPillButton(
-                            text = "復原",
-                            onClick = { actions.undoProgressAsk(ask.questionId) },
-                            enabled = canAct,
-                            modifier = Modifier.testTag("$tag-undo:${ask.questionId}"),
-                        )
+                    isTodo -> {
+                        Text("已加入待辦", style = MissyType.label, color = MissyColors.textSecondary)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                        ) {
+                            Box(
+                                Modifier.size(20.dp)
+                                    .border(1.5.dp, MissyColors.borderUi, RoundedCornerShape(6.dp)),
+                            )
+                            Text(
+                                noOrphan(ask.todoText.ifBlank { ask.question }),
+                                style = MissyType.body,
+                                color = MissyColors.textPrimary,
+                            )
+                        }
+                        if (ask.todoDueLabel.isNotBlank()) {
+                            Text(ask.todoDueLabel, style = MissyType.titleRow.copy(fontWeight = FontWeight.Bold), color = MissyColors.textPrimary)
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (ask.sourceTimecode.isNotBlank()) {
+                                PenChip("看來源", onClick = { actions.openProgressAskSource(ask.questionId) })
+                            }
+                            if (ask.dateLabel.isNotBlank()) {
+                                Text(ask.dateLabel, style = MissyType.meta, color = MissyColors.textSecondary)
+                            }
+                        }
+                    }
+                    isSkip -> {
+                        Text("記下來了", style = MissyType.label, color = MissyColors.textSecondary)
+                        Text("好，以後不再問這件事", style = MissyType.titleRow, color = MissyColors.textPrimary)
+                        Text("這個問題不會再出現", style = MissyType.meta, color = MissyColors.textSecondary)
+                        PenChip("你說的")
                     }
                 }
+                AskUndoButton(ask, canAct, tag, actions)
             }
         } else if (ask.resultSummary.isNotBlank()) {
-            // 復原後回到可重新回答的狀態，底下顯示清楚說明。
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                Spacer(Modifier.size(28.dp))
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(MissyRadii.card))
-                        .background(MissyColors.raised)
-                        .border(1.dp, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
-                        .padding(MissySpacing.x16)
-                        .testTag("$tag-undone:${ask.questionId}"),
-                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-                ) {
-                    Text("已復原", style = MissyType.label, color = MissyColors.textSecondary)
-                    Text(noOrphan(ask.resultSummary), style = MissyType.body, color = MissyColors.textPrimary)
-                }
+            // 復原後回到可重新回答的狀態，底下放說明（雲端的說明自己就以「已復原」開頭，不再加標題）。
+            ChatAskResultCard("$tag-undone:${ask.questionId}") {
+                Text(noOrphan(ask.resultSummary), style = MissyType.body, color = MissyColors.textPrimary)
             }
         }
+    }
+}
+
+/** 對話框裡題目下方的白底卡（讓出頭像那一欄）。 */
+@Composable
+private fun ChatAskResultCard(testTag: String, content: @Composable ColumnScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+        Spacer(Modifier.size(28.dp))
+        Column(
+            Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(MissyRadii.card))
+                .background(MissyColors.raised)
+                .border(1.dp, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
+                .padding(MissySpacing.x16)
+                .testTag(testTag),
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            content = content,
+        )
     }
 }
 
@@ -404,7 +493,7 @@ internal fun HomeProgressAskSection(asks: HomeProgressAsks, actions: T1Actions) 
     ProgressAskSourceHost(asks.cards, actions, onOpenDraft = { actions.openDraftById(it, DraftTab.Summary) }) { wrapped ->
         HomeSection(title = "要你回答")
         asks.cards.forEach { ask ->
-            key("home-ask:${ask.questionId}") { ChatProgressAskCard(ask, asks.canAct, wrapped, onHome = true) }
+            key("home-ask:${ask.questionId}") { HomeProgressAskCard(ask, asks.canAct, wrapped) }
         }
         asks.notice?.let {
             Text(it, style = MissyType.meta, color = MissyColors.textSecondary, modifier = Modifier.testTag("home-progress-ask-notice"))

@@ -185,7 +185,6 @@ internal class ProgressAskController(
                             it.copy(needsWonConfirm = false, stageChangeLabel = "已標成成交")
                         } else it
                     }
-                    notice = "已標成成交"
                     onMutated(data)
                 }
                 is DealWriteResult.Conflict -> {

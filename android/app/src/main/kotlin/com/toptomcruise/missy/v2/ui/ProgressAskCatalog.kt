@@ -6,7 +6,7 @@ import com.toptomcruise.missy.v2.ProgressAskStatus
 /** 首頁「要你回答」的三種卡：待答、已回答可復原、等你確認標成交。 */
 internal fun homeAskFixture(): HomeProgressAsks {
     val open = ProgressAskView(
-        questionId = "q_open", dealId = "deal_wudian", question = "晴禾的報價送出去了嗎？", reason = "林經理說下週一預算要送審",
+        questionId = "q_open", dealId = "deal_wudian", brandName = "晴禾選品", dealName = "五店擴點", question = "晴禾的報價送出去了嗎？", reason = "林經理說下週一預算要送審",
         options = listOf(
             ProgressAskOptionView(ProgressAskIntent.PROGRESS_ASK_INTENT_DONE, "送了"),
             ProgressAskOptionView(ProgressAskIntent.PROGRESS_ASK_INTENT_NOT_YET, "還沒"),

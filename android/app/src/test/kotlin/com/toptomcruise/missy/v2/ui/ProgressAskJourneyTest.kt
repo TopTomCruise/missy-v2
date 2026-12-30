@@ -222,6 +222,7 @@ class ProgressAskJourneyTest {
 
         clickTag("progress-ask-opt:$qId:${ProgressAskIntent.PROGRESS_ASK_INTENT_DONE.name}")
         settle { exists("progress-ask-won-gate:$qId") }
+        assertEquals("問句只出現一次", 1, countIn("progress-ask-result:$qId", "要標成成交嗎"))
         assertEquals("還沒按標成成交前不能自動改成成交", DealStage.DEAL_STAGE_NEGOTIATION, api.dealStages[DEAL_ID])
         captureBothScales("e2e-06-won-gate")
 
@@ -329,7 +330,8 @@ class ProgressAskJourneyTest {
         // 沒開對話框，首頁「要你回答」就看得到同一題。
         settle { exists(homeOption(qId, DONE)) }
         assertSays("要你回答")
-        assertSays("Missy 想問你")
+        assertEquals("首頁卡第一行是品牌・商機", 1, countIn("home-progress-ask:$qId", BRAND_LINE))
+        assertEquals("區段標題已經說要你回答", 0, count("Missy 想問你"))
 
         // 首頁答 → 對話框顯示已回答。
         clickTag(homeOption(qId, DONE))
@@ -337,10 +339,13 @@ class ProgressAskJourneyTest {
         openChat()
         settle { exists("progress-ask-result:$qId") }
         assertFalse(exists("progress-ask-opt:$qId:${DONE.name}"))
+        assertEquals("對話框題目卡也有品牌・商機", 1, countIn("progress-ask:$qId", BRAND_LINE))
+        assertEquals("對話框的階段改動只講一次", 1, countIn("progress-ask-result:$qId", "議價"))
 
         // 對話框復原 → 兩處回到待答。
         clickTag("progress-ask-undo:$qId")
         settle { exists("progress-ask-opt:$qId:${DONE.name}") }
+        assertEquals("「已復原」不重複", 1, countIn("chat-panel", "已復原"))
         closeChat()
         settle { exists(homeOption(qId, DONE)) && !exists("home-progress-ask-result:$qId") }
 
@@ -353,12 +358,47 @@ class ProgressAskJourneyTest {
         settle { exists("home-progress-ask-result:$qId") && !exists(homeOption(qId, NOT_YET)) }
         assertSays("已回答・還沒")
 
-        // 首頁復原 → 兩處回到待答。
+        // 首頁復原 → 兩處回到待答，首頁回到原本那張題目卡，不多一張「已復原」。
         clickTag("home-progress-ask-undo:$qId")
         settle { exists(homeOption(qId, NOT_YET)) }
+        assertFalse(exists("home-progress-ask-result:$qId"))
+        assertEquals(0, countIn("home-progress-ask:$qId", "已復原"))
         openChat()
         settle { exists("progress-ask-opt:$qId:${NOT_YET.name}") }
         assertFalse(exists("progress-ask-result:$qId"))
+    }
+
+    @Test
+    fun 首頁答過收成一張小卡_答了什麼改了什麼和復原() {
+        val qId = createAsk("rec_compact")
+        show()
+        settle { exists(homeOption(qId, DONE)) }
+        clickTag(homeOption(qId, DONE))
+        settle { exists("home-progress-ask-result:$qId") }
+        val card = "home-progress-ask:$qId"
+        assertEquals(1, countIn(card, BRAND_LINE))
+        assertEquals(1, countIn(card, "報價已經送給林經理了嗎？"))
+        assertEquals(1, countIn(card, "已回答・送了"))
+        assertEquals("改了什麼只講一次", 1, countIn(card, "議價"))
+        assertEquals(0, countIn(card, "記下來了") + countIn(card, "會議說下週送審") + countIn(card, "看會議"))
+        assertTrue(exists("home-progress-ask-undo:$qId"))
+    }
+
+    @Test
+    fun 首頁標成交只問一次_標成成交和復原同一排() {
+        api.onAutoEvaluate = { draft -> ProgressAskFakeCloud.defaultAskFor(draft, DealStage.DEAL_STAGE_WON) }
+        vault.saveDeal(api.base.deals[DEAL_ID]!!, pending = false) // 同步過的商機本機一定有。
+        val qId = createAsk("rec_won_home")
+        show()
+        settle { exists(homeOption(qId, DONE)) }
+        clickTag(homeOption(qId, DONE))
+        settle { exists("home-progress-ask-won-gate:$qId") }
+        assertEquals(1, countIn("home-progress-ask:$qId", "要標成成交嗎"))
+        assertEquals(top("home-progress-ask-won-confirm:$qId"), top("home-progress-ask-undo:$qId"), 1f)
+
+        clickTag("home-progress-ask-won-confirm:$qId")
+        settle { count("已標成成交") > 0 }
+        assertEquals("標好了只講一次", 1, count("已標成成交"))
     }
 
     @Test
@@ -489,9 +529,8 @@ class ProgressAskJourneyTest {
         captureBothScales("home-03-answered")
 
         clickTag("home-progress-ask-undo:$qId")
-        settle { exists("home-progress-ask-undone:$qId") }
+        settle { exists(homeOption(qId, DONE)) && !exists("home-progress-ask-result:$qId") }
         captureBothScales("home-04-undone")
-
     }
 
     @Test
@@ -509,24 +548,43 @@ class ProgressAskJourneyTest {
 
     @Test
     @Config(qualifiers = "w412dp-h1500dp-xhdpi")
-    fun 首頁兩題待答截圖() = captureTwoOpen("home-02-two-open")
+    fun 首頁兩題待答截圖() {
+        captureTwoOpen("home-02-two-open")
+    }
 
     /** 實際手機高度：兩題待答時第一屏看得到多少。 */
     @Test
-    fun 首頁兩題待答_手機第一屏截圖() = captureTwoOpen("home-06-two-open-phone")
+    fun 首頁兩題待答_手機第一屏截圖() {
+        val qId = captureTwoOpen("home-06-two-open-phone")
+        val first = compose.onNodeWithTag("brief-card:brief_tea").fetchSemanticsNode()
+        val navTop = compose.onNodeWithTag("nav-missy").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "今天先追第一家要整張看得到：卡底 ${first.positionInRoot.y + first.size.height}，導覽列 $navTop",
+            first.positionInRoot.y + first.size.height <= navTop,
+        )
+        val minTouch = 48 * context.resources.displayMetrics.density
+        listOf("home-progress-ask-source:$qId", homeOption(qId, DONE), homeOption("second", DONE)).forEach { tag ->
+            val size = compose.onNodeWithTag(tag).fetchSemanticsNode().size
+            assertTrue("$tag 可按範圍 $size 小於 48dp", size.width >= minTouch && size.height >= minTouch)
+        }
+    }
 
-    private fun captureTwoOpen(name: String) {
+    private fun captureTwoOpen(name: String): String {
         seedBrief()
         val qId = createAsk("rec_shot_two")
         serverSecondAsk()
         show()
         settle { exists(homeOption(qId, DONE)) && exists(homeOption("second", DONE)) }
         captureBothScales(name)
+        return qId
     }
 
+    /** 第二題問另一家，看得出兩張卡各在問誰。 */
     private fun serverSecondAsk() {
+        api.base.base.brands["brand_web"] = Brand.newBuilder().setBrandId("brand_web").setDisplayName("青田文具").setRevision(1).build()
+        api.base.deals["deal_web"] = Deal.newBuilder().setDealId("deal_web").setBrandId("brand_web").setShortName("官網改版").setRevision(1).build()
         api.asks["second"] = ProgressAskFakeCloud.defaultAskFor(
-            Draft.newBuilder().setDraftId("draft_second").setDealId("deal_web").setBrandId(BRAND_ID).build(),
+            Draft.newBuilder().setDraftId("draft_second").setDealId("deal_web").setBrandId("brand_web").build(),
         ).toBuilder()
             .setQuestionId("second")
             .setQuestion("合約用印了嗎？")
@@ -568,6 +626,16 @@ class ProgressAskJourneyTest {
         val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
         return node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString().removePrefix("查看來源：")
     }
+
+    /** [tag] 那一塊裡面有幾段字含 [text]。 */
+    private fun countIn(tag: String, text: String): Int = compose.onAllNodes(
+        SemanticsMatcher("$tag 裡含 $text") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty()
+                .any { it.text.replace("\u2060", "").replace("\u00A0", " ").contains(text) } &&
+                generateSequence(node) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+        },
+        useUnmergedTree = true,
+    ).fetchSemanticsNodes().size
 
     private fun top(tag: String): Float = compose.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
 
@@ -748,6 +816,7 @@ class ProgressAskJourneyTest {
         val NOT_YET = ProgressAskIntent.PROGRESS_ASK_INTENT_NOT_YET
         const val NOW_SECONDS = 1_766_000_000L
         const val WORKSPACE = "ws_pa_543"
+        const val BRAND_LINE = "晴禾選品・五店擴點"
         const val BRAND_ID = "brand_qinghe"
         const val DEAL_ID = "deal_wudian"
     }
