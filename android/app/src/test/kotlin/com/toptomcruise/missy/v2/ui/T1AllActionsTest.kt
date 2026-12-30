@@ -185,6 +185,10 @@ class T1AllActionsTest {
             override fun finish() = record("brandImport.finish")
         }
         override fun openSettings() = record("openSettings")
+        override fun answerProgressAsk(questionId: String, intent: com.toptomcruise.missy.v2.ProgressAskIntent, text: String) = record("answerProgressAsk:$questionId")
+        override fun undoProgressAsk(questionId: String) = record("undoProgressAsk:$questionId")
+        override fun confirmDealWonFromAsk(dealId: String) = record("confirmDealWonFromAsk:$dealId")
+        override fun openProgressAskSource(questionId: String) = record("openProgressAskSource:$questionId")
         override fun closeSettings() = record("closeSettings")
         override fun askLogoutAll() = record("askLogoutAll")
         override fun cancelLogoutAll() = record("cancelLogoutAll")

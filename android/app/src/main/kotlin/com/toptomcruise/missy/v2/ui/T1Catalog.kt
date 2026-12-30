@@ -173,7 +173,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.H1 || id == T1StateId.H2 -> T1Screen.Settings
             id in setOf(
                 T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A3, T1StateId.A4,
-                T1StateId.A5, T1StateId.A6, T1StateId.A7, T1StateId.A8,
+                T1StateId.A5, T1StateId.A6, T1StateId.A7, T1StateId.A8, T1StateId.A9,
                 T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1B,
             ) || id in setOf(T1StateId.F1, T1StateId.F2, T1StateId.F3, T1StateId.F4, T1StateId.F5, T1StateId.F6, T1StateId.F7) -> T1Screen.Home
             id in setOf(T1StateId.B1, T1StateId.B2, T1StateId.B3) -> T1Screen.Recording
@@ -589,6 +589,7 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
             ),
         )
         T1StateId.A6 -> meeting.copy(nextEvent = HomeNextEvent.None)
+        T1StateId.A9 -> meeting.copy(progressAsks = homeAskFixture())
         T1StateId.A7 -> meeting.copy(nextEvent = HomeNextEvent.Absent)
         T1StateId.A8 -> meeting.copy(
             nextEvent = nextEventFixture(

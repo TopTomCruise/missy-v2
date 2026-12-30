@@ -89,6 +89,7 @@ class T1CatalogRenderTest {
         T1StateId.A6 -> "今天沒有下一場了。"
         T1StateId.A7 -> "現在錄一場"
         T1StateId.A8 -> "已更新"
+        T1StateId.A9 -> "要你回答"
         T1StateId.B1 -> "錄音中"
         T1StateId.B2 -> "收不到聲音"
         T1StateId.B3 -> "停止錄音？"
