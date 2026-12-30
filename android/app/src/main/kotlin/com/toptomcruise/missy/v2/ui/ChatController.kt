@@ -149,7 +149,6 @@ internal class ChatController(
         } else if (companyInfo.retryLabel(entry) != null) {
             work(data, entry.id) { companyInfo.retry(data, entry) }
         } else if (draftBrand.retryLabel(entry) != null) {
-            // 要先建的那一家沒建成就先重試那一步。
             work(data, entry.id) { draftBrand.failedBrandStep(data, entry)?.let { createAgain(data, it) }; draftBrand.retry(data, entry) }
         } else if (entry.kind == ChatKind.MISSY && entry.state == ChatState.CREATE_FAILED) {
             work(data, entry.id) { createAgain(data, entry) }
@@ -405,9 +404,7 @@ internal class ChatController(
             .setAcceptsCompanyInfo(true)
             .setAcceptsDraftBrand(true)
             .addAllDraftAsks(draftBrand.asks(data, before))
-            .apply {
-                if (ChatChoices.isPick(entry.id)) (entry.card?.let { cardRef(it, 0) } ?: ChatChoices.pickedRef(data.chat.log.entries(), entry.id))?.let(::setPicked)
-            }
+            .apply { if (ChatChoices.isPick(entry.id)) (entry.card?.let { cardRef(it, 0) } ?: ChatChoices.pickedRef(data.chat.log.entries(), entry.id))?.let(::setPicked) }
             .build()
     }
 
