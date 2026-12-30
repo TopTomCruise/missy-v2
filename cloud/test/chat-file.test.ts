@@ -259,7 +259,7 @@ describe("看不清楚的人名、公司名、數字", () => {
 
     const { body } = await world.send([user("只看這次")], { file: PHOTO, file_use: "CHAT_FILE_USE_ANSWER" });
 
-    expect(body.reply).toBe("這張有點糊，標起來的地方請確認一下，我先不當成確定。");
+    expect(body.reply).toBe("這張翻拍有點糊，標起來的人名、公司名和數字請確認一下，我先不當成確定。");
     expect(body.file?.points).toEqual([{ text: "品項是常溫禮盒" }]);
     expect(body.file?.unclear).toEqual([{ label: "公司名", value: "晴禾餐飲", hint: "可能是「晴和餐飲」" }]);
   });

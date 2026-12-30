@@ -75,7 +75,7 @@ export type ChatFileOutcomeKind =
   | { readonly outcome: "read"; readonly use: ChatFileUse; readonly points: readonly string[]; readonly unclear: readonly FileUnclear[] };
 
 export const FILE_ASK_REPLY = "收到這份了。要記成公司資料，還是只看這次？";
-export const FILE_UNCLEAR_REPLY = "這張有點糊，標起來的地方請確認一下，我先不當成確定。";
+export const FILE_UNCLEAR_REPLY = "這張翻拍有點糊，標起來的人名、公司名和數字請確認一下，我先不當成確定。";
 export const FILE_UNREADABLE_REPLY = "這張看不清楚，我讀不出內容。換一張清楚一點的好嗎？";
 export const FILE_NOTHING_REPLY = "這份裡沒看到可以回答的內容。";
 export const FILE_SUMMARY_REPLY = "幫你整理好重點了。";
