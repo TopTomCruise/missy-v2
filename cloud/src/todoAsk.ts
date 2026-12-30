@@ -9,6 +9,7 @@ import {
   TodoActionKind,
   TodoCloseSourceSchema,
   TodoDueSource,
+  TodoDueState,
   TodoState,
 } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import { recordAskedProgressDone, undoAskedProgressDone } from "./dealProgress";
@@ -154,6 +155,16 @@ export function createTodoAsk(sql: SqlExecutor, input: CreateTodoAskInput): Crea
     }
     wasSuggested = num(existing, "state") === TodoState.SUGGESTED;
     sql.exec("UPDATE todo SET state = ?, revision = revision + 1 WHERE todo_id = ?", TodoState.ADDED, todoId);
+    // 講定了哪一天、這件還沒日期：記上去，到那天走待辦自己的到期提醒。已經有日期的不蓋掉。
+    if (decision.trigger === "agreed_date" && decision.todoDueDate !== "" && dueDayOf(existing) === "") {
+      sql.exec(
+        "UPDATE todo SET due_state = ?, due_date = ?, due_source = ? WHERE todo_id = ?",
+        TodoDueState.FIXED,
+        decision.todoDueDate,
+        TodoDueSource.AGENT,
+        todoId,
+      );
+    }
   } else {
     if (decision.todoText === "") return { saved: false, reason: "no_todo_text" };
     todoId = `todo_ask_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;

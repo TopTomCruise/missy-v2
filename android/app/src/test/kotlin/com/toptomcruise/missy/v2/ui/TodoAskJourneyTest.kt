@@ -383,12 +383,12 @@ class TodoAskJourneyTest {
         assertTrue(textTop("今天沒有下雨。") > textTop("今天天氣好嗎"))
     }
 
-    private fun answer(kind: ChatTodoAskAnswerKind, done: String, dueDate: String = ""): ChatTurnResponse =
+    private fun answer(kind: ChatTodoAskAnswerKind, done: String, dueDate: String = "", todoId: String = TODO): ChatTurnResponse =
         ChatTurnResponse.newBuilder()
             .setDoneReply(done)
             .addActions(
                 ChatAction.newBuilder().setAction("todoAsk.answer").setTodoAskAnswer(
-                    ChatTodoAskAnswer.newBuilder().setTodoId(TODO).setKind(kind).setDueDate(dueDate).setText("寄報價給林經理"),
+                    ChatTodoAskAnswer.newBuilder().setTodoId(todoId).setKind(kind).setDueDate(dueDate).setText("寄報價給林經理"),
                 ),
             )
             .build()
@@ -427,6 +427,10 @@ class TodoAskJourneyTest {
         flush()
         settle { count("階段從「提案／報價」改為「議價」") > 0 }
         capture("chat-done")
+        api.base.base.chatModel = { answer(ChatTodoAskAnswerKind.CHAT_TODO_ASK_ANSWER_KIND_DONE, "好，記下了。", todoId = "todo_plan") }
+        type("導入時程也給他了")
+        settle { exists("todo-ask-undo:todo_plan") && count("好，記下了。") > 0 }
+        capture("chat-typed")
         compose.runOnUiThread { presenter.value.closeMissy() }
         compose.runOnUiThread { presenter.value.openBrand(BRAND) }
         settle { presenter.value.ui.value.brandPage?.brandId == BRAND }

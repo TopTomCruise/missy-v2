@@ -355,6 +355,24 @@ describe("Missy 要拿出來問的事就是待辦（票 #543）", () => {
     expect(onDay).toContain(card.todoId);
   });
 
+  it("掛在沒日期的既有待辦上、講定了哪一天：把那天記到待辦上，到那天才拿出來", async () => {
+    const { token, workspace } = await workspaceWithDeals(["擴點"]);
+    await inDb(workspace, (sql) => {
+      sql.exec(
+        `INSERT INTO todo (todo_id, draft_id, text, due_state, due_source, state, accepts_input, quick_replies_json, revision, deal_id)
+         VALUES ('todo_mine', '', '寄報價', 1, 1, ?, 0, '[]', 1, 'deal_main')`,
+        TodoState.ADDED,
+      );
+    });
+    const { app } = harness((input) =>
+      askFor(input.deal.dealName, { existingTodoId: "todo_mine", todoText: "", trigger: "agreed_date", todoDueDate: "2027-01-05" }),
+    );
+    await meeting(app, token, "rec_1", "擴點");
+    const card = only(await asks(app, token));
+    expect(card.due?.dueDate).toBe("2027-01-05");
+    expect(card.ask?.surfacedDate).toBe("");
+  });
+
   it("舊版 App 讀到還沒到期的這種待辦：除了多一個它不認得的 ask，就是一件一般的已加入待辦", async () => {
     const { token } = await workspaceWithDeals(["擴點"]);
     const { app } = harness((input) => askFor(input.deal.dealName, { trigger: "agreed_date", todoDueDate: "2027-01-05" }));

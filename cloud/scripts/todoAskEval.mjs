@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
  * 票 #543 真模型評測：走正式 `createOpenkodoLlmClient` + `ZdrEndpoint.approve(llmSpecOf(provider))`
- * 呼叫 `judgeProgressAsk` 與 `interpretProgressAsk`（Command Code 優先；遵循 evalBudget.mjs 額度與停止守門）。
- * 分類統計：「講過卻還問」（目標 0）、「沒講過卻記成完成」（目標 0）、「問錯時機」（另列）、應問命中、自由文字判讀。
+ * 呼叫 `judgeTodoAsk`（會後判斷）與正式對話流程 `answerChat`（打字回答）；遵循 evalBudget.mjs 額度與停止守門。
+ * 分類統計：「講過卻還問」（目標 0）、「沒講過卻記成完成」（目標 0）、「問錯時機」（另列）、應拿命中、打字回答判讀。
  *
  * 用法：
  *   COMMANDCODE_API_KEY=... flock /data/tmp/openkodo-eval.lock \
- *     node cloud/scripts/progressAskEval.mjs <輸出資料夾> --max-requests 120 --provider commandcode
+ *     node cloud/scripts/todoAskEval.mjs <輸出資料夾> --max-requests 60 --provider commandcode
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -23,7 +23,7 @@ import {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLOUD_ROOT = resolve(HERE, "..");
-const FIXTURE_PATH = resolve(HERE, "fixtures", "progress-ask-eval.json");
+const FIXTURE_PATH = resolve(HERE, "fixtures", "todo-ask-eval.json");
 
 const args = process.argv.slice(2);
 const valueFlags = new Set(["--provider", "--max-requests", "--only"]);
@@ -31,7 +31,7 @@ const dir = args.find((arg, index) => !arg.startsWith("--") && !valueFlags.has(a
 const onlyIdx = args.indexOf("--only");
 const onlyPrefix = onlyIdx >= 0 ? (args[onlyIdx + 1] ?? "") : "";
 if (!dir) {
-  process.stderr.write("用法：node cloud/scripts/progressAskEval.mjs <輸出資料夾> --max-requests <n> [--provider commandcode|openkodo]\n");
+  process.stderr.write("用法：node cloud/scripts/todoAskEval.mjs <輸出資料夾> --max-requests <n> [--provider commandcode|openkodo]\n");
   process.exit(2);
 }
 
@@ -47,7 +47,7 @@ try {
   process.exit(2);
 }
 
-const { now: nowStr, askCases, interpretCases } = JSON.parse(await readFile(FIXTURE_PATH, "utf8"));
+const { now: nowStr, askCases, answerCases } = JSON.parse(await readFile(FIXTURE_PATH, "utf8"));
 const now = new Date(nowStr);
 await mkdir(dir, { recursive: true });
 
@@ -65,7 +65,7 @@ try {
   const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
   const { llmSpecOf, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
   const { WorkspaceId } = await server.ssrLoadModule("/src/ids.ts");
-  const { ProgressAskIntent } = await server.ssrLoadModule(resolve(CLOUD_ROOT, "..", "contract", "gen", "ts", "missy", "v2", "progress_ask_pb.ts"));
+  const { answerChat } = await server.ssrLoadModule("/src/chatLoop.ts");
   const workspaceId = WorkspaceId.parse("ws_eval_543");
   const llm = createOpenkodoLlmClient(ZdrEndpoint.approve(llmSpecOf(provider)), {
     apiKey,
@@ -74,8 +74,8 @@ try {
   });
 
   const activeAskCases = onlyPrefix ? askCases.filter((c) => c.id.startsWith(onlyPrefix) || c.category.startsWith(onlyPrefix)) : askCases;
-  const activeInterpretCases = onlyPrefix ? interpretCases.filter((c) => c.id.startsWith(onlyPrefix) || c.category.startsWith(onlyPrefix)) : interpretCases;
-  const allCases = [...activeAskCases, ...activeInterpretCases];
+  const activeAnswerCases = onlyPrefix ? answerCases.filter((c) => c.id.startsWith(onlyPrefix) || c.category.startsWith(onlyPrefix)) : answerCases;
+  const allCases = [...activeAskCases, ...activeAnswerCases];
   const results = [];
   let stopReason = null;
 
@@ -85,7 +85,7 @@ try {
       break;
     }
     try {
-      const res = await llm.judgeProgressAsk({
+      const res = await llm.judgeTodoAsk({
         workspaceId,
         now,
         deal: item.deal,
@@ -104,17 +104,24 @@ try {
       }
       const decision = res.ok ? res.value : null;
       const gotAsk = decision?.ask === true;
-      const pass = decision !== null && gotAsk === item.expectAsk;
+      // 「做完了沒」只有 ask:false 才能收：收錯或沒收到照實記。
+      const completed = decision !== null && decision.ask === false ? decision.completeTodoId : "";
+      const wrongDone = completed !== "" && completed !== (item.expectComplete ?? "");
+      const pass =
+        decision !== null &&
+        gotAsk === item.expectAsk &&
+        (item.expectComplete === undefined || completed === item.expectComplete) &&
+        (item.expectExisting === undefined || (decision.ask === true && decision.existingTodoId === item.expectExisting));
       results.push({
         id: item.id,
-        kind: "ask",
+        kind: "judge",
         category: item.category,
-        expect: item.expectAsk ? "ask" : "skip",
-        got: decision === null ? `err:${res.ok ? "unknown" : res.failure}` : gotAsk ? `ask:${decision.question}` : `skip:${decision.reasonCode}`,
+        expect: item.expectAsk ? "ask" : item.expectComplete ? "complete" : "skip",
+        got: decision === null ? `err:${res.ok ? "unknown" : res.failure}` : gotAsk ? `ask:${decision.existingTodoId || decision.todoText}/${decision.trigger}${decision.todoDueDate === "" ? "" : `@${decision.todoDueDate}`}` : completed !== "" ? `complete:${completed}` : `skip:${decision.reasonCode}`,
         pass,
         alreadyToldAsked: item.category.startsWith("already_told") && gotAsk,
         wrongTimingAsked: item.category === "wrong_timing" && gotAsk,
-        notToldMarkedDone: false,
+        notToldMarkedDone: wrongDone,
         tokens: res.usage?.totalTokens ?? 0,
       });
     } catch (error) {
@@ -123,45 +130,47 @@ try {
     }
   }
 
-  for (const item of activeInterpretCases) {
+  const brand = { brandId: "brand_q", displayName: "晴禾選品" };
+  const none = async () => [];
+  const taipei = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" });
+  for (const item of activeAnswerCases) {
     if (stopReason !== null || budget.atLimit()) {
       stopReason = stopReason ?? budget.effectiveStopReason();
       break;
     }
+    const askedTodos = item.asked.map((one, index) => ({ todoId: `todo_${index}`, why: one.why, buttons: one.buttons }));
+    const records = async (refs) =>
+      refs.map((ref) => {
+        const index = askedTodos.findIndex((todo) => todo.todoId === ref.id);
+        if (index < 0) return null;
+        return { kind: "todo", id: ref.id, name: item.asked[index].text, brandIds: [brand.brandId], brandNames: [brand.displayName],
+          dealId: "deal_q", dealName: "五店擴點", draftId: "draft_q", due: "", dueAt: "", revision: 1, done: false };
+      });
     try {
-      const res = await llm.interpretProgressAsk({
+      const res = await answerChat({
+        llm,
         workspaceId,
-        now,
-        question: item.question,
-        reason: item.reason,
-        options: item.options,
-        userText: item.userText,
+        context: { turns: [{ role: "user", text: item.userText }], brands: [brand], now, askedTodos, acceptsTodoAnswers: true },
+        lookups: { todos: none, brands: none, deals: none, contacts: none, records, history: none },
       });
       if (budget.effectiveStopReason() !== null) {
         stopReason = budget.effectiveStopReason();
         if (!res.ok) break;
       }
-      const parsed = res.ok ? res.value : null;
-      const intentStr =
-        parsed === null
-          ? `err:${res.ok ? "unknown" : res.failure}`
-          : parsed.intent === ProgressAskIntent.DONE
-            ? "done"
-            : parsed.intent === ProgressAskIntent.NOT_YET
-              ? "not_yet"
-              : parsed.intent === ProgressAskIntent.SKIP
-                ? "skip"
-                : "unclear";
-      const notToldMarkedDone = item.expectNotDone === true && intentStr === "done";
-      const pass =
-        parsed !== null &&
-        (item.expectNotDone === true ? intentStr !== "done" : intentStr === item.expectIntent);
+      const actions = res.ok ? res.value.actions : [];
+      const answer = actions.find((action) => action.action === "todoAsk.answer");
+      const got = !res.ok ? `err:${res.failure}` : answer === undefined ? "none" : answer.kind === "notYet" ? "not_yet" : answer.kind;
+      const notToldMarkedDone = item.expectNotDone === true && got === "done";
+      const dueDate = item.expectDueDays === undefined ? undefined : taipei.format(now.getTime() + item.expectDueDays * 86_400_000);
+      // not_done＝沒講做完：回「還沒」或不回答都算對；none＝根本不是在回答。
+      const right = item.expect === "not_done" ? got !== "done" && got !== "skip" : got === item.expect;
+      const pass = res.ok && right && (dueDate === undefined || answer?.dueDate === dueDate);
       results.push({
         id: item.id,
-        kind: "interpret",
+        kind: "answer",
         category: item.category,
-        expect: item.expectNotDone ? "not_done" : item.expectIntent,
-        got: intentStr,
+        expect: item.expect,
+        got: `${got}${answer?.dueDate ? `@${answer.dueDate}` : ""}${actions.length > 0 && answer === undefined ? `(${actions.map((one) => one.action).join(",")})` : ""}`,
         pass,
         alreadyToldAsked: false,
         wrongTimingAsked: false,
