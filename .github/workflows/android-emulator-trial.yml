@@ -1,0 +1,267 @@
+name: android-emulator-trial
+
+# 票 #573 試跑：只在自己的分支手動／推送觸發，不進 main、不開 PR、不動現有 workflow。
+# 不用任何 secret、不連真實帳號或真資料；公開紀錄與截圖只能有虛構資料。
+on:
+  push:
+    branches:
+      - TopTomCruise/emulator-trial-573
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator-trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: 記錄開始時間與機器環境
+        id: start
+        run: |
+          set -euo pipefail
+          job_start="$(date +%s)"
+          echo "job_start=${job_start}" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/trial"
+          {
+            echo "=== Runner info ==="
+            date -u +"%Y-%m-%dT%H:%M:%SZ"
+            uname -a
+            nproc
+            free -h
+            df -h / /tmp
+            echo "ANDROID_HOME=${ANDROID_HOME:-}"
+            echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-}"
+            echo "JAVA_HOME_17_X64=${JAVA_HOME_17_X64:-}"
+            echo "=== CPU virt flags ==="
+            grep -c -E 'vmx|svm' /proc/cpuinfo || true
+            echo "=== /dev/kvm (before) ==="
+            ls -l /dev/kvm || echo "no /dev/kvm"
+          } | tee "$RUNNER_TEMP/trial/device-info.txt"
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # 沿用 android-test-selected.yml：快取只讀，不擠掉 main 的。
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: true
+
+      - name: 編譯 Debug APK（不跑 lint）
+        id: build
+        working-directory: android
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          t0="$(date +%s)"
+          ./gradlew --no-daemon --max-workers=2 :app:assembleDebug
+          t1="$(date +%s)"
+          build_sec=$((t1 - t0))
+          echo "build_sec=${build_sec}" >> "$GITHUB_OUTPUT"
+          apk_path="app/build/outputs/apk/debug/app-debug.apk"
+          apk_size="$(du -h "$apk_path" | cut -f1)"
+          echo "apk_size=${apk_size}" >> "$GITHUB_OUTPUT"
+          echo "Build finished in ${build_sec}s (APK: ${apk_size})"
+
+      - name: 設定 KVM 權限
+        id: kvm
+        run: |
+          set -euo pipefail
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::/dev/kvm does not exist on this runner"
+            exit 1
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm | tee -a "$RUNNER_TEMP/trial/device-info.txt"
+          test -r /dev/kvm && test -w /dev/kvm
+
+      - name: 安裝 API 35 系統映像與建立模擬器
+        id: sdk
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          CMDLINE="$SDK/cmdline-tools/latest/bin"
+          t0="$(date +%s)"
+          yes | "$CMDLINE/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$CMDLINE/sdkmanager" \
+            "platform-tools" \
+            "emulator" \
+            "platforms;android-35" \
+            "system-images;android-35;google_apis;x86_64"
+          echo "no" | "$CMDLINE/avdmanager" create avd \
+            --force \
+            --name missy_trial \
+            --package "system-images;android-35;google_apis;x86_64" \
+            --device "pixel_6"
+          t1="$(date +%s)"
+          sdk_sec=$((t1 - t0))
+          echo "sdk_sec=${sdk_sec}" >> "$GITHUB_OUTPUT"
+          echo "SDK + AVD setup finished in ${sdk_sec}s"
+          "$SDK/emulator/emulator" -version | head -n 5 | tee -a "$RUNNER_TEMP/trial/device-info.txt"
+          "$SDK/emulator/emulator" -accel-check | tee -a "$RUNNER_TEMP/trial/device-info.txt" || true
+
+      - name: 啟動模擬器並等待開機完成
+        id: boot
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
+          t0="$(date +%s)"
+          nohup emulator \
+            -avd missy_trial \
+            -no-window \
+            -no-snapshot \
+            -no-boot-anim \
+            -gpu swiftshader_indirect \
+            -memory 3072 \
+            -wipe-data \
+            > "$RUNNER_TEMP/trial/emulator.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/trial/emulator.pid"
+
+          timeout 300 adb wait-for-device
+          booted=0
+          for _ in $(seq 1 150); do
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] &&
+               adb shell pm path android >/dev/null 2>&1; then
+              booted=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$booted" -ne 1 ]; then
+            echo "::error::Emulator did not finish booting within 300s"
+            tail -n 100 "$RUNNER_TEMP/trial/emulator.log" || true
+            exit 1
+          fi
+          adb shell input keyevent 82 || true
+          adb shell wm dismiss-keyguard || true
+          adb shell settings put global window_animation_scale 0 || true
+          adb shell settings put global transition_animation_scale 0 || true
+          adb shell settings put global animator_duration_scale 0 || true
+          t1="$(date +%s)"
+          boot_sec=$((t1 - t0))
+          echo "boot_sec=${boot_sec}" >> "$GITHUB_OUTPUT"
+          echo "Emulator booted in ${boot_sec}s"
+          {
+            echo "=== Emulator capabilities ==="
+            echo "android_release=$(adb shell getprop ro.build.version.release | tr -d '\r')"
+            echo "api_level=$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+            echo "abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+            echo "has_gms=$(adb shell pm list packages com.google.android.gms 2>/dev/null | tr -d '\r' || true)"
+            echo "has_microphone=$(adb shell pm has-feature android.hardware.microphone 2>/dev/null | tr -d '\r' || echo false)"
+            echo "has_camera=$(adb shell pm has-feature android.hardware.camera.any 2>/dev/null | tr -d '\r' || echo false)"
+            adb shell dumpsys audio | grep -m 5 -iE 'mic|input|audio' || true
+          } | tee -a "$RUNNER_TEMP/trial/device-info.txt"
+
+      - name: 安裝 Missy、走主要入口並截圖
+        id: walkthrough
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export PATH="$SDK/platform-tools:$PATH"
+          t0="$(date +%s)"
+          adb logcat -c || true
+
+          apk="android/app/build/outputs/apk/debug/app-debug.apk"
+          adb install -r "$apk"
+          t_installed="$(date +%s)"
+          echo "install_sec=$((t_installed - t0))" >> "$GITHUB_OUTPUT"
+
+          # 1. 正式入口 MainActivity（未登入，應顯示登入頁 A0）
+          adb shell am start -W -n com.toptomcruise.missy.v2/.MainActivity | tee "$RUNNER_TEMP/trial/launch-main.txt"
+          sleep 4
+          adb exec-out screencap -p > "$RUNNER_TEMP/trial/01-main-activity-login.png"
+          echo "=== focus 01 ===" | tee -a "$RUNNER_TEMP/trial/focus.txt"
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -n 4 | tee -a "$RUNNER_TEMP/trial/focus.txt" || true
+
+          # 2. 既有 debug 示範入口 CatalogHostActivity（虛構資料）：A1 首頁
+          adb shell am start -W -n com.toptomcruise.missy.v2/.ui.CatalogHostActivity --es state A1 | tee "$RUNNER_TEMP/trial/launch-A1.txt"
+          sleep 3
+          adb exec-out screencap -p > "$RUNNER_TEMP/trial/02-catalog-A1-home.png"
+          echo "=== focus 02 ===" | tee -a "$RUNNER_TEMP/trial/focus.txt"
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -n 4 | tee -a "$RUNNER_TEMP/trial/focus.txt" || true
+
+          # 3. D1P 逐項處理
+          adb shell am start -W -n com.toptomcruise.missy.v2/.ui.CatalogHostActivity --es state D1P | tee "$RUNNER_TEMP/trial/launch-D1P.txt"
+          sleep 3
+          adb exec-out screencap -p > "$RUNNER_TEMP/trial/03-catalog-D1P-pager.png"
+          echo "=== focus 03 ===" | tee -a "$RUNNER_TEMP/trial/focus.txt"
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -n 4 | tee -a "$RUNNER_TEMP/trial/focus.txt" || true
+
+          # 4. D1 首頁草稿卡（合併卡）
+          adb shell am start -W -n com.toptomcruise.missy.v2/.ui.CatalogHostActivity --es state D1 | tee "$RUNNER_TEMP/trial/launch-D1.txt"
+          sleep 3
+          adb exec-out screencap -p > "$RUNNER_TEMP/trial/04-catalog-D1-draft-card.png"
+          echo "=== focus 04 ===" | tee -a "$RUNNER_TEMP/trial/focus.txt"
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -n 4 | tee -a "$RUNNER_TEMP/trial/focus.txt" || true
+
+          # 檢查截圖皆非空且為 PNG，並檢查有無閃退
+          for f in "$RUNNER_TEMP/trial/"0*.png; do
+            size="$(wc -c < "$f")"
+            echo "$(basename "$f"): ${size} bytes"
+            test "$size" -gt 1024
+          done
+          adb logcat -d -b crash > "$RUNNER_TEMP/trial/logcat-crash.txt" || true
+          adb logcat -d -s AndroidRuntime:E Missy*:I > "$RUNNER_TEMP/trial/logcat-errors.txt" || true
+          if grep -q "FATAL EXCEPTION" "$RUNNER_TEMP/trial/logcat-crash.txt" "$RUNNER_TEMP/trial/logcat-errors.txt"; then
+            echo "::error::Detected FATAL EXCEPTION during walkthrough"
+            cat "$RUNNER_TEMP/trial/logcat-crash.txt" || true
+            exit 1
+          fi
+
+          t1="$(date +%s)"
+          echo "walkthrough_sec=$((t1 - t0))" >> "$GITHUB_OUTPUT"
+
+      - name: 彙整計時與摘要
+        if: always()
+        run: |
+          set -euo pipefail
+          job_end="$(date +%s)"
+          total_sec=$((job_end - ${{ steps.start.outputs.job_start || 0 }}))
+          cat <<EOF | tee "$RUNNER_TEMP/trial/timings.json"
+          {
+            "run_id": "${GITHUB_RUN_ID}",
+            "run_number": "${GITHUB_RUN_NUMBER}",
+            "run_attempt": "${GITHUB_RUN_ATTEMPT}",
+            "sha": "${GITHUB_SHA}",
+            "total_sec": ${total_sec},
+            "build_sec": "${{ steps.build.outputs.build_sec }}",
+            "sdk_sec": "${{ steps.sdk.outputs.sdk_sec }}",
+            "boot_sec": "${{ steps.boot.outputs.boot_sec }}",
+            "install_sec": "${{ steps.walkthrough.outputs.install_sec }}",
+            "walkthrough_sec": "${{ steps.walkthrough.outputs.walkthrough_sec }}",
+            "apk_size": "${{ steps.build.outputs.apk_size }}"
+          }
+          EOF
+          {
+            echo "### Android Emulator Trial (#573)"
+            echo "| Step | Seconds |"
+            echo "| --- | ---: |"
+            echo "| Total (measured inside job) | ${total_sec} |"
+            echo "| Build (:app:assembleDebug) | ${{ steps.build.outputs.build_sec }} |"
+            echo "| SDK + AVD setup | ${{ steps.sdk.outputs.sdk_sec }} |"
+            echo "| Emulator boot | ${{ steps.boot.outputs.boot_sec }} |"
+            echo "| APK install | ${{ steps.walkthrough.outputs.install_sec }} |"
+            echo "| Install + walkthrough + screenshots | ${{ steps.walkthrough.outputs.walkthrough_sec }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 停止模擬器
+        if: always()
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          "$SDK/platform-tools/adb" emu kill || true
+          if [ -f "$RUNNER_TEMP/trial/emulator.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/trial/emulator.pid")" 2>/dev/null || true
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: emulator-trial-run-${{ github.run_number }}
+          path: ${{ runner.temp }}/trial/
+          retention-days: 7
+          if-no-files-found: warn
