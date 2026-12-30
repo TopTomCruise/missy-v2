@@ -540,6 +540,105 @@ public object ChatTurnResponseKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatPoint, PointsProxy>.clear() {
       _builder.clearPoints()
     }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class CompanyCitationsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];`
+     */
+     public val companyCitations: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoCitation, CompanyCitationsProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.companyCitationsList
+      )
+    /**
+     * ```
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];`
+     * @param value The companyCitations to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addCompanyCitations")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoCitation, CompanyCitationsProxy>.add(value: com.toptomcruise.missy.v2.CompanyInfoCitation) {
+      _builder.addCompanyCitations(value)
+    }
+    /**
+     * ```
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];`
+     * @param value The companyCitations to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignCompanyCitations")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoCitation, CompanyCitationsProxy>.plusAssign(value: com.toptomcruise.missy.v2.CompanyInfoCitation) {
+      add(value)
+    }
+    /**
+     * ```
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];`
+     * @param values The companyCitations to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllCompanyCitations")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoCitation, CompanyCitationsProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.CompanyInfoCitation>) {
+      _builder.addAllCompanyCitations(values)
+    }
+    /**
+     * ```
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];`
+     * @param values The companyCitations to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllCompanyCitations")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoCitation, CompanyCitationsProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.CompanyInfoCitation>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];`
+     * @param index The index to set the value at.
+     * @param value The companyCitations to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setCompanyCitations")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoCitation, CompanyCitationsProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.CompanyInfoCitation) {
+      _builder.setCompanyCitations(index, value)
+    }
+    /**
+     * ```
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearCompanyCitations")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoCitation, CompanyCitationsProxy>.clear() {
+      _builder.clearCompanyCitations()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

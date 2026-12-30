@@ -14,6 +14,7 @@ import {
   type ChatCardRef,
   type ChatTurnResponse,
 } from "../../contract/gen/ts/missy/v2/chat_pb.js";
+import { companyInfoCitationOf } from "./companyInfo";
 import type { ChatHistoryEntry } from "./chatHistory";
 import type { ChatAnswer } from "./chatLoop";
 import { MAX_CHAT_MESSAGES, type ChatPlannedAction, type ShownCard } from "./chatProtocol";
@@ -46,6 +47,29 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
       const changes = planned.changes.map(({ key, previous, value }) => ({ field: PROFILE_KEY_FIELDS[key], previous, value }));
       return create(ChatActionSchema, { action, fields: { case: "profileUpdate", value: { changes, profile: planned.profile } } });
     }
+    case "companyInfo.save": {
+      const items = planned.items.map((item) => ({
+        category: item.category,
+        content: item.content,
+        source: item.source,
+      }));
+      return create(ChatActionSchema, { action, fields: { case: "companyInfoSave", value: { items } } });
+    }
+    case "companyInfo.update":
+      return create(ChatActionSchema, {
+        action,
+        fields: {
+          case: "companyInfoUpdate",
+          value: {
+            infoId: planned.infoId,
+            baseRevision: BigInt(planned.baseRevision),
+            category: planned.category,
+            content: planned.content,
+            previousCategory: planned.previousCategory,
+            previousContent: planned.previousContent,
+          },
+        },
+      });
     case "todo.add": {
       const { brand, text, dueDate, dealName, dealId, dealActionIndex } = planned;
       return create(ChatActionSchema, {
@@ -208,6 +232,7 @@ export function chatResponse(requestId: string, answer: ChatAnswer): ChatTurnRes
     cards: answer.cards.map(cardRef),
     total: answer.total,
     points: answer.points.map((point) => ({ text: point.text, sources: point.sources.map(chatSource) })),
+    companyCitations: (answer.companyCitations ?? []).map(companyInfoCitationOf),
     options: answer.options.map((option) => ({
       choice: "label" in option ? { case: "label" as const, value: option.label } : { case: "card" as const, value: cardRef(option.card) },
     })),

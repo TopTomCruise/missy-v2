@@ -45,6 +45,7 @@ enum class ChatState {
     WATCH_CREATED, WATCH_FAILED, WATCH_UNDONE,
     PROFILE_SHOWN, PROFILE_SENDING, PROFILE_SAVED, PROFILE_UNDONE, PROFILE_FAILED, PROFILE_CONFLICT, PROFILE_KEPT,
     PROFILE_LISTENING, PROFILE_AUDIO_FAILED,
+    COMPANY_INFO_SENDING, COMPANY_INFO_SAVED, COMPANY_INFO_UNDONE, COMPANY_INFO_FAILED, COMPANY_INFO_CONFLICT, COMPANY_INFO_KEPT,
     FOUND,
     ASKED,
 }
@@ -71,6 +72,8 @@ data class ChatCard(val kind: String, val id: String) {
         const val WATCH = "watch"
         /** 自我介紹（票 #495）；[id] 是 "me"，錄音那一筆是錄音的編號。 */
         const val PROFILE = "profile"
+        /** 公司與產品資料（票 #463）。 */
+        const val COMPANY_INFO = "company_info"
     }
 }
 
