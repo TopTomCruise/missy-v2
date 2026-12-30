@@ -107,6 +107,7 @@ class ChatPdfJourneyTest : CompanyInfoUiHarness() {
         assertEquals("同一批裡的核對碼不重複", 8, codes.take(8).toSet().size)
         assertTrue(count("幫你整理好重點了，點頁碼可以看原文。") > 0)
         assertTrue(count("第 1 頁") > 0 && count("第 9 頁") > 0)
+        assertEquals(1, count(PDF_ANSWER_NOTE))
         assertEquals("轉好的頁不落地", setOf("original.pdf", "meta.json"), storedFiles().map { it.name }.toSet())
         val fileId = storedFiles().first().parentFile!!.name
         val other = ChatFiles(context.filesDir, context.cacheDir, "ws_other") { clock.now }.also { it.pdf = pdf }
@@ -176,6 +177,19 @@ class ChatPdfJourneyTest : CompanyInfoUiHarness() {
     }
 
     @Test
+    fun 讀太久也停下來_不是一直轉() {
+        cloud.chatModel = { request ->
+            clock.now += PDF_RUN_MS
+            read(request, "第 ${first(request)} 頁起的重點。")
+        }
+        open()
+        attach()
+        say("整理重點")
+        settle { count("只讀到第 8 / 12 頁") > 0 }
+        assertEquals(1, cloud.chatCalls.size)
+    }
+
+    @Test
     fun 讀到一半斷線_說清楚讀到第幾頁_接著讀只送剩下的() {
         cloud.chatModel = { request ->
             if (first(request) == 9 && cloud.chatCalls.size == 2) throw ApiException.network(IOException("斷了"))
@@ -224,6 +238,23 @@ class ChatPdfJourneyTest : CompanyInfoUiHarness() {
         assertTrue(cloud.chatCalls.all { it.fileUse == ChatFileUse.CHAT_FILE_USE_SAVE })
         assertEquals(2, activeCount())
         assertEquals(1, count("已記成公司資料"))
+    }
+
+    @Test
+    fun 記公司資料中途斷線_先記讀到的_接著讀完後半段也記進去() {
+        cloud.chatModel = { request ->
+            if (first(request) == 9 && cloud.chatCalls.size == 2) throw ApiException.network(IOException("斷了"))
+            saved("SL-${first(request)} 單價 1,450 元。")
+        }
+        open()
+        attach()
+        compose.onNodeWithTag("chat-quick-save").performClick()
+        settle { activeCount() == 1 && count("只讀到第 8 / 12 頁") > 0 }
+
+        compose.onNode(hasTag("chat-file-resume:")).performScrollTo().performClick()
+        settle { activeCount() == 2 }
+        assertEquals(2, count("已記成公司資料"))
+        assertEquals(0, count("只讀到第"))
     }
 
     // ---------------------------------------------------------------- 打不開、清掉

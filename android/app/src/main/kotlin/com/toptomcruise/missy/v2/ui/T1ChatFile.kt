@@ -90,7 +90,7 @@ internal fun ChatFileBlockView(block: ChatFileBlock, online: Boolean, actions: T
     val files = actions.chatFiles
     when (block) {
         is ChatFileBlock.Reading -> BrandCard(modifier = Modifier.testTag("chat-reading")) {
-            CardHead(ChatImageIcon, MissyColors.missyTint, MissyColors.textPrimary, "正在讀檔案", block.name) {
+            CardHead(if (block.total > 0) ChatDocumentIcon else ChatImageIcon, MissyColors.missyTint, MissyColors.textPrimary, "正在讀檔案", block.name) {
                 if (block.total > 0) Chip("第 ${block.page} / ${block.total} 頁", MissyColors.sunken, MissyColors.textPrimary)
             }
             if (block.total > 0) Progress((block.page - 1).coerceAtLeast(0).toFloat() / block.total, MissyColors.textPrimary)

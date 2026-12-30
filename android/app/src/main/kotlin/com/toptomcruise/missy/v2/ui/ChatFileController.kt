@@ -53,6 +53,7 @@ private const val TICK_MS = 100L
 /** 讀檔回覆帶進下一句歷史的只有這一句，不帶讀出的內容。 */
 private const val FILE_HISTORY = "（讀他傳的檔案回的話）"
 internal const val FILE_ANSWER_NOTE = "隨手傳的圖片一天後會清掉，不會留在公司資料裡。"
+internal const val PDF_ANSWER_NOTE = "隨手傳的檔案一天後會清掉，不會留在公司資料裡。"
 internal const val FILE_SAVE_NOTE = "原始檔一天後會清掉，上面記下的內容會留著。"
 
 internal fun fileSize(bytes: Long): String {
@@ -553,7 +554,7 @@ internal class ChatFileController(
                     record?.pdf == null -> listOf(replied(data, entry, card.id))
                     // 還在讀：只顯示進度那張。
                     entry.id.removeSuffix(":pdf") in running -> emptyList()
-                    else -> pdfLines(entry, record, meta.name, FILE_ANSWER_NOTE.takeIf { data.chat.log.fileNoteAt == entry.id })
+                    else -> pdfLines(entry, record, meta.name, PDF_ANSWER_NOTE.takeIf { data.chat.log.fileNoteAt == entry.id })
                 }
             }
             else -> null

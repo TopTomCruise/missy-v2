@@ -120,15 +120,27 @@ internal suspend fun ChatFileController.readPdf(data: MissyRepository, entry: Ch
 internal suspend fun ChatFileController.settle(data: MissyRepository, entry: ChatEntry, record: ChatFileReplyRecord) {
     val recordId = pdfRecordId(entry.id)
     val pdf = record.pdf ?: return
-    val plan = pdf.plan?.let(this::parse)?.let(::capped)
+    val wanted = pdf.plan?.let(this::parse)?.let(::capped)
+    val plan = wanted?.let { after(pdf.done, it) }
     // 記完、整份讀完、卡上沒有要看的東西：結果卡自己說，這張不用留。
     val spent = pdf.save && pdf.found && pdf.remaining.isEmpty() && record.points.isEmpty() && record.unclear.isEmpty()
-    if (spent) data.chat.log.remove(recordId) else if (pdf.plan != null) write(data, recordId, record.copy(pdf = pdf.copy(plan = null)))
+    if (spent) {
+        data.chat.log.remove(recordId)
+    } else if (pdf.plan != null) {
+        write(data, recordId, record.copy(pdf = pdf.copy(plan = null, done = pdf.done + (wanted?.actionsCount ?: 0))))
+    }
     if (plan == null) {
         data.chat.log.update(entry.copy(state = ChatState.DONE, actions = null))
     } else {
         finish(data, entry, plan)
     }
+}
+
+/** 前面做過 [done] 個動作：空位留著，這一輪的排在後面（動作的卡片編號是「那句話：第幾個」）。 */
+private fun after(done: Int, plan: ChatTurnResponse): ChatTurnResponse = if (done == 0) {
+    plan
+} else {
+    plan.toBuilder().clearActions().addAllActions(List(done) { ChatAction.getDefaultInstance() } + plan.actionsList).build()
 }
 
 /** 併一批：讀到的頁從沒讀清單拿掉；沒送到或模型沒看到的留著。 */
