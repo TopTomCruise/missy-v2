@@ -15,6 +15,7 @@ import com.toptomcruise.missy.v2.data.state.todoAskQuoteSaid
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import kotlinx.coroutines.Job
 
@@ -101,7 +102,7 @@ internal class TodoAskController(
             dealName = item.dealName,
             text = card.text,
             reason = ask.reason,
-            dueLabel = item.dueDate?.let { "${T1Format.date(it)} 到期" }.orEmpty(),
+            dueLabel = item.dueDate?.let { dueLabel(it, item.today) }.orEmpty(),
             draftId = ask.quoteDraftId,
             sourceChip = sourceChip(card, card.todoId in said),
             quote = ask.quote,
@@ -116,6 +117,16 @@ internal class TodoAskController(
             canAct = item.actions.complete || item.actions.remove,
             canUndo = item.unsentActionId != null || item.actions.reopen || item.actions.add,
         )
+    }
+
+    private fun dueLabel(due: LocalDate, today: LocalDate): String {
+        val days = ChronoUnit.DAYS.between(today, due)
+        return when {
+            days < 0 -> "逾期 ${-days} 天"
+            days == 0L -> "今天到期"
+            days == 1L -> "明天到期"
+            else -> "${T1Format.date(due)}到期"
+        }
     }
 
     private fun resultText(card: TodoCard, answered: TodoAskAnswer?): String = card.ask.resultText.ifBlank {

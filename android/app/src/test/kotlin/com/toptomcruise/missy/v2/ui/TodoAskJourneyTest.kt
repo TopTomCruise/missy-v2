@@ -1,6 +1,9 @@
 package com.toptomcruise.missy.v2.ui
 
 import android.app.Application
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -59,6 +62,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 /**
  * 票 #543：Missy 要拿出來問的事就是一件待辦。從畫面走：對話框看到、三顆鈕走既有待辦動作、
@@ -80,6 +84,7 @@ class TodoAskJourneyTest {
     private val dir = TestDatabaseDirs.newDir("todo-ask-")
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scale = androidx.compose.runtime.mutableFloatStateOf(1f)
     private lateinit var vault: Vault
     private lateinit var repository: MissyRepository
     private lateinit var presenter: androidx.compose.runtime.MutableState<T1Presenter>
@@ -108,6 +113,7 @@ class TodoAskJourneyTest {
             .setDoneLabel("送了").setNotYetLabel("還沒").setSkipLabel("不用送")
             .setSurfacedDate("2026-12-30")
             .setQuote(quote).setQuoteDraftId(DRAFT)
+            .setQuoteOccurredAt(com.google.protobuf.Timestamp.newBuilder().setSeconds(1_798_509_600L))
             .apply(over)
             .build()
 
@@ -136,6 +142,7 @@ class TodoAskJourneyTest {
         show()
         openChat()
         settle { exists("todo-ask:$TODO") && exists("todo-ask:todo_other") && label(TODO).endsWith("原話") }
+        assertTrue("今天到期直寫", count("今天到期") > 0)
         assertEquals("看會議", label("todo_other"))
         listOf("晴禾選品・五店擴點", "寄報價給林經理", "下週一預算送審", "送了", "還沒", "不用送").forEach {
             assertTrue("畫面沒有：$it", count(it) > 0)
@@ -278,9 +285,77 @@ class TodoAskJourneyTest {
         assertFalse(exists("todo-ask:$TODO"))
     }
 
+    /** 對話框、首頁、商機頁的畫面（送審前給協調者看）：build/reports/todo-ask-543/。 */
+    @Test
+    fun 三處畫面截圖() {
+        val second = todo("todo_plan", "寄導入時程給林經理", ask = ask(quote = "") { reason = "快進議價，導入時程還沒給。" })
+        val closed = todo("todo_old", "補寄規格表", ask = null).toBuilder().setState(TodoState.TODO_STATE_DONE)
+            .setCloseSource(TodoCloseSource.newBuilder().setSuggestionId("missy:$DRAFT").setQuote("林經理說規格表已經收到"))
+            .build()
+        arrive(todo(), second, closed)
+        show()
+        settle { homeDue().isNotEmpty() }
+        capture("home")
+        openChat()
+        settle { exists("todo-ask:$TODO") && label(TODO).endsWith("原話") }
+        capture("chat-asked")
+        click("todo-ask-done:$TODO")
+        flush()
+        settle { count("階段從「提案／報價」改為「議價」") > 0 }
+        capture("chat-done")
+        compose.runOnUiThread { presenter.value.closeMissy() }
+        compose.runOnUiThread { presenter.value.openBrand(BRAND) }
+        settle { presenter.value.ui.value.brandPage?.brandId == BRAND }
+        compose.runOnUiThread { presenter.value.openDeal(DEAL) }
+        settle { exists("todo-reopen:todo_old") }
+        compose.onNodeWithTag("todo-reopen:todo_old").performScrollTo()
+        capture("deal")
+    }
+
+    private fun capture(name: String) {
+        val out = java.io.File("build/reports/todo-ask-543").apply { mkdirs() }
+        val sizes = mutableListOf<Long>()
+        for (fontScale in listOf(1f, 1.3f)) {
+            setFontScale(fontScale)
+            val view = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView
+                ?: compose.activity.window.decorView
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+            val file = java.io.File(out, "$name-${(fontScale * 100).toInt()}.png")
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            sizes += file.length()
+        }
+        assertTrue("$name 的 130% 沒有放大", sizes[0] != sizes[1])
+        setFontScale(1f)
+    }
+
+    /** 底部面板是另一個視窗：只換 LocalDensity 影響不到它，要連系統字級一起換。 */
+    @Suppress("DEPRECATION")
+    private fun setFontScale(fontScale: Float) {
+        scale.floatValue = fontScale
+        compose.runOnUiThread {
+            val resources = listOfNotNull(
+                compose.activity.resources,
+                ShadowDialog.getLatestDialog()?.context?.resources,
+            )
+            resources.forEach { target ->
+                val config = Configuration(target.configuration).also { it.fontScale = fontScale }
+                target.updateConfiguration(config, target.displayMetrics)
+            }
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        compose.waitForIdle()
+    }
+
     private fun show() {
         presenter = mutableStateOf(newPresenter())
-        compose.setContent { MissyTheme { T1App(presenter.value) } }
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides
+                    androidx.compose.ui.unit.Density(density.density, scale.floatValue),
+            ) { MissyTheme { T1App(presenter.value) } }
+        }
         compose.waitForIdle()
     }
 
