@@ -117,13 +117,36 @@ async function callOnce(spec, provider, apiKey, system, user, fetchImpl) {
         idx = buffer.indexOf("\n\n");
       }
     }
-    const parsed = extractWrappedJsonObject(content);
-    if (parsed === null) return { ok: false, failure: "parse_error", status: 200 };
+    const tail = buffer + decoder.decode();
+    if (tail.trim().length > 0) {
+      const payload = tail
+        .split("\n")
+        .filter((l) => l.startsWith("data:"))
+        .map((l) => l.slice(5).replace(/^ /, ""))
+        .join("\n")
+        .trim();
+      if (payload && payload !== "[DONE]") {
+        const chunk = JSON.parse(payload);
+        const first = chunk?.choices?.[0];
+        const text = first?.delta?.content ?? first?.message?.content;
+        if (typeof text === "string") content += text;
+      }
+    }
+    const safeParse = (raw) => {
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return undefined;
+      }
+    };
+    const parsed = extractWrappedJsonObject(content, safeParse);
+    if (parsed === undefined || parsed === null) return { ok: false, failure: "parse_error", status: 200 };
     return { ok: true, json: parsed, status: 200 };
   } catch (error) {
     const stop = evalStopReasonFromError(error);
     if (stop !== null) return { ok: false, failure: stop, status: 0 };
-    return { ok: false, failure: "network_or_timeout", status: 0 };
+    const name = error instanceof Error ? error.name : "unknown_error";
+    return { ok: false, failure: `error:${name}`, status: 0 };
   } finally {
     if (idleTimer !== undefined) clearTimeout(idleTimer);
     clearTimeout(totalTimer);

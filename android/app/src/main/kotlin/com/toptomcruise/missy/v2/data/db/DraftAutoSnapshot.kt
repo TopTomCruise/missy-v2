@@ -37,6 +37,23 @@ internal fun Vault.applyDraftAutoUndoResult(
         }
         if (result.hasProgress()) builder.progress = result.progress
         if (result.hasExpectedClose()) builder.expectedClose = result.expectedClose
+        if (result.factsList.isNotEmpty()) {
+            val byId = result.factsList.associateBy { it.brandFactId }
+            val replacedIds = mutableSetOf<String>()
+            val merged = builder.factsList.map { existing ->
+                val incoming = byId[existing.brandFactId]
+                if (incoming != null) {
+                    replacedIds += incoming.brandFactId
+                    incoming
+                } else {
+                    existing
+                }
+            } + result.factsList.filter { it.brandFactId !in replacedIds }
+            builder.clearFacts().addAllFacts(merged)
+            result.factsList.forEach { fact ->
+                if (fact.brandFactId.isNotBlank()) saveBrandFact(fact)
+            }
+        }
         val actionDraftId = if (result.hasDraft()) result.draft.draftId else ""
         if (actionDraftId.isNotBlank()) {
             // 復原回應只帶這份草稿的自動項目；其他場次的項目留著，不能整份清掉。

@@ -2915,6 +2915,7 @@ class T1Presenter(
     override fun undoDraftProgress(draftId: String, itemId: String) = draftAutoActions.undoProgress(draftId, itemId)
     override fun undoDraftStage(draftId: String) = draftAutoActions.undoStage(draftId)
     override fun undoDraftExpectedClose(draftId: String) = draftAutoActions.undoExpectedClose(draftId)
+    override fun undoDraftCareItem(draftId: String, factId: String) = draftAutoActions.undoCareItem(draftId, factId)
     override fun applyDraftStage(draftId: String, stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = draftAutoActions.applyStage(draftId, stage)
     override fun assignDraftTodoDeal(draftId: String, todoId: String, dealId: String) = draftAutoActions.answerTodo(draftId, todoId, dealId)
     override fun renameDraftBrand(draftId: String, brandId: String, newName: String) = draftAutoActions.renameBrand(draftId, brandId, newName)
@@ -3422,6 +3423,7 @@ class T1Presenter(
             speakerName = line?.speakerName?.takeIf { it.isNotBlank() },
             audioStartMs = clipStart,
             audioEndMs = clipEnd,
+            recordingId = local.recordingId,
         )
     }
 
@@ -4412,34 +4414,7 @@ class T1Presenter(
     private fun toDealSummary(summary: DealSummaryUi): DealSummaryView =
         dealSummaryView(summary, summary.facts.map(::toDealFact), ::toSync)
 
-    private fun toDealFact(fact: DealFactUi): DealFactView = DealFactView(
-        factId = fact.factId,
-        text = fact.text,
-        state = when (fact.state) {
-            DealFactState.CONFIRMED -> DealFactStateUi.CONFIRMED
-            else -> DealFactStateUi.CUSTOMER_HOPE
-        },
-        source = fact.source?.let { source ->
-            val quote = source.quote.trim('「', '」')
-            if (source.isBusinessSupplement) {
-                DealFactSourceView(
-                    quote = quote,
-                    chip = "你補充的",
-                    isBusinessSupplement = true,
-                    timeLabel = source.occurredAtMs?.let { T1Format.dateTime(it, zone) }.orEmpty(),
-                )
-            } else {
-                DealFactSourceView(
-                    quote = quote,
-                    chip = if (source.startMs > 0) "會議 ${T1Format.timecode(source.startMs)}" else "會議",
-                )
-            }
-        },
-        asksNow = fact.asksNow,
-        laterUntilMs = fact.laterUntilMs,
-        actions = fact.actions,
-        sync = fact.sync?.let(::toSync),
-    )
+    private fun toDealFact(fact: DealFactUi): DealFactView = dealFactView(fact, zone, ::toSync)
 
     private fun toBrandPage(page: BrandPageUi): BrandPageView = BrandPageView(
         brandId = page.brandId,
