@@ -487,7 +487,9 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
     const others = plan.actions.length > 0;
     if (attached === undefined) {
       // 手機上的檔案要讀：先請手機帶上來。同一句還有別的事就整句重跑一次。
-      if (asked !== null && context.file.earlier === true) {
+      // 照上一則讀檔回覆建待辦，字在手機上，不用為它重讀。
+      const fromReply = plan.actions.some((action) => action.action === "todo.add" && action.fileItem !== undefined);
+      if (asked !== null && context.file.earlier === true && !fromReply) {
         const use = !others && asked !== "ask" ? asked : undefined;
         return { result: { ok: true, value: { ...empty, ...skip, file: { outcome: "needed", ...(use === undefined ? {} : { use }) } }, ...usage() } };
       }

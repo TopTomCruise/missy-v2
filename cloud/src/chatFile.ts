@@ -177,6 +177,8 @@ function companyInfoFrom(reading: FileReading, fileName: string, now: Date): { r
   let unmatched = 0;
   let long = 0;
   let doubted = 0;
+  // 模型有時不照指示放 check，只在 unclear 標疑值：那一則一樣不能當成確定（票 #527 驗收）。
+  const unsure = reading.unclear.map((entry) => ({ label: clip(toTaiwanTraditional(entry.label), MAX_COMPANY_INFO_CATEGORY_CHARS), value: loose(toTaiwanTraditional(entry.value)) }));
   for (const item of reading.items.slice(0, MAX_COMPANY_INFO_ITEMS_PER_BATCH)) {
     const content = toTaiwanTraditional(item.content).trim();
     if ([...content].length > MAX_COMPANY_INFO_CONTENT_CHARS) {
@@ -190,7 +192,8 @@ function companyInfoFrom(reading: FileReading, fileName: string, now: Date): { r
       unmatched += 1;
       continue;
     }
-    if (item.check !== undefined) doubted += 1;
+    const flagged = unsure.some((entry) => entry.label === category || (entry.value !== "" && loose(`${content}\n${quote}`).includes(entry.value)));
+    if (item.check !== undefined || flagged) doubted += 1;
     drafts.push({
       category,
       content,
@@ -201,7 +204,7 @@ function companyInfoFrom(reading: FileReading, fileName: string, now: Date): { r
         date: taipeiDay.format(now),
         excerpt: clip(quote, MAX_COMPANY_INFO_EXCERPT_CHARS),
       },
-      ...(item.check === undefined ? {} : { reviewChoices: choicesOf({ ...item, quote }, content) }),
+      ...(item.check !== undefined ? { reviewChoices: choicesOf({ ...item, quote }, content) } : flagged ? { reviewChoices: [] } : {}),
     });
   }
   const over = Math.max(0, reading.items.length - MAX_COMPANY_INFO_ITEMS_PER_BATCH);

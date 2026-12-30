@@ -147,5 +147,24 @@ public interface ChatTodoAddOrBuilder extends
    */
   boolean getNewDeal();
 
+  /**
+   * <pre>
+   * 他要把上一則讀檔回覆記成待辦：第幾點（從 1 起），0＝整則。有它時 text 是空的，手機從那一則照抄（票 #527）。
+   * </pre>
+   *
+   * <code>optional uint32 file_item = 9 [json_name = "fileItem"];</code>
+   * @return Whether the fileItem field is set.
+   */
+  boolean hasFileItem();
+  /**
+   * <pre>
+   * 他要把上一則讀檔回覆記成待辦：第幾點（從 1 起），0＝整則。有它時 text 是空的，手機從那一則照抄（票 #527）。
+   * </pre>
+   *
+   * <code>optional uint32 file_item = 9 [json_name = "fileItem"];</code>
+   * @return The fileItem.
+   */
+  int getFileItem();
+
   com.toptomcruise.missy.v2.ChatTodoAdd.BrandCase getBrandCase();
 }

@@ -244,6 +244,42 @@ public object ChatTodoAddKt {
     public fun clearNewDeal() {
       _builder.clearNewDeal()
     }
+
+    /**
+     * ```
+     * 他要把上一則讀檔回覆記成待辦：第幾點（從 1 起），0＝整則。有它時 text 是空的，手機從那一則照抄（票 #527）。
+     * ```
+     *
+     * `optional uint32 file_item = 9 [json_name = "fileItem"];`
+     */
+    public var fileItem: kotlin.Int
+      @kotlin.jvm.JvmName("getFileItem")
+        get() = _builder.fileItem
+      @kotlin.jvm.JvmName("setFileItem")
+        set(value) {
+        _builder.fileItem = value
+      }
+    /**
+     * ```
+     * 他要把上一則讀檔回覆記成待辦：第幾點（從 1 起），0＝整則。有它時 text 是空的，手機從那一則照抄（票 #527）。
+     * ```
+     *
+     * `optional uint32 file_item = 9 [json_name = "fileItem"];`
+     */
+    public fun clearFileItem() {
+      _builder.clearFileItem()
+    }
+    /**
+     * ```
+     * 他要把上一則讀檔回覆記成待辦：第幾點（從 1 起），0＝整則。有它時 text 是空的，手機從那一則照抄（票 #527）。
+     * ```
+     *
+     * `optional uint32 file_item = 9 [json_name = "fileItem"];`
+     * @return Whether the fileItem field is set.
+     */
+    public fun hasFileItem(): kotlin.Boolean {
+      return _builder.hasFileItem()
+    }
     public val brandCase: com.toptomcruise.missy.v2.ChatTodoAdd.BrandCase
     @kotlin.jvm.JvmName("getBrandCase")
       get() = _builder.getBrandCase()

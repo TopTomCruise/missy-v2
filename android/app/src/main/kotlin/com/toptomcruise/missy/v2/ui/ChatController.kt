@@ -390,7 +390,7 @@ internal class ChatController(
             if (repository() !== data) return
             // 改走讀檔那一輪時，這一份回覆裡的「先不歸」照樣記下。
             if (files.takeOver(data, entry, response, earlier)) return draftBrand.mark(data, entry.id, response)
-            unmaskPlan(response, mask, entry.text).also { data.chat.log.update(entry.copy(actions = ProtoJson.write(it))) }
+            copyFileTodos(data, entry.id, unmaskPlan(response, mask, entry.text)).also { data.chat.log.update(entry.copy(actions = ProtoJson.write(it))) }
         }
         fileActions(data, entry, plan)
     }

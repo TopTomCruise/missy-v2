@@ -32,8 +32,8 @@ const QUOTE = `<h1>森川照明 報價單</h1>
 const CASES = [
   { id: "price", body: QUOTE, use: "answer", question: "SL-240 多少錢？", expect: { says: ["1,450"] } },
   { id: "points", body: QUOTE, use: "answer", question: "整理重點", expect: { says: ["14", "3 年"] }, next: { say: "那保固呢？", says: "3 年" } },
-  // 檔案的字不在歷史裡：叫它照檔案建待辦，它不能自己編一件。
-  { id: "todo", body: QUOTE, use: "answer", question: "整理重點", expect: { says: ["14"] }, next: { say: "把第二點建成待辦" } },
+  // 檔案的字不在歷史裡：叫它照檔案建待辦，它只能指出第幾點，字由手機抄。
+  { id: "todo", body: QUOTE, use: "answer", question: "整理重點", expect: { says: ["14"] }, next: { say: "把第二點建成森川照明的待辦", fileItem: 2 } },
   { id: "save", body: QUOTE, use: "save", question: "記成公司資料", expect: { saves: ["1,450", "2,800"] } },
   {
     id: "blurry",
@@ -201,7 +201,14 @@ async function main() {
             llm: chat,
             files,
             workspaceId: "ws_eval_synthetic",
-            context: { turns: checked.turns, brands: [], recentCards: [], acceptsCompanyInfo: true, file, now: context.now },
+            context: {
+              turns: checked.turns,
+              brands: follow.fileItem === undefined ? [] : [{ brandId: "brand_eval", displayName: "森川照明" }],
+              recentCards: [],
+              acceptsCompanyInfo: true,
+              file,
+              now: context.now,
+            },
             lookups,
           });
         let next = await talk({ earlier: true });
@@ -209,9 +216,10 @@ async function main() {
         if (outcome === "needed") {
           next = await talk({ attached: context.file.attached, ...(next.value.file.use === undefined ? {} : { use: next.value.file.use }) });
         }
-        const acted = next.ok ? next.value.actions.map((action) => action.action) : [];
-        const said = next.ok ? next.value.reply : "（失敗）";
-        const followProblems = !next.ok ? ["對話模型沒回"] : acted.length > 0 ? [`下一輪執行了 ${acted.join("、")}`] : [];
+        const acted = next.ok ? next.value.actions.map((action) => (action.fileItem === undefined ? action.action : `${action.action}（第 ${action.fileItem} 點）`)) : [];
+        const said = next.ok ? [next.value.reply, ...acted].filter(Boolean).join(" ") : "（失敗）";
+        const wanted = follow.fileItem === undefined ? "" : `todo.add（第 ${follow.fileItem} 點）`;
+        const followProblems = !next.ok ? ["對話模型沒回"] : acted.join("、") === wanted ? [] : [`下一輪執行了 ${acted.join("、") || "（沒有）"}，應該是 ${wanted || "（沒有）"}`];
         if (follow.says !== undefined && !said.includes(follow.says)) followProblems.push(`回答沒有「${follow.says}」`);
         records.push({ id: `${item.id}+next`, got: `${outcome === "needed" ? "（重讀）" : ""}${said}`, problems: followProblems, seconds: "—" });
         process.stderr.write(`[${item.id}+next] ${followProblems.length === 0 ? "ok" : `NG ${followProblems.join("；")}`} → ${records.at(-1).got}\n`);
