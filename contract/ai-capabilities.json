@@ -998,15 +998,22 @@
     },
     {
       "action": "todoAsk.answer",
-      "ai": "human-only",
-      "reason": "使用者在對話框那張待辦卡按送了／還沒／不用送或復原，走既有的待辦完成、改期限、稍後、移除與加入；標成交一律先問（#543）。",
+      "ai": "supported",
+      "chat": {
+        "target": "todo",
+        "label": "回報我問你的待辦",
+        "prompt": "asked 是你正在拿出來問他、他還沒回答的待辦（why＝為什麼現在問，buttons＝完成、還沒、不用做三顆鈕的字）。他這句話是在回答其中一件時用它，照意思判斷，不必跟按鈕的字一樣：做完了／已經寄了→done；還沒做、之後再做→notYet；不用做了、取消這件→skip。fields: target（asked 裡那一件的代號）、answer（done、notYet、skip）、words（他這句話裡表示回答的那幾個字，逐字照抄）、dueWords 與 dueDate（notYet 而且他講了哪一天時才放，寫法同 todo.changeDue）。asked 有兩件以上、分不出他在回哪一件就只問一個問題，options 放那幾件的代號；他在問問題、講別的事、貼來信都不算回答。asked 裡的事不要另外用 todo.add 或 todo.changeDue。reply 給空字串。"
+      },
+      "evidence": "ChatTodoAskAnswer（cloud/src/chatWire.ts）把他回了什麼交給手機；手機走對話框卡片三顆鈕的同一條路（TodoAskController），寫入是既有的待辦完成、改期限、稍後、移除端點。復原、標成成交只能按畫面上的鈕。",
       "sources": [
         "android:T1Actions.answerTodoAsk",
         "android:T1Actions.undoTodoAsk",
         "android:T1Actions.confirmDealWonFromAsk",
         "android:TodoAskController.answer",
         "android:TodoAskController.undo",
-        "android:TodoAskController.confirmWon"
+        "android:TodoAskController.confirmWon",
+        "android:ChatController.send",
+        "cloud:POST /v1/todos/:todoId/actions"
       ]
     }
   ]

@@ -27,8 +27,9 @@ import {
 import { assignDraftTodoDealResult, AssignDraftTodoDealSchema, autoAddTodosOnAssign, createTodoAutoPlan, draftAutoAssignmentStateMessage, undoDraftAutoActionsResult, UndoDraftAutoActionsSchema } from "./draftAutoActions";
 import { applyCustomerHopes, buildBrandFactMessage, careItemDraftIds, nextCareItemSeq, reassignDraftCareItems, recordHumanAddedFact, recordHumanPendingAnswer, recordHumanSupplementEdit } from "./careItemSql";
 import { insertTodoRow, todoCardMessage, type InsertTodoInput } from "./workspaceTodos";
+import type { AskedTodo } from "./chatProtocol";
 import { detachTodoAsksForMove } from "./todoAskCard";
-import { hasTodoAskForDraft, nextTodoAskQuoteExpiryMs, purgeExpiredTodoAskQuotes, todoAskAfterAction, todoAskDueChanging, todoAskReplied } from "./todoAsk";
+import { askedTodos, hasTodoAskForDraft, nextTodoAskQuoteExpiryMs, purgeExpiredTodoAskQuotes, todoAskAfterAction, todoAskDueChanging, todoAskReplied } from "./todoAsk";
 import { loadTodoAskEvalContext, type TodoAskEvalContext } from "./todoAskContext";
 import type { TodoAskDecisionOutput } from "./todoAskPrompt";
 import { todoAskListJson, writeTodoAskDecision } from "./todoAskRoute";
@@ -3004,6 +3005,12 @@ export class WorkspaceDO extends DurableObject<Env> {
   async undoCompanyInfoBatch(ctx: WorkspaceContext, raw: Parameters<typeof companyInfoUndoRequest>[0], nowIso?: string): Promise<string> { this.authorize(ctx); const { clientMutationId, items } = companyInfoUndoRequest(raw); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId, entityId: "company_info" }); return this.replayReceipt("company_info_undo", m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt("company_info_undo", m, undoCompanyInfoBatch(this.sql(), m, items, nowIso))); }
 
   /** 票 #419：對話的查詢（只讀）；查法在 chatDirectory.ts 與 chatLookups.ts。 */
+  /** 票 #543：打字回答時給模型看的「正在問的待辦」。 */
+  async askedTodos(ctx: WorkspaceContext): Promise<AskedTodo[]> {
+    this.authorize(ctx);
+    return askedTodos(this.sql(), Date.now());
+  }
+
   async chatLookup(ctx: WorkspaceContext, request: ChatLookupRequest): Promise<ChatLookupHits> {
     this.authorize(ctx);
     return runChatLookup(this.sql(), this.brandRefs(), request);

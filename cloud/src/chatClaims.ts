@@ -50,6 +50,7 @@ const DONE_SUFFIX = /[加建記改開弄](?:好|進去|下來)/;
 const ACTION_VERBS: Readonly<Record<ChatPlannedAction["action"], string>> = {
   "todo.add": `新增|${ADD}|${NOTE}|${BUILD}|列入|放進`,
   "todo.changeDue": "改(?!版)|調|延|提前",
+  "todoAsk.answer": `${NOTE}|完成|收掉|移除|改(?!版)|延`,
   "brand.create": `新增|${ADD}|${BUILD}`,
   "contact.create": `新增|${ADD}|${BUILD}`,
   "deal.create": `新增|${ADD}|${BUILD}|開(?![會始])`,

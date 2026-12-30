@@ -186,4 +186,14 @@ public interface ChatTurnRequestOrBuilder extends
    * @return The acceptsCompanyInfo.
    */
   boolean getAcceptsCompanyInfo();
+
+  /**
+   * <pre>
+   * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
+   * </pre>
+   *
+   * <code>bool accepts_todo_answers = 9 [json_name = "acceptsTodoAnswers"];</code>
+   * @return The acceptsTodoAnswers.
+   */
+  boolean getAcceptsTodoAnswers();
 }

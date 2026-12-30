@@ -14,6 +14,7 @@ import {
 import { recordAskedProgressDone, undoAskedProgressDone } from "./dealProgress";
 import { recordHumanStageChange, recomputeStage } from "./dealStageAuto";
 import { parseJson } from "./body";
+import type { AskedTodo } from "./chatProtocol";
 import type { SqlExecutor } from "./migrations";
 import { scrubReceiptQuotesForDrafts } from "./receiptQuotes";
 import { maybeText, num, text } from "./rows";
@@ -233,6 +234,22 @@ export function surfaceTodoAsks(sql: SqlExecutor, nowMs: number): void {
       todoId,
     );
   }
+}
+
+/** 正在拿出來問、還沒回答的那幾件（打字回答用，票 #543）。只讀。 */
+export function askedTodos(sql: SqlExecutor, nowMs: number): AskedTodo[] {
+  const today = dayOf(nowMs);
+  return sql
+    .exec("SELECT * FROM todo WHERE ask_json IS NOT NULL AND state = ? ORDER BY rowid", TodoState.ADDED)
+    .toArray()
+    .flatMap((row) => {
+      const ask = readAsk(row);
+      const snoozedUntil = maybeText(row, "snoozed_until");
+      const due = dueDayOf(row);
+      const open = num(row, "ask_show") === SHOW_ON || (due !== "" && due <= today);
+      if (ask === null || !open || (snoozedUntil !== null && Date.parse(snoozedUntil) > nowMs)) return [];
+      return [{ todoId: text(row, "todo_id"), why: ask.reason, buttons: [ask.doneLabel, ask.notYetLabel, ask.skipLabel] }];
+    });
 }
 
 /** 還沒回答的，加上最近回答過的（對話框要留著「復原」）。 */

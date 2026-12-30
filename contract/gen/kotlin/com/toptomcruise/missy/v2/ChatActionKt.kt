@@ -364,6 +364,30 @@ public object ChatActionKt {
     public fun hasCompanyInfoUpdate(): kotlin.Boolean {
       return _builder.hasCompanyInfoUpdate()
     }
+
+    /**
+     * `.missy.v2.ChatTodoAskAnswer todo_ask_answer = 15 [json_name = "todoAskAnswer"];`
+     */
+    public var todoAskAnswer: com.toptomcruise.missy.v2.ChatTodoAskAnswer
+      @kotlin.jvm.JvmName("getTodoAskAnswer")
+        get() = _builder.todoAskAnswer
+      @kotlin.jvm.JvmName("setTodoAskAnswer")
+        set(value) {
+        _builder.todoAskAnswer = value
+      }
+    /**
+     * `.missy.v2.ChatTodoAskAnswer todo_ask_answer = 15 [json_name = "todoAskAnswer"];`
+     */
+    public fun clearTodoAskAnswer() {
+      _builder.clearTodoAskAnswer()
+    }
+    /**
+     * `.missy.v2.ChatTodoAskAnswer todo_ask_answer = 15 [json_name = "todoAskAnswer"];`
+     * @return Whether the todoAskAnswer field is set.
+     */
+    public fun hasTodoAskAnswer(): kotlin.Boolean {
+      return _builder.hasTodoAskAnswer()
+    }
     public val fieldsCase: com.toptomcruise.missy.v2.ChatAction.FieldsCase
     @kotlin.jvm.JvmName("getFieldsCase")
       get() = _builder.getFieldsCase()
@@ -415,4 +439,7 @@ public val com.toptomcruise.missy.v2.ChatActionOrBuilder.companyInfoSaveOrNull: 
 
 public val com.toptomcruise.missy.v2.ChatActionOrBuilder.companyInfoUpdateOrNull: com.toptomcruise.missy.v2.ChatCompanyInfoUpdate?
   get() = if (hasCompanyInfoUpdate()) getCompanyInfoUpdate() else null
+
+public val com.toptomcruise.missy.v2.ChatActionOrBuilder.todoAskAnswerOrNull: com.toptomcruise.missy.v2.ChatTodoAskAnswer?
+  get() = if (hasTodoAskAnswer()) getTodoAskAnswer() else null
 

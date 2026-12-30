@@ -381,6 +381,31 @@ public object ChatTurnRequestKt {
     public fun clearAcceptsCompanyInfo() {
       _builder.clearAcceptsCompanyInfo()
     }
+
+    /**
+     * ```
+     * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
+     * ```
+     *
+     * `bool accepts_todo_answers = 9 [json_name = "acceptsTodoAnswers"];`
+     */
+    public var acceptsTodoAnswers: kotlin.Boolean
+      @kotlin.jvm.JvmName("getAcceptsTodoAnswers")
+        get() = _builder.acceptsTodoAnswers
+      @kotlin.jvm.JvmName("setAcceptsTodoAnswers")
+        set(value) {
+        _builder.acceptsTodoAnswers = value
+      }
+    /**
+     * ```
+     * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
+     * ```
+     *
+     * `bool accepts_todo_answers = 9 [json_name = "acceptsTodoAnswers"];`
+     */
+    public fun clearAcceptsTodoAnswers() {
+      _builder.clearAcceptsTodoAnswers()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

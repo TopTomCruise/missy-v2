@@ -207,6 +207,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   /** 退回的那一份連一筆可按的都沒有。 */
   let blind = false;
   const shown = await session.shown(context.recentCards ?? []);
+  const asked = await session.asked(context.askedTodos ?? []);
   const picked = context.picked === undefined ? undefined : await session.picked(context.picked);
   // 他按的那一筆沒了：程式直接說，不問模型，也不改做別筆。
   if (picked === null) {
@@ -291,7 +292,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   };
 
   await runAgentLoop(
-    [{ role: "user", content: buildChatUserMessage(context, shown, picked?.code), timestamp: Date.now() }],
+    [{ role: "user", content: buildChatUserMessage(context, shown, picked?.code, asked), timestamp: Date.now() }],
     { messages: [], tools: [...queryTools, finishTool] },
     {
       model: MODEL,

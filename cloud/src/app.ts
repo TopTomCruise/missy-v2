@@ -1200,13 +1200,13 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     );
     if (!checked.ok) throw ApiError.badRequest(checked.reason);
     // 品牌清單雲端自己讀：不收手機傳來的清單。
-    const [brands, gmail, profile, companyItems] = await Promise.all([durableObject(c).brandCandidates(ctx), durableObject(c).gmailConnection(ctx), durableObject(c).getProfile(ctx), durableObject(c).activeCompanyInfo(ctx, 20)]);
+    const [brands, gmail, profile, companyItems, askedTodos] = await Promise.all([durableObject(c).brandCandidates(ctx), durableObject(c).gmailConnection(ctx), durableObject(c).getProfile(ctx), durableObject(c).activeCompanyInfo(ctx, 20), durableObject(c).askedTodos(ctx)]);
     const context: ChatContext = {
       profile, acceptsProfile: request.acceptsProfile,
       acceptsCompanyInfo: request.acceptsCompanyInfo, companyInfoCount: companyItems.length,
       turns: checked.turns, brands, currentBrandId: request.currentBrandId,
       recentCards: shownCards(request.recentCards), acceptsPoints: request.acceptsPoints,
-      gmailConnected: gmail?.state === GmailConnectionState.CONNECTED,
+      gmailConnected: gmail?.state === GmailConnectionState.CONNECTED, askedTodos, acceptsTodoAnswers: request.acceptsTodoAnswers,
       ...(request.picked === undefined ? {} : (() => { const p = shownCard(request.picked); return p === null ? {} : { picked: p }; })()),
     };
 

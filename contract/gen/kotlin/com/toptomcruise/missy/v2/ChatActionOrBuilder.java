@@ -225,5 +225,20 @@ public interface ChatActionOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatCompanyInfoUpdateOrBuilder getCompanyInfoUpdateOrBuilder();
 
+  /**
+   * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 15 [json_name = "todoAskAnswer"];</code>
+   * @return Whether the todoAskAnswer field is set.
+   */
+  boolean hasTodoAskAnswer();
+  /**
+   * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 15 [json_name = "todoAskAnswer"];</code>
+   * @return The todoAskAnswer.
+   */
+  com.toptomcruise.missy.v2.ChatTodoAskAnswer getTodoAskAnswer();
+  /**
+   * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 15 [json_name = "todoAskAnswer"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatTodoAskAnswerOrBuilder getTodoAskAnswerOrBuilder();
+
   com.toptomcruise.missy.v2.ChatAction.FieldsCase getFieldsCase();
 }
