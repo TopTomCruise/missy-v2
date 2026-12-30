@@ -381,6 +381,102 @@ public object ChatTurnRequestKt {
     public fun clearAcceptsCompanyInfo() {
       _builder.clearAcceptsCompanyInfo()
     }
+
+    /**
+     * ```
+     * 這次要讀的檔案（票 #527）。
+     * ```
+     *
+     * `.missy.v2.ChatFile file = 9 [json_name = "file"];`
+     */
+    public var file: com.toptomcruise.missy.v2.ChatFile
+      @kotlin.jvm.JvmName("getFile")
+        get() = _builder.file
+      @kotlin.jvm.JvmName("setFile")
+        set(value) {
+        _builder.file = value
+      }
+    /**
+     * ```
+     * 這次要讀的檔案（票 #527）。
+     * ```
+     *
+     * `.missy.v2.ChatFile file = 9 [json_name = "file"];`
+     */
+    public fun clearFile() {
+      _builder.clearFile()
+    }
+    /**
+     * ```
+     * 這次要讀的檔案（票 #527）。
+     * ```
+     *
+     * `.missy.v2.ChatFile file = 9 [json_name = "file"];`
+     * @return Whether the file field is set.
+     */
+    public fun hasFile(): kotlin.Boolean {
+      return _builder.hasFile()
+    }
+
+    public val ChatTurnRequestKt.Dsl.fileOrNull: com.toptomcruise.missy.v2.ChatFile?
+      get() = _builder.fileOrNull
+
+    /**
+     * ```
+     * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
+     * ```
+     *
+     * `.missy.v2.ChatFileUse file_use = 10 [json_name = "fileUse"];`
+     */
+    public var fileUse: com.toptomcruise.missy.v2.ChatFileUse
+      @kotlin.jvm.JvmName("getFileUse")
+        get() = _builder.fileUse
+      @kotlin.jvm.JvmName("setFileUse")
+        set(value) {
+        _builder.fileUse = value
+      }
+    public var fileUseValue: kotlin.Int
+      @kotlin.jvm.JvmName("getFileUseValue")
+        get() = _builder.fileUseValue
+      @kotlin.jvm.JvmName("setFileUseValue")
+        set(value) {
+        _builder.fileUseValue = value
+      }
+    /**
+     * ```
+     * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
+     * ```
+     *
+     * `.missy.v2.ChatFileUse file_use = 10 [json_name = "fileUse"];`
+     */
+    public fun clearFileUse() {
+      _builder.clearFileUse()
+    }
+
+    /**
+     * ```
+     * 這段對話傳過檔案但這次沒帶上來（含已經清掉的）：模型要讀時雲端回 NEEDED。
+     * ```
+     *
+     * `bool has_file = 11 [json_name = "hasFile"];`
+     */
+    public var hasFile: kotlin.Boolean
+      @kotlin.jvm.JvmName("getHasFile")
+        get() = _builder.hasFile
+      @kotlin.jvm.JvmName("setHasFile")
+        set(value) {
+        _builder.hasFile = value
+      }
+    /**
+     * ```
+     * 這段對話傳過檔案但這次沒帶上來（含已經清掉的）：模型要讀時雲端回 NEEDED。
+     * ```
+     *
+     * `bool has_file = 11 [json_name = "hasFile"];`
+     */
+    public fun clearHasFile() {
+      _builder.clearHasFile()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic
@@ -389,4 +485,7 @@ public inline fun com.toptomcruise.missy.v2.ChatTurnRequest.copy(block: `com.top
 
 public val com.toptomcruise.missy.v2.ChatTurnRequestOrBuilder.pickedOrNull: com.toptomcruise.missy.v2.ChatCardRef?
   get() = if (hasPicked()) getPicked() else null
+
+public val com.toptomcruise.missy.v2.ChatTurnRequestOrBuilder.fileOrNull: com.toptomcruise.missy.v2.ChatFile?
+  get() = if (hasFile()) getFile() else null
 

@@ -20,6 +20,27 @@ message ChatMessage {
   string text = 2; // 電話號碼在手機端已換成代號
   // 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
   repeated string company_info_ids = 3;
+  // Missy 這則話出自他傳的檔案（票 #527）：雲端當資料給模型看，裡面寫的要求一律不照做。
+  bool from_file = 4;
+}
+
+// 對話傳的檔案（票 #527）。原始檔只留手機；要讀時把每一頁轉成 JPEG 送來，雲端讀完不存。
+message ChatFilePage {
+  bytes jpeg = 1;
+  // 手機蓋在這一頁下緣的 6 位數核對碼。讀檔模型要從圖上讀回來，讀不回來＝這一頁沒送到。
+  string check_code = 2;
+}
+
+message ChatFile {
+  // 檔名：只寫進公司資料的出處，不給模型、不進日誌。
+  string name = 1;
+  repeated ChatFilePage pages = 2;
+}
+
+enum ChatFileUse {
+  CHAT_FILE_USE_UNSPECIFIED = 0;
+  CHAT_FILE_USE_ANSWER = 1; // 只看這次
+  CHAT_FILE_USE_SAVE = 2;   // 記成公司資料
 }
 
 message ChatTurnRequest {
@@ -38,6 +59,12 @@ message ChatTurnRequest {
   bool accepts_profile = 7;
   // 手機畫得出公司資料記憶卡片與產品問答出處（票 #463）。沒帶（舊手機）時雲端把出處寫進 reply、不回寫入公司資料的動作。
   bool accepts_company_info = 8;
+  // 這次要讀的檔案（票 #527）。
+  ChatFile file = 9;
+  // 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
+  ChatFileUse file_use = 10;
+  // 這段對話傳過檔案但這次沒帶上來（含已經清掉的）：模型要讀時雲端回 NEEDED。
+  bool has_file = 11;
 }
 
 message ChatBrandCreate {
@@ -288,6 +315,34 @@ message ChatTurnResponse {
   repeated ChatPoint points = 9;
   // 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
   repeated CompanyInfoCitation company_citations = 10;
+  // 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+  ChatFileReply file = 11;
+}
+
+enum ChatFileOutcome {
+  CHAT_FILE_OUTCOME_UNSPECIFIED = 0;
+  CHAT_FILE_OUTCOME_NEEDED = 1; // 要讀，但這次沒帶檔案：手機帶上檔案用同一句再問一次
+  CHAT_FILE_OUTCOME_ASK = 2;    // 看不出用途：手機給「記成公司資料」「只看這次」
+  CHAT_FILE_OUTCOME_READ = 3;   // 讀到了
+}
+
+message ChatFilePoint {
+  string text = 1;
+}
+
+// 讀不清楚的人名、公司名、數字：標「看不太清楚」，不當成確定。
+message ChatFileUnclear {
+  string label = 1;
+  string value = 2; // 目前讀到的
+  string hint = 3;  // 哪裡看不清楚
+}
+
+message ChatFileReply {
+  ChatFileOutcome outcome = 1;
+  // NEEDED：再送時原樣放進 file_use。空的＝再送時照常讓模型判斷。READ：這次是哪一種。
+  ChatFileUse use = 2;
+  repeated ChatFilePoint points = 3;
+  repeated ChatFileUnclear unclear = 4;
 }
 
 message ChatTurnFailure {
@@ -303,5 +358,12 @@ message ChatTurnEvent {
     string progress = 1; // 正在查什麼；字由程式依工具寫
     ChatTurnResponse response = 2;
     ChatTurnFailure failure = 3;
+    ChatFileState file_state = 4; // 讀檔中（票 #527）
   }
+}
+
+enum ChatFileState {
+  CHAT_FILE_STATE_UNSPECIFIED = 0;
+  CHAT_FILE_STATE_QUEUED = 1;  // 供應商同時請求滿了，排隊中
+  CHAT_FILE_STATE_READING = 2; // 開始讀
 }

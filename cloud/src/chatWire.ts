@@ -7,6 +7,8 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import {
   ChatActionSchema,
   ChatCardKind,
+  ChatFileOutcome,
+  ChatFileUse,
   ChatSourceBasis,
   ChatSourceKind,
   ChatTurnResponseSchema,
@@ -52,6 +54,8 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
         category: item.category,
         content: item.content,
         source: item.source,
+        // 讀不清楚的（票 #527）：非 null 就是待確認。
+        ...(item.reviewChoices == null ? {} : { needsReview: true, reviewChoices: item.reviewChoices }),
       }));
       return create(ChatActionSchema, { action, fields: { case: "companyInfoSave", value: { items } } });
     }
@@ -222,6 +226,24 @@ const chatSource = ({ kind, basis, text: _text, dealName: _dealName, facetLabel:
   ...source,
 });
 
+const FILE_USES = { answer: ChatFileUse.ANSWER, save: ChatFileUse.SAVE } as const;
+
+function fileReply(file: NonNullable<ChatAnswer["file"]>) {
+  switch (file.outcome) {
+    case "needed":
+      return { outcome: ChatFileOutcome.NEEDED, ...(file.use === undefined ? {} : { use: FILE_USES[file.use] }) };
+    case "ask":
+      return { outcome: ChatFileOutcome.ASK };
+    case "read":
+      return {
+        outcome: ChatFileOutcome.READ,
+        use: FILE_USES[file.use],
+        points: file.points.map((text) => ({ text })),
+        unclear: file.unclear.map((entry) => ({ ...entry })),
+      };
+  }
+}
+
 export function chatResponse(requestId: string, answer: ChatAnswer): ChatTurnResponse {
   return create(ChatTurnResponseSchema, {
     requestId,
@@ -236,5 +258,6 @@ export function chatResponse(requestId: string, answer: ChatAnswer): ChatTurnRes
     options: answer.options.map((option) => ({
       choice: "label" in option ? { case: "label" as const, value: option.label } : { case: "card" as const, value: cardRef(option.card) },
     })),
+    ...(answer.file === undefined ? {} : { file: fileReply(answer.file) }),
   });
 }

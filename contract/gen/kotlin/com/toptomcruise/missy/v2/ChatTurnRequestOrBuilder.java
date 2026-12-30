@@ -186,4 +186,60 @@ public interface ChatTurnRequestOrBuilder extends
    * @return The acceptsCompanyInfo.
    */
   boolean getAcceptsCompanyInfo();
+
+  /**
+   * <pre>
+   * 這次要讀的檔案（票 #527）。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFile file = 9 [json_name = "file"];</code>
+   * @return Whether the file field is set.
+   */
+  boolean hasFile();
+  /**
+   * <pre>
+   * 這次要讀的檔案（票 #527）。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFile file = 9 [json_name = "file"];</code>
+   * @return The file.
+   */
+  com.toptomcruise.missy.v2.ChatFile getFile();
+  /**
+   * <pre>
+   * 這次要讀的檔案（票 #527）。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFile file = 9 [json_name = "file"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatFileOrBuilder getFileOrBuilder();
+
+  /**
+   * <pre>
+   * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileUse file_use = 10 [json_name = "fileUse"];</code>
+   * @return The enum numeric value on the wire for fileUse.
+   */
+  int getFileUseValue();
+  /**
+   * <pre>
+   * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileUse file_use = 10 [json_name = "fileUse"];</code>
+   * @return The fileUse.
+   */
+  com.toptomcruise.missy.v2.ChatFileUse getFileUse();
+
+  /**
+   * <pre>
+   * 這段對話傳過檔案但這次沒帶上來（含已經清掉的）：模型要讀時雲端回 NEEDED。
+   * </pre>
+   *
+   * <code>bool has_file = 11 [json_name = "hasFile"];</code>
+   * @return The hasFile.
+   */
+  boolean getHasFile();
 }

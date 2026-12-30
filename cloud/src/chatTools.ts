@@ -166,6 +166,14 @@ export const FINISH_TOOL: ChatToolSpec = {
         required: ["url", "use"],
         description: "要讀他貼的網頁時才給；網頁由程式讀，你看不到內容。不用讀就不要放",
       },
+      file: {
+        type: "object",
+        properties: {
+          use: { type: "string", description: "save（他明說要記成公司資料）、answer（問檔案內容、要重點）、ask（看不出要怎麼用）" },
+        },
+        required: ["use"],
+        description: "attachment 或要重讀 earlierFile 時才給；檔案由程式讀，你看不到內容。跟檔案無關就不要放",
+      },
       companyNotFound: {
         type: "boolean",
         description: "查過 search_company_info 後，公司資料裡確實沒有這題答案時設為 true；有查到答案（即使答案內容含「沒有」，如「沒有附安裝」）設為 false 並附 companySources",

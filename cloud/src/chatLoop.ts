@@ -11,6 +11,7 @@ import { followedBy } from "./chatClaims";
 import { companyCitationFooter, companyInfoObjection, onlyCompanyInfo, pickCompanyCitations } from "./chatCompanyInfo";
 import type { CompanyInfoRecord } from "./companyInfo";
 import { answerFromWeb, webAskOf, type ChatWeb } from "./chatWeb";
+import { answerFromFile, FILE_ASK_REPLY, FILE_SAVED_REPLY, fileAskOf, type ChatFileOutcomeKind, type ChatFileUse } from "./chatFile";
 import { askObjection, isQuestion, MAX_CHAT_OPTIONS, offered, rawOptions, YES_NO_LABELS, type ChatAsk, type RawOption } from "./chatOptions";
 import { MAX_CHAT_POINTS, MAX_PROGRESS_POINTS, rawPoints, sourceLabel, sourcedPoints, type ChatAnswerPoint } from "./chatPoints";
 import { chatSystemPrompt } from "./chatPrompt";
@@ -28,7 +29,7 @@ import {
 import type { TokenUsage } from "./draftProtocol";
 import { mintTraceId, type TraceId, type WorkspaceId } from "./ids";
 import { MASKED_PHONE } from "./phoneMask";
-import type { ChatStepMessage, LlmClient, LlmFailure, LlmResult } from "./providers/llm";
+import type { ChatStepMessage, FileReaderClient, LlmClient, LlmFailure, LlmResult } from "./providers/llm";
 import { toTaiwanTraditional } from "./providers/opencc";
 
 /** 查詢最多幾輪；用完下一次只給收尾工具。 */
@@ -51,6 +52,8 @@ export type ChatAnswer = Omit<ChatPlan, "ask"> &
     readonly points: readonly ChatAnswerPoint[];
     /** 回答產品問題附的公司資料出處（票 #463）；舊手機收不到，寫在 reply 裡。 */
     readonly companyCitations?: readonly CompanyInfoRecord[];
+    /** 票 #527：這一則跟檔案有關的結果。 */
+    readonly file?: ChatFileOutcomeKind;
   };
 
 /** 問一句就好的提問最多幾個字；更長的多半是在講事情。 */
@@ -64,6 +67,11 @@ export interface ChatLoopOptions {
   readonly lookups: ChatLookups;
   /** 票 #530：抓網頁與讀網頁模型；沒給就回「現在讀不了」。 */
   readonly web?: ChatWeb | undefined;
+  /** 票 #527：讀他傳的檔案；沒給就當讀不到（報失敗）。 */
+  readonly files?: FileReaderClient | undefined;
+  readonly onFileState?: ((state: "reading" | "queued") => void) | undefined;
+  /** 手機不等了：排隊中的讀檔停下來。 */
+  readonly signal?: AbortSignal | undefined;
   /** 開始查某一樣時叫一次。 */
   readonly onProgress?: (label: string) => void;
   /** 評測診斷用：沒有回答時回報固定原因，不含內容。 */
@@ -209,6 +217,46 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   let objected: Record<string, unknown> | null = null;
   /** 退回的那一份連一筆可按的都沒有。 */
   let blind = false;
+  const usage = (): { readonly usage?: TokenUsage } => (reported ? { usage: { ...spent } } : {});
+  const attached = context.file?.attached;
+  /** 讀他傳的檔案（票 #527）。 */
+  const readFile = (use: ChatFileUse) =>
+    answerFromFile({
+      file: attached!,
+      use,
+      question: context.turns.at(-1)?.text ?? "",
+      reader: options.files,
+      workspaceId,
+      traceId,
+      deadlineAt,
+      now: context.now ?? new Date(),
+      onState: options.onFileState,
+      signal: options.signal,
+    });
+  const count = (usage: TokenUsage | undefined): void => {
+    if (usage === undefined) return;
+    reported = true;
+    spent.promptTokens += usage.promptTokens;
+    spent.completionTokens += usage.completionTokens;
+    spent.totalTokens += usage.totalTokens;
+  };
+  const empty = { reply: "", doneReply: "", notes: "", actions: [], cards: [], total: 0, options: [], points: [] };
+  // 他按了快捷鈕：用途已定，不問對話模型。
+  if (attached !== undefined && context.file?.use !== undefined) {
+    const read = await readFile(context.file.use);
+    count(read.usage);
+    if (!read.ok) return { ok: false, failure: read.failure, ...usage() };
+    const saved = read.action !== undefined;
+    const value = {
+      ...empty,
+      reply: read.said,
+      doneReply: saved ? `${FILE_SAVED_REPLY}${read.said}` : "",
+      notes: saved ? read.said : "",
+      actions: read.action === undefined ? [] : [read.action],
+      file: read.file,
+    };
+    return { ok: true, value, ...usage() };
+  }
   const shown = await session.shown(context.recentCards ?? []);
   const picked = context.picked === undefined ? undefined : await session.picked(context.picked);
   // 他按的那一筆沒了：程式直接說，不問模型，也不改做別筆。
@@ -218,7 +266,6 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   }
 
   const isQuery = (name: string): boolean => session.tools.some((tool) => tool.spec.name === name);
-  const usage = (): { readonly usage?: TokenUsage } => (reported ? { usage: { ...spent } } : {});
 
   const toolResult = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }], details: {} });
   const queryTools: AgentTool[] = session.tools.map((tool) => ({
@@ -366,6 +413,41 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   }
   const { ask, program = "", after = "", ...plan } = materialized;
   const webAsk = webAskOf(final);
+  if (webAsk === null && context.file !== undefined) {
+    const asked = fileAskOf(final);
+    const others = plan.actions.length > 0;
+    if (attached === undefined) {
+      // 手機上的檔案要讀：先請手機帶上來。同一句還有別的事就整句重跑一次。
+      if (asked !== null && context.file.earlier === true) {
+        const use = !others && asked !== "ask" ? asked : undefined;
+        return { ok: true, value: { ...empty, file: { outcome: "needed", ...(use === undefined ? {} : { use }) } }, ...usage() };
+      }
+    } else if (asked === "ask") {
+      return { ok: true, value: { ...empty, reply: FILE_ASK_REPLY, file: { outcome: "ask" } }, ...usage() };
+    } else {
+      // 附了檔案卻沒說要怎麼用、也沒叫它做別的：照回答處理，絕不沒讀檔案就回話。
+      const use = asked ?? (others ? null : "answer");
+      if (use !== null) {
+        const read = await readFile(use);
+        count(read.usage);
+        if (!read.ok) return { ok: false, failure: read.failure, ...usage() };
+        const joined = (line: string, said: string): string => [others ? line : "", said].filter((part) => part !== "").join("\n");
+        const value = {
+          ...plan,
+          reply: joined(plan.reply, read.said),
+          doneReply: joined(plan.doneReply, read.action === undefined ? read.said : `${FILE_SAVED_REPLY}${read.said}`),
+          notes: others || read.action !== undefined ? joined(plan.notes, read.said) : "",
+          actions: read.action === undefined ? plan.actions : [...plan.actions, read.action],
+          ...picks,
+          options: [],
+          points: [],
+          companyCitations: [],
+          file: read.file,
+        };
+        return { ok: true, value, ...usage() };
+      }
+    }
+  }
   if (webAsk !== null) {
     const read = await answerFromWeb({ ask: webAsk, context, web: options.web, workspaceId, traceId, deadlineAt, onProgress: options.onProgress });
     if (read.usage !== undefined) {

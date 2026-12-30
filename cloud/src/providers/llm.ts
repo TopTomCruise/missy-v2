@@ -8,6 +8,7 @@ import { materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import type { FollowUpJudgeInput, MailJudgeInput, RawMailFollowUp, RawMailJudgement } from "../mailJudgement";
 import type { BriefCandidate, BriefPick } from "../briefPlan";
 import type { WebReading } from "../webReading";
+import type { FileReading } from "../fileReading";
 import { readMeetingPrepOutput, type MeetingPrepContext, type RawMeetingPrepOutput } from "../meetingPrepPlan";
 import { readImportPlan, type ImportBatch, type ImportBatchPlan } from "../brandImport";
 import { readOpportunityPicks, type OpportunityCandidate, type OpportunityPick } from "../importOpportunities";
@@ -73,6 +74,8 @@ export type DraftCallFailure =
   | "stream_error"
   | "truncated"
   | "http_error"
+  /** 讀檔供應商回 429：同時請求滿了，排隊再打（票 #527）。 */
+  | "busy"
   | "redirect"
   | "input_rejected"
   | "model_config"
@@ -253,6 +256,24 @@ export interface WebReadRequest {
 
 export interface WebReaderClient {
   readWeb(request: WebReadRequest): Promise<LlmResult<WebReading>>;
+}
+
+/** 票 #527：讀他傳的檔案。頁面是手機蓋了核對碼的 JPEG；不落地、不存、不進日誌。 */
+export interface FileReadRequest {
+  readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
+  readonly question: string;
+  readonly use: "save" | "answer";
+  readonly pages: readonly { readonly jpegBase64: string; readonly checkCode: string }[];
+  readonly deadlineAt: number;
+  /** 供應商同時請求滿了、開始排隊時叫一次。 */
+  readonly onQueued?: () => void;
+  /** 手機不等了（按取消排隊、斷線）。 */
+  readonly signal?: AbortSignal;
+}
+
+export interface FileReaderClient {
+  readFile(request: FileReadRequest): Promise<LlmResult<FileReading>>;
 }
 
 /** 票 #543：剛整理完會議/通話，判斷要不要問一件卡住下一階段的事。 */

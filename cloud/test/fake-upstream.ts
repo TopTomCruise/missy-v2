@@ -171,6 +171,9 @@ export function echoed(content: string): string {
 
 /** 這次請求放在使用者訊息最後一行的核對碼。 */
 export function checkCodeOf(request: RecordedRequest): string {
-  const { messages } = JSON.parse(request.body ?? "{}") as { messages: { content: string }[] };
-  return (messages[1]?.content.split("\n").at(-1) ?? "").replace("核對碼：", "");
+  const { messages } = JSON.parse(request.body ?? "{}") as { messages: { content: string | { type: string; text?: string }[] }[] };
+  // 帶圖的訊息（票 #527）：核對碼在文字那一段。
+  const content = messages[1]?.content ?? "";
+  const text = typeof content === "string" ? content : (content.find((part) => part.type === "text")?.text ?? "");
+  return (text.split("\n").at(-1) ?? "").replace("核對碼：", "");
 }

@@ -252,6 +252,7 @@ export type ModelCallPurpose =
   | "call_judgement"
   | "event_judgement"
   | "web_read"
+  | "file_read"
   | "progress_ask_judge"
   | "progress_ask_interpret";
 
@@ -265,6 +266,7 @@ export type ModelCallEndReason =
   | "stream_error"
   | "truncated"
   | "http_error"
+  | "busy"
   | "redirect"
   | "input_rejected"
   | "model_config"

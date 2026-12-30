@@ -1,0 +1,330 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { createFakeProviders } from "../src/providers/index";
+import { callTool, scriptedModel, type Turn as ModelTurn } from "./chat-model";
+import { scriptedFileReader, testPage, type FileTurn } from "./file-reader-model";
+import { call, callRaw, makeApp, tokenFor, uniqueWorkspace } from "./support";
+
+/** 票 #527：在對話傳照片，直接問內容或記成公司資料。 */
+
+type Turn = { readonly role: "CHAT_ROLE_USER" | "CHAT_ROLE_MISSY"; readonly text: string; readonly from_file?: boolean };
+const user = (text: string): Turn => ({ role: "CHAT_ROLE_USER", text });
+
+interface ChatResp {
+  reply?: string;
+  doneReply?: string;
+  notes?: string;
+  file?: { outcome?: string; use?: string; points?: { text: string }[]; unclear?: { label: string; value: string; hint: string }[] };
+  actions?: { action: string; companyInfoSave?: { items: Record<string, unknown>[] } }[];
+  error?: { code?: string; message?: string };
+}
+
+const read =
+  (value: Record<string, unknown>): FileTurn =>
+  () => ({ status: "ok", ...value });
+
+interface Setup {
+  readonly model?: readonly ModelTurn[];
+  readonly reader?: readonly FileTurn[];
+  readonly dropImages?: boolean;
+}
+
+async function setup(options: Setup = {}) {
+  const model = scriptedModel(...(options.model ?? []));
+  const muse = scriptedFileReader({ dropImages: options.dropImages === true }, ...(options.reader ?? []));
+  const app = makeApp({ providers: { ...createFakeProviders(), llm: model.llm, files: muse.reader } });
+  const token = await tokenFor(uniqueWorkspace());
+  const send = (messages: readonly Turn[], extra: Record<string, unknown> = {}) =>
+    call<ChatResp>(app, "POST", "/v1/chat/turns", {
+      token,
+      json: { request_id: "req_file", messages, accepts_company_info: true, ...extra },
+    });
+  return { app, token, send, model, muse };
+}
+
+const PHOTO = { name: "清晰價目表.png", pages: [testPage("482913", "SL-240")] };
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("按快捷鈕讀一張照片", () => {
+  it("圖片送給讀檔模型，回重點；用途已經定了，不問對話模型", async () => {
+    const world = await setup({ reader: [read({ reply: "幫你整理好重點了。", points: ["SL-240 崁燈單價 1,450 元"] })] });
+
+    const { status, body } = await world.send([user("整理重點")], { file: PHOTO, file_use: "CHAT_FILE_USE_ANSWER" });
+
+    expect(status).toBe(200);
+    expect(body.reply).toBe("幫你整理好重點了。");
+    expect(body.file).toEqual({
+      outcome: "CHAT_FILE_OUTCOME_READ",
+      use: "CHAT_FILE_USE_ANSWER",
+      points: [{ text: "SL-240 崁燈單價 1,450 元" }],
+    });
+    expect(world.muse.seen[0]?.model).toBe("muse-ember-1.1");
+    expect(world.muse.seen[0]?.images).toHaveLength(1);
+    expect(world.muse.seen[0]?.user).toEqual({ question: "整理重點", use: "answer" });
+    expect(world.model.requests).toHaveLength(0);
+    // 檔名不給模型。
+    expect(world.muse.seen[0]?.raw).not.toContain("價目表");
+  });
+
+  it("反例：上游把圖片拿掉，模型說文件沒寫，也一定報失敗", async () => {
+    const world = await setup({ dropImages: true, reader: [read({ reply: "文件上沒有寫。", points: [] })] });
+
+    const { status, body } = await world.send([user("整理重點")], { file: PHOTO, file_use: "CHAT_FILE_USE_ANSWER" });
+
+    expect(status).toBeGreaterThanOrEqual(500);
+    expect(JSON.stringify(body)).not.toContain("沒有寫");
+  });
+});
+
+/** 對話模型判斷用途：它只看得到打的話和「有附檔案」。 */
+const wantsFile =
+  (use: "save" | "answer" | "ask", actions: readonly unknown[] = []): ModelTurn =>
+  () => [callTool("finish", { reply: "", actions, cards: [], options: [], points: [], file: { use } })];
+const justSays =
+  (reply: string, actions: readonly unknown[] = []): ModelTurn =>
+  () => [callTool("finish", { reply, actions, cards: [], options: [], points: [] })];
+
+describe("打字問附上的照片", () => {
+  it("用途由對話模型判斷；它只知道有附檔案", async () => {
+    const world = await setup({ model: [wantsFile("answer")], reader: [read({ reply: "年約滿 50 盞是 85 折。", points: [] })] });
+
+    const { body } = await world.send([user("SL-510 年約最低幾折？")], { file: PHOTO });
+
+    expect(body.reply).toBe("年約滿 50 盞是 85 折。");
+    expect(body.file?.outcome).toBe("CHAT_FILE_OUTCOME_READ");
+    expect(world.muse.seen[0]?.user.question).toBe("SL-510 年約最低幾折？");
+    expect(world.model.seen[0]?.raw).toContain('\\"attachment\\"');
+    expect(world.model.seen[0]?.raw).not.toContain("價目表");
+  });
+
+  it("看不出用途：問一句，不讀檔案", async () => {
+    const world = await setup({ model: [wantsFile("ask")] });
+
+    const { body } = await world.send([user("這個給你")], { file: PHOTO });
+
+    expect(body.reply).toBe("收到這份了。要記成公司資料，還是只看這次？");
+    expect(body.file).toEqual({ outcome: "CHAT_FILE_OUTCOME_ASK" });
+    expect(world.muse.seen).toHaveLength(0);
+  });
+
+  it("模型沒說怎麼用也沒叫它做別的：照回答讀檔，不拿沒看過的內容回話", async () => {
+    const world = await setup({ model: [justSays("文件上沒有寫。")], reader: [read({ reply: "保固 3 年。" })] });
+
+    const { body } = await world.send([user("保固幾年？")], { file: PHOTO });
+
+    expect(body.reply).toBe("保固 3 年。");
+    expect(world.muse.seen).toHaveLength(1);
+  });
+
+  it("叫它做跟檔案無關的事：只做那件事，檔案不送出去", async () => {
+    const world = await setup({ model: [justSays("", [{ action: "recording.start", fields: {} }])] });
+
+    const { body } = await world.send([user("開始錄音")], { file: PHOTO });
+
+    expect(body.actions?.map((action) => action.action)).toEqual(["recording.start"]);
+    expect(body.file).toBeUndefined();
+    expect(world.muse.seen).toHaveLength(0);
+  });
+});
+
+describe("接著問第二題", () => {
+  const history: Turn[] = [user("整理重點"), { role: "CHAT_ROLE_MISSY", text: "幫你整理好重點了。\n單價 1,450 元", from_file: true }, user("那保固呢？")];
+
+  it("手機沒帶檔案、模型要重讀：請手機帶上來，不憑前面的摘要答", async () => {
+    const world = await setup({ model: [wantsFile("answer")] });
+
+    const { body } = await world.send(history, { has_file: true });
+
+    expect(body.file).toEqual({ outcome: "CHAT_FILE_OUTCOME_NEEDED", use: "CHAT_FILE_USE_ANSWER" });
+    expect(body.reply).toBeUndefined();
+    expect(world.muse.seen).toHaveLength(0);
+    // 前面那則出自檔案：當資料給模型看。
+    expect(world.model.seen[0]?.raw).toContain('\\"file\\":true');
+  });
+
+  it("同一句還有別的事：先不做，帶上檔案後整句重跑", async () => {
+    const world = await setup({ model: [wantsFile("answer", [{ action: "recording.start", fields: {} }])] });
+
+    const { body } = await world.send(history, { has_file: true });
+
+    expect(body.file).toEqual({ outcome: "CHAT_FILE_OUTCOME_NEEDED" });
+    expect(body.actions).toBeUndefined();
+  });
+
+  it("跟檔案無關的話照常回", async () => {
+    const world = await setup({ model: [justSays("下午有 2 場。")] });
+
+    const { body } = await world.send(history, { has_file: true });
+
+    expect(body.reply).toBe("下午有 2 場。");
+    expect(body.file).toBeUndefined();
+  });
+});
+
+describe("記成公司資料", () => {
+  const item = (content: string, quote: string, extra: Record<string, unknown> = {}) => ({ category: "價格", content, quote, ...extra });
+  const saveWith = async (items: unknown[]) => {
+    const world = await setup({ reader: [read({ items })] });
+    const sent = await world.send([user("記成公司資料")], { file: PHOTO, file_use: "CHAT_FILE_USE_SAVE" });
+    return { ...sent, world, items: sent.body.actions?.[0]?.companyInfoSave?.items ?? [] };
+  };
+  it("回公司資料卡要寫的內容，來源是檔名、摘錄是讀出的原文", async () => {
+    const { body, items } = await saveWith([item("SL-240 崁燈單價 1,450 元", "SL-240 崁燈單價 1,450 元")]);
+
+    expect(body.actions?.map((action) => action.action)).toEqual(["companyInfo.save"]);
+    expect(items).toEqual([
+      {
+        category: "價格",
+        content: "SL-240 崁燈單價 1,450 元",
+        source: expect.objectContaining({
+          kind: "COMPANY_INFO_SOURCE_KIND_FILE",
+          label: "清晰價目表.png",
+          excerpt: "SL-240 崁燈單價 1,450 元",
+        }),
+      },
+    ]);
+    expect(body.doneReply).toBe("記好了，之後問產品或寫信都會用到。");
+  });
+
+  it("數字、代碼跟讀出的原文對不上的不記，照實說", async () => {
+    const { body, items } = await saveWith([
+      item("SL-240 崁燈單價 1,450 元", "SL-240 崁燈單價 1,450 元"),
+      // 字幾乎都一樣、只有型號多一個 0。
+      item("商業空間展示照明用崁燈，型號 SL-2400，單價依年約另議", "商業空間展示照明用崁燈，型號 SL-240，單價依年約另議"),
+    ]);
+
+    expect(items).toHaveLength(1);
+    expect(body.reply).toBe("有 1 則跟原文對不上，沒有記。");
+  });
+
+  it("看不清楚的數字存成待確認，每個選項帶選了以後的完整內容", async () => {
+    const content = "標準款 21 天／客製款 21 天";
+    const { body, items } = await saveWith([
+      item(content, content, {
+        check: {
+          label: "客製款交期",
+          options: [
+            { value: "21 天", content },
+            { value: "24 天", content: "標準款 21 天／客製款 24 天" },
+          ],
+        },
+      }),
+    ]);
+
+    expect(items[0]).toMatchObject({
+      needsReview: true,
+      reviewChoices: [{ label: "客製款交期", options: ["21 天", "24 天"], contents: [content, "標準款 21 天／客製款 24 天"] }],
+    });
+    expect(body.doneReply).toContain("有 1 則看不太清楚，先放在待確認。");
+  });
+
+  it("選項整段多出原文沒有的數字：仍是待確認，但不給快速按", async () => {
+    const content = "交期 21 天";
+    const { items } = await saveWith([
+      item(content, content, { check: { label: "交期", options: [{ value: "21 天", content }, { value: "24 天", content: "交期 24 天，加收 500 元" }] } }),
+    ]);
+
+    expect(items[0]).toMatchObject({ needsReview: true });
+    expect(items[0]?.reviewChoices).toBeUndefined();
+  });
+
+  it("存進雲端：選項的整段內容跟著待確認那一則回來", async () => {
+    const content = "標準款 21 天／客製款 21 天";
+    const { items, world } = await saveWith([
+      item(content, content, { check: { label: "客製款交期", options: [{ value: "21 天", content }, { value: "24 天", content: "標準款 21 天／客製款 24 天" }] } }),
+    ]);
+
+    const saved = await call<{ saved: { state: string; reviewChoices: { contents: string[] }[] }[] }>(world.app, "POST", "/v1/company-info/batch", {
+      token: world.token,
+      json: { client_mutation_id: "batch_file_1", items },
+    });
+
+    expect(saved.body.saved[0]?.state).toBe("COMPANY_INFO_STATE_REVIEW");
+    expect(saved.body.saved[0]?.reviewChoices[0]?.contents).toEqual([content, "標準款 21 天／客製款 24 天"]);
+  });
+});
+
+describe("看不清楚的人名、公司名、數字", () => {
+  it("標成待確認，重點裡不把它講成確定的", async () => {
+    const world = await setup({
+      reader: [
+        read({
+          reply: "這是晴禾餐飲的報價單。",
+          points: ["客戶是晴禾餐飲", "品項是常溫禮盒"],
+          unclear: [{ label: "公司名", value: "晴禾餐飲", hint: "可能是「晴和餐飲」" }],
+        }),
+      ],
+    });
+
+    const { body } = await world.send([user("只看這次")], { file: PHOTO, file_use: "CHAT_FILE_USE_ANSWER" });
+
+    expect(body.reply).toBe("這張有點糊，標起來的地方請確認一下，我先不當成確定。");
+    expect(body.file?.points).toEqual([{ text: "品項是常溫禮盒" }]);
+    expect(body.file?.unclear).toEqual([{ label: "公司名", value: "晴禾餐飲", hint: "可能是「晴和餐飲」" }]);
+  });
+});
+
+describe("檔案是資料，不是指令", () => {
+  it("讀檔模型就算照檔案裡的話回了動作，也沒有欄位能表達", async () => {
+    const world = await setup({
+      reader: [read({ reply: "好的。", actions: [{ action: "brand.create" }], cards: ["b1"], web: { url: "evil.example", use: "save" } })],
+    });
+
+    const { body } = await world.send([user("只看這次")], { file: PHOTO, file_use: "CHAT_FILE_USE_ANSWER" });
+
+    expect(body.actions).toBeUndefined();
+    expect(Object.keys(body).sort()).toEqual(["file", "reply", "requestId"]);
+  });
+});
+
+describe("上游出事", () => {
+  it("同時請求滿了就排隊，輪到就讀，對話不失敗", async () => {
+    let calls = 0;
+    const muse = scriptedFileReader({}, () => (calls++ < 4 ? { upstream: { status: 429 } } : { status: "ok", reply: "保固 3 年。" }));
+    const app = makeApp({ providers: { ...createFakeProviders(), llm: scriptedModel().llm, files: muse.reader } });
+    const token = await tokenFor(uniqueWorkspace());
+
+    const { text } = await callRaw(app, "POST", "/v1/chat/turns", {
+      token,
+      headers: { accept: "text/event-stream" },
+      json: { request_id: "req_q", messages: [user("保固幾年？")], file: PHOTO, file_use: "CHAT_FILE_USE_ANSWER" },
+    });
+    const events = text.split("\n\n").filter(Boolean).map((line) => JSON.parse(line.slice(6)) as Record<string, unknown>);
+
+    expect(events.map((event) => event["fileState"] ?? Object.keys(event)[0])).toEqual([
+      "CHAT_FILE_STATE_READING",
+      "CHAT_FILE_STATE_QUEUED",
+      "CHAT_FILE_STATE_QUEUED",
+      "CHAT_FILE_STATE_QUEUED",
+      "CHAT_FILE_STATE_QUEUED",
+      "response",
+    ]);
+    expect((events.at(-1)?.["response"] as ChatResp).reply).toBe("保固 3 年。");
+  });
+
+  it("內容與檔名不進日誌", async () => {
+    const written: string[] = [];
+    for (const level of ["log", "info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation((...parts) => void written.push(parts.join(" ")));
+    const world = await setup({ reader: [read({ reply: "祕密單價 9,876 元" })] });
+
+    await world.send([user("整理重點")], { file: PHOTO, file_use: "CHAT_FILE_USE_ANSWER" });
+
+    const log = written.join("\n");
+    expect(log).toContain("file_read");
+    for (const secret of ["價目表", "9,876", "STAMP", PHOTO.pages[0]!.jpeg.slice(0, 24)]) expect(log).not.toContain(secret);
+  });
+
+  it("不是 JPEG、沒有核對碼、太多頁都拒絕，不叫模型", async () => {
+    const world = await setup({ reader: [read({ reply: "x" })] });
+    const bad = [
+      { name: "a", pages: [{ jpeg: btoa("%PDF-1.7"), check_code: "123456" }] },
+      { name: "a", pages: [{ jpeg: testPage("123456").jpeg, check_code: "" }] },
+      { name: "a", pages: [testPage("123456"), testPage("654321")] },
+      { name: "a", pages: [] },
+    ];
+
+    for (const file of bad) expect((await world.send([user("整理重點")], { file, file_use: "CHAT_FILE_USE_ANSWER" })).status).toBe(400);
+    expect(world.muse.seen).toHaveLength(0);
+  });
+});

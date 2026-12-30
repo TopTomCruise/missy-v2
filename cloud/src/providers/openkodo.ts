@@ -1,4 +1,5 @@
 import { readingOf, WEB_READ_SYSTEM, webReadUser } from "../webReading";
+import { fileReadCall, queuedWhileBusy, withImages } from "../fileReading";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { buildDealUpdateUserMessage, dealUpdateSystemPrompt, materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import { BRIEF_SYSTEM, buildBriefUserMessage, readBriefPicks } from "../briefPlan";
@@ -28,8 +29,7 @@ import { mintTraceId, type TraceId, type WorkspaceId } from "../ids";
 import { logModelCall, type ModelCallEndReason, type ModelCallFinishReason, type ModelCallPurpose } from "../log";
 import { finishReasonOf, usageDetailsOf } from "../providerUsage";
 import { extractWrappedJsonObject } from "./jsonExtract";
-import type { ChatStep, ChatStepMessage, ChatToolCall, DraftCallFailure, DraftRun, BriefClient, WebReaderClient,
-  MailJudgeClient, MeetingPrepClient, LlmClient, LlmFailure, LlmResult } from "./llm";
+import type { ChatStep, ChatStepMessage, ChatToolCall, DraftCallFailure, DraftRun, BriefClient, WebReaderClient, FileReaderClient, MailJudgeClient, MeetingPrepClient, LlmClient, LlmFailure, LlmResult } from "./llm";
 import { llmApiKeyName, llmProviderOf, type ZdrEndpoint } from "./zdr";
 
 /**
@@ -249,7 +249,7 @@ async function commandCodeSessionId(workspaceId: WorkspaceId | null, traceId: Tr
   return `missy-${hex}`;
 }
 
-export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: OpenkodoOptions): LlmClient & BriefClient & MailJudgeClient & WebReaderClient {
+export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: OpenkodoOptions): LlmClient & BriefClient & MailJudgeClient & WebReaderClient & FileReaderClient {
   if (endpoint.kind !== "llm" && endpoint.kind !== "web_reader") throw new Error("LLM client 只能用 kind=llm 或 web_reader 的 ZDR endpoint 建構");
   const provider = llmProviderOf(endpoint);
   const keyName = llmApiKeyName(provider);
@@ -368,7 +368,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
       }
       if (!response.ok) {
         await response.body?.cancel();
-        return attempt({ ok: false, code: "http_error" });
+        return attempt({ ok: false, code: response.status === 429 && endpoint.kind === "web_reader" ? "busy" : "http_error" });
       }
       receivedHeaders = true;
       if (response.body === null) return attempt({ ok: false, code: "empty_content" });
@@ -497,14 +497,14 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
 
   /** 一問一答、整份回應是一個 JSON 物件的那幾種（草稿、改寫、待辦回覆、更新狀況）。 */
   const jsonCall =
-    <T>(system: string, user: string, accept: (value: unknown) => T | null) =>
+    <T>(system: string, user: string, accept: (value: unknown) => T | null, images: readonly string[] = []) =>
     (call: number): Prepared<T> => {
       const { code, prefix } = preparedCall(call);
       return {
         request: {
           messages: [
             { role: "system", content: `${prefix}${system}\n\n${ACK_INSTRUCTION}` },
-            { role: "user", content: `${user}\n核對碼：${code}` },
+            { role: "user", content: withImages(`${user}\n核對碼：${code}`, images) },
           ],
           ...(provider === "commandcode" ? {} : { response_format: { type: "json_object" } }),
         },
@@ -646,6 +646,11 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
   ): Promise<LlmResult<T>> => (await complete(jsonCall(system, user, accept), meta)).result;
 
   return {
+    async readFile(request) {
+      const meta = { purpose: "file_read" as const, workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() };
+      const prepare = jsonCall(...fileReadCall(request)), deadline = Math.min(request.deadlineAt, Date.now() + totalTimeoutMs);
+      return queuedWhileBusy(() => complete(prepare, meta, 1, deadline), request, { deadline, stepMs: retryDelayMs * 4 });
+    },
     async readWeb(request) {
       const meta = { purpose: "web_read" as const, workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() };
       return (await complete(jsonCall(WEB_READ_SYSTEM, webReadUser(request), readingOf), meta, 1, Math.min(request.deadlineAt, Date.now() + totalTimeoutMs))).result;

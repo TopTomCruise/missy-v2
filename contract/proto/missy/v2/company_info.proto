@@ -29,6 +29,8 @@ enum CompanyInfoState {
 message CompanyInfoChoice {
   string label = 1;
   repeated string options = 2;
+  // 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+  repeated string contents = 3;
 }
 
 message CompanyInfoSource {

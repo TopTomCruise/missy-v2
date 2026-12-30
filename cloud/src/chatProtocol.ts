@@ -20,6 +20,10 @@ import type { CompanyInfoRecord } from "./companyInfo";
 import type { ChatRecordKind } from "./chatDirectory";
 import { parseWatchCreate, type DraftedWatch, type WatchPlanned } from "./chatWatches";
 import { conversationTurns, webAnswerLines } from "./webReading";
+import { fileLine, type ChatFileContext } from "./chatFile";
+
+import { type ChatTurn } from "./chatTurns";
+export { chatTurns, MAX_CHAT_MESSAGE_CHARS, MAX_CHAT_MESSAGES, type ChatTurn, type ChatTurnsCheck } from "./chatTurns";
 
 export interface ChatCatalogEntry {
   readonly action: string;
@@ -35,11 +39,6 @@ export interface ChatCatalogEntry {
 export const CHAT_CATALOG: readonly ChatCatalogEntry[] = capabilities.actions.flatMap((row) =>
   "chat" in row && row.chat !== undefined ? [{ action: row.action, label: row.chat.label, prompt: row.chat.prompt, target: row.chat.target }] : [],
 );
-
-export interface ChatTurn {
-  readonly role: "user" | "missy";
-  readonly text: string;
-}
 
 export interface ChatContext extends ProfileContext, CompanyInfoContext {
   readonly turns: readonly ChatTurn[];
@@ -57,6 +56,8 @@ export interface ChatContext extends ProfileContext, CompanyInfoContext {
   readonly acceptsPoints?: boolean;
   /** 這個帳號是否已連 Gmail（票 #434：說「三天沒回」但未連 Gmail 時改盯沒有新往來並說明）。 */
   readonly gmailConnected?: boolean;
+  /** 票 #527：他這次附的檔案，或這段對話傳過的檔案。 */
+  readonly file?: ChatFileContext;
 }
 
 export interface ShownCard {
@@ -99,29 +100,6 @@ export interface ChatTarget {
 export interface ChatRecordText {
   readonly brandIds: readonly string[];
   readonly text: string;
-}
-
-/** 一次帶幾則對話、每則幾個字；超過丟最舊的。手機用同一組數字（ChatLimits）。 */
-export const MAX_CHAT_MESSAGES = 12;
-export const MAX_CHAT_MESSAGE_CHARS = 2000;
-
-export type ChatTurnsCheck =
-  | { readonly ok: true; readonly turns: readonly ChatTurn[] }
-  | { readonly ok: false; readonly reason: string };
-
-/** 最後一則是使用者這次打的話：太長就擋下請他縮短；更早的只是背景，太長就截掉後面。 */
-export function chatTurns(messages: readonly ChatTurn[]): ChatTurnsCheck {
-  const last = messages.at(-1);
-  if (last === undefined || last.role !== "user" || last.text.trim().length === 0) {
-    return { ok: false, reason: "最後一則必須是你打的話" };
-  }
-  if ([...last.text].length > MAX_CHAT_MESSAGE_CHARS) {
-    return { ok: false, reason: `一次最多 ${MAX_CHAT_MESSAGE_CHARS} 字，請縮短後再送` };
-  }
-  const turns = messages
-    .slice(-MAX_CHAT_MESSAGES)
-    .map((turn) => ({ role: turn.role, text: [...turn.text].slice(0, MAX_CHAT_MESSAGE_CHARS).join("") }));
-  return { ok: true, turns };
 }
 
 export const MAX_CHAT_ACTIONS = 5;
@@ -213,6 +191,7 @@ export function buildChatUserMessage(context: ChatContext, shown: readonly ChatS
     ...(picked === undefined ? {} : { picked }),
     ...meLine(context),
     ...companyInfoCountLine(context),
+    ...fileLine(context.file),
     conversation: conversationTurns(context.turns),
   });
 }

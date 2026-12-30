@@ -73,12 +73,19 @@ const WEB_SOURCE_LINE = /^出處：(?:[a-z0-9-]+\.)+[a-z0-9-]{2,}/m;
 export const isWebAnswer = (turn: { readonly role: "user" | "missy"; readonly text: string }): boolean =>
   turn.role === "missy" && WEB_SOURCE_LINE.test(turn.text);
 
-/** 給對話模型看的歷史：網頁回答標 `web`；網址裡像電話的換成代號（票 #419、#530）。 */
-export const conversationTurns = (turns: readonly { readonly role: "user" | "missy"; readonly text: string }[]) => {
+type HistoryTurn = { readonly role: "user" | "missy"; readonly text: string; readonly fromFile?: boolean };
+
+/** 給對話模型看的歷史：網頁回答標 `web`、檔案回答標 `file`（票 #527）；網址裡像電話的換成代號（票 #419、#530）。 */
+export const conversationTurns = (turns: readonly HistoryTurn[]) => {
   const hider = urlPhoneHider();
-  return turns.map((turn) => ({ from: turn.role, text: hider.hide(turn.text), ...(isWebAnswer(turn) ? { web: true } : {}) }));
+  return turns.map((turn) => ({
+    from: turn.role,
+    text: hider.hide(turn.text),
+    ...(isWebAnswer(turn) ? { web: true } : {}),
+    ...(turn.fromFile === true ? { file: true } : {}),
+  }));
 };
 
-/** 網頁回答的每一行。待辦可以照抄（「第二點建成待辦」），和查到的紀錄一樣是資料。 */
-export const webAnswerLines = (turns: readonly { readonly role: "user" | "missy"; readonly text: string }[]): string[] =>
-  turns.filter(isWebAnswer).flatMap((turn) => turn.text.split("\n"));
+/** 網頁與檔案回答的每一行。待辦可以照抄（「第二點建成待辦」），和查到的紀錄一樣是資料。 */
+export const webAnswerLines = (turns: readonly HistoryTurn[]): string[] =>
+  turns.filter((turn) => turn.fromFile === true || isWebAnswer(turn)).flatMap((turn) => turn.text.split("\n"));
