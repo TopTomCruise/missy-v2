@@ -1,11 +1,11 @@
-// 票 #543：組出「剛整理完會議/通話要不要問一題」需要的結構化背景（只讀，不碰 LLM）。
+// 票 #543：組出「剛整理完會議/通話要不要拿出一件待辦」需要的結構化背景（只讀，不碰 LLM）。
 // 包含同一商機先前的會議/通話、往來信件、對話回答、筆記與已確認案情，避免「別處講過卻還問」。
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
-import { ProgressAskStatus } from "../../contract/gen/ts/missy/v2/progress_ask_pb.js";
 import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import type { SqlExecutor } from "./migrations";
-import type { ProgressAskEvalContext } from "./progressAskRoute";
 import { maybeText, num } from "./rows";
+import { suppressedAskTopics } from "./todoAsk";
+import type { TodoAskDecisionInput } from "./todoAskPrompt";
 
 const STAGE_LABELS: Readonly<Record<number, string>> = {
   [DealStage.PROSPECT]: "潛在",
@@ -17,7 +17,15 @@ const STAGE_LABELS: Readonly<Record<number, string>> = {
 
 const shortDate = (iso: string): string => (iso.length >= 10 ? iso.slice(0, 10) : iso);
 
-export function loadProgressAskEvalContext(sql: SqlExecutor, draftId: string): ProgressAskEvalContext | null {
+export interface TodoAskEvalContext {
+  readonly dealId: string;
+  readonly brandId: string;
+  readonly draftId: string;
+  readonly occurredAt: string;
+  readonly input: Omit<TodoAskDecisionInput, "now">;
+}
+
+export function loadTodoAskEvalContext(sql: SqlExecutor, draftId: string): TodoAskEvalContext | null {
   const draft = sql
     .exec("SELECT draft_id, brand_id, deal_id, created_at FROM draft WHERE draft_id = ?", draftId)
     .toArray()[0];
@@ -43,20 +51,15 @@ export function loadProgressAskEvalContext(sql: SqlExecutor, draftId: string): P
     .map((row) => maybeText(row, "item_id") ?? "")
     .filter((id) => id !== "");
   const openTodos = sql
-    .exec("SELECT text FROM todo WHERE deal_id = ? AND state IN (?, ?)", dealId, TodoState.SUGGESTED, TodoState.ADDED)
+    .exec("SELECT todo_id, text, due_date FROM todo WHERE deal_id = ? AND state IN (?, ?) ORDER BY rowid", dealId, TodoState.SUGGESTED, TodoState.ADDED)
     .toArray()
-    .map((row) => maybeText(row, "text") ?? "")
-    .filter((text) => text !== "");
+    .map((row) => ({ todoId: maybeText(row, "todo_id") ?? "", text: maybeText(row, "text") ?? "", dueDate: maybeText(row, "due_date") ?? "" }));
   const openWatches = sql
     .exec("SELECT reminder_text, contact_label FROM watch_rule WHERE deal_id = ? AND state = 1", dealId)
     .toArray()
     .map((row) => (maybeText(row, "reminder_text") || maybeText(row, "contact_label") || "").trim())
     .filter((text) => text !== "");
-  const suppressedTopics = sql
-    .exec("SELECT topic_key FROM progress_ask_suppression WHERE deal_id = ?", dealId)
-    .toArray()
-    .map((row) => maybeText(row, "topic_key") ?? "")
-    .filter((topic) => topic !== "");
+  const suppressedTopics = suppressedAskTopics(sql, dealId);
 
   // 1. 同一商機先前的會議或通話（最多 5 場）
   const priorMeetings = sql
@@ -100,15 +103,16 @@ export function loadProgressAskEvalContext(sql: SqlExecutor, draftId: string): P
   const priorChatAndNotes: { source: "chat" | "note" | "fact"; date: string; text: string }[] = [];
   for (const row of sql
     .exec(
-      "SELECT question, answer_text, result_summary, answered_at FROM progress_ask WHERE deal_id = ? AND status IN (?, ?, ?) ORDER BY answered_at DESC LIMIT 8",
+      "SELECT text, state, done_ms, removed_at FROM todo WHERE deal_id = ? AND state IN (?, ?) ORDER BY rowid DESC LIMIT 8",
       dealId,
-      ProgressAskStatus.ANSWERED,
-      ProgressAskStatus.TODO_CREATED,
-      ProgressAskStatus.SUPPRESSED,
+      TodoState.DONE,
+      TodoState.DISMISSED,
     )
     .toArray()) {
-    const line = `問：${maybeText(row, "question") ?? ""} 答：${maybeText(row, "answer_text") ?? ""}（${maybeText(row, "result_summary") ?? ""}）`;
-    priorChatAndNotes.push({ source: "chat", date: shortDate(maybeText(row, "answered_at") ?? ""), text: line });
+    const done = num(row, "state") === TodoState.DONE;
+    const at = done ? new Date(num(row, "done_ms")).toISOString() : (maybeText(row, "removed_at") ?? "");
+    const line = `${maybeText(row, "text") ?? ""}（${done ? "已完成" : "使用者移除，不用做"}）`;
+    priorChatAndNotes.push({ source: "chat", date: shortDate(at), text: line });
   }
   for (const row of sql
     .exec("SELECT occurred_on, text FROM deal_note WHERE deal_id = ? ORDER BY occurred_on DESC LIMIT 8", dealId)
@@ -126,23 +130,29 @@ export function loadProgressAskEvalContext(sql: SqlExecutor, draftId: string): P
   return {
     dealId,
     brandId,
-    brandName: brand === undefined ? "" : (maybeText(brand, "display_name") ?? ""),
-    dealName: maybeText(deal, "short_name") ?? "",
-    stage,
-    stageLabel: STAGE_LABELS[stage] ?? "",
-    nextStage,
-    nextStageLabel: STAGE_LABELS[nextStage] ?? "",
     draftId,
     occurredAt: maybeText(draft, "created_at") ?? new Date().toISOString(),
-    summary: summaryRow === undefined ? "" : (maybeText(summaryRow, "conclusion") ?? ""),
-    highlights,
-    transcriptLines: [],
-    completedItems,
-    openTodos,
-    openWatches,
-    suppressedTopics,
-    priorMeetings,
-    priorMails,
-    priorChatAndNotes,
+    input: {
+      deal: {
+        brandName: brand === undefined ? "" : (maybeText(brand, "display_name") ?? ""),
+        dealName: maybeText(deal, "short_name") ?? "",
+        stage,
+        stageLabel: STAGE_LABELS[stage] ?? "",
+        nextStage,
+        nextStageLabel: STAGE_LABELS[nextStage] ?? "",
+      },
+      meeting: {
+        summary: summaryRow === undefined ? "" : (maybeText(summaryRow, "conclusion") ?? ""),
+        highlights,
+        transcriptLines: [],
+      },
+      completedItems,
+      openTodos,
+      openWatches,
+      suppressedTopics,
+      priorMeetings,
+      priorMails,
+      priorChatAndNotes,
+    },
   };
 }

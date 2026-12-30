@@ -1,0 +1,104 @@
+// 票 #543：待辦上「提問」欄位的讀法與歸屬變動。只依賴契約型別，讓待辦卡、自動歸屬等底層模組能用而不繞成環。
+import { create } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+
+import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { TodoAskSchema, TodoState, type TodoAsk } from "../../contract/gen/ts/missy/v2/todo_pb.js";
+import { parseJson } from "./body";
+import type { SqlExecutor } from "./migrations";
+import { maybeText, num } from "./rows";
+
+/** `todo.ask_show`：只在到期那天出現／等一個當天名額／已經拿出來。 */
+export const SHOW_WHEN_DUE = 0;
+export const SHOW_WAITING = 1;
+export const SHOW_ON = 2;
+
+export interface StoredAsk {
+  /** 這件是 Missy 為了提問新開的。 */
+  readonly created: boolean;
+  /** 原本還在建議中，是 Missy 掛提問時加入的。 */
+  readonly wasSuggested: boolean;
+  readonly dealId: string;
+  readonly draftId: string;
+  readonly topicKey: string;
+  readonly itemId: string;
+  readonly targetStage: number;
+  readonly reason: string;
+  readonly doneLabel: string;
+  readonly notYetLabel: string;
+  readonly skipLabel: string;
+  readonly notYetDueDate: string;
+  quote: string;
+  readonly quoteOccurredAt: string;
+  readonly quoteExpiresAt: string;
+  resultText: string;
+  needsWonConfirm: boolean;
+}
+
+export const readAsk = (row: unknown): StoredAsk | null => {
+  const json = maybeText(row, "ask_json");
+  return json === null ? null : (parseJson(json) as unknown as StoredAsk);
+};
+
+export const dealStageOf = (sql: SqlExecutor, dealId: string): number | null => {
+  const deal = sql.exec("SELECT stage FROM deal WHERE deal_id = ?", dealId).toArray()[0];
+  return deal === undefined ? null : num(deal, "stage");
+};
+
+/** 待辦卡上的 `ask`；沒有就是一般待辦。 */
+export function todoAskMessage(sql: SqlExecutor, row: unknown, nowMs = Date.now()): TodoAsk | undefined {
+  const ask = readAsk(row);
+  if (ask === null) return undefined;
+  const won = ask.needsWonConfirm && dealStageOf(sql, ask.dealId) === DealStage.WON;
+  const expired = ask.quoteExpiresAt !== "" && ask.quoteExpiresAt <= new Date(nowMs).toISOString();
+  const quote = expired ? "" : ask.quote;
+  return create(TodoAskSchema, {
+    reason: ask.reason,
+    doneLabel: ask.doneLabel,
+    notYetLabel: ask.notYetLabel,
+    skipLabel: ask.skipLabel,
+    surfacedDate: num(row, "ask_show") === SHOW_ON ? (maybeText(row, "ask_surfaced_date") ?? "") : "",
+    notYetDueDate: ask.notYetDueDate,
+    quote,
+    ...(quote === "" || ask.quoteOccurredAt === "" ? {} : { quoteOccurredAt: timestampFromDate(new Date(ask.quoteOccurredAt)) }),
+    quoteDraftId: ask.draftId,
+    resultText: won ? "已記下完成，已標成成交。" : ask.resultText,
+    needsWonConfirm: ask.needsWonConfirm && !won,
+  });
+}
+
+/**
+ * Missy 開的（或替使用者加入的）、還沒人回答過的那件。它不算使用者動過的內容，
+ * 不能因為它就讓自動歸屬或自動建立的商機復原不掉。
+ */
+export const UNTOUCHED_MISSY_TODO_SQL = `(ask_json IS NOT NULL AND ask_undo_json IS NULL AND state = ${TodoState.ADDED}
+  AND (COALESCE(json_extract(ask_json, '$.created'), 0) = 1 OR COALESCE(json_extract(ask_json, '$.wasSuggested'), 0) = 1))`;
+
+/**
+ * 這場改歸：提問是針對原商機的，拿掉。解除歸屬時沒人碰過的連待辦一起收回；
+ * 改歸別的商機或使用者已經回答過的，待辦照一般待辦跟著草稿走。
+ */
+export function detachTodoAsksForMove(sql: SqlExecutor, draftId: string, newDealId: string): void {
+  const moved = "json_extract(ask_json, '$.draftId') = ? AND json_extract(ask_json, '$.dealId') <> ?";
+  if (newDealId === "") {
+    sql.exec(
+      `DELETE FROM todo WHERE ${moved} AND ${UNTOUCHED_MISSY_TODO_SQL} AND json_extract(ask_json, '$.created') = 1`,
+      draftId,
+      newDealId,
+    );
+    sql.exec(
+      `UPDATE todo SET state = ? WHERE ${moved} AND ${UNTOUCHED_MISSY_TODO_SQL}`,
+      TodoState.SUGGESTED,
+      draftId,
+      newDealId,
+    );
+  }
+  sql.exec(
+    `UPDATE todo SET ask_json = NULL, ask_show = 0, ask_undo_json = NULL, revision = revision + 1
+      WHERE ${moved} AND state IN (?, ?)`,
+    draftId,
+    newDealId,
+    TodoState.ADDED,
+    TodoState.SUGGESTED,
+  );
+}

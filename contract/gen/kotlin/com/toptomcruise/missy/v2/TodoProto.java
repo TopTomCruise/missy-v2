@@ -37,6 +37,11 @@ public final class TodoProto {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_TodoCloseSource_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_TodoAsk_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_TodoAsk_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_TodoCard_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -66,6 +71,11 @@ public final class TodoProto {
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_UndoCreateTodoResult_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_TodoAskList_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_TodoAskList_fieldAccessorTable;
 
   public static com.google.protobuf.Descriptors.FileDescriptor
       getDescriptor() {
@@ -86,69 +96,82 @@ public final class TodoProto {
       "Date\"\205\001\n\017TodoCloseSource\022#\n\rsuggestion_i" +
       "d\030\001 \001(\tR\014suggestionId\022\024\n\005quote\030\002 \001(\tR\005qu" +
       "ote\0227\n\tclosed_at\030\003 \001(\0132\032.google.protobuf" +
-      ".TimestampR\010closedAt\"\203\005\n\010TodoCard\022!\n\014wor" +
-      "kspace_id\030\001 \001(\tR\013workspaceId\022\027\n\007todo_id\030" +
-      "\002 \001(\tR\006todoId\022\031\n\010draft_id\030\003 \001(\tR\007draftId" +
-      "\022\022\n\004text\030\004 \001(\tR\004text\022#\n\003due\030\005 \001(\0132\021.miss" +
-      "y.v2.TodoDueR\003due\0227\n\nsource_ref\030\006 \001(\0132\030." +
-      "missy.v2.LocalSourceRefR\tsourceRef\022)\n\005st" +
-      "ate\030\007 \001(\0162\023.missy.v2.TodoStateR\005state\022?\n" +
-      "\rsnoozed_until\030\010 \001(\0132\032.google.protobuf.T" +
-      "imestampR\014snoozedUntil\022#\n\raccepts_input\030" +
-      "\t \001(\010R\014acceptsInput\022#\n\rquick_replies\030\n \003" +
-      "(\tR\014quickReplies\022\032\n\010revision\030\013 \001(\003R\010revi" +
-      "sion\022%\n\016reminder_title\030\014 \001(\tR\rreminderTi" +
-      "tle\022\027\n\007deal_id\030\r \001(\tR\006dealId\022<\n\014close_so" +
-      "urce\030\016 \001(\0132\031.missy.v2.TodoCloseSourceR\013c" +
-      "loseSource\0226\n\nauto_state\030\017 \001(\0162\027.missy.v" +
-      "2.TodoAutoStateR\tautoState\022&\n\017deal_short" +
-      "_name\030\020 \001(\tR\rdealShortName\"\345\003\n\nTodoActio" +
-      "n\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.MutationR" +
-      "efR\010mutation\022,\n\004kind\030\002 \001(\0162\030.missy.v2.To" +
-      "doActionKindR\004kind\022=\n\014snooze_until\030\003 \001(\013" +
-      "2\032.google.protobuf.TimestampR\013snoozeUnti" +
-      "l\022\035\n\nreply_text\030\004 \001(\tR\treplyText\022B\n\016remo" +
-      "val_reason\030\005 \001(\0162\033.missy.v2.SuppressionR" +
-      "easonR\rremovalReason\0229\n\nreplied_at\030\006 \001(\013" +
-      "2\032.google.protobuf.TimestampR\trepliedAt\022" +
-      "\032\n\010timezone\030\007 \001(\tR\010timezone\022\022\n\004text\030\010 \001(" +
-      "\tR\004text\022\031\n\010due_date\030\t \001(\tR\007dueDate\0221\n\006du" +
-      "e_at\030\n \001(\0132\032.google.protobuf.TimestampR\005" +
-      "dueAt\022\033\n\tclear_due\030\013 \001(\010R\010clearDue\"\221\001\n\021C" +
-      "reateTodoRequest\0221\n\010mutation\030\001 \001(\0132\025.mis" +
-      "sy.v2.MutationRefR\010mutation\022\022\n\004text\030\002 \001(" +
-      "\tR\004text\022\031\n\010due_date\030\003 \001(\tR\007dueDate\022\032\n\010im" +
-      "ported\030\004 \001(\010R\010imported\"i\n\022TodoMutationRe" +
-      "sult\022+\n\007receipt\030\001 \001(\0132\021.missy.v2.Receipt" +
-      "R\007receipt\022&\n\004todo\030\002 \001(\0132\022.missy.v2.TodoC" +
-      "ardR\004todo\"8\n\025UndoCreateTodoRequest\022\037\n\013re" +
-      "move_deal\030\001 \001(\010R\nremoveDeal\"f\n\024UndoCreat" +
-      "eTodoResult\022&\n\004todo\030\001 \001(\0132\022.missy.v2.Tod" +
-      "oCardR\004todo\022&\n\017removed_deal_id\030\002 \001(\tR\rre" +
-      "movedDealId*\236\001\n\tTodoState\022\032\n\026TODO_STATE_" +
-      "UNSPECIFIED\020\000\022\030\n\024TODO_STATE_SUGGESTED\020\001\022" +
-      "\024\n\020TODO_STATE_ADDED\020\002\022\026\n\022TODO_STATE_SNOO" +
-      "ZED\020\003\022\023\n\017TODO_STATE_DONE\020\004\022\030\n\024TODO_STATE" +
-      "_DISMISSED\020\005*d\n\014TodoDueState\022\036\n\032TODO_DUE" +
-      "_STATE_UNSPECIFIED\020\000\022\032\n\026TODO_DUE_STATE_P" +
-      "ENDING\020\001\022\030\n\024TODO_DUE_STATE_FIXED\020\002*\221\001\n\rT" +
-      "odoDueSource\022\037\n\033TODO_DUE_SOURCE_UNSPECIF" +
-      "IED\020\000\022\031\n\025TODO_DUE_SOURCE_AGENT\020\001\022\031\n\025TODO" +
-      "_DUE_SOURCE_HUMAN\020\002\022)\n%TODO_DUE_SOURCE_A" +
-      "GENT_FROM_USER_REPLY\020\003*\277\001\n\rTodoAutoState" +
-      "\022\037\n\033TODO_AUTO_STATE_UNSPECIFIED\020\000\022\033\n\027TOD" +
-      "O_AUTO_STATE_APPLIED\020\001\022\034\n\030TODO_AUTO_STAT" +
-      "E_MODIFIED\020\002\022\032\n\026TODO_AUTO_STATE_UNDONE\020\003" +
-      "\022\030\n\024TODO_AUTO_STATE_KEPT\020\004\022\034\n\030TODO_AUTO_" +
-      "STATE_ANSWERED\020\005*\343\001\n\016TodoActionKind\022 \n\034T" +
-      "ODO_ACTION_KIND_UNSPECIFIED\020\000\022\030\n\024TODO_AC" +
-      "TION_KIND_ADD\020\001\022\033\n\027TODO_ACTION_KIND_SNOO" +
-      "ZE\020\002\022\033\n\027TODO_ACTION_KIND_REMOVE\020\003\022\032\n\026TOD" +
-      "O_ACTION_KIND_REPLY\020\004\022\035\n\031TODO_ACTION_KIN" +
-      "D_COMPLETE\020\005\022 \n\034TODO_ACTION_KIND_UPDATE_" +
-      "TEXT\020\006Bg\n\031com.toptomcruise.missy.v2B\tTod" +
-      "oProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024M" +
-      "issy\\V2\\GPBMetadata\352\002\tMissy::V2b\006proto3"
+      ".TimestampR\010closedAt\"\242\003\n\007TodoAsk\022\026\n\006reas" +
+      "on\030\001 \001(\tR\006reason\022\035\n\ndone_label\030\002 \001(\tR\tdo" +
+      "neLabel\022\"\n\rnot_yet_label\030\003 \001(\tR\013notYetLa" +
+      "bel\022\035\n\nskip_label\030\004 \001(\tR\tskipLabel\022#\n\rsu" +
+      "rfaced_date\030\005 \001(\tR\014surfacedDate\022\'\n\020not_y" +
+      "et_due_date\030\006 \001(\tR\rnotYetDueDate\022\024\n\005quot" +
+      "e\030\007 \001(\tR\005quote\022F\n\021quote_occurred_at\030\010 \001(" +
+      "\0132\032.google.protobuf.TimestampR\017quoteOccu" +
+      "rredAt\022$\n\016quote_draft_id\030\t \001(\tR\014quoteDra" +
+      "ftId\022\037\n\013result_text\030\n \001(\tR\nresultText\022*\n" +
+      "\021needs_won_confirm\030\013 \001(\010R\017needsWonConfir" +
+      "m\"\250\005\n\010TodoCard\022!\n\014workspace_id\030\001 \001(\tR\013wo" +
+      "rkspaceId\022\027\n\007todo_id\030\002 \001(\tR\006todoId\022\031\n\010dr" +
+      "aft_id\030\003 \001(\tR\007draftId\022\022\n\004text\030\004 \001(\tR\004tex" +
+      "t\022#\n\003due\030\005 \001(\0132\021.missy.v2.TodoDueR\003due\0227" +
+      "\n\nsource_ref\030\006 \001(\0132\030.missy.v2.LocalSourc" +
+      "eRefR\tsourceRef\022)\n\005state\030\007 \001(\0162\023.missy.v" +
+      "2.TodoStateR\005state\022?\n\rsnoozed_until\030\010 \001(" +
+      "\0132\032.google.protobuf.TimestampR\014snoozedUn" +
+      "til\022#\n\raccepts_input\030\t \001(\010R\014acceptsInput" +
+      "\022#\n\rquick_replies\030\n \003(\tR\014quickReplies\022\032\n" +
+      "\010revision\030\013 \001(\003R\010revision\022%\n\016reminder_ti" +
+      "tle\030\014 \001(\tR\rreminderTitle\022\027\n\007deal_id\030\r \001(" +
+      "\tR\006dealId\022<\n\014close_source\030\016 \001(\0132\031.missy." +
+      "v2.TodoCloseSourceR\013closeSource\0226\n\nauto_" +
+      "state\030\017 \001(\0162\027.missy.v2.TodoAutoStateR\tau" +
+      "toState\022&\n\017deal_short_name\030\020 \001(\tR\rdealSh" +
+      "ortName\022#\n\003ask\030\021 \001(\0132\021.missy.v2.TodoAskR" +
+      "\003ask\"\345\003\n\nTodoAction\0221\n\010mutation\030\001 \001(\0132\025." +
+      "missy.v2.MutationRefR\010mutation\022,\n\004kind\030\002" +
+      " \001(\0162\030.missy.v2.TodoActionKindR\004kind\022=\n\014" +
+      "snooze_until\030\003 \001(\0132\032.google.protobuf.Tim" +
+      "estampR\013snoozeUntil\022\035\n\nreply_text\030\004 \001(\tR" +
+      "\treplyText\022B\n\016removal_reason\030\005 \001(\0162\033.mis" +
+      "sy.v2.SuppressionReasonR\rremovalReason\0229" +
+      "\n\nreplied_at\030\006 \001(\0132\032.google.protobuf.Tim" +
+      "estampR\trepliedAt\022\032\n\010timezone\030\007 \001(\tR\010tim" +
+      "ezone\022\022\n\004text\030\010 \001(\tR\004text\022\031\n\010due_date\030\t " +
+      "\001(\tR\007dueDate\0221\n\006due_at\030\n \001(\0132\032.google.pr" +
+      "otobuf.TimestampR\005dueAt\022\033\n\tclear_due\030\013 \001" +
+      "(\010R\010clearDue\"\221\001\n\021CreateTodoRequest\0221\n\010mu" +
+      "tation\030\001 \001(\0132\025.missy.v2.MutationRefR\010mut" +
+      "ation\022\022\n\004text\030\002 \001(\tR\004text\022\031\n\010due_date\030\003 " +
+      "\001(\tR\007dueDate\022\032\n\010imported\030\004 \001(\010R\010imported" +
+      "\"i\n\022TodoMutationResult\022+\n\007receipt\030\001 \001(\0132" +
+      "\021.missy.v2.ReceiptR\007receipt\022&\n\004todo\030\002 \001(" +
+      "\0132\022.missy.v2.TodoCardR\004todo\"8\n\025UndoCreat" +
+      "eTodoRequest\022\037\n\013remove_deal\030\001 \001(\010R\nremov" +
+      "eDeal\"f\n\024UndoCreateTodoResult\022&\n\004todo\030\001 " +
+      "\001(\0132\022.missy.v2.TodoCardR\004todo\022&\n\017removed" +
+      "_deal_id\030\002 \001(\tR\rremovedDealId\"7\n\013TodoAsk" +
+      "List\022(\n\005todos\030\001 \003(\0132\022.missy.v2.TodoCardR" +
+      "\005todos*\236\001\n\tTodoState\022\032\n\026TODO_STATE_UNSPE" +
+      "CIFIED\020\000\022\030\n\024TODO_STATE_SUGGESTED\020\001\022\024\n\020TO" +
+      "DO_STATE_ADDED\020\002\022\026\n\022TODO_STATE_SNOOZED\020\003" +
+      "\022\023\n\017TODO_STATE_DONE\020\004\022\030\n\024TODO_STATE_DISM" +
+      "ISSED\020\005*d\n\014TodoDueState\022\036\n\032TODO_DUE_STAT" +
+      "E_UNSPECIFIED\020\000\022\032\n\026TODO_DUE_STATE_PENDIN" +
+      "G\020\001\022\030\n\024TODO_DUE_STATE_FIXED\020\002*\221\001\n\rTodoDu" +
+      "eSource\022\037\n\033TODO_DUE_SOURCE_UNSPECIFIED\020\000" +
+      "\022\031\n\025TODO_DUE_SOURCE_AGENT\020\001\022\031\n\025TODO_DUE_" +
+      "SOURCE_HUMAN\020\002\022)\n%TODO_DUE_SOURCE_AGENT_" +
+      "FROM_USER_REPLY\020\003*\277\001\n\rTodoAutoState\022\037\n\033T" +
+      "ODO_AUTO_STATE_UNSPECIFIED\020\000\022\033\n\027TODO_AUT" +
+      "O_STATE_APPLIED\020\001\022\034\n\030TODO_AUTO_STATE_MOD" +
+      "IFIED\020\002\022\032\n\026TODO_AUTO_STATE_UNDONE\020\003\022\030\n\024T" +
+      "ODO_AUTO_STATE_KEPT\020\004\022\034\n\030TODO_AUTO_STATE" +
+      "_ANSWERED\020\005*\343\001\n\016TodoActionKind\022 \n\034TODO_A" +
+      "CTION_KIND_UNSPECIFIED\020\000\022\030\n\024TODO_ACTION_" +
+      "KIND_ADD\020\001\022\033\n\027TODO_ACTION_KIND_SNOOZE\020\002\022" +
+      "\033\n\027TODO_ACTION_KIND_REMOVE\020\003\022\032\n\026TODO_ACT" +
+      "ION_KIND_REPLY\020\004\022\035\n\031TODO_ACTION_KIND_COM" +
+      "PLETE\020\005\022 \n\034TODO_ACTION_KIND_UPDATE_TEXT\020" +
+      "\006Bg\n\031com.toptomcruise.missy.v2B\tTodoProt" +
+      "oP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\" +
+      "V2\\GPBMetadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -170,42 +193,54 @@ public final class TodoProto {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_TodoCloseSource_descriptor,
         new java.lang.String[] { "SuggestionId", "Quote", "ClosedAt", });
-    internal_static_missy_v2_TodoCard_descriptor =
+    internal_static_missy_v2_TodoAsk_descriptor =
       getDescriptor().getMessageTypes().get(2);
+    internal_static_missy_v2_TodoAsk_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_TodoAsk_descriptor,
+        new java.lang.String[] { "Reason", "DoneLabel", "NotYetLabel", "SkipLabel", "SurfacedDate", "NotYetDueDate", "Quote", "QuoteOccurredAt", "QuoteDraftId", "ResultText", "NeedsWonConfirm", });
+    internal_static_missy_v2_TodoCard_descriptor =
+      getDescriptor().getMessageTypes().get(3);
     internal_static_missy_v2_TodoCard_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_TodoCard_descriptor,
-        new java.lang.String[] { "WorkspaceId", "TodoId", "DraftId", "Text", "Due", "SourceRef", "State", "SnoozedUntil", "AcceptsInput", "QuickReplies", "Revision", "ReminderTitle", "DealId", "CloseSource", "AutoState", "DealShortName", });
+        new java.lang.String[] { "WorkspaceId", "TodoId", "DraftId", "Text", "Due", "SourceRef", "State", "SnoozedUntil", "AcceptsInput", "QuickReplies", "Revision", "ReminderTitle", "DealId", "CloseSource", "AutoState", "DealShortName", "Ask", });
     internal_static_missy_v2_TodoAction_descriptor =
-      getDescriptor().getMessageTypes().get(3);
+      getDescriptor().getMessageTypes().get(4);
     internal_static_missy_v2_TodoAction_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_TodoAction_descriptor,
         new java.lang.String[] { "Mutation", "Kind", "SnoozeUntil", "ReplyText", "RemovalReason", "RepliedAt", "Timezone", "Text", "DueDate", "DueAt", "ClearDue", });
     internal_static_missy_v2_CreateTodoRequest_descriptor =
-      getDescriptor().getMessageTypes().get(4);
+      getDescriptor().getMessageTypes().get(5);
     internal_static_missy_v2_CreateTodoRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CreateTodoRequest_descriptor,
         new java.lang.String[] { "Mutation", "Text", "DueDate", "Imported", });
     internal_static_missy_v2_TodoMutationResult_descriptor =
-      getDescriptor().getMessageTypes().get(5);
+      getDescriptor().getMessageTypes().get(6);
     internal_static_missy_v2_TodoMutationResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_TodoMutationResult_descriptor,
         new java.lang.String[] { "Receipt", "Todo", });
     internal_static_missy_v2_UndoCreateTodoRequest_descriptor =
-      getDescriptor().getMessageTypes().get(6);
+      getDescriptor().getMessageTypes().get(7);
     internal_static_missy_v2_UndoCreateTodoRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_UndoCreateTodoRequest_descriptor,
         new java.lang.String[] { "RemoveDeal", });
     internal_static_missy_v2_UndoCreateTodoResult_descriptor =
-      getDescriptor().getMessageTypes().get(7);
+      getDescriptor().getMessageTypes().get(8);
     internal_static_missy_v2_UndoCreateTodoResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_UndoCreateTodoResult_descriptor,
         new java.lang.String[] { "Todo", "RemovedDealId", });
+    internal_static_missy_v2_TodoAskList_descriptor =
+      getDescriptor().getMessageTypes().get(9);
+    internal_static_missy_v2_TodoAskList_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_TodoAskList_descriptor,
+        new java.lang.String[] { "Todos", });
     descriptor.resolveAllFeaturesImmutable();
     com.google.protobuf.TimestampProto.getDescriptor();
     com.toptomcruise.missy.v2.CardProto.getDescriptor();

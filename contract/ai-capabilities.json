@@ -995,37 +995,6 @@
       "sources": [
         "cloud:DELETE /v1/push/devices"
       ]
-    },
-    {
-      "action": "progressAsk.evaluate",
-      "ai": "supported",
-      "noPhoneEntry": "會議或通話草稿建立、非同步轉錄完成或歸到商機後自動在背景評估，沒有手動按鈕。",
-      "evidence": "PROGRESS_ASK_DECISION_SYSTEM（cloud/src/progressAskPrompt.ts）依本場草稿、已完成項目與同商機先前會議/信件/對話/筆記判斷是否要在對話框問一件；符合上限且未重複時寫入 progress_ask，不改商機階段也不自動標成交。",
-      "sources": [
-        "cloud:POST /v1/progress-asks/evaluate-draft"
-      ]
-    },
-    {
-      "action": "progressAsk.answer",
-      "ai": "human-only",
-      "reason": "使用者在對話框回答提問（送了／還沒／不用送）才寫入進度紀錄、待辦或不再問，標成交仍一律先問；AI 只協助解讀自由文字回答（#543）。",
-      "sources": [
-        "android:T1Actions.answerProgressAsk",
-        "android:T1Actions.confirmDealWonFromAsk",
-        "android:ProgressAskController.answer",
-        "android:ProgressAskController.confirmWon",
-        "cloud:POST /v1/progress-asks/:questionId/answer"
-      ]
-    },
-    {
-      "action": "progressAsk.undo",
-      "ai": "human-only",
-      "reason": "使用者按下復原才還原該題的回答、階段變動、待辦與不再問紀錄（#543）。",
-      "sources": [
-        "android:T1Actions.undoProgressAsk",
-        "android:ProgressAskController.undo",
-        "cloud:POST /v1/progress-asks/:questionId/undo"
-      ]
     }
   ]
 }

@@ -4,6 +4,7 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { TodoCardSchema, TodoCloseSourceSchema, type TodoCard, TodoDueSource, TodoDueState, TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import { sourceRefFrom } from "./draftEvidence";
 import { todoAutoStateMessage } from "./draftAutoActions";
+import { todoAskMessage } from "./todoAskCard";
 import type { SqlExecutor } from "./migrations";
 import { maybeText, num, text } from "./rows";
 
@@ -65,6 +66,7 @@ export function todoCardMessage(workspaceId: string, sql: SqlExecutor, row: unkn
       ? ""
       : (maybeText(sql.exec("SELECT short_name FROM deal WHERE deal_id = ?", dealId).toArray()[0] ?? {}, "short_name") ?? "");
   const closeSourceJson = maybeText(row, "close_source_json");
+  const ask = todoAskMessage(sql, row);
   return create(TodoCardSchema, {
     workspaceId,
     todoId: text(row, "todo_id"),
@@ -84,6 +86,7 @@ export function todoCardMessage(workspaceId: string, sql: SqlExecutor, row: unkn
     ...(reminderTitle === null || reminderTitle.length === 0 ? {} : { reminderTitle }),
     revision: BigInt(num(row, "revision")),
     autoState: todoAutoStateMessage(row),
+    ...(ask === undefined ? {} : { ask }),
     ...(dealId === null ? {} : { dealId }),
     ...(dealShortName.length === 0 ? {} : { dealShortName }),
     ...(closeSourceJson === null
