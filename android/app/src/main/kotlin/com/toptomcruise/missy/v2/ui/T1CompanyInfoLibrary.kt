@@ -360,8 +360,11 @@ private fun sourceButton(kind: CompanyInfoSourceKind) = when (kind) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReviewBanner(view: CompanyInfoPageView, item: CompanyInfoItem, actions: T1Actions) {
-    Banner("來源讀不清楚，待確認", "哪個數字才對？都不對就按下面的「修改」。", warning = true) {
-        item.reviewChoicesList.forEachIndexed { group, choice ->
+    // 定不出要改哪一段就不給按，免得按了沒反應或改錯地方。
+    val choices = item.reviewChoicesList.takeIf { companyInfoSpans(item.content, it) != null }.orEmpty()
+    val hint = if (choices.isEmpty()) "請按下面的「修改」，核對後儲存。" else "哪個數字才對？都不對就按下面的「修改」。"
+    Banner("來源讀不清楚，待確認", hint, warning = true) {
+        choices.forEachIndexed { group, choice ->
             T1Text(choice.label, MissyType.label)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -379,8 +382,8 @@ private fun ReviewBanner(view: CompanyInfoPageView, item: CompanyInfoItem, actio
                 }
             }
         }
-        val left = item.reviewChoicesList.filterIndexed { group, _ -> group !in view.picks }
-        if (left.size == item.reviewChoicesCount && left.size > 1) {
+        val left = choices.filterIndexed { group, _ -> group !in view.picks }
+        if (left.size == choices.size && left.size > 1) {
             Meta("每一項都選完就完成確認。")
         } else if (left.isNotEmpty()) {
             Meta("再選「${left.first().label}」就完成確認。")
@@ -478,6 +481,8 @@ private fun ColumnScope.EditPart(ui: T1Ui, view: CompanyInfoPageView, item: Comp
     val trimmed = text.trim()
     val length = trimmed.codePointCount(0, trimmed.length)
     val dirty = trimmed != edit.original.trim()
+    // 待確認的那則內容本來就對時，照原樣儲存就是確認。
+    val savable = dirty || item.state == CompanyInfoState.COMPANY_INFO_STATE_REVIEW
     val leave = { if (dirty) asking = true else actions.companyPage.back() }
     BackHandler(enabled = dirty) { asking = true }
     PageBar(ui, "修改公司資料", actions, leave)
@@ -512,7 +517,7 @@ private fun ColumnScope.EditPart(ui: T1Ui, view: CompanyInfoPageView, item: Comp
         },
         { actions.saveCompanyInfoEdit(text) },
         Modifier.fillMaxWidth().padding(MissySpacing.x16).testTag("company-info-save"),
-        enabled = !edit.saving && dirty && length in 1..MAX_COMPANY_INFO_CONTENT_CHARS,
+        enabled = !edit.saving && savable && length in 1..MAX_COMPANY_INFO_CONTENT_CHARS,
         fill = true,
     )
     if (asking) {

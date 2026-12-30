@@ -78,43 +78,42 @@ private const val OFFLINE_EDIT = "沒有網路，還沒存到。你改的字還�
 private const val CHANGED_ELSEWHERE = "這則資料剛在別處改過。你打的字還留著，看過最新內容再按一次儲存。"
 private const val SEARCH_DEBOUNCE_MS = 250L
 
-private const val UNPLACEABLE = "分不出要改內容裡的哪一處，請按「修改」自己改。"
-private const val CLAUSE_BREAKS = "，。；！？、,;!?\n"
+/** 號碼、代碼裡接在字中間的符號：「21.5」「LED-21」裡的 21 不是完整的 21。 */
+private const val JOINERS = ".,-_/"
+private const val CHINESE_NUMERALS = "〇一二三四五六七八九十百千萬億兩"
 
-/** 把選好的值換進內容；跟原本一樣的不用動。有一組找不準要改哪一段就回 null，讓使用者自己改。 */
+/** 每組目前的值在內容裡的位置。有一組不是剛好一處就回 null：手機不猜要改哪一段。 */
+internal fun companyInfoSpans(content: String, choices: List<CompanyInfoChoice>): List<IntRange>? {
+    val spans = choices.map { onlyPlaceOf(content, it.optionsList.firstOrNull().orEmpty()) ?: return null }
+    // 兩組指到同一段一樣分不出來。
+    return spans.takeIf { found -> found.sortedBy { it.first }.zipWithNext().none { (a, b) -> b.first <= a.last } }
+}
+
+/** 把選好的值換進內容；定不出位置回 null。 */
 internal fun applyCompanyInfoPicks(content: String, choices: List<CompanyInfoChoice>, picks: Map<Int, String>): String? {
-    val spans = mutableListOf<Pair<IntRange, String>>()
-    for ((group, choice) in choices.withIndex()) {
-        val current = choice.optionsList.firstOrNull()?.takeIf(String::isNotEmpty) ?: continue
-        val picked = picks[group]?.takeIf { it != current } ?: continue
-        val span = placeOf(content, choice.label, current) ?: return null
-        if (spans.any { (taken, _) -> span.first <= taken.last && span.last >= taken.first }) return null
-        spans += span to picked
-    }
+    val spans = companyInfoSpans(content, choices) ?: return null
     val result = StringBuilder(content)
-    spans.sortedByDescending { it.first.first }.forEach { (range, value) -> result.replace(range.first, range.last + 1, value) }
+    spans.indices.sortedByDescending { spans[it].first }.forEach { group ->
+        picks[group]?.let { result.replace(spans[group].first, spans[group].last + 1, it) }
+    }
     return result.toString()
 }
 
-/** 內容裡只有一處就是它；有好幾處時，組名只出現一次、值又接在它後面的同一句裡才算數。 */
-private fun placeOf(content: String, label: String, value: String): IntRange? {
-    fun inNumber(at: Int, next: Int): Boolean {
-        val c = content.getOrNull(at) ?: return false
-        return c.isDigit() || (c in ".," && content.getOrNull(next)?.isDigit() == true)
+/** 值以完整的數字或代碼出現、而且只有一次，才回它的位置。 */
+private fun onlyPlaceOf(content: String, value: String): IntRange? {
+    if (value.isEmpty()) return null
+    fun coded(c: Char?) = c != null && (c.isDigit() || c in 'a'..'z' || c in 'A'..'Z' || c in CHINESE_NUMERALS)
+    // 旁邊是數字或英文字，或隔一個連接號還是，就是更長那一串的一部分。
+    fun runsOn(at: Int, step: Int): Boolean {
+        val next = content.getOrNull(at) ?: return false
+        return coded(next) || (next in JOINERS && coded(content.getOrNull(at + step)))
     }
-    // 「1 天」不算出現在「21 天」裡。
-    val found = generateSequence(content.indexOf(value)) { content.indexOf(value, it + 1) }
+    return generateSequence(content.indexOf(value)) { content.indexOf(value, it + 1) }
         .takeWhile { it >= 0 }
-        .filterNot { value.first().isDigit() && inNumber(it - 1, it - 2) }
-        .filterNot { value.last().isDigit() && inNumber(it + value.length, it + value.length + 1) }
-        .toList()
-    val at = found.singleOrNull() ?: run {
-        val named = content.indexOf(label)
-        if (named < 0 || content.indexOf(label, named + 1) >= 0) return null
-        val end = named + label.length
-        found.firstOrNull { it >= end && content.substring(end, it).none { c -> c in CLAUSE_BREAKS } } ?: return null
-    }
-    return at until at + value.length
+        .filterNot { coded(value.first()) && runsOn(it - 1, -1) }
+        .filterNot { coded(value.last()) && runsOn(it + value.length, 1) }
+        .map { it until it + value.length }
+        .singleOrNull()
 }
 
 /** 票 #526：設定裡的「公司資料」頁。讀手機副本先顯示，寫入一律線上、雲端回了才改畫面。 */
@@ -388,13 +387,7 @@ internal class CompanyInfoLibraryPage(
             rebuild()
             return
         }
-        val content = applyCompanyInfoPicks(item.content, item.reviewChoicesList, picks)
-        if (content == null) {
-            picks = emptyMap()
-            host.notice(UNPLACEABLE)
-            rebuild()
-            return
-        }
+        val content = applyCompanyInfoPicks(item.content, item.reviewChoicesList, picks) ?: return
         busy = true
         rebuild()
         launchBound {

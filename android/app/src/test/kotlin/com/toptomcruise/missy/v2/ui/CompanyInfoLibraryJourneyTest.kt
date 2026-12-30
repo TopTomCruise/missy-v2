@@ -242,41 +242,55 @@ class CompanyInfoLibraryJourneyTest : CompanyInfoUiHarness() {
     }
 
     @Test
-    fun 待確認選的是哪一組就只改那一段_相同數字和較短數字都不動到() {
+    fun 待確認目前值只有一處才給按_更長的數字和代碼不算() {
         api.seed(
-            "標準交期 21 天，客製交期 21 天，樣品 1 天。",
+            "量產 121 天，功率 21.5 瓦，型號 LED-21，接點 210 組，樣品 21 天。",
             source = pasted(),
             state = CompanyInfoState.COMPANY_INFO_STATE_REVIEW,
-            choices = listOf(choice("客製交期", "21 天", "24 天"), choice("樣品", "1 天", "2 天")),
+            choices = listOf(choice("樣品", "21", "24")),
         )
         openUncertain()
 
-        click("company-info-pick:0:24 天")
-        click("company-info-pick:1:2 天")
+        click("company-info-pick:0:24")
         settle { count("已確認，回答現在會用到") > 0 }
 
-        assertEquals("標準交期 21 天，客製交期 24 天，樣品 2 天。", api.item("cinfo_1").content)
+        assertEquals("量產 121 天，功率 21.5 瓦，型號 LED-21，接點 210 組，樣品 24 天。", api.item("cinfo_1").content)
     }
 
     @Test
-    fun 待確認分不出改哪一處就不寫入_選目前的值仍可確認() {
+    fun 待確認目前值有兩處就不給按_改用修改核對後確認() {
         api.seed(
-            "交期 21 天，回覆 21 天。",
+            "交期：標準款 21 天／客製款 21 天，樣品 1 天。",
             source = pasted(),
             state = CompanyInfoState.COMPANY_INFO_STATE_REVIEW,
-            choices = listOf(choice("到貨", "21 天", "24 天")),
+            choices = listOf(choice("樣品", "1 天", "2 天"), choice("交期", "21 天", "24 天")),
         )
         openUncertain()
 
-        click("company-info-pick:0:24 天")
-        settle { count("分不出要改內容裡的哪一處") > 0 }
-        assertEquals("交期 21 天，回覆 21 天。", api.item("cinfo_1").content)
-        assertEquals(CompanyInfoState.COMPANY_INFO_STATE_REVIEW, api.item("cinfo_1").state)
+        assert(!exists("company-info-pick:0:2 天") && !exists("company-info-pick:1:24 天"))
+        assert(count("請按下面的「修改」，核對後儲存。") > 0)
+        click("company-info-edit-open")
+        settle { exists("company-info-content-input") }
+        click("company-info-save")
+        settle { count("已儲存修改") > 0 }
 
-        click("company-info-pick:0:21 天")
-        settle { count("已確認，回答現在會用到") > 0 }
-        assertEquals("交期 21 天，回覆 21 天。", api.item("cinfo_1").content)
+        assertEquals("交期：標準款 21 天／客製款 21 天，樣品 1 天。", api.item("cinfo_1").content)
         assertEquals(CompanyInfoState.COMPANY_INFO_STATE_ACTIVE, api.item("cinfo_1").state)
+    }
+
+    @Test
+    fun 待確認目前值已經不在內容裡就不給按() {
+        api.seed(
+            "交期約 30 天。",
+            source = pasted(),
+            state = CompanyInfoState.COMPANY_INFO_STATE_REVIEW,
+            choices = listOf(choice("交期", "21 天", "24 天")),
+        )
+        openUncertain()
+
+        assert(!exists("company-info-pick:0:24 天"))
+        assert(count("請按下面的「修改」，核對後儲存。") > 0)
+        assertEquals("交期約 30 天。", api.item("cinfo_1").content)
     }
 
     @Test
