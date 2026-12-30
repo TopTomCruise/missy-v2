@@ -330,11 +330,18 @@ export function planAutoEntityCreation(input: {
   if (input.requestedBrandId !== null && (input.requestedBrandExists ?? brandIds.has(input.requestedBrandId))) {
     brand = { kind: "existing", brandId: input.requestedBrandId, source: "human" };
   } else if (typeof input.model.brandId === "string" && input.model.brandId.length > 0) {
-    if (brandIds.has(input.model.brandId)) {
-      brand = { kind: "existing", brandId: input.model.brandId, source: "model" };
-    } else {
+    if (!brandIds.has(input.model.brandId)) {
       // 模型填了不存在或別帳號的 brandId → 不信任這組欄位，連同 suggestedBrandName 一起丟掉。
       brand = { kind: "none" };
+    } else {
+      const otherSimilar = uniqueValidIds(input.model.similarBrandIds, brandIds).filter((id) => id !== input.model.brandId);
+      if (otherSimilar.length > 0) {
+        // 模型同時指出還有別的可能既有品牌 → 不硬歸，照舊列選項。
+        similarBrandIds = [input.model.brandId, ...otherSimilar];
+        brand = { kind: "similar", candidateIds: similarBrandIds };
+      } else {
+        brand = { kind: "existing", brandId: input.model.brandId, source: "model" };
+      }
     }
   } else {
     const modelSimilar = uniqueValidIds(input.model.similarBrandIds, brandIds);

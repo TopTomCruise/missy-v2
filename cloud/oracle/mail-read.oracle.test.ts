@@ -223,7 +223,35 @@ oracleProperty<Plan, Expectation>({
     authority: "票 #473「自動跟進只看真正回過我信的人」、票 #433「同一封信只處理一次；讀到一半失敗，下次接得上、不漏信」「不是客戶的信不留任何紀錄」。",
     limits: "不檢查中斷連接、寄件人解析與 MIME；晚到的信都在讀信之後幾小時內寄到。",
   },
-  histories: { arbitrary: planArb, runs: 60, fixedSeeds: [1] },
+  histories: {
+    arbitrary: planArb,
+    runs: 60,
+    fixedSeeds: [1],
+    // 票 #602：同一封寄件備份撞上三次 500 後被當成看過，晚到的 m4 回信永遠少記。
+    fixed: [
+      {
+        name: "寄件備份連三次 500 仍要補上回信",
+        history: {
+          mails: [
+            { sender: "stranger", ageDays: 0, promo: false, arrives: 1 },
+            { sender: "one", ageDays: 32, promo: false, arrives: 3 },
+            { sender: "one", ageDays: 0, promo: false, arrives: 1 },
+            { sender: "one", ageDays: 32, promo: false, arrives: 3 },
+            { sender: "one", ageDays: 0, promo: false, arrives: 0 },
+            { sender: "one", ageDays: 0, promo: false, arrives: 3 },
+          ],
+          verified: { one: true, two: false },
+          pageSize: 3,
+          faults: [
+            { at: 5, kind: "boom" },
+            { at: 1, kind: "boom" },
+            { at: 15, kind: "boom" },
+            { at: 17, kind: "boom" },
+          ],
+        },
+      },
+    ],
+  },
   model(plan) {
     const keep = (sender: Mail["sender"]) =>
       plan.mails

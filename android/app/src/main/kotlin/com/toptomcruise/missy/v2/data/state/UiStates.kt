@@ -390,6 +390,8 @@ data class DraftDealUi(
     val status: DraftAssignmentStatus,
     /** 票 #508：Missy 直接歸到這裡（可復原）；舊草稿與人工歸案是 false。 */
     val autoAssigned: Boolean = false,
+    /** 票 #577：Missy 只歸了品牌、沒有商機；一樣要給復原入口。 */
+    val brandByMissy: Boolean = false,
     val suggestedShortName: String,
     val choices: List<DealChoiceUi>,
     val allChoices: List<DealChoiceUi>,

@@ -3786,10 +3786,8 @@ export class WorkspaceDO extends DurableObject<Env> {
         staleReceipt: (revision) => this.receiptOf(this.staleReceipt(mutation, "revision", revision)),
         draftJson: () => this.draftJson(draftId),
         saveReceipt: (json) => this.saveReceipt("draft_auto_undo", mutation, json),
-        extras: (keptCount) => autoUndoExtras(this.sql(), draftId, keptCount, (dealId) => {
-          const deal = this.loadDeal(dealId);
-          return deal === null ? null : this.dealMessage(deal);
-        }),
+        onBrandReverted: (brandId) => { const parsed = BrandId.parse(brandId); if (parsed !== null) this.refitDraftRecipients(draftId, parsed); },
+        extras: (keptCount, detachedDealId) => autoUndoExtras(this.sql(), draftId, keptCount, (dealId) => { const deal = this.loadDeal(dealId); return deal === null ? null : this.dealMessage(deal); }, detachedDealId),
       }),
     );
   }
