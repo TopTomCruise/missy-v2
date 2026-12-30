@@ -5,6 +5,8 @@ import type { ProfileFields } from "../userProfile";
 import type { ChatToolSpec } from "../chatTools";
 import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtocol";
 import { materializeDealUpdatePlan } from "../dealUpdateProtocol";
+import type { TermEdit, TermPair } from "../termJudge";
+import { readTermJudgement } from "../termJudge";
 import type { FollowUpJudgeInput, MailJudgeInput, RawMailFollowUp, RawMailJudgement } from "../mailJudgement";
 import type { BriefCandidate, BriefPick } from "../briefPlan";
 import type { WebReading } from "../webReading";
@@ -254,6 +256,12 @@ export interface TodoAskJudgeRequest extends TodoAskDecisionInput {
   readonly traceId?: TraceId;
 }
 
+/** 票 #578：使用者這一次改了什麼。 */
+export interface TermJudgeRequest extends TermEdit {
+  readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
+}
+
 export interface LlmClient {
   /** 一次模型呼叫、回它叫的工具；迴圈在 chatLoop.ts。 */
   chat(request: ChatRequest): Promise<LlmResult<ChatStep>>;
@@ -264,6 +272,7 @@ export interface LlmClient {
   brandImport(request: BrandImportBatch): Promise<LlmResult<ImportBatchPlan>>;
   importOpportunities(request: ImportOpportunitiesRequest): Promise<LlmResult<readonly OpportunityPick[]>>;
   meetingPrep?(request: MeetingPrepContext): Promise<LlmResult<RawMeetingPrepOutput>>;
+  judgeTerms?(request: TermJudgeRequest): Promise<LlmResult<readonly TermPair[]>>;
   judgeTodoAsk?(request: TodoAskJudgeRequest): Promise<LlmResult<TodoAskDecisionOutput>>;
 }
 
@@ -284,6 +293,7 @@ export interface FakeLlmOptions {
   readonly importOpportunities?: (request: ImportOpportunitiesRequest) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
   /** 票 #435：回傳原始模型 JSON 形狀；假的供應商走與正式路徑相同的 readMeetingPrepOutput。 */
   readonly meetingPrep?: (request: MeetingPrepContext) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
+  readonly judgeTerms?: (request: TermJudgeRequest) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
   /** 回傳原始模型 JSON 形狀（未經解析）；假的供應商走與正式路徑相同的 materialize。 */
   readonly dealUpdate?: (
     request: DealUpdateRequest,
@@ -465,6 +475,14 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
       const picks = readOpportunityPicks(raw);
       if (picks === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
       return { ok: true, value: picks, ...(options.usage === undefined ? {} : { usage: options.usage }) };
+    },
+    async judgeTerms(request) {
+      if (options.failure !== undefined) return { ok: false, failure: options.failure };
+      const raw = options.judgeTerms === undefined ? { terms: [] } : await options.judgeTerms(request);
+      if (typeof raw === "number") return { ok: false, failure: raw };
+      const parsed = readTermJudgement(raw);
+      if (parsed === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
+      return { ok: true, value: parsed, ...(options.usage === undefined ? {} : { usage: options.usage }) };
     },
     async meetingPrep(request) {
       await sleep(options.delayMs ?? 0);

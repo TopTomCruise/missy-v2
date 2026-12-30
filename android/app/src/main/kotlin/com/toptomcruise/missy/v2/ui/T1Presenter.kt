@@ -14,6 +14,7 @@ import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
+import com.toptomcruise.missy.v2.data.terms.TermNews
 import com.toptomcruise.missy.v2.data.brand.UNNAMED_BRAND_NAME
 import com.toptomcruise.missy.v2.data.calendar.storageString
 import com.toptomcruise.missy.v2.data.contact.Contact
@@ -133,6 +134,8 @@ private const val GMAIL_CANCELLED_MESSAGE = "沒有連上 Gmail，原本的狀�
 private const val GMAIL_AUTH_FAILED_MESSAGE = "Google 授權沒有成功，再試一次就好。"
 /** 本機草稿「稍後」的復原快訊用這個前綴；不是同步 mutation id。 */
 private const val DRAFT_SNOOZE_UNDO_PREFIX = "draft-snooze:"
+private const val TERM_UNDO_PREFIX = "term-learned:"
+private fun List<String>.quoted() = joinToString("") { "「$it」" }
 /** 票 #224：更新狀況輸入上限與契約 CreateDealUpdateRequest.text 相同（1–4000 字）。 */
 private const val MAX_STATUS_UPDATE_CHARS = 4_000
 private const val NOTICE_TODO_CHARS = 22
@@ -602,6 +605,14 @@ class T1Presenter(
         }.launchIn(jobs)
         source.dealNotices.onEach { message ->
             if (_boundWorkspace.value == source.workspaceId) notice(message)
+        }.launchIn(jobs)
+        source.termLearning.news.onEach { news ->
+            // 票 #578：不蓋掉別的「復原」，也不在背景白白跳完。
+            while (!foreground || _ui.value.notice?.undo != null) delay(500)
+            if (_boundWorkspace.value == source.workspaceId) when (news) {
+                is TermNews.Learned -> noticeWithUndo("記住${news.words.quoted()}，下次照這樣寫", TERM_UNDO_PREFIX + news.token)
+                is TermNews.Full -> notice("記住的詞已滿，這次沒記${news.words.quoted()}")
+            }
         }.launchIn(jobs)
         source.brandCatalogRevision.onEach {
             contactEditor.syncKnownBrands()
@@ -3430,6 +3441,12 @@ class T1Presenter(
     }
 
     override fun undo(clientMutationId: String) { if (clientMutationId.startsWith(COMPANY_INFO_UNDO_PREFIX)) return clearUndoNotice(clientMutationId).also { companyLibrary.restore(clientMutationId.removePrefix(COMPANY_INFO_UNDO_PREFIX)) }
+        if (clientMutationId.startsWith(TERM_UNDO_PREFIX)) {
+            clearUndoNotice(clientMutationId)
+            val ok = repository?.termLearning?.undo(clientMutationId.removePrefix(TERM_UNDO_PREFIX)) == true
+            notice(if (ok) "已復原" else "沒有復原：後面已經改過")
+            return
+        }
         if (clientMutationId.startsWith(SKIP_RULE_UNDO_PREFIX)) {
             val ok = repository?.undoSkipRule(clientMutationId) == true
             if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) {

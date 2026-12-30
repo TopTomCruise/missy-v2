@@ -16,3 +16,26 @@ message RememberedTerms {
   // 上限以 base64url 後的標頭 8 KB 為準，不另設數量上限；每個詞仍為 1–40 字。
   repeated RememberedTerm terms = 1;
 }
+
+// 票 #578：使用者改掉 Missy 寫的字之後，手機把改前改後送來問「是不是在改聽錯字」。
+// POST /v1/terms/judge：雲端判斷完不保存任何內容，詞表仍只在手機。
+enum TermEditKind {
+  TERM_EDIT_KIND_UNSPECIFIED = 0;
+  TERM_EDIT_KIND_BRAND_ASSIGNMENT = 1; // 換品牌
+  TERM_EDIT_KIND_BRAND_NAME = 2;
+  TERM_EDIT_KIND_DEAL_NAME = 3;
+  TERM_EDIT_KIND_CONTACT_NAME = 4;
+  TERM_EDIT_KIND_TODO_TEXT = 5;
+}
+
+message JudgeTermsRequest {
+  TermEditKind kind = 1;
+  string before = 2; // 改之前的文字
+  string after = 3; // 使用者改後的文字
+  string transcript = 4; // 那一場的逐字稿；沒有就空白
+}
+
+message JudgeTermsResponse {
+  // original 一定出現在 before 或 transcript；replacement 一定出現在 after。
+  repeated RememberedTerm terms = 1;
+}

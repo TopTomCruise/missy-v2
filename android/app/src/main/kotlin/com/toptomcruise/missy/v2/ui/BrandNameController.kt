@@ -171,7 +171,7 @@ internal class BrandNameController(
 
     /** 票 #380：對話的改名與它的復原；[mutationId] 由那張卡算出來，重送不會改兩次。 */
     suspend fun renameFromChat(brandId: String, name: String, base: Long, mutationId: String): BrandRenameResult =
-        repository()?.renameBrand(brandId, name, base, mutationId)
+        repository()?.renameBrand(brandId, name, base, mutationId, learnTerms = false)
             ?: BrandRenameResult.Failed(BrandRenameResult.UNAVAILABLE)
 
     /** 票 #374：品牌卡上的「復原」。 */

@@ -42,7 +42,7 @@ import { buildImportUserMessage, checkImportRows, importBatches, importSystem, m
 import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM, runOpportunitySelection } from "./importOpportunities";
 import { ChangeCompanyInfoStateRequestSchema, SaveCompanyInfoBatchRequestSchema, SearchCompanyInfoRequestSchema, UndoCompanyInfoBatchRequestSchema, UpdateCompanyInfoRequestSchema } from "../../contract/gen/ts/missy/v2/company_info_pb.js"; import { companyInfoForDraft, MAX_COMPANY_INFO_TOTAL_ACTIVE } from "./companyInfo"; import { UpdateUserProfileRequestSchema } from "../../contract/gen/ts/missy/v2/profile_pb.js"; import { profileWire } from "./userProfile";
 import { handleProfileAudio } from "./profileAudioRoute";
-import { handleMeetingPrep } from "./meetingPrepRoute"; import { draftIdFromJson, handleListTodoAsks, runAssignAndAutoEvaluate, tryAutoEvaluateTodoAsk, type TodoAskRouteDeps } from "./todoAskRoute";
+import { handleMeetingPrep } from "./meetingPrepRoute"; import { handleTermJudge } from "./termJudgeRoute"; import { draftIdFromJson, handleListTodoAsks, runAssignAndAutoEvaluate, tryAutoEvaluateTodoAsk, type TodoAskRouteDeps } from "./todoAskRoute";
 import { checkBody, openBody, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
@@ -1378,7 +1378,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const receipt = await durableObject(c).applyBriefAction(workspace(c), c.req.param("itemId"), raw, deps.now());
     return jsonResponse(JSON.parse(receipt), 200);
   });
-  registerRoute(app, { method: "POST", path: "/v1/meeting-prep", name: "meeting_prep" }, (c) => handleMeetingPrep({ env: c.env, ctx: workspace(c), stub: durableObject(c), req: c.req.raw, deps: { ...(deps.providers === undefined ? {} : { providers: deps.providers }), providersFor, now: deps.now } }));
+  registerRoute(app, { method: "POST", path: "/v1/meeting-prep", name: "meeting_prep" }, (c) => handleMeetingPrep({ env: c.env, ctx: workspace(c), stub: durableObject(c), req: c.req.raw, deps: { ...(deps.providers === undefined ? {} : { providers: deps.providers }), providersFor, now: deps.now } }));; registerRoute(app, { method: "POST", path: "/v1/terms/judge", name: "term_judge" }, (c) => handleTermJudge({ env: c.env, ctx: workspace(c), traceId: c.get("traceId"), stub: durableObject(c), req: c.req.raw, llm: () => providersFor(c.env).llm, now: deps.now }));
 
   // ---------------------------------------------------------------- 案子
 

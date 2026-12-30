@@ -552,6 +552,20 @@ class FakeCloudApi : CloudApi {
     var meetingPrepHandler: (suspend (com.toptomcruise.missy.v2.MeetingPrepRequest) -> com.toptomcruise.missy.v2.MeetingPrepResponse)? = null
     override suspend fun meetingPrep(request: com.toptomcruise.missy.v2.MeetingPrepRequest): com.toptomcruise.missy.v2.MeetingPrepResponse =
         meetingPrepHandler?.invoke(request) ?: super.meetingPrep(request)
+
+    // ---------------------------------------------------------------- 票 #578 聽錯字判斷（假雲端）
+    val judgeCalls = java.util.concurrent.CopyOnWriteArrayList<com.toptomcruise.missy.v2.JudgeTermsRequest>()
+    /** 模型「看出」的聽錯字：原詞 to 正確寫法。 */
+    @Volatile var judged: (com.toptomcruise.missy.v2.JudgeTermsRequest) -> List<Pair<String, String>> = { emptyList() }
+    var judgeGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun judgeTerms(request: com.toptomcruise.missy.v2.JudgeTermsRequest): com.toptomcruise.missy.v2.JudgeTermsResponse {
+        failIfExpired()
+        judgeCalls += request
+        judgeGate?.await()
+        val terms = judged(request).map { (from, to) -> com.toptomcruise.missy.v2.rememberedTerm { original = from; replacement = to } }
+        return com.toptomcruise.missy.v2.JudgeTermsResponse.newBuilder().addAllTerms(terms).build()
+    }
     var googleSessionResult: GoogleSession = GoogleSession("token", "ws_test")
     var logoutAllCalls: Int = 0
     var logoutAllError: ApiException? = null

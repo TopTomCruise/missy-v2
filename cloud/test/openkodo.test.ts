@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { TermEditKind } from "../../contract/gen/ts/missy/v2/terminology_pb.js";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { RewriteAsk } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import { createApp } from "../src/app";
@@ -480,5 +481,25 @@ describe("沒讀到使用者內容的回應不會被收下（票 #398）", () =>
 
     expect(result.ok).toBe(false);
     expect(upstream.requests).toHaveLength(3);
+  });
+});
+
+describe("聽錯字判斷只打一次（票 #578：失敗就這次不記）", () => {
+  const request = { workspaceId: WORKSPACE, kind: TermEditKind.BRAND_NAME, before: "許海科技", after: "旭海科技", transcript: Ephemeral.seal("") };
+
+  it("上游 503 不重送", async () => {
+    const send = vi.fn(async () => new Response("", { status: 503 }));
+    const client = createOpenkodoLlmClient(llmEndpoint(), { apiKey: API_KEY, fetch: send, retryDelayMs: 0 });
+    const result = await client.judgeTerms!(request);
+    expect(result.ok).toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("模型回錯格式，已計費的那一次之後不再花第二次額度", async () => {
+    const upstream = fakeUpstream((sent) => sseRaw(JSON.stringify({ ack: checkCodeOf(sent), terms: "?" })));
+    const client = createOpenkodoLlmClient(llmEndpoint(), { apiKey: API_KEY, fetch: upstream.fetch, retryDelayMs: 0 });
+    const result = await client.judgeTerms!(request);
+    expect(result.ok).toBe(false);
+    expect(result.usage?.totalTokens).toBe(120);
   });
 });

@@ -60,21 +60,6 @@ import kotlinx.coroutines.flow.update
 import java.time.ZoneId
 import java.util.UUID
 
-/** 票 #367：品牌頁手動新增與改名商機的結果。 */
-sealed interface DealWriteResult {
-    data class Saved(val deal: Deal) : DealWriteResult
-    /** 版本對不上：[latest] 是雲端現在的樣子（已寫進本機）。 */
-    data class Conflict(val latest: Deal) : DealWriteResult
-    data class Failed(val message: String) : DealWriteResult
-
-    companion object {
-        const val OFFLINE = "沒有網路，連上後再試"
-        const val CREATE_FAILED = "沒有建立成功，請再試一次"
-        const val RENAME_FAILED = "改名沒有成功，請再試一次"
-        const val STAGE_FAILED = "階段沒有改成，請再試一次"
-    }
-}
-
 /**
  * 歸案與案子快取的唯一資料入口。契約型別全部用 contract/gen/kotlin 的生成碼
  * （Deal／DealList／DealSnapshot／AssignDraft／DealMutationResult／Draft）。
@@ -94,6 +79,9 @@ class DealCoordinator(
 ) {
     /** App 內的到期試送（[com.toptomcruise.missy.v2.data.draft.InAppFlush]）；系統排程 [scheduleFlush] 照舊一起排。 */
     var onScheduled: (Long) -> Unit = {}
+
+    /** 票 #578：換品牌生效了（舊名、新名、要不要學聽錯字）。 */
+    var onBrandMoved: (draftId: String, from: String, to: String, learn: Boolean) -> Unit = { _, _, _, _ -> }
 
     private fun scheduleSend(delayMs: Long) {
         scheduleFlush(delayMs)
@@ -861,7 +849,7 @@ class DealCoordinator(
     /** 選了別的品牌的案子（或品牌本身）：品牌、案子、待辦與事實一起搬過去；等到 4 秒後才送出。 */
     fun startCrossBrand(
         draftId: String, brandId: String, dealId: String, allowSameBrand: Boolean = false,
-        allowUncachedDeal: Boolean = false, dealShortName: String = "",
+        allowUncachedDeal: Boolean = false, dealShortName: String = "", learnTerms: Boolean = true,
     ): String? {
         if (brandId.isBlank()) return null
         val dealRow = if (dealId.isNotBlank()) vault.dealRow(dealId) else null
@@ -896,6 +884,7 @@ class DealCoordinator(
                 notBefore = now + UndoWindow.WINDOW_MS,
                 phase = CrossBrandPhase.WAITING_UNDO,
                 restoreOnUndo = CallBrandFailedStore.previousForUndo(current, brandId, deal?.dealId ?: if (allowUncachedDeal) dealId else ""),
+                learnTerms = learnTerms,
             ).also {
                 if (current != null) crossActions.remove(current.clientMutationId)
                 failedNewBrands.remove(draftId)
@@ -955,6 +944,7 @@ class DealCoordinator(
             selectionBase = draft.revision,
             notBefore = clock.nowMs(),
             phase = CrossBrandPhase.WAITING_UNDO,
+            learnTerms = false,
         )
         synchronized(crossLock) {
             val existing = crossActions.values.firstOrNull { it.draftId == sent.draftId }
@@ -1211,6 +1201,10 @@ class DealCoordinator(
             // 回執的狀態就是雲端現在的狀態：有案子是已歸到，沒有案子（例如復原到原本未歸）
             // 就是未歸案；照它寫，不一律寫 CONFIRMED，也不在這裡另外看字串猜。
             vault.writeBrandReceipt(action.draftId, action.placement, brandId, brandName, receipt.revision)
+        }
+        if (brandId != previousBrandId) {
+            val previousName = if (previousBrandId == action.previousBrandId) action.previousBrandDisplayName else vault.brandNameOf(previousBrandId).orEmpty()
+            onBrandMoved(action.draftId, previousName, brandName, action.learnTerms)
         }
         // 這一筆之後，同一份草稿上更舊的跨品牌選案都不會成立了。
         forgetStaleCrossBrand(action.draftId, receipt.revision, keep = action.clientMutationId)
