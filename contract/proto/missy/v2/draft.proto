@@ -115,4 +115,5 @@ message Draft {
   repeated DraftSimilarCandidate similar_brands = 31; // 票 #510：名稱相近的既有品牌候選（不自動建立）
   repeated DraftSimilarCandidate similar_deals = 32; // 票 #510：名稱相近的既有商機候選（不自動建立）
   SuggestedCounterpart suggested_counterpart = 33; // 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
+  bool names_pending = 34; // 票 #575：歸品牌後還在把信稿等內文換成聯絡人的正確名字；手機稍後再抓一次，期間照常可改、可複製、可寄
 }

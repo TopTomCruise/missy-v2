@@ -288,6 +288,9 @@ class DraftEditor(
     /** App 內的到期試送（[InAppFlush]）；系統排程 [schedule] 照舊一起排。 */
     var onScheduled: (Long) -> Unit = {}
 
+    /** 票 #575：剛抓到的草稿雲端還在換名字。 */
+    var onNamesPending: (draftId: String) -> Unit = {}
+
     /** 票 #578：改待辦文字生效了。 */
     var onTodoTextApplied: (draftId: String, todoId: String, before: String, after: String) -> Unit = { _, _, _, _ -> }
 
@@ -2747,6 +2750,10 @@ class DraftEditor(
         // 記號跟新內容在同一個交易清；GET 前先留，途中被殺或斷網才會再補。
         vault.saveDraftPrepared(draftId) { mergeFromServer(draftId, server) }
         if (vault.isDraftDeleted(draftId)) return
+        if (server.namesPending) {
+            markRefreshNeeded(draftId)
+            onNamesPending(draftId)
+        }
         // 補拉確認這封信已經不在雲端：收掉沒有入口的失敗動作。
         // 本機稿（打的字）不動：那個版本還沒確認成功，信被刪掉也要留給使用者。
         val serverLetters = server.lettersList.map { it.letterId }.toSet()

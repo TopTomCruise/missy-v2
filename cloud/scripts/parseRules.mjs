@@ -21,6 +21,7 @@ export const PARSE_BUDGET = {
   "src/dealStageAuto.ts": 1, // 自己寫的復原回執 JSON（清掉到期的階段原句）
   "src/dealUpdateProgress.ts": 3, // 資料庫欄位（已記下的值）與自己剛編碼的值；模型輸出在呼叫端就解析好了
   "src/draftEvidence.ts": 3,
+  "src/draftNaming.ts": 2, // 資料庫欄位（draft.name_fixes_json、letter.ownership_json）
   "src/google.ts": 1,
   "src/gmailStore.ts": 1, // 資料庫欄位（授權範圍清單）
   "src/mailStore.ts": 1, // 資料庫欄位（候選品牌清單）

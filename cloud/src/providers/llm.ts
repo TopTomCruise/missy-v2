@@ -15,7 +15,8 @@ import { readMeetingPrepOutput, type MeetingPrepContext, type RawMeetingPrepOutp
 import { readImportPlan, type ImportBatch, type ImportBatchPlan } from "../brandImport";
 import { readOpportunityPicks, type OpportunityCandidate, type OpportunityPick } from "../importOpportunities";
 import { parseTodoAskDecision, type TodoAskDecisionInput, type TodoAskDecisionOutput } from "../todoAskPrompt";
-import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanContact, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage } from "../draftProtocol";
+import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanContact, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage, PlanNameFix } from "../draftProtocol";
+import { readNameFixes, type NamedContact } from "../draftNames";
 import { MEDDIC_FRAMEWORK, parseDueText } from "../draftProtocol";
 import type { BrandId, DealId, TraceId, WorkspaceId } from "../ids";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
@@ -285,6 +286,14 @@ export interface TermJudgeRequest extends TermEdit {
   readonly traceId?: TraceId;
 }
 
+export interface NameContactsRequest {
+  readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
+  readonly contacts: readonly NamedContact[];
+  /** 草稿上可以改的文字；不含逐字稿與出處原話。 */
+  readonly texts: readonly string[];
+}
+
 export interface LlmClient {
   /** 一次模型呼叫、回它叫的工具；迴圈在 chatLoop.ts。 */
   chat(request: ChatRequest): Promise<LlmResult<ChatStep>>;
@@ -296,6 +305,8 @@ export interface LlmClient {
   importOpportunities(request: ImportOpportunitiesRequest): Promise<LlmResult<readonly OpportunityPick[]>>;
   meetingPrep?(request: MeetingPrepContext): Promise<LlmResult<RawMeetingPrepOutput>>;
   judgeTerms?(request: TermJudgeRequest): Promise<LlmResult<readonly TermPair[]>>;
+  /** 票 #575：之後才歸品牌的草稿，問一次哪些寫法是清單上的哪一位。 */
+  nameContacts?(request: NameContactsRequest): Promise<LlmResult<readonly PlanNameFix[]>>;
   judgeTodoAsk?(request: TodoAskJudgeRequest): Promise<LlmResult<TodoAskDecisionOutput>>;
 }
 
@@ -317,6 +328,8 @@ export interface FakeLlmOptions {
   /** 票 #435：回傳原始模型 JSON 形狀；假的供應商走與正式路徑相同的 readMeetingPrepOutput。 */
   readonly meetingPrep?: (request: MeetingPrepContext) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
   readonly judgeTerms?: (request: TermJudgeRequest) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
+  /** 回傳原始模型 JSON 形狀；解析走與正式路徑相同的 readNameFixes。 */
+  readonly nameContacts?: (request: NameContactsRequest) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
   /** 回傳原始模型 JSON 形狀（未經解析）；假的供應商走與正式路徑相同的 materialize。 */
   readonly dealUpdate?: (
     request: DealUpdateRequest,
@@ -498,6 +511,14 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
       const picks = readOpportunityPicks(raw);
       if (picks === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
       return { ok: true, value: picks, ...(options.usage === undefined ? {} : { usage: options.usage }) };
+    },
+    async nameContacts(request) {
+      if (options.failure !== undefined) return { ok: false, failure: options.failure };
+      const raw = options.nameContacts === undefined ? { nameFixes: [] } : await options.nameContacts(request);
+      if (typeof raw === "number") return { ok: false, failure: raw };
+      const parsed = readNameFixes(raw);
+      if (parsed === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
+      return { ok: true, value: parsed, ...(options.usage === undefined ? {} : { usage: options.usage }) };
     },
     async judgeTerms(request) {
       if (options.failure !== undefined) return { ok: false, failure: options.failure };

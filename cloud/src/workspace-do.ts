@@ -228,6 +228,7 @@ import {
 import { nextCandidateExpiryMs } from "./dealProgressCandidates";
 import { dealAutoActions, draftAutoActions } from "./dealAutoActions";
 import { loadSimilarCandidates, recordDraftAutoEntityFacts, resolveAndCreateDraftEntities } from "./entityAutoSql";
+import { draftNamesPending, moveDraftNames, nameNewDraft, nextNamingMs, noteDraftTodoEdit, runDraftNaming } from "./draftNaming";
 import { autoUndoExtras } from "./dealAutoUndo";
 import { dealStageHistoryMessages } from "./dealRead";
 import { moveDraftStage, nextStageQuoteExpiryMs, purgeExpiredStageQuotes, recordDraftStage, recordHumanStageChange } from "./dealStageAuto";
@@ -892,6 +893,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.#alarmRunning = true;
     let retryDeadline: number | null = null;
     try {
+      // 票 #575：使用者剛歸完品牌在等，排在最前面。
+      await runDraftNaming({ env: this.env, workspaceId: this.#workspaceId, sql: this.sql(), transaction: (work) => this.ctx.storage.transactionSync(work), llm: () => createProviders(this.env, undefined, this.#workspaceId).llm });
       retryDeadline = await this.runAlarmWork();
       const transaction = <T>(work: () => T): T => this.ctx.storage.transactionSync(work);
       // 票 #433：先讀信（設上限，不擋早報）；還有沒處理完的下一分鐘接著做。
@@ -1718,7 +1721,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 票 #433：連著 Gmail 就定時看信（含待處理清單）；等你決定的信到期要刪。
     const connected = loadGmailConnection(this.sql(), this.#workspaceId)?.state === GmailConnectionState.CONNECTED;
     const mailNext = nextMailAlarmMs(sql, connected, nowMs);
-    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextStageQuoteExpiryMs(sql), nextTodoAskQuoteExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs), nextAsyncAlarmMs(sql, nowMs), nextCompanyInfoPurgeMs(sql)]) {
+    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextStageQuoteExpiryMs(sql), nextTodoAskQuoteExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs), nextAsyncAlarmMs(sql, nowMs), nextCompanyInfoPurgeMs(sql), nextNamingMs(sql, nowMs)]) {
       if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
     if (earliest === null) {
@@ -2058,6 +2061,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           1,
         );
       });
+      nameNewDraft(this.sql(), draftId, brand.brandId, input.plan.nameFixes ?? []); // 票 #575
       // 客戶希望（票 #539）：合併／更新由模型判斷，狀態、來源與復原由雲端決定。
       applyCustomerHopes(this.sql(), {
         draftId, brandId: brand.brandId, dealId: guess === null ? null : DealId.trust(guess), startedAt: input.startedAt, createdAt,
@@ -2660,6 +2664,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             dealId,
           );
     markTodoAskTouched(this.sql(), todoId); // 票 #543：改過字的不能當沒碰過收掉
+    noteDraftTodoEdit(this.sql(), todoId); // 票 #575：改過字的不換名、不還原
     return updated.rowsWritten;
   }
   /**
@@ -3159,7 +3164,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       restoreDeal = candidate;
     }
 
-    return this.ctx.storage.transactionSync(() => {
+    const assigned = this.ctx.storage.transactionSync(() => {
       let brand: BrandRow;
       if (resolved.brandId === null) {
         brand = this.insertBrand(resolved.displayName, true);
@@ -3211,6 +3216,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       }
       // 自動填的收件人跟著品牌走（票 #314）：同一個交易，不會只換品牌、信還寄給原品牌的人。
       // 確認原品牌也重算：聯絡人在這之間刪掉或改了 Email，舊地址不能留著。
+      if (brandChanged) moveDraftNames(this.sql(), draftId, brand.brandId); // 票 #575：歸屬先完成，名字由 alarm 另外換
       this.refitDraftRecipients(draftId, brand.brandId);
       const dealNow = restoreDeal !== null ? restoreDeal.dealId : brandChanged ? null : previousDealId;
       if (restoreDeal !== null && num(draftRow, "auto_actions_enabled") === 1 && num(draftRow, "assignment_status") === DraftAssignmentStatus.UNASSIGNED) autoAddTodosOnAssign(this.sql(), draftId, restoreDeal.dealId);
@@ -3224,6 +3230,8 @@ export class WorkspaceDO extends DurableObject<Env> {
         this.brandAssignmentResult(this.appliedReceipt(mutation, nextRevision), brand, previousBrandId, previousDealId),
       );
     });
+    await this.scheduleEarliestAlarm();
+    return assigned;
   }
 
   /** 呼叫端負責交易。 */
@@ -3819,7 +3827,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         staleReceipt: (revision) => this.receiptOf(this.staleReceipt(mutation, "revision", revision)),
         draftJson: () => this.draftJson(draftId),
         saveReceipt: (json) => this.saveReceipt("draft_auto_undo", mutation, json),
-        onBrandReverted: (brandId) => { const parsed = BrandId.parse(brandId); if (parsed !== null) this.refitDraftRecipients(draftId, parsed); },
+        onBrandReverted: (brandId) => { const parsed = BrandId.parse(brandId); if (parsed !== null) { moveDraftNames(this.sql(), draftId, parsed); this.refitDraftRecipients(draftId, parsed); } },
         extras: (keptCount, detachedDealId) => autoUndoExtras(this.sql(), draftId, keptCount, (dealId) => { const deal = this.loadDeal(dealId); return deal === null ? null : this.dealMessage(deal); }, detachedDealId),
       }),
     );
@@ -4656,6 +4664,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           ...(suggestedName === null || suggestedName.length === 0 ? {} : { suggestedDealShortName: suggestedName }),
           ...(deal === null ? {} : { dealShortName: deal.shortName }),
           brandId,
+          namesPending: draftNamesPending(text(row, "name_fixes_json")),
           ...(brand === null ? {} : { brandDisplayName: brand.displayName }),
           brandAssignmentStatus: num(row, "brand_assignment_status") as DraftAssignmentStatus,
           brandAssignmentSource: num(row, "brand_assignment_source") as DraftAssignmentSource,
