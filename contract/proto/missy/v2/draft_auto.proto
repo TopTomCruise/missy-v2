@@ -8,6 +8,7 @@ import "missy/v2/deal.proto";
 import "missy/v2/deal_progress.proto";
 import "missy/v2/expected_close.proto";
 import "missy/v2/auto_action.proto";
+import "missy/v2/pending.proto";
 
 // 票 #508：復原 Missy 在會後草稿直接做的事。只反轉 Missy 做的，使用者改過的一律留下。
 enum DraftAutoUndoScope {
@@ -18,6 +19,7 @@ enum DraftAutoUndoScope {
   DRAFT_AUTO_UNDO_SCOPE_PROGRESS = 4; // 復原這份草稿直接記的推進項目；可指定 item_id 只復原一項
   DRAFT_AUTO_UNDO_SCOPE_STAGE = 5; // 復原這份草稿直接記的階段；待問的按「留目前」也走這裡
   DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE = 6; // 復原這份草稿直接記的預期成交日
+  DRAFT_AUTO_UNDO_SCOPE_CARE_ITEM = 7; // 票 #539：復原這份草稿合併／更新的客戶在意的事（可帶 item_id 指定 brand_fact_id）
 }
 
 // POST /v1/drafts/:draftId/auto-actions/undo
@@ -40,6 +42,7 @@ message UndoDraftAutoActionsResult {
   int32 kept_count = 8; // 全部復原時因使用者改過而留下的總件數（含待辦）
   string removed_brand_id = 9; // 票 #510：復原時刪除的空品牌（供手機同步清除快取）
   string removed_deal_id = 10; // 票 #510：復原時刪除的空商機（供手機同步清除快取）
+  repeated BrandFact facts = 11; // 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
 }
 
 // POST /v1/drafts/:draftId/auto-actions/assign

@@ -469,6 +469,11 @@ data class DealFactSourceView(
     val chip: String,
     val isBusinessSupplement: Boolean = false,
     val timeLabel: String = "",
+    /** 票 #539：逐字稿還在時帶著定位座標可跳轉；逐字稿已清除時為 null／false，不給跳。 */
+    val sourceRef: LocalSourceRef? = null,
+    val timecode: String = "",
+    val transcriptAvailable: Boolean = false,
+    val transcriptCleared: Boolean = false,
 )
 
 /** 案情卡上的一筆事實；[asksNow] 為 false 時照樣列出，只是不問「要不要改成已確認」。 */
@@ -483,6 +488,8 @@ data class DealFactView(
     val actions: FactActionAvailability = FactActionAvailability.None,
     /** 連網送出中或被拒（等重試）；null＝沒有要畫的同步列。 */
     val sync: MutationSyncView? = null,
+    /** 票 #539：合併多場會議後的完整出處清單（最新在前）。 */
+    val sources: List<DealFactSourceView> = listOfNotNull(source),
 )
 
 enum class StatusUpdateAlertUi { NONE, UNCLEAR, OFFLINE, FAILED, EXPIRED, TOO_LONG }
@@ -1162,6 +1169,8 @@ data class SourceView(
     /** 檔內播放起訖（毫秒）：來源時間減這一段錄音的開始時間。 */
     val audioStartMs: Long = 0,
     val audioEndMs: Long = 0,
+    /** 票 #539：逐字稿還在時可從來源面板跳過去看。 */
+    val recordingId: String = "",
 )
 
 data class SyncView(val online: Boolean = true, val pendingMutations: Int = 0)

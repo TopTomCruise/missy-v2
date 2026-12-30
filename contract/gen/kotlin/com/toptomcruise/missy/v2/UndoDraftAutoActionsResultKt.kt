@@ -409,6 +409,105 @@ public object UndoDraftAutoActionsResultKt {
     public fun clearRemovedDealId() {
       _builder.clearRemovedDealId()
     }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class FactsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * ```
+     *
+     * `repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];`
+     */
+     public val facts: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandFact, FactsProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.factsList
+      )
+    /**
+     * ```
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * ```
+     *
+     * `repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];`
+     * @param value The facts to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addFacts")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandFact, FactsProxy>.add(value: com.toptomcruise.missy.v2.BrandFact) {
+      _builder.addFacts(value)
+    }
+    /**
+     * ```
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * ```
+     *
+     * `repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];`
+     * @param value The facts to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignFacts")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandFact, FactsProxy>.plusAssign(value: com.toptomcruise.missy.v2.BrandFact) {
+      add(value)
+    }
+    /**
+     * ```
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * ```
+     *
+     * `repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];`
+     * @param values The facts to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllFacts")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandFact, FactsProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.BrandFact>) {
+      _builder.addAllFacts(values)
+    }
+    /**
+     * ```
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * ```
+     *
+     * `repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];`
+     * @param values The facts to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllFacts")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandFact, FactsProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.BrandFact>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * ```
+     *
+     * `repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];`
+     * @param index The index to set the value at.
+     * @param value The facts to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setFacts")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandFact, FactsProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.BrandFact) {
+      _builder.setFacts(index, value)
+    }
+    /**
+     * ```
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * ```
+     *
+     * `repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearFacts")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandFact, FactsProxy>.clear() {
+      _builder.clearFacts()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

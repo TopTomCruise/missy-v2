@@ -236,4 +236,48 @@ public interface UndoDraftAutoActionsResultOrBuilder extends
    */
   com.google.protobuf.ByteString
       getRemovedDealIdBytes();
+
+  /**
+   * <pre>
+   * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.BrandFact> 
+      getFactsList();
+  /**
+   * <pre>
+   * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+   */
+  com.toptomcruise.missy.v2.BrandFact getFacts(int index);
+  /**
+   * <pre>
+   * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+   */
+  int getFactsCount();
+  /**
+   * <pre>
+   * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.BrandFactOrBuilder> 
+      getFactsOrBuilderList();
+  /**
+   * <pre>
+   * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+   */
+  com.toptomcruise.missy.v2.BrandFactOrBuilder getFactsOrBuilder(
+      int index);
 }

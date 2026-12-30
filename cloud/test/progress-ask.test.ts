@@ -87,10 +87,9 @@ describe("progress_ask (ticket #543)", () => {
         revision: Number(oldProgress.revision),
       };
     });
-    expect(SCHEMA_VERSION).toBe(44);
     expect(check.at40).toBe(40);
-    expect(check.atLatest).toBe(44);
-    expect(check.rerun).toBe(44);
+    expect(check.atLatest).toBe(SCHEMA_VERSION);
+    expect(check.rerun).toBe(SCHEMA_VERSION);
     expect(check.entryCount).toBe(1);
     expect(check.done).toBe(true);
     expect(check.note).toBe("舊版勾選紀錄");
@@ -711,7 +710,7 @@ describe("progress_ask (ticket #543)", () => {
       const after = migrate(sql);
       return [before, after, sql.exec("SELECT company FROM user_profile").one(), dealProgress(sql, "deal_a").entries[0]?.note];
     });
-    expect(data).toEqual([42, 44, { company: "example" }, "舊筆記"]);
+    expect(data).toEqual([42, SCHEMA_VERSION, { company: "example" }, "舊筆記"]);
   });
 
   it("review async quota settles and denial prevents model usage", async () => {

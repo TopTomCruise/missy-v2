@@ -13,6 +13,7 @@ import { projectProgress, type AutoState } from "./dealAutoFacts";
 import { loadProgressItems, storedTermValue } from "./dealProgressCandidates";
 import { draftStageActionState } from "./dealStageAuto";
 import { autoEntityActions } from "./entityAutoSql";
+import { careItemAutoActions } from "./careItemSql";
 import type { SqlExecutor } from "./migrations";
 import { maybeText, num } from "./rows";
 
@@ -123,6 +124,7 @@ export function draftAutoActions(sql: SqlExecutor, draftId: string, nowIso = new
     ...progressActions(sql, draftId, dealId, nowIso),
     ...stageAction(sql, draftId, dealId, nowIso),
     ...closeAction(sql, draftId, dealId, nowIso),
+    ...careItemAutoActions(sql, draftId),
   ];
 }
 
@@ -136,5 +138,6 @@ export function dealAutoActions(sql: SqlExecutor, dealId: string, nowIso = new D
     ...progressActions(sql, draftId, dealId, nowIso),
     ...stageAction(sql, draftId, dealId, nowIso),
     ...closeAction(sql, draftId, dealId, nowIso),
+    ...careItemAutoActions(sql, draftId),
   ]);
 }

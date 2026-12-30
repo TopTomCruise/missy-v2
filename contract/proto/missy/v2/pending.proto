@@ -89,9 +89,10 @@ enum BrandFactSourceKind {
 message BrandFactSource {
   BrandFactSourceKind kind = 1;
   string draft_id = 2;
-  string quote = 3; // 逐字稿摘錄，上限 60 字
+  string quote = 3; // 逐字稿摘錄（上限 60 字）；客戶希望存完整那一句
   int64 start_ms = 4;
   google.protobuf.Timestamp occurred_at = 5;
+  int64 end_ms = 6; // 票 #539：原話結束時間（毫秒），跳逐字稿定位用；舊資料為 0
 }
 
 // 你補的內容只存這一份；摘要、MEDDIC、信稿都靠 pending_id 指回來，不各自複製，
@@ -116,6 +117,8 @@ message BrandFact {
   google.protobuf.Timestamp later_until = 11;
   // 動作以「最後要的狀態」判斷，版號只用來擋「會改到東西又拿舊版」的送出。
   int64 revision = 12;
+  // 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+  repeated BrandFactSource sources = 13;
 }
 
 enum BrandFactActionKind {

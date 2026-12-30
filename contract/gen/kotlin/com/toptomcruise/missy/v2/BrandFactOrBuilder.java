@@ -194,4 +194,48 @@ public interface BrandFactOrBuilder extends
    * @return The revision.
    */
   long getRevision();
+
+  /**
+   * <pre>
+   * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.BrandFactSource> 
+      getSourcesList();
+  /**
+   * <pre>
+   * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+   */
+  com.toptomcruise.missy.v2.BrandFactSource getSources(int index);
+  /**
+   * <pre>
+   * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+   */
+  int getSourcesCount();
+  /**
+   * <pre>
+   * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.BrandFactSourceOrBuilder> 
+      getSourcesOrBuilderList();
+  /**
+   * <pre>
+   * 票 #539：合併多場會議後的所有出處（最新在前）；舊手機只讀欄位 9 的 source。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFactSource sources = 13 [json_name = "sources"];</code>
+   */
+  com.toptomcruise.missy.v2.BrandFactSourceOrBuilder getSourcesOrBuilder(
+      int index);
 }
