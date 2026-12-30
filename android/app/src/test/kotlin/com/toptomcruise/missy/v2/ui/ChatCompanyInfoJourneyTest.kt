@@ -203,7 +203,7 @@ class ChatCompanyInfoJourneyTest {
         compose.onNodeWithTag("chat-company-citation:cinfo_9").performScrollTo().performClick()
         settle { exists("company-citation-content") }
         assertTrue(count("SL-240 崁燈單價 1,450 元，附電源驅動器。") > 0)
-        assertTrue(count("來源：貼上的文字 2026-12-29") > 0)
+        assertTrue(count("來源：貼上的文字 2026年12月29日") > 0)
     }
 
     private fun draft(category: String, content: String): CompanyInfoDraft =
@@ -314,6 +314,49 @@ class ChatCompanyInfoJourneyTest {
         override fun deviceId(): String = "dev_test"
         override fun save(session: SessionPair) { current = session }
         override fun clear() { current = null }
+    }
+
+    @Test
+    fun keptCanStillEdit() {
+        seedReviewCard()
+        settle { exists("company-info-row:cinfo_1") }
+        compose.onNodeWithTag("company-info-row:cinfo_1").performScrollTo().performClick()
+        settle { exists("company-info-content-input") }
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("company-info-content-input")))
+            .performScrollTo().performTextReplacement("A1 新規格")
+        compose.onNodeWithTag("company-info-save").performScrollTo().performClick()
+        settle { count("A1 新規格") > 0 }
+        compose.onNode(hasTag("chat-undo:")).performScrollTo().performClick()
+        settle { count("沒有復原：這則資料後面已經改過。") > 0 }
+        assertEquals(1, activeCount())
+        compose.onNodeWithTag("company-info-row:cinfo_1").performScrollTo().performClick()
+        settle { exists("company-info-content-input") }
+    }
+
+    @Test
+    fun editorLongPaste() {
+        seedReviewCard()
+        settle { exists("company-info-row:cinfo_1") }
+        compose.onNodeWithTag("company-info-row:cinfo_1").performScrollTo().performClick()
+        settle { exists("company-info-content-input") }
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("company-info-content-input")))
+            .performScrollTo().performTextReplacement("甲".repeat(600) + "乙")
+        compose.onNodeWithTag("company-info-save").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("A1 規格", api.store.single().item.content)
+    }
+
+    private fun seedReviewCard() {
+        api.base.base.chatModel = {
+            ChatTurnResponse.newBuilder().addActions(
+                ChatAction.newBuilder().setAction("companyInfo.save")
+                    .setCompanyInfoSave(ChatCompanyInfoSave.newBuilder()
+                        .addItems(draft("規格", "A1 規格"))),
+            ).build()
+        }
+        show()
+        openChat()
+        say("A1 規格")
     }
 
     private companion object {

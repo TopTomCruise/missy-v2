@@ -38,7 +38,13 @@ class CompanyInfoFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
         super<CloudApi>.undoCompanyInfoBatch(request)
 
     private fun keyOf(text: String): String =
-        text.lowercase().replace(Regex("[\\s\\p{P}]"), "").replace("臺", "台")
+        text.lowercase()
+            .replace(Regex("(?<=\\d)\\.(?=\\d)"), "\u0001")
+            .replace(Regex("(?<=\\d)%"), "\u0002")
+            .replace(Regex("[\\s\\p{P}]"), "")
+            .replace("\u0001", ".")
+            .replace("\u0002", "%")
+            .replace("臺", "台")
 
     override suspend fun cloudCall(path: String, bodyJson: String?): String? = when (path) {
         "/v1/company-info" -> {

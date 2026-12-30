@@ -168,6 +168,7 @@ export function companyInfoSave(fields: Record<string, unknown> | null, context:
     if (!groundedInUserTurns(rawContent, context, seen)) return { ok: false, reply: COMPANY_INFO_UNSAID_REPLY };
     const rawCategory = typeof obj["category"] === "string" ? obj["category"] : "";
     const category = clip(toTaiwanTraditional(rawCategory), MAX_COMPANY_INFO_CATEGORY_CHARS) || COMPANY_INFO_DEFAULT_CATEGORY;
+    if (!categoryTokensGrounded(category, context)) return { ok: false, reply: COMPANY_INFO_UNSAID_REPLY };
     const excerpt = clip(bestExcerptTurn(rawContent, context.turns), MAX_COMPANY_INFO_EXCERPT_CHARS);
     items.push({
       category,
@@ -191,6 +192,31 @@ export function companyInfoSave(fields: Record<string, unknown> | null, context:
     : { ok: true, action: { action: "companyInfo.save", items }, note };
 }
 
+/** 類別短標若夾帶英數代碼／數字，必須來自使用者訊息，防止透過 category 夾帶寫入。 */
+function categoryTokensGrounded(category: string, context: Grounding, extraAllowed = ""): boolean {
+  const pool = bare(toTaiwanTraditional(`${userPool(context.turns)}\n${extraAllowed}`));
+  const wanted = bare(toTaiwanTraditional(category));
+  return (wanted.match(/[a-z]+|[0-9]+/g) ?? []).every((token) => pool.includes(token));
+}
+
+/**
+ * 檢查 update 的「變更」真的出自使用者訊息，而非從 live.content 裡的夾帶指令抄寫。
+ * 放行條件（符合任一）：
+ * - 新內容含有「使用者打過、但舊內容沒有」的詞（新增／替換）
+ * - 舊內容被刪掉的段落含有「使用者打過」的詞（純刪除）
+ * - 新內容與舊內容完全相同（無實際變更）
+ */
+function updateChangeFromUser(newContent: string, liveContent: string, context: Grounding): boolean {
+  const next = bare(toTaiwanTraditional(newContent));
+  const prev = bare(toTaiwanTraditional(liveContent));
+  if (next === prev) return true;
+  const userText = bare(toTaiwanTraditional(userPool(context.turns)));
+  const userTokens = [...new Set([...(userText.match(/[a-z]+|[0-9]+/g) ?? []), ...cjkBigrams(userText)])];
+  if (userTokens.some((tok) => next.includes(tok) && !prev.includes(tok))) return true;
+  if (userTokens.some((tok) => prev.includes(tok) && !next.includes(tok))) return true;
+  return false;
+}
+
 export function companyInfoUpdate(
   fields: Record<string, unknown> | null,
   context: Grounding,
@@ -204,9 +230,12 @@ export function companyInfoUpdate(
   if ([...rawContent].length > MAX_COMPANY_INFO_CONTENT_CHARS) {
     return { ok: false, reply: `單則公司資料最多 ${MAX_COMPANY_INFO_CONTENT_CHARS} 字，請拆短再存。` };
   }
-  if (!groundedInUserTurns(rawContent, context, seen, live.content)) return { ok: false, reply: COMPANY_INFO_UNSAID_REPLY };
+  if (!groundedInUserTurns(rawContent, context, seen, live.content) || !updateChangeFromUser(rawContent, live.content, context)) {
+    return { ok: false, reply: COMPANY_INFO_UNSAID_REPLY };
+  }
   const rawCategory = typeof fields?.["category"] === "string" ? fields["category"] : "";
   const category = clip(toTaiwanTraditional(rawCategory), MAX_COMPANY_INFO_CATEGORY_CHARS) || live.category;
+  if (!categoryTokensGrounded(category, context, live.category)) return { ok: false, reply: COMPANY_INFO_UNSAID_REPLY };
   return {
     ok: true,
     action: {
@@ -248,13 +277,19 @@ export function companyCitationFooter(citations: readonly CompanyInfoRecord[]): 
  * - 查了公司資料且有命中、模型沒標 `companyNotFound: true`、卻沒附 `companySources`。
  * - 不再比對「沒有／未提供／無法確認」等關鍵字，避免誤判「這款沒有附安裝」這類正常答案。
  */
-export function companyInfoObjection(args: unknown, hits: number): string | null {
+export function companyInfoObjection(args: unknown, hits: number, validCodes?: readonly string[]): string | null {
   if (hits === 0 || typeof args !== "object" || args === null) return null;
   const obj = args as Record<string, unknown>;
   const actions = Array.isArray(obj["actions"]) ? obj["actions"] : [];
+  const sources = Array.isArray(obj["companySources"])
+    ? obj["companySources"].filter((item): item is string => typeof item === "string" && item.trim() !== "").map((item) => item.trim())
+    : [];
+  const validSet = validCodes === undefined ? null : new Set(validCodes);
+  if (validSet !== null && sources.length > 0 && sources.some((code) => !validSet.has(code))) {
+    return "你引用的 companySources 代號不在這輪 search_company_info 查到的結果裡，請只放實際查到的代號（c1、c2…）；如果查到的資料裡真的沒有答案，請把 companyNotFound 設為 true。";
+  }
   if (actions.length > 0) return null;
   if (obj["companyNotFound"] === true) return null;
-  const sources = Array.isArray(obj["companySources"]) ? obj["companySources"].filter((item) => typeof item === "string" && item.trim() !== "") : [];
   if (sources.length > 0) return null;
   return "回答公司或產品問題要附出處：companySources 放這段答案出自哪 1～2 則（c1、c2…）；如果查到的資料裡真的沒有答案，請把 companyNotFound 設為 true 並照實說沒查到，不要編。";
 }

@@ -750,7 +750,8 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   const result = ordered(withoutRepeatedShow(actions), pointed);
   if (result.left > 0) problem ??= overLimitReply(result.left);
   const planned = placed(result.actions);
-  const said = typeof plan["reply"] === "string" && !onlyProfile(planned) && !onlyCompanyInfo(planned) ? toTaiwanTraditional(plan["reply"].trim()) : "";
+  const hasCompanyAnswer = Array.isArray(plan["companySources"]) && plan["companySources"].length > 0 && plan["companyNotFound"] !== true;
+  const said = typeof plan["reply"] === "string" && !onlyProfile(planned) && (!onlyCompanyInfo(planned) || hasCompanyAnswer) ? toTaiwanTraditional(plan["reply"].trim()) : "";
   const todoContents = planned.flatMap((action) => (action.action === "todo.add" || action.action === "todo.changeDue" ? [action.text] : []));
   if (todoContents.length > 0) {
     const latest = context.turns.filter((turn) => turn.role === "user").at(-1)?.text ?? "";

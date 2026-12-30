@@ -97,6 +97,8 @@ export interface ChatLookupSession extends OptionLookup {
   queriedCompanyInfo(): boolean;
   /** 公司資料搜尋曾經命中的總則數（票 #463）。 */
   companyInfoHits(): number;
+  /** 這輪 search_company_info 實際回傳過的代號清單（c1、c2…）（票 #463）。 */
+  companyInfoCodes(): readonly string[];
   /** 依代號重讀仍存在的啟用中公司資料（票 #463）。 */
   companyInfoEntries(codes: readonly string[]): Promise<ReadonlyMap<string, CompanyInfoRecord>>;
 }
@@ -703,6 +705,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
     foundBrands: () => latestBrands,
     queriedCompanyInfo: () => companyQueried,
     companyInfoHits: () => companyHitTotal,
+    companyInfoCodes: () => [...companyMap.keys()],
     async companyInfoEntries(codes) {
       if (codes.length === 0) return new Map();
       const wanted = [...new Set(codes.map((code) => code.trim()).filter((code) => code !== ""))];

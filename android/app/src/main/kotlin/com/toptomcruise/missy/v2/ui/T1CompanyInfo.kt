@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,6 +43,9 @@ import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.noOrphan
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 /**
  * 票 #463：對話裡「已記成公司資料」卡片。
@@ -70,13 +74,13 @@ internal fun ChatCompanyInfoCard(
                 Box(
                     Modifier
                         .size(28.dp)
-                        .background(MissyColors.doneTint, CircleShape),
+                        .background(if (card.succeeded) MissyColors.doneTint else MissyColors.sunken, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.Rounded.Check,
+                        if (card.succeeded) Icons.Rounded.Check else Icons.Rounded.Info,
                         contentDescription = null,
-                        tint = MissyColors.done,
+                        tint = if (card.succeeded) MissyColors.done else MissyColors.textSecondary,
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -217,10 +221,20 @@ internal fun CompanyInfoCitationSheet(citation: CompanyInfoCitationView, actions
         Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
             Body(citation.content, modifier = Modifier.testTag("company-citation-content"))
             HorizontalDivider(color = MissyColors.borderSubtle)
-            val sourceMeta = listOf(citation.sourceLabel, citation.sourceDate).filter(String::isNotBlank).joinToString(" ")
+            val displayDate = formatCompanyDate(citation.sourceDate)
+            val sourceMeta = listOf(citation.sourceLabel, displayDate).filter(String::isNotBlank).joinToString(" ")
             Meta("來源：$sourceMeta")
         }
     }
+}
+
+private fun formatCompanyDate(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    return runCatching {
+        val parsed = LocalDate.parse(trimmed, DateTimeFormatter.ISO_LOCAL_DATE)
+        "${parsed.year}年${T1Format.monthDay(parsed)}"
+    }.getOrDefault(trimmed)
 }
 
 /** 點卡片某一列開的修改面板；有未存變更按關閉先問。 */
@@ -230,7 +244,11 @@ internal fun CompanyInfoEditorSheet(editor: CompanyInfoEditorView, actions: T1Ac
     var content by rememberSaveable(editor.token) { mutableStateOf(editor.content) }
     var asking by rememberSaveable(editor.token) { mutableStateOf(false) }
     val dirty = category != editor.category || content != editor.content
-    val valid = content.trim().isNotEmpty()
+    val trimmedCategory = category.trim()
+    val trimmedContent = content.trim()
+    val categoryTooLong = trimmedCategory.codePointCount(0, trimmedCategory.length) > MAX_COMPANY_INFO_CATEGORY_CHARS
+    val contentTooLong = trimmedContent.codePointCount(0, trimmedContent.length) > MAX_COMPANY_INFO_CONTENT_CHARS
+    val valid = trimmedContent.isNotEmpty() && !categoryTooLong && !contentTooLong
     MissyBottomSheet(
         title = "修改公司資料",
         onDismissRequest = actions::closeCompanyInfoEditor,
@@ -241,17 +259,19 @@ internal fun CompanyInfoEditorSheet(editor: CompanyInfoEditorView, actions: T1Ac
             Meta("類別")
             T1Input(
                 value = category,
-                onValueChange = { category = it.take(MAX_COMPANY_INFO_CATEGORY_CHARS) },
+                onValueChange = { category = it },
                 readOnly = editor.busy,
                 modifier = Modifier.fillMaxWidth().testTag("company-info-category-input").semantics { contentDescription = "類別" },
             )
+            if (categoryTooLong) Meta("類別最多 ${numberWithUnit(MAX_COMPANY_INFO_CATEGORY_CHARS, "字")}，請精簡後再存。")
             Meta("內容")
             T1Input(
                 value = content,
-                onValueChange = { content = it.take(MAX_COMPANY_INFO_CONTENT_CHARS) },
+                onValueChange = { content = it },
                 readOnly = editor.busy,
                 modifier = Modifier.fillMaxWidth().testTag("company-info-content-input").semantics { contentDescription = "內容" },
             )
+            if (contentTooLong) Meta("內容最多 ${numberWithUnit(MAX_COMPANY_INFO_CONTENT_CHARS, "字")}，請拆短再存。")
             editor.error?.let { Body(it, modifier = Modifier.testTag("company-info-error")) }
             if (!editor.online) Meta("沒有網路，連上後再試")
             PrimaryPillButton(

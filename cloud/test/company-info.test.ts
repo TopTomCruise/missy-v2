@@ -253,4 +253,14 @@ describe("公司資料 CRUD、搜尋與保護規則（#463）", () => {
     expect(res.status).toBe(400);
     expect((await list(app, token)).body.items ?? []).toEqual([]);
   });
+
+  it("decimalSpecs", async () => {
+    const { app, token } = await account();
+    for (const content of ["A1 功率 1.5W", "A1 功率 15W"]) {
+      const r = await saveBatch(app, token, [{ category: "規格", content, source: pasteSource() }]);
+      expect(r.status).toBe(200);
+    }
+    const r = await list(app, token, "A1");
+    expect(r.body.items?.map((x) => x.content).sort()).toEqual(["A1 功率 1.5W", "A1 功率 15W"]);
+  });
 });

@@ -79,9 +79,14 @@ export function normalizeSearchText(value: string): string {
   return toTaiwanTraditional(value.normalize("NFKC").toLowerCase()).replaceAll("臺", "台").trim();
 }
 
-/** 去除空白與標點的正規化鍵（無雜湊碰撞，同步交易內直接比對）。 */
+/** 去除空白與標點的正規化鍵（無雜湊碰撞，同步交易內直接比對）；保留數值小數點與百分號，避免 1.5W 與 15W 撞成同一則。 */
 export function companyInfoContentKey(content: string): string {
-  return normalizeSearchText(content).replace(/[\p{P}\p{Z}\s]/gu, "");
+  return normalizeSearchText(content)
+    .replace(/(?<=\d)\.(?=\d)/g, "\u0001")
+    .replace(/(?<=\d)%/g, "\u0002")
+    .replace(/[\p{P}\p{Z}\s]/gu, "")
+    .replaceAll("\u0001", ".")
+    .replaceAll("\u0002", "%");
 }
 
 const CJK_RUN = /[\u3400-\u9fff\uf900-\ufaff]+/g;
@@ -214,14 +219,14 @@ export function companyInfoByIds(sql: SqlExecutor, ids: readonly string[]): Comp
   return rows;
 }
 
-/** 會後草稿（含信稿）挑選公司資料：先挑跟逐字稿有關的，再補最新啟用項目直到上限。 */
+/** 會後草稿（含信稿）挑選公司資料：先依逐字稿相關性排序（即使未滿 20 筆也要排，避免長規格擠掉唯一相關的項目）。 */
 export function companyInfoForDraft(
   items: readonly CompanyInfoRecord[],
   transcriptText: string,
   limit = MAX_DRAFT_COMPANY_INFO_ITEMS,
 ): CompanyInfoRecord[] {
   const active = items.filter((item) => item.state === CompanyInfoState.ACTIVE);
-  if (active.length <= limit) return active;
+  if (active.length <= 1 || transcriptText.trim() === "") return active.slice(0, limit);
   const queryTermsSet = new Set(extractSearchTerms(transcriptText));
   const scored = active.map((item, idx) => {
     const itemTerms = extractSearchTerms(`${item.category} ${item.content}`);

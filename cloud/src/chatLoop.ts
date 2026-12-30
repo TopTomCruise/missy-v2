@@ -8,7 +8,7 @@ import { createAssistantMessageEventStream, type AssistantMessage, type JsonObje
 
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { followedBy } from "./chatClaims";
-import { companyCitationFooter, companyInfoObjection, pickCompanyCitations } from "./chatCompanyInfo";
+import { companyCitationFooter, companyInfoObjection, onlyCompanyInfo, pickCompanyCitations } from "./chatCompanyInfo";
 import type { CompanyInfoRecord } from "./companyInfo";
 import { askObjection, isQuestion, MAX_CHAT_OPTIONS, offered, rawOptions, YES_NO_LABELS, type ChatAsk, type RawOption } from "./chatOptions";
 import { MAX_CHAT_POINTS, MAX_PROGRESS_POINTS, rawPoints, sourceLabel, sourcedPoints, type ChatAnswerPoint } from "./chatPoints";
@@ -313,7 +313,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
           objected !== null || turns >= MAX_TURNS - 2
             ? null
             : (askObjection(toolCall.arguments, session) ??
-              (session.queriedCompanyInfo() ? companyInfoObjection(toolCall.arguments, session.companyInfoHits()) : null));
+              (session.queriedCompanyInfo() ? companyInfoObjection(toolCall.arguments, session.companyInfoHits(), session.companyInfoCodes()) : null));
         if (why === null) return undefined;
         objected = toolCall.arguments as Record<string, unknown>;
         blind = !rawOptions(objected["options"], session).some((option) => "code" in option);
@@ -370,12 +370,13 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     ? final["companySources"].filter((item): item is string => typeof item === "string")
     : [];
   const companyNotFound = final["companyNotFound"] === true;
-  const liveCompany = session.queriedCompanyInfo() && plan.actions.length === 0 ? await session.companyInfoEntries(rawCompanyCodes) : new Map();
+  const allowCompanyCitations = plan.actions.length === 0 || onlyCompanyInfo(plan.actions);
+  const liveCompany = session.queriedCompanyInfo() && allowCompanyCitations ? await session.companyInfoEntries(rawCompanyCodes) : new Map();
   const pickedCitations = companyNotFound ? [] : pickCompanyCitations(rawCompanyCodes, liveCompany);
   const brandsRead = session.historyBrands();
   const asking = points.length === 0 && isQuestion(plan.reply) && [...plan.reply].length <= MAX_ASK_CHARS;
-  // 查過紀錄：純紀錄問答由程式寫開頭句（票 #421）；混問公司資料且有有效出處時，保留整合回覆並同時附上 points 與 companyCitations。
-  const ownWords = brandsRead.length === 0 || asking || pickedCitations.length > 0;
+  // 查過紀錄：純紀錄問答由程式寫開頭句（票 #421）；混問公司資料時保留整合回覆（含查無價格的說明）。
+  const ownWords = brandsRead.length === 0 || asking || pickedCitations.length > 0 || (session.queriedCompanyInfo() && companyNotFound);
   // 有重點一定有開頭句；沒有重點時，只有單純問來龍去脈才說「沒查到／還沒有紀錄」。
   const opens = points.length > 0 || (plan.actions.length === 0 && program === "");
   const lead = !ownWords && opens ? historyReply(context, brandsRead, points, final["transcript"] === true, picks.cards.length) : "";

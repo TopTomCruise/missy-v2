@@ -117,10 +117,11 @@ internal class ChatLines(
             else -> null
         }
         val watchCanUndo = !looked && entry.state == ChatState.WATCH_CREATED && watch?.state == WatchState.WATCH_STATE_ACTIVE
+        val companyCard = companyInfo.card(entry)
         return ChatItemView(
             entry.id,
             mine = false,
-            text = entry.text,
+            text = if (companyCard != null) "" else entry.text,
             // 「改到一半」要沒有任何事在做，才是真的卡住。
             retryLabel = (renameLabel(entry) ?: found.label(entry) ?: childLabel(entry) ?: profile.retryLabel(entry) ?: companyInfo.retryLabel(entry))?.takeIf {
                 entry.id !in working && (entry.state != ChatState.RENAMING || working.isEmpty())
@@ -133,7 +134,7 @@ internal class ChatLines(
             watchNote = watchNote,
             watchCanUndo = watchCanUndo,
             profile = profile.card(data, entry),
-            companyInfo = companyInfo.card(entry),
+            companyInfo = companyCard,
         )
     }
 

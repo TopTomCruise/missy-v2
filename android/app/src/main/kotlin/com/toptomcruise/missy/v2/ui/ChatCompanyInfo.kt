@@ -38,6 +38,7 @@ data class ChatCompanyInfoCardView(
     val hint: String? = null,
     val note: String? = null,
     val canUndo: Boolean = false,
+    val succeeded: Boolean = true,
 )
 
 data class CompanyInfoEditorView(
@@ -281,7 +282,7 @@ internal class ChatCompanyInfo(
     fun openEditor(entryId: String, infoId: String) {
         val data = repository() ?: return
         val entry = data.chat.log.entry(entryId) ?: return
-        if (entry.state != ChatState.COMPANY_INFO_SAVED) return
+        if (entry.state != ChatState.COMPANY_INFO_SAVED && entry.state != ChatState.COMPANY_INFO_KEPT) return
         val stored = decode(entry.actions) ?: return
         val item = stored.items.firstOrNull { it.infoId == infoId } ?: return
         editor = CompanyInfoEditorView(
@@ -305,9 +306,19 @@ internal class ChatCompanyInfo(
         val current = editor ?: return
         val data = repository() ?: return
         if (current.busy || !online()) return
-        val trimmedCategory = category.trim().ifBlank { "其他" }.take(MAX_COMPANY_INFO_CATEGORY_CHARS)
-        val trimmedContent = content.trim().take(MAX_COMPANY_INFO_CONTENT_CHARS)
+        val trimmedCategory = category.trim().ifBlank { "其他" }
+        val trimmedContent = content.trim()
         if (trimmedContent.isEmpty()) return
+        if (trimmedCategory.codePointCount(0, trimmedCategory.length) > MAX_COMPANY_INFO_CATEGORY_CHARS) {
+            editor = current.copy(busy = false, online = online(), error = "類別最多 ${numberWithUnit(MAX_COMPANY_INFO_CATEGORY_CHARS, "字")}，請精簡後再存。")
+            rebuild()
+            return
+        }
+        if (trimmedContent.codePointCount(0, trimmedContent.length) > MAX_COMPANY_INFO_CONTENT_CHARS) {
+            editor = current.copy(busy = false, online = online(), error = "內容最多 ${numberWithUnit(MAX_COMPANY_INFO_CONTENT_CHARS, "字")}，請拆短再存。")
+            rebuild()
+            return
+        }
         editor = current.copy(busy = true, error = null)
         rebuild()
         launchBound {
@@ -368,35 +379,43 @@ internal class ChatCompanyInfo(
     fun card(entry: ChatEntry): ChatCompanyInfoCardView? {
         if (entry.card?.kind != ChatCard.COMPANY_INFO) return null
         val stored = decode(entry.actions) ?: return null
+        val editable = entry.state == ChatState.COMPANY_INFO_SAVED || entry.state == ChatState.COMPANY_INFO_KEPT
         val savedRows = stored.items.map { item ->
             ChatCompanyInfoRowView(
                 infoId = item.infoId,
                 category = item.category,
                 content = item.content,
                 edited = item.edited,
-                clickable = entry.state == ChatState.COMPANY_INFO_SAVED && item.infoId.isNotBlank(),
+                clickable = editable && item.infoId.isNotBlank(),
             )
         }
         val sourceLabel = stored.items.firstOrNull()?.source?.label?.takeIf(String::isNotBlank)
-        val title = if (stored.mode == "update") "已更新公司資料" else "已記成公司資料"
-        val badge = if (entry.state == ChatState.COMPANY_INFO_SAVED && savedRows.isNotEmpty()) numberWithUnit(savedRows.size, "則") else null
+        val title = when (entry.state) {
+            ChatState.COMPANY_INFO_UNDONE -> "已復原公司資料"
+            ChatState.COMPANY_INFO_FAILED -> if (stored.mode == "update") "沒改好公司資料" else "沒記成公司資料"
+            ChatState.COMPANY_INFO_CONFLICT -> "沒有修改公司資料"
+            ChatState.COMPANY_INFO_SENDING -> if (stored.mode == "update") "正在更新公司資料" else "正在記成公司資料"
+            else -> if (stored.mode == "update") "已更新公司資料" else "已記成公司資料"
+        }
+        val badge = if (editable && savedRows.isNotEmpty()) numberWithUnit(savedRows.size, "則") else null
         val note = when (entry.state) {
             ChatState.COMPANY_INFO_SENDING -> "正在記成公司資料…"
             ChatState.COMPANY_INFO_UNDONE -> "已復原"
             ChatState.COMPANY_INFO_KEPT -> entry.text.ifBlank { "沒有復原：這則資料後面已經改過。" }
             ChatState.COMPANY_INFO_CONFLICT -> entry.text.ifBlank { "這則公司資料剛在別處改過，沒有改。" }
-            ChatState.COMPANY_INFO_FAILED -> null
+            ChatState.COMPANY_INFO_FAILED -> entry.text.takeIf(String::isNotBlank)
             ChatState.COMPANY_INFO_SAVED -> entry.text.takeIf(String::isNotBlank)
             else -> null
         }
         return ChatCompanyInfoCardView(
-            title = if (entry.state == ChatState.COMPANY_INFO_UNDONE) "已復原公司資料" else title,
+            title = title,
             badge = badge,
             sourceLabel = sourceLabel,
             rows = if (entry.state == ChatState.COMPANY_INFO_UNDONE) emptyList() else savedRows,
-            hint = "點任一列可查看或修改".takeIf { entry.state == ChatState.COMPANY_INFO_SAVED && savedRows.isNotEmpty() },
+            hint = "點任一列可查看或修改".takeIf { editable && savedRows.isNotEmpty() },
             note = note,
             canUndo = entry.state == ChatState.COMPANY_INFO_SAVED && savedRows.isNotEmpty(),
+            succeeded = editable,
         )
     }
 
