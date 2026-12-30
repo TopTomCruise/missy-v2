@@ -220,7 +220,6 @@ import {
 import { nextCandidateExpiryMs } from "./dealProgressCandidates";
 import { dealAutoActions, draftAutoActions } from "./dealAutoActions";
 import { loadSimilarCandidates, recordDraftAutoEntityFacts, resolveAndCreateDraftEntities } from "./entityAutoSql";
-import { loadSttNameHints } from "./sttHints";
 import { autoUndoExtras } from "./dealAutoUndo";
 import { dealStageHistoryMessages } from "./dealRead";
 import { moveDraftStage, nextStageQuoteExpiryMs, purgeExpiredStageQuotes, recordDraftStage, recordHumanStageChange } from "./dealStageAuto";
@@ -3002,12 +3001,6 @@ export class WorkspaceDO extends DurableObject<Env> {
   async brandCandidates(ctx: WorkspaceContext): Promise<PlanBrand[]> {
     this.authorize(ctx);
     return this.brandRefs();
-  }
-
-  /** 票 #577 第 1 點：語音辨識提示只回本帳號品牌與聯絡人名字，依最近往來排序。 */
-  async sttNameHints(ctx: WorkspaceContext): Promise<string[]> {
-    this.authorize(ctx);
-    return loadSttNameHints(this.sql(), this.visibleBrandRows(), ContactState.ACTIVE, Date.now());
   }
 
   /** 票 #495：自我介紹的讀寫；規則在 userProfile.ts。同一個 client_mutation_id 回同一份結果。 */
