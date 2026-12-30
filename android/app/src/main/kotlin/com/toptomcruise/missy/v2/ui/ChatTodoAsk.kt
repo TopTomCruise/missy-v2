@@ -64,6 +64,10 @@ data class TodoAskView(
     val needsWonConfirm: Boolean = false,
     val canAct: Boolean = false,
     val canUndo: Boolean = false,
+    /** 排在對話的哪一輪後面；空字串＝最前面。 */
+    val after: String = "",
+    /** 回答後要不要補一顆按鈕字的泡泡；打字回答的不用。 */
+    val ownBubble: Boolean = true,
 ) {
     fun labelOf(answer: TodoAskAnswer): String = when (answer) {
         TodoAskAnswer.DONE -> doneLabel
@@ -168,7 +172,7 @@ internal fun ChatTodoAskCard(ask: TodoAskView, canAct: Boolean, actions: T1Actio
             }
         }
 
-        if (answered != null) {
+        if (answered != null && ask.ownBubble) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Box(
                     Modifier.clip(RoundedCornerShape(20.dp, 20.dp, 8.dp, 20.dp))

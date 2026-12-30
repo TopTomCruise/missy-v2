@@ -122,6 +122,28 @@ private fun chatUnits(items: List<ChatItemView>): List<ChatUnit> {
     return units
 }
 
+/** 對話裡的一列：一輪訊息，或一張提問待辦。 */
+private sealed interface ChatRow {
+    val key: String
+
+    class Said(val unit: ChatUnit) : ChatRow {
+        override val key = unit.key
+    }
+
+    class Asked(val ask: TodoAskView) : ChatRow {
+        override val key = "ask:${ask.todoId}"
+    }
+}
+
+/** 票 #543：提問待辦排在它出現（或被打字回答）的那一輪後面；那一輪不在了就放最下面。 */
+private fun chatRows(units: List<ChatUnit>, asks: List<TodoAskView>): List<ChatRow> {
+    val last = units.indices.associateBy { units[it].key.substringBefore(':') }
+    val placed = asks.groupBy { if (it.after.isEmpty()) -1 else last[it.after] ?: units.lastIndex }
+    return (-1..units.lastIndex).flatMap { index ->
+        listOfNotNull(units.getOrNull(index)?.let(ChatRow::Said)) + placed[index].orEmpty().map(ChatRow::Asked)
+    }
+}
+
 private suspend fun LazyListState.scrollToNewest(index: Int, offset: Int, animate: Boolean) =
     if (animate) animateScrollToItem(index, offset) else scrollToItem(index, offset)
 
@@ -179,8 +201,8 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions, notice: @Composab
         // 有新的一則或開始等回覆就回到最下面（V0 `MissyChat.kt`：最新的是清單第一項）。
         val listState = rememberLazyListState()
         val motion = !(rememberMissyReducedMotion() || LocalMissyReducedMotion.current)
-        val units = chatUnits(chat.items).asReversed()
-        val newest = units.firstOrNull()
+        val rows = chatRows(chatUnits(chat.items), chat.todoAsks).asReversed()
+        val newest = rows.firstNotNullOfOrNull { (it as? ChatRow.Said)?.unit }
         val followLatest = remember { mutableStateOf(true) }
         val autoScrolling = remember { mutableStateOf(false) }
         val autoTarget = remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -257,17 +279,16 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions, notice: @Composab
                     }
                 }
             }
-            // 票 #543：提問待辦照時間往下排，打開自動停在最新一件（reverseLayout=true，先放最新的）。
-            items(chat.todoAsks.asReversed(), key = { "ask:${it.todoId}" }) { ask ->
-                ChatTodoAskCard(ask = ask, canAct = chat.online && !chat.busy, actions = actions)
-            }
             // 同時只做一件：做著的時候其他會動到資料的鈕一起反灰，不能按了沒反應。
-            items(units, key = { it.key }) { unit ->
-                if (unit.items.size == 1) {
-                    ChatItem(unit.items.single(), chat.online && !chat.busy, chat.online, actions)
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        unit.items.forEach { ChatItem(it, chat.online && !chat.busy, chat.online, actions) }
+            items(rows, key = { it.key }) { row ->
+                when (row) {
+                    is ChatRow.Asked -> ChatTodoAskCard(ask = row.ask, canAct = chat.online && !chat.busy, actions = actions)
+                    is ChatRow.Said -> if (row.unit.items.size == 1) {
+                        ChatItem(row.unit.items.single(), chat.online && !chat.busy, chat.online, actions)
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            row.unit.items.forEach { ChatItem(it, chat.online && !chat.busy, chat.online, actions) }
+                        }
                     }
                 }
             }

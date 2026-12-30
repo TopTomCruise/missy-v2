@@ -36,6 +36,10 @@ internal class TodoAskController(
     private var said = emptySet<String>()
     /** 這次開著 App 曾經問過的：按「稍後」之後卡片要留著給人復原。 */
     private val asked = mutableSetOf<String>()
+    /** 卡片排在對話的哪一輪後面：第一次出現時的最後一輪；打字回答的排在那一輪下面。 */
+    private val after = mutableMapOf<String, String>()
+    /** 打字回答的那幾件：他的話已經在畫面上，不再補一顆按鈕字的泡泡。 */
+    private val typed = mutableSetOf<String>()
     private var busy = false
     private var notice: String? = null
     private var refreshing = false
@@ -44,13 +48,20 @@ internal class TodoAskController(
         listed = emptyList()
         said = emptySet()
         asked.clear()
+        after.clear()
+        typed.clear()
         busy = false
         notice = null
         refreshing = false
     }
 
-    fun mergeInto(base: ChatView): ChatView =
-        base.copy(todoAsks = views(), busy = base.busy || busy, notice = notice ?: base.notice)
+    fun mergeInto(base: ChatView): ChatView {
+        val latest = base.items.lastOrNull()?.id?.substringBefore(':').orEmpty()
+        val asks = views().map { view ->
+            view.copy(after = after.getOrPut(view.todoId) { latest }, ownBubble = view.todoId !in typed)
+        }
+        return base.copy(todoAsks = asks, busy = base.busy || busy, notice = notice ?: base.notice)
+    }
 
     fun refresh() {
         val data = repository() ?: return
@@ -158,43 +169,84 @@ internal class TodoAskController(
         val data = repository() ?: return
         if (busy || !online()) return
         notice = null
-        val item = data.todoAskItems(listed, clock()).firstOrNull { it.card.todoId == todoId } ?: return
+        val item = item(data, todoId) ?: return
         asked += todoId
-        when (answer) {
-            // 直接叫資料層、不出快訊：卡片上已經有「復原」，同畫面不放第二顆。
-            TodoAskAnswer.DONE -> data.completeTodo(todoId)
-            TodoAskAnswer.SKIP -> data.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)
-            TodoAskAnswer.NOT_YET -> {
-                val agreed = runCatching { LocalDate.parse(item.card.ask.notYetDueDate) }.getOrNull()
-                if (agreed != null && agreed.isAfter(item.today)) {
-                    changeDue(data, item.card, agreed.toString())
-                } else {
-                    val tomorrow = item.today.plusDays(1).atTime(LocalTime.of(9, 0)).atZone(item.zone)
-                    data.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, tomorrow.toInstant().toEpochMilli())
-                }
+        typed -= todoId
+        val date = agreedDate(item, "").takeIf { answer == TodoAskAnswer.NOT_YET }
+        if (date == null) {
+            queue(data, item, answer)
+        } else {
+            busy = true
+            launchBound {
+                val failure = changeDue(data, item.card, date)
+                if (repository() !== data) return@launchBound
+                busy = false
+                notice = failure
+                rebuild()
             }
         }
         rebuild()
     }
 
-    /** 說好了改天：直接改期限（不再叫模型讀日期）。 */
-    private fun changeDue(data: MissyRepository, card: TodoCard, date: String) {
-        busy = true
-        launchBound {
-            val result = data.changeTodoDue(
-                card.todoId, date, null, false, card.revision, newMutationId(), card.dealId, card.draftId,
-            )
-            if (result is TodoDueWriteResult.Changed) data.refreshTodoAsks()
-            if (repository() !== data) return@launchBound
-            busy = false
-            notice = when (result) {
-                is TodoDueWriteResult.Changed -> null
-                TodoDueWriteResult.Conflict -> "剛在別處改過，先顯示最新的"
-                TodoDueWriteResult.Gone -> "這件待辦已經不在了"
-                is TodoDueWriteResult.Failed -> result.message
-            }
-            if (result == TodoDueWriteResult.Conflict) refresh()
+    /**
+     * 打字回答（雲端認出他回了什麼）：跟三顆鈕走同一條路。[turn]＝他那句話的那一輪；
+     * [dueDate]＝他講的日期。回 null＝做了，否則是要照實說的那句。
+     */
+    suspend fun answerTyped(turn: String, todoId: String, answer: TodoAskAnswer, dueDate: String): String? {
+        val data = repository() ?: return HANDLED
+        if (!online()) return "沒有網路，連上後再試"
+        if (item(data, todoId) == null) {
+            val todos = data.refreshTodoAsks() ?: return "沒有記成，連線後再跟我說一次。"
+            if (repository() !== data) return HANDLED
+            listed = todos
+        }
+        val item = item(data, todoId)?.takeIf { it.card.state == TodoState.TODO_STATE_ADDED } ?: return HANDLED
+        val date = agreedDate(item, dueDate).takeIf { answer == TodoAskAnswer.NOT_YET }
+        val failure = if (date != null) {
+            changeDue(data, item.card, date)
+        } else {
+            "沒有記成：這件待辦還有動作在送，等一下再跟我說。".takeUnless { queue(data, item, answer) }
+        }
+        if (failure == null && repository() === data) {
+            asked += todoId
+            typed += todoId
+            after[todoId] = turn
             rebuild()
+        }
+        return failure
+    }
+
+    private fun item(data: MissyRepository, todoId: String): TodoAskItem? =
+        data.todoAskItems(listed, clock()).firstOrNull { it.card.todoId == todoId }
+
+    /** 「還沒」要改到哪天：他這次講的，沒講就用之前說好的；不在今天之後就沒有。 */
+    private fun agreedDate(item: TodoAskItem, typedDate: String): String? =
+        runCatching { LocalDate.parse(typedDate.ifEmpty { item.card.ask.notYetDueDate }) }.getOrNull()
+            ?.takeIf { it.isAfter(item.today) }?.toString()
+
+    /** 排進既有的待辦動作。直接叫資料層、不出快訊：卡片上已經有「復原」，同畫面不放第二顆。 */
+    private fun queue(data: MissyRepository, item: TodoAskItem, answer: TodoAskAnswer): Boolean {
+        val todoId = item.card.todoId
+        return when (answer) {
+            TodoAskAnswer.DONE -> data.completeTodo(todoId)
+            TodoAskAnswer.SKIP -> data.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)
+            TodoAskAnswer.NOT_YET -> {
+                val tomorrow = item.today.plusDays(1).atTime(LocalTime.of(9, 0)).atZone(item.zone)
+                data.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, tomorrow.toInstant().toEpochMilli())
+            }
+        } != null
+    }
+
+    /** 說好了改天：直接改期限（不再叫模型讀日期）。回 null＝改好了。 */
+    private suspend fun changeDue(data: MissyRepository, card: TodoCard, date: String): String? {
+        val result = data.changeTodoDue(card.todoId, date, null, false, card.revision, newMutationId(), card.dealId, card.draftId)
+        if (result is TodoDueWriteResult.Changed) data.refreshTodoAsks()
+        if (result == TodoDueWriteResult.Conflict && repository() === data) refresh()
+        return when (result) {
+            is TodoDueWriteResult.Changed -> null
+            TodoDueWriteResult.Conflict -> "剛在別處改過，先顯示最新的"
+            TodoDueWriteResult.Gone -> "這件待辦已經不在了"
+            is TodoDueWriteResult.Failed -> result.message
         }
     }
 
@@ -229,4 +281,8 @@ internal class TodoAskController(
     }
 
     private fun newMutationId(): String = "cm_ask_" + UUID.randomUUID().toString().replace("-", "")
+
+    private companion object {
+        const val HANDLED = "這件待辦已經處理過了，沒有改。"
+    }
 }

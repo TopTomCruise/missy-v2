@@ -397,7 +397,7 @@ class T1Presenter(
         currentBrandId = { brandId.value?.takeIf { _ui.value.screen == T1Screen.Brand || _ui.value.screen == T1Screen.Deal } },
         startRecording = { (_ui.value.home.run { recording != null || interrupted != null } || this.repository.canStartRecording()).also { missyRecord() } },
         updateStatus = { dealId -> updateStatusFor(this.repository?.brandsWithDeals().orEmpty(), dealId, ::missyPickDeal, ::missyUpdateStatus) },
-        profile = profile, companyInfo = companyInfo, attended = { missyStep != null && foreground }, online = { sync.online },
+        profile = profile, companyInfo = companyInfo, attended = { missyStep != null && foreground }, online = { sync.online }, answerTodoAsk = todoAsks::answerTyped,
         launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, clock = { clock.nowMs() },
     )
     init {

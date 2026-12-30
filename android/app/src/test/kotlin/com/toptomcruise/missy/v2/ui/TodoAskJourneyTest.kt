@@ -14,9 +14,14 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Brand
+import com.toptomcruise.missy.v2.ChatAction
+import com.toptomcruise.missy.v2.ChatTodoAskAnswer
+import com.toptomcruise.missy.v2.ChatTodoAskAnswerKind
+import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealStage
 import com.toptomcruise.missy.v2.Draft
@@ -304,6 +309,105 @@ class TodoAskJourneyTest {
         settle { api.listCalls > 0 }
         assertFalse(exists("todo-ask:$TODO"))
     }
+
+    @Test
+    fun 打字說寄出去了_跟按鈕同一個結果_不重複他的話_只有一顆復原() {
+        arrive(todo())
+        show()
+        openChat()
+        settle { exists("todo-ask-done:$TODO") }
+        api.base.base.chatModel = { answer(ChatTodoAskAnswerKind.CHAT_TODO_ASK_ANSWER_KIND_DONE, "好，記下了。") }
+
+        type("寄出去了")
+        settle { exists("todo-ask-undo:$TODO") && count("好，記下了。") > 0 }
+        assertTrue("手機要告訴雲端自己能照打字回答", api.base.base.chatCalls.last().acceptsTodoAnswers)
+        assertEquals("他打的話只出現一次", 1, count("寄出去了"))
+        assertEquals("不替他再補一顆按鈕的字", 0, count("送了"))
+        assertEquals(1, count("復原"))
+        assertTrue("卡片要排在他那句話下面", top("todo-ask:$TODO") > textTop("寄出去了"))
+        flush()
+        assertEquals(TodoState.TODO_STATE_DONE, api.todo(TODO).state)
+        settle { count("階段從「提案／報價」改為「議價」") > 0 }
+        assertTrue(homeDue().isEmpty())
+
+        click("todo-ask-undo:$TODO")
+        flush()
+        settle { exists("todo-ask-done:$TODO") }
+        assertEquals(TodoState.TODO_STATE_ADDED, api.todo(TODO).state)
+    }
+
+    @Test
+    fun 打字說還沒並講了哪一天_改到那天_只有一顆復原() {
+        arrive(todo())
+        show()
+        openChat()
+        settle { exists("todo-ask-not_yet:$TODO") }
+        api.base.base.chatModel = {
+            answer(ChatTodoAskAnswerKind.CHAT_TODO_ASK_ANSWER_KIND_NOT_YET, "", dueDate = "2027-01-06")
+        }
+
+        type("還沒，下週三寄")
+        settle { vault.todo(TODO)!!.due.dueDate == "2027-01-06" && count("改天再拿出來") > 0 }
+        assertEquals(1, count("復原"))
+        assertEquals("2027-01-06", api.todo(TODO).due.dueDate)
+        assertTrue(homeDue().isEmpty())
+    }
+
+    @Test
+    fun 打字回答已經在別處處理掉的那件_照實說_不說記下了() {
+        arrive(todo())
+        show()
+        openChat()
+        settle { exists("todo-ask-done:$TODO") }
+        compose.runOnUiThread { presenter.value.todo(TODO, TodoActionKind.TODO_ACTION_KIND_REMOVE) }
+        flush()
+        api.base.base.chatModel = { answer(ChatTodoAskAnswerKind.CHAT_TODO_ASK_ANSWER_KIND_DONE, "好，記下了。") }
+
+        type("寄出去了")
+        settle { count("這件待辦已經處理過了") > 0 }
+        assertEquals(0, count("好，記下了。"))
+        assertEquals(TodoState.TODO_STATE_DISMISSED, api.todo(TODO).state)
+    }
+
+    @Test
+    fun 打別的話_回覆接在提問卡下面() {
+        arrive(todo())
+        show()
+        openChat()
+        settle { exists("todo-ask-done:$TODO") }
+        api.base.base.chatModel = { ChatTurnResponse.newBuilder().setReply("今天沒有下雨。").build() }
+
+        type("今天天氣好嗎")
+        settle { count("今天沒有下雨。") > 0 }
+        assertTrue("新的話要接在提問卡下面", textTop("今天天氣好嗎") > top("todo-ask:$TODO"))
+        assertTrue(textTop("今天沒有下雨。") > textTop("今天天氣好嗎"))
+    }
+
+    private fun answer(kind: ChatTodoAskAnswerKind, done: String, dueDate: String = ""): ChatTurnResponse =
+        ChatTurnResponse.newBuilder()
+            .setDoneReply(done)
+            .addActions(
+                ChatAction.newBuilder().setAction("todoAsk.answer").setTodoAskAnswer(
+                    ChatTodoAskAnswer.newBuilder().setTodoId(TODO).setKind(kind).setDueDate(dueDate).setText("寄報價給林經理"),
+                ),
+            )
+            .build()
+
+    private fun type(text: String) {
+        compose.onNodeWithTag("chat-input").performTextInput(text)
+        compose.onNodeWithTag("chat-send").performClick()
+        compose.waitForIdle()
+    }
+
+    private fun top(tag: String): Float = compose.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
+
+    private fun textTop(text: String): Float = compose.onAllNodes(
+        SemanticsMatcher("含 $text") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty()
+                .any { it.text.replace("\u2060", "").replace("\u00A0", " ").contains(text) }
+        },
+        useUnmergedTree = true,
+    ).fetchSemanticsNodes().last().positionInRoot.y
 
     /** 對話框、首頁、商機頁的畫面（送審前給協調者看）：build/reports/todo-ask-543/。 */
     @Test

@@ -37,7 +37,7 @@ internal class ChatLines(
         // 送出中的記號、收掉之後沒字沒卡沒重點的那幾筆不畫。
         val entries = all.filterNot {
             val bare = it.text.isEmpty() && sources.visible(it, hidden).isEmpty() && companyInfo.citations(it).isEmpty()
-            it.state in MARKS || it.kind == ChatKind.MISSY && bare && (it.state == ChatState.DONE || it.state in OLD_PICKS)
+            it.state in MARKS || it.kind == ChatKind.MISSY && bare && (it.state == ChatState.DONE || it.state == ChatState.TODO_ASK_ANSWERED || it.state in OLD_PICKS)
         }
         val items = entries.map { entry ->
             if (entry.state == ChatState.ASKED) return@map asked(data, entry, all, rows, brands.ready)
