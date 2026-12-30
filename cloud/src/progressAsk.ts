@@ -224,7 +224,14 @@ export interface SaveProgressAskInput {
 
 export type SaveProgressAskResult =
   | { readonly saved: true; readonly question: ProgressAsk }
-  | { readonly saved: false; readonly reason: Exclude<ProgressAskGateDecision["reason"], "ok"> | "duplicate_question" | "already_covered" | "draft_moved" };
+  | { readonly saved: false; readonly reason: Exclude<ProgressAskGateDecision["reason"], "ok"> | "duplicate_question" | "already_covered" | "draft_left_deal" };
+
+/** 這題的會議已經不在原商機了：改歸別案，或草稿已刪除。沒有草稿的提問不算。 */
+function draftLeftDeal(sql: SqlExecutor, draftId: string, dealId: string): boolean {
+  if (draftId === "") return false;
+  const draft = sql.exec("SELECT deal_id FROM draft WHERE draft_id = ?", draftId).toArray()[0];
+  return draft === undefined || maybeText(draft, "deal_id") !== dealId;
+}
 
 /** 寫入一題前再過一次確定性上限與不重複；沒過就安靜不存。 */
 export function saveProgressAsk(sql: SqlExecutor, input: SaveProgressAskInput): SaveProgressAskResult {
@@ -233,9 +240,8 @@ export function saveProgressAsk(sql: SqlExecutor, input: SaveProgressAskInput): 
     .exec("SELECT question_id FROM progress_ask WHERE question_id = ?", input.questionId)
     .toArray()[0];
   if (existing !== undefined) return { saved: false, reason: "duplicate_question" };
-  // 模型判斷期間草稿可能已改歸：晚到的結果不能在舊商機留下一題永遠答不了的。
-  const draftNow = sql.exec("SELECT deal_id FROM draft WHERE draft_id = ?", input.draftId).toArray()[0];
-  if (draftNow !== undefined && maybeText(draftNow, "deal_id") !== input.dealId) return { saved: false, reason: "draft_moved" };
+  // 模型判斷期間草稿可能已改歸或刪除：晚到的結果不能留下一題永遠答不了的。
+  if (draftLeftDeal(sql, input.draftId, input.dealId)) return { saved: false, reason: "draft_left_deal" };
   const itemId = CATALOG_ITEMS.has(input.itemId) ? input.itemId : "";
   const topicKey = normalizeTopicKey(itemId, input.topicKey);
   if (topicKey === "") return { saved: false, reason: "invalid_trigger" };
@@ -370,9 +376,7 @@ export function answerProgressAsk(
     const currentRevision = num(row, "revision");
     const status = num(row, "status") as ProgressAskStatus;
     const dealId = maybeText(row, "deal_id") ?? "";
-    const draftId = maybeText(row, "draft_id") ?? "";
-    const draftRow = draftId === "" ? undefined : sql.exec("SELECT deal_id FROM draft WHERE draft_id = ?", draftId).toArray()[0];
-    const draftMovedAway = draftId !== "" && (draftRow === undefined || maybeText(draftRow, "deal_id") !== dealId);
+    const draftMovedAway = draftLeftDeal(sql, maybeText(row, "draft_id") ?? "", dealId);
     if (mutation.baseRevision !== BigInt(currentRevision) || status !== ProgressAskStatus.ASKED || draftMovedAway) {
       const current = rowToProgressAsk(sql, row, resolved.nowIso);
       return host.save(
@@ -578,9 +582,7 @@ export function undoProgressAsk(
       );
     }
     sql.exec("DELETE FROM progress_ask_undo WHERE question_id = ?", questionIdRaw);
-    const draftId = maybeText(row, "draft_id") ?? "";
-    const draftRow = draftId === "" ? undefined : sql.exec("SELECT deal_id FROM draft WHERE draft_id = ?", draftId).toArray()[0];
-    const draftMovedAway = draftId !== "" && (draftRow === undefined || maybeText(draftRow, "deal_id") !== dealId);
+    const draftMovedAway = draftLeftDeal(sql, maybeText(row, "draft_id") ?? "", dealId);
     const nextRevision = currentRevision + 1;
     const nextStatus = draftMovedAway ? ProgressAskStatus.UNDONE : (num(undoRow, "previous_status") as ProgressAskStatus);
     const summary = draftMovedAway

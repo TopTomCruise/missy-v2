@@ -11,6 +11,7 @@ import {
   UndoProgressAskRequestSchema,
 } from "../../contract/gen/ts/missy/v2/progress_ask_pb.js";
 import { dealProgress } from "../src/dealProgress";
+import { applyPrivateDeletion } from "../src/privateDeletion";
 import { migrate, SCHEMA_VERSION, type SqlExecutor } from "../src/migrations";
 import {
   forgetDraftProgressAsks,
@@ -105,6 +106,10 @@ describe("progress_ask (ticket #543)", () => {
       seedBrandAndDeal(sql, "brand_1", "deal_1", DealStage.PROPOSAL, "五店擴點");
       seedBrandAndDeal(sql, "brand_1", "deal_2", DealStage.PROPOSAL, "官網改版");
       seedBrandAndDeal(sql, "brand_1", "deal_3", DealStage.PROPOSAL, "會員系統");
+      for (const [draftId, dealId] of [["draft_1", "deal_1"], ["draft_1c", "deal_1"], ["draft_2", "deal_2"], ["draft_3", "deal_3"]] as const) {
+        sql.exec(`INSERT INTO draft (draft_id,recording_id,brand_id,deal_id,state,framework_json,transcript_meta_json,revision,created_at)
+          VALUES (?,?,'brand_1',?,1,'{}','{}',1,'2026-12-29T03:00:00.000Z')`, draftId, "rec_" + draftId, dealId);
+      }
       const common = {
         brandId: "brand_1",
         trigger: "post_meeting" as const,
@@ -814,6 +819,31 @@ describe("progress_ask (ticket #543)", () => {
           llm: {
             judgeProgressAsk: () => {
               sql.exec("UPDATE draft SET deal_id = 'deal_a' WHERE draft_id = 'draft_b'");
+              return {
+                ask: true, trigger: "post_meeting", itemId: "seal_process_timeline", topicKey: "seal",
+                question: "用印了嗎？", reason: "要簽約", options: { done: "用了", notYet: "還沒", skip: "不用" },
+                targetStage: DealStage.NEGOTIATION, sourceExcerpt: "", todoText: "用印", todoDueDate: "",
+              };
+            },
+          },
+        }).llm,
+      });
+    });
+    expect((await r.list()).map((q) => q.dealId)).not.toContain("deal_b");
+  });
+
+  it("a judgement finishing after the draft was deleted saves no question", async () => {
+    const r = await reviewSetup();
+    await runInDurableObject(r.stub, async (_, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      sql.exec("INSERT INTO draft (draft_id,recording_id,brand_id,deal_id,state,framework_json,transcript_meta_json,revision,created_at) VALUES ('draft_b','rec_b','brand_a','deal_b',1,'{}','{}',1,'2026-12-29T03:00:00.000Z')");
+      await tryAutoEvaluateDraftInDo({
+        sql, workspaceId: WorkspaceId.parse(r.ws)!, draftId: "draft_b", nowMs: Date.parse("2026-12-30T03:00:00.000Z"),
+        transaction: (f) => state.storage.transactionSync(f),
+        llm: createFakeProviders({
+          llm: {
+            judgeProgressAsk: () => {
+              applyPrivateDeletion(sql, "rec_b", { entityId: "rec_b", clientMutationId: "del_b" }, "draft_only");
               return {
                 ask: true, trigger: "post_meeting", itemId: "seal_process_timeline", topicKey: "seal",
                 question: "用印了嗎？", reason: "要簽約", options: { done: "用了", notYet: "還沒", skip: "不用" },
