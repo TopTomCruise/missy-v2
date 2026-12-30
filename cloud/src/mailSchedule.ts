@@ -14,6 +14,14 @@ const SLOTS = [EARLY, 12 * HOUR, 18 * HOUR] as const;
 export const MAIL_RETRY_MS = 10 * 60_000;
 export const MAIL_RETRIES = 2;
 
+/** 寄件備份一封讀失敗這麼多次後，別的信與通知不再等它（它自己照樣重試）。 */
+export const SENT_BLOCKING_ATTEMPTS = 3;
+const MAX_SENT_RETRY_MS = 6 * HOUR;
+
+/** 寄件備份一封再次讀失敗後隔多久重試：10、10、20、40 分鐘…最長 6 小時（別人最多等它 20 分鐘）。 */
+export const sentRetryMs = (failedBefore: number): number =>
+  Math.min(MAIL_RETRY_MS * 2 ** Math.max(0, failedBefore - 1), MAX_SENT_RETRY_MS);
+
 const taipeiMidnight = (nowMs: number): number => Math.floor((nowMs + TAIPEI_OFFSET) / DAY) * DAY - TAIPEI_OFFSET;
 
 /** 現在之後的下一個固定時段。 */

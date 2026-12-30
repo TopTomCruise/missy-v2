@@ -7,6 +7,7 @@
  *    成功才刪；單封慢或失敗不擋別封、不影響時間窗。
  * 3. 已存聯絡人試滿次數仍判斷失敗：照第一段記日期與開頭 60 字、不通知；陌生人試滿就丟掉不留紀錄。
  * 4. 還有沒處理完的就 1 分鐘後接著做，這不算失敗。
+ * 5. Gmail 讀不到不算看過：留在清單重試，超過讀信範圍才放棄並記封數（票 #602）。
  *
  * 每一次外呼前後都確認還是同一版 Gmail 連接：中斷或重新連接後，舊的這一輪什麼都不寫。
  * 信件內容不離開這個函式的記憶體；失敗只記代碼。
@@ -16,12 +17,12 @@ import type { Env } from "./env";
 import { gmailAccessToken, type GmailConnectionRecord, type GmailConnectionStore } from "./gmail";
 import { gmailGet, googleOAuthClient, type GmailReply } from "./google";
 import type { WorkspaceId } from "./ids";
-import { logMailRead, type MailReadEvent } from "./log";
+import { logMailGiveUp, logMailRead, type MailReadEvent } from "./log";
 import { excerptOf, readFromMetadata, readListPage, readMessage, readSentMetadata } from "./mailbox";
 import { taipeiDay } from "./chatLookups";
 import { followUpContextFor, followUpContextHashFor, resolveMailDeal } from "./mailFollowUp";
 import { materializeMailJudgement, type MailJudgeInput, type RawMailJudgement } from "./mailJudgement";
-import { isEarlyDue, lastEarlySlot, MAIL_RETRIES, MAIL_RETRY_MS, nextMailSlot } from "./mailSchedule";
+import { isEarlyDue, lastEarlySlot, MAIL_RETRIES, MAIL_RETRY_MS, nextMailSlot, sentRetryMs } from "./mailSchedule";
 import {
   brandsOfSender,
   dueMailQueue,
@@ -29,6 +30,7 @@ import {
   finishMailQueueItem,
   hasExplicitMailWatchForSender,
   hasSentQueue,
+  hasUnreadSent,
   listBrandsForJudge,
   loadMailSync,
   loadSenderChoice,
@@ -253,18 +255,7 @@ async function handleSentMessage(
       : "disconnected";
   }
   const sent = meta.status === 200 ? readSentMetadata(meta.body) : null;
-  if (sent === null) {
-    // 單封寄件備份一直讀不到時，試滿次數就放掉，避免整個陌生人佇列每分鐘重抓。
-    if (item.attempts + 1 >= MAX_MAIL_ITEM_ATTEMPTS) {
-      return session.write(() => {
-        markMailSeen(sql, item.messageId, nowMs);
-        finishMailQueueItem(sql, item.messageId, "sent");
-      })
-        ? "skipped"
-        : "disconnected";
-    }
-    return "unavailable";
-  }
+  if (sent === null) return "unavailable";
   const saved = session.write(() => {
     recordSentMail(sql, {
       messageId: sent.id,
@@ -386,7 +377,9 @@ async function handleInboxMessage(
   const explicitWatch = hasExplicitMailWatchForSender(sql, mail.senderEmail);
   if (!alreadyReplied && !verifiedReply && !explicitWatch) {
     return session.write(() => {
-      markMailSeen(sql, id, mail.receivedMs);
+      // 寄件備份沒讀齊：可能正缺回信前那一封，記成待核實，補上後重新判斷。
+      if (hasUnreadSent(sql)) recordUnverifiedMail(sql, { ...mail, threadId: mail.threadId || threadId });
+      else markMailSeen(sql, id, mail.receivedMs);
       dequeue();
     })
       ? "skipped"
@@ -494,6 +487,11 @@ async function handleInboxMessage(
   });
   return stored ? "processed" : "disconnected";
 }
+function purgeAndReport(host: MailHost, workspaceId: WorkspaceId, nowMs: number): void {
+  const dropped = host.transaction(() => purgeMail(host.sql, nowMs));
+  if (dropped.inbox + dropped.sent > 0) logMailGiveUp({ evt: "mail_give_up", workspaceId, ...dropped });
+}
+
 /**
  * 兩步執行：先列信進 `mail_queue`（收件匣先、寄件備份後），再逐封消化 `mail_queue`（收件匣先、寄件備份後）。
  */
@@ -503,7 +501,7 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
   let read = 0;
   const log = (outcome: MailReadEvent["outcome"]): void => logMailRead({ evt: "mail_read", workspaceId, outcome, listed, read });
   try {
-    transaction(() => purgeMail(sql, nowMs));
+    purgeAndReport(host, workspaceId, nowMs);
     const connection = await gmail.connection();
     if (connection === null || connection.state !== GmailConnectionState.CONNECTED) return;
     const previous = loadMailSync(sql);
@@ -659,7 +657,9 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
       if (outcome === "unavailable") {
         if (host.signal?.aborted) break;
         hadTransientError = true;
-        session.write(() => retryMailQueueItem(sql, item.messageId, item.kind, item.attempts + 1, nowMs + MAIL_RETRY_MS));
+        // 收件匣的次數只算模型失敗，Gmail 出錯不能吃掉它；寄件備份用次數拉長間隔。
+        const [attempts, delay] = item.kind === "sent" ? [item.attempts + 1, sentRetryMs(item.attempts)] : [item.attempts, MAIL_RETRY_MS];
+        session.write(() => retryMailQueueItem(sql, item.messageId, item.kind, attempts, nowMs + delay));
         continue;
       }
       if (outcome === "processed") {
@@ -703,12 +703,12 @@ export async function checkMailFromSender(
   hint: DoorbellHint,
   nowMs: number,
 ): Promise<{ readonly checked: boolean; readonly read: number }> {
-  const { sql, transaction, gmail } = host;
+  const { sql, gmail } = host;
   let listed = 0;
   let read = 0;
   const log = (outcome: MailReadEvent["outcome"]): void => logMailRead({ evt: "mail_read", workspaceId, outcome, listed, read });
   try {
-    transaction(() => purgeMail(sql, nowMs));
+    purgeAndReport(host, workspaceId, nowMs);
     const connection = await gmail.connection();
     if (connection === null || connection.state !== GmailConnectionState.CONNECTED) return { checked: false, read: 0 };
     if (!hint.stacked && !matchesMailCircle(sql, hint)) return { checked: false, read: 0 };
