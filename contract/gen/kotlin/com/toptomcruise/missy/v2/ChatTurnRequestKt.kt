@@ -356,6 +356,31 @@ public object ChatTurnRequestKt {
     public fun clearAcceptsProfile() {
       _builder.clearAcceptsProfile()
     }
+
+    /**
+     * ```
+     * 手機畫得出公司資料記憶卡片與產品問答出處（票 #463）。沒帶（舊手機）時雲端把出處寫進 reply、不回寫入公司資料的動作。
+     * ```
+     *
+     * `bool accepts_company_info = 8 [json_name = "acceptsCompanyInfo"];`
+     */
+    public var acceptsCompanyInfo: kotlin.Boolean
+      @kotlin.jvm.JvmName("getAcceptsCompanyInfo")
+        get() = _builder.acceptsCompanyInfo
+      @kotlin.jvm.JvmName("setAcceptsCompanyInfo")
+        set(value) {
+        _builder.acceptsCompanyInfo = value
+      }
+    /**
+     * ```
+     * 手機畫得出公司資料記憶卡片與產品問答出處（票 #463）。沒帶（舊手機）時雲端把出處寫進 reply、不回寫入公司資料的動作。
+     * ```
+     *
+     * `bool accepts_company_info = 8 [json_name = "acceptsCompanyInfo"];`
+     */
+    public fun clearAcceptsCompanyInfo() {
+      _builder.clearAcceptsCompanyInfo()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

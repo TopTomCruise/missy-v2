@@ -7,17 +7,7 @@ import capabilities from "../../contract/ai-capabilities.json";
 import { MAX_BRAND_DISPLAY_NAME_CHARS, normalizeBrandDisplayName } from "./brands";
 import { MAX_CONTACT_NAME_CHARS, MAX_CONTACT_TITLE_CHARS } from "./contacts";
 import { MAX_DEAL_SHORT_NAME_CHARS, normalizeDealShortName } from "./deals";
-import {
-  meLine,
-  mergedProfile,
-  onlyProfile,
-  profileShow,
-  profileUpdate,
-  UNKEPT_REPLY,
-  withoutRepeatedShow,
-  type ProfileContext,
-  type ProfilePlanned,
-} from "./chatProfile";
+import { meLine, mergedProfile, onlyProfile, profileShow, profileUpdate, UNKEPT_REPLY, withoutRepeatedShow, type ProfileContext, type ProfilePlanned } from "./chatProfile";
 import { bare, fold } from "./chatText";
 import { DECLINING, followedBy, withoutClaims, withoutDoneTalk, withoutNoTool, withoutUnbacked } from "./chatClaims";
 import type { ChatAsk } from "./chatOptions";
@@ -25,6 +15,8 @@ import { dueWithinTable, droppedTimeWords, MAX_TODO_TEXT_CHARS, timeDroppedReply
 import { formatDateTable } from "./draftProtocol";
 import { MASKED_PHONE } from "./phoneMask";
 import { toTaiwanTraditional } from "./providers/opencc";
+import { companyInfoCountLine, companyInfoSave, companyInfoUpdate, mergedCompanyInfo, type CompanyInfoContext, type CompanyInfoPlanned } from "./chatCompanyInfo";
+import type { CompanyInfoRecord } from "./companyInfo";
 import type { ChatRecordKind } from "./chatDirectory";
 import { parseWatchCreate, type DraftedWatch, type WatchPlanned } from "./chatWatches";
 
@@ -48,7 +40,7 @@ export interface ChatTurn {
   readonly text: string;
 }
 
-export interface ChatContext extends ProfileContext {
+export interface ChatContext extends ProfileContext, CompanyInfoContext {
   readonly turns: readonly ChatTurn[];
   /** 這個帳號的品牌（雲端自己讀的）。 */
   readonly brands: readonly { readonly brandId: string; readonly displayName: string }[];
@@ -169,7 +161,8 @@ export type ChatPlannedAction =
       readonly draftId: string;
     }
   | WatchPlanned
-  | ProfilePlanned;
+  | ProfilePlanned
+  | CompanyInfoPlanned;
 
 /** 聯絡人要寫進去的字：都取自使用者打過的話；電話只有代號。 */
 export interface ContactWords {
@@ -218,6 +211,7 @@ export function buildChatUserMessage(context: ChatContext, shown: readonly ChatS
     ...(shown.length === 0 ? {} : { shown }),
     ...(picked === undefined ? {} : { picked }),
     ...meLine(context),
+    ...companyInfoCountLine(context),
     conversation: context.turns.map((turn) => ({ from: turn.role, text: turn.text })),
   });
 }
@@ -530,6 +524,7 @@ interface Pointed {
   readonly target?: ChatTarget | undefined;
   readonly records: readonly ChatRecordText[];
   readonly queried: boolean;
+  readonly companyTarget?: CompanyInfoRecord | null | undefined;
 }
 
 type Materializer = (fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[], pointed: Pointed) => Materialized;
@@ -550,6 +545,8 @@ const MATERIALIZERS: Readonly<Record<string, Materializer>> = {
   "brand.rename": brandRename,
   "profile.show": (_fields, context) => profileShow(context),
   "profile.update": (fields, context, _creating, { queried }) => profileUpdate(fields, context, { queried }),
+  "companyInfo.save": (fields, context, _creating, { queried }) => companyInfoSave(fields, context, { queried }),
+  "companyInfo.update": (fields, context, _creating, { queried, companyTarget }) => companyInfoUpdate(fields, context, { queried }, companyTarget),
   "recording.start": () => ({ ok: true, action: { action: "recording.start" } }),
   "dealUpdate.submit": (_fields, _context, _creating, { target }) => ({
     ok: true,
@@ -657,6 +654,8 @@ export interface ChatSentence {
   readonly targets?: ReadonlyMap<string, ChatTarget | null>;
   /** 他按下的那一筆（票 #436）。 */
   readonly picked?: ChatPicked;
+  /** 公司資料修改目標（票 #463）：代號 → 即時讀到的公司資料。 */
+  readonly companyTargets?: ReadonlyMap<string, CompanyInfoRecord | null>;
 }
 
 export interface ChatPicked {
@@ -715,7 +714,7 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   let note: string | null = null;
   /** `problem` 是問句時，它的選項。 */
   let asking: ChatAsk | null = null;
-  const entries = onPicked(mergedProfile((Array.isArray(plan["actions"]) ? plan["actions"] : []).map(asObject)), sentence);
+  const entries = onPicked(mergedCompanyInfo(mergedProfile((Array.isArray(plan["actions"]) ? plan["actions"] : []).map(asObject))), sentence);
   // 聯絡人、商機、待辦可能寫在品牌前面：先知道這一則要建哪幾家。
   const creating = entries.flatMap((item) => {
     if (item?.["action"] !== "brand.create") return [];
@@ -731,13 +730,12 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
       continue;
     }
     const code = targetCode(item);
+    const isCompanyUpdate = name === "companyInfo.update";
+    const companyCode = isCompanyUpdate && typeof asObject(item?.["fields"])?.["target"] === "string" ? String(asObject(item?.["fields"])?.["target"]).trim() : "";
+    const companyTarget = isCompanyUpdate ? (companyCode === "" ? null : (sentence.companyTargets?.get(companyCode) ?? null)) : undefined;
     const target = code === "" ? undefined : (sentence.targets?.get(code) ?? null);
-    // 指的那一筆沒了就不做，不退到別筆。
-    if (target === null) {
-      problem ??= GONE_REPLY;
-      continue;
-    }
-    const result = materialize(asObject(item?.["fields"]), context, [...new Set(creating)], { target, records: sentence.records ?? [], queried: sentence.queried });
+    if (!isCompanyUpdate && target === null) { problem ??= GONE_REPLY; continue; }
+    const result = materialize(asObject(item?.["fields"]), context, [...new Set(creating)], { target: target ?? undefined, records: sentence.records ?? [], queried: sentence.queried, companyTarget });
     if (result.ok) {
       actions.push(result.action);
       pointed.set(result.action, code);
@@ -752,6 +750,7 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   const result = ordered(withoutRepeatedShow(actions), pointed);
   if (result.left > 0) problem ??= overLimitReply(result.left);
   const planned = placed(result.actions);
+  // 規則二（#463）：公司資料動作不清掉模型的回答；只記資料時由提示要求 reply 留空。#495 個人輪廓不動。
   const said = typeof plan["reply"] === "string" && !onlyProfile(planned) ? toTaiwanTraditional(plan["reply"].trim()) : "";
   const todoContents = planned.flatMap((action) => (action.action === "todo.add" || action.action === "todo.changeDue" ? [action.text] : []));
   if (todoContents.length > 0) {

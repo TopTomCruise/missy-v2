@@ -156,6 +156,7 @@ import type { PreSessionContext, WorkspaceContext } from "./auth";
 import { brandInUse, checkNoteUndo, dealInUse, undoOnce } from "./undoCreate";
 import { resolvedTodoDue, takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
 import { profileUpdateRequest, readProfile, updateProfile, type ProfileFields } from "./userProfile";
+import { companyInfoBatchRequest, companyInfoSearchRequest, companyInfoUndoRequest, companyInfoUpdateRequest, listCompanyInfoWire, saveCompanyInfoBatch, searchCompanyInfo, undoCompanyInfoBatch, updateCompanyInfo, type CompanyInfoRecord } from "./companyInfo";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema, PendingMailActionSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { runMorningBrief } from "./briefRun";
@@ -603,7 +604,7 @@ type ReceiptOperation =
   | "contact_delete"
   | "draft_brand_assign"
   | "brand_fact_action"
-  | "deal_update_apply" | "private_deletion" | "brief_action" | "import_opportunity_action" | "watch_create" | "watch_update" | "watch_stop" | "watch_resume" | "watch_undo_create" | "watch_trigger_meeting" | "draft_auto_undo" | "draft_todo_assign" | "profile_update";
+  | "deal_update_apply" | "private_deletion" | "brief_action" | "import_opportunity_action" | "watch_create" | "watch_update" | "watch_stop" | "watch_resume" | "watch_undo_create" | "watch_trigger_meeting" | "draft_auto_undo" | "draft_todo_assign" | "profile_update" | "company_info_batch" | "company_info_update" | "company_info_undo";
 
 /**
  * v7 之後才有的操作（案子、品牌）：更早寫的舊回執沒有操作名（NULL），
@@ -626,7 +627,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "contact_delete",
   "draft_brand_assign",
   "brand_fact_action",
-  "deal_update_apply", "private_deletion", "brief_action", "import_opportunity_action", "draft_auto_undo", "draft_todo_assign", "profile_update",
+  "deal_update_apply", "private_deletion", "brief_action", "import_opportunity_action", "draft_auto_undo", "draft_todo_assign", "profile_update", "company_info_batch", "company_info_update", "company_info_undo",
 ]);
 
 /**
@@ -3006,6 +3007,14 @@ export class WorkspaceDO extends DurableObject<Env> {
   /** 票 #495：自我介紹的讀寫；規則在 userProfile.ts。同一個 client_mutation_id 回同一份結果。 */
   async getProfile(ctx: WorkspaceContext): Promise<ProfileFields> { this.authorize(ctx); return readProfile(this.sql()); }
   async setProfile(ctx: WorkspaceContext, raw: Parameters<typeof profileUpdateRequest>[0]): Promise<string> { this.authorize(ctx); const { clientMutationId, changes } = profileUpdateRequest(raw); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId, entityId: "user_profile" }); return this.replayReceipt("profile_update", m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt("profile_update", m, updateProfile(this.sql(), m, changes))); }
+
+  /** 票 #463：公司與產品資料的讀寫；規則在 companyInfo.ts。所有寫入同 client_mutation_id 冪等。 */
+  async listCompanyInfo(ctx: WorkspaceContext, options: { readonly query?: string; readonly includeDisabled?: boolean } = {}): Promise<string> { this.authorize(ctx); return listCompanyInfoWire(this.sql(), options); }
+  async searchCompanyInfoWire(ctx: WorkspaceContext, raw: Parameters<typeof companyInfoSearchRequest>[0]): Promise<string> { this.authorize(ctx); return listCompanyInfoWire(this.sql(), companyInfoSearchRequest(raw)); }
+  async activeCompanyInfo(ctx: WorkspaceContext, limit = 20): Promise<CompanyInfoRecord[]> { this.authorize(ctx); return searchCompanyInfo(this.sql(), { limit }); }
+  async saveCompanyInfoBatch(ctx: WorkspaceContext, raw: Parameters<typeof companyInfoBatchRequest>[0], nowIso?: string): Promise<string> { this.authorize(ctx); const { clientMutationId, items } = companyInfoBatchRequest(raw, nowIso === undefined ? undefined : new Date(nowIso)); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId, entityId: "company_info" }); return this.replayReceipt("company_info_batch", m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt("company_info_batch", m, saveCompanyInfoBatch(this.sql(), m, items, nowIso))); }
+  async updateCompanyInfo(ctx: WorkspaceContext, raw: Parameters<typeof companyInfoUpdateRequest>[0], nowIso?: string): Promise<string> { this.authorize(ctx); const { clientMutationId, ...input } = companyInfoUpdateRequest(raw); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId, entityId: input.infoId }); return this.replayReceipt("company_info_update", m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt("company_info_update", m, updateCompanyInfo(this.sql(), m, input, nowIso))); }
+  async undoCompanyInfoBatch(ctx: WorkspaceContext, raw: Parameters<typeof companyInfoUndoRequest>[0], nowIso?: string): Promise<string> { this.authorize(ctx); const { clientMutationId, items } = companyInfoUndoRequest(raw); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId, entityId: "company_info" }); return this.replayReceipt("company_info_undo", m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt("company_info_undo", m, undoCompanyInfoBatch(this.sql(), m, items, nowIso))); }
 
   /** 票 #419：對話的查詢（只讀）；查法在 chatDirectory.ts 與 chatLookups.ts。 */
   async chatLookup(ctx: WorkspaceContext, request: ChatLookupRequest): Promise<ChatLookupHits> {

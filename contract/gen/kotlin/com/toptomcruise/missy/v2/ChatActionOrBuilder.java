@@ -195,5 +195,35 @@ public interface ChatActionOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatProfileUpdateOrBuilder getProfileUpdateOrBuilder();
 
+  /**
+   * <code>.missy.v2.ChatCompanyInfoSave company_info_save = 13 [json_name = "companyInfoSave"];</code>
+   * @return Whether the companyInfoSave field is set.
+   */
+  boolean hasCompanyInfoSave();
+  /**
+   * <code>.missy.v2.ChatCompanyInfoSave company_info_save = 13 [json_name = "companyInfoSave"];</code>
+   * @return The companyInfoSave.
+   */
+  com.toptomcruise.missy.v2.ChatCompanyInfoSave getCompanyInfoSave();
+  /**
+   * <code>.missy.v2.ChatCompanyInfoSave company_info_save = 13 [json_name = "companyInfoSave"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatCompanyInfoSaveOrBuilder getCompanyInfoSaveOrBuilder();
+
+  /**
+   * <code>.missy.v2.ChatCompanyInfoUpdate company_info_update = 14 [json_name = "companyInfoUpdate"];</code>
+   * @return Whether the companyInfoUpdate field is set.
+   */
+  boolean hasCompanyInfoUpdate();
+  /**
+   * <code>.missy.v2.ChatCompanyInfoUpdate company_info_update = 14 [json_name = "companyInfoUpdate"];</code>
+   * @return The companyInfoUpdate.
+   */
+  com.toptomcruise.missy.v2.ChatCompanyInfoUpdate getCompanyInfoUpdate();
+  /**
+   * <code>.missy.v2.ChatCompanyInfoUpdate company_info_update = 14 [json_name = "companyInfoUpdate"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatCompanyInfoUpdateOrBuilder getCompanyInfoUpdateOrBuilder();
+
   com.toptomcruise.missy.v2.ChatAction.FieldsCase getFieldsCase();
 }

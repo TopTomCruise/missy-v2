@@ -1,0 +1,115 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "missy/v2/mutation.proto";
+
+// 公司與產品資料（票 #463）：業務貼上一次，對話、信稿與未來會中回答（#6）共用同一份。
+// #530（網址）、#527（PDF／圖檔）、#526（管理畫面）都接這一份：
+// 每則知道來源、改過沒、停用沒。個人輪廓（#495）分開存，不放這裡。
+
+enum CompanyInfoSourceKind {
+  COMPANY_INFO_SOURCE_KIND_UNSPECIFIED = 0;
+  COMPANY_INFO_SOURCE_KIND_PASTE = 1;  // 對話貼上文字（#463）
+  COMPANY_INFO_SOURCE_KIND_SPOKEN = 2; // 口述（預留）
+  COMPANY_INFO_SOURCE_KIND_URL = 3;    // 抓網址（#530）
+  COMPANY_INFO_SOURCE_KIND_FILE = 4;   // 傳檔案 PDF／圖檔（#527）
+}
+
+enum CompanyInfoState {
+  COMPANY_INFO_STATE_UNSPECIFIED = 0;
+  COMPANY_INFO_STATE_ACTIVE = 1;
+  COMPANY_INFO_STATE_DISABLED = 2; // 停用（#526）：不出現在搜尋與草稿，不刪
+  COMPANY_INFO_STATE_DELETED = 3;  // 已刪除 tombstone（#526）
+}
+
+message CompanyInfoSource {
+  CompanyInfoSourceKind kind = 1;
+  string label = 2;   // 給使用者看的來源名稱，例如「貼上的文字」、檔名、網頁標題
+  string ref = 3;     // 網址、檔名或頁碼等定位（#530／#527）；貼上文字可為空
+  string date = 4;    // YYYY-MM-DD（台北日期）
+  string excerpt = 5; // 來源摘錄（供出處核對）
+}
+
+message CompanyInfoItem {
+  string info_id = 1;
+  string category = 2;        // 左欄短標：價格、年約、交期、保固、規格、付款、其他
+  string content = 3;         // 事實內容
+  CompanyInfoSource source = 4;
+  CompanyInfoState state = 5;
+  bool edited = 6;            // true＝使用者改過，後續匯入絕不覆蓋
+  int64 revision = 7;
+  string updated_at = 8;      // ISO-8601
+}
+
+// 一則要新增的資料（模型從使用者貼的文字整理出來，或未來 #530／#527 匯入）。
+message CompanyInfoDraft {
+  string category = 1;
+  string content = 2;
+  CompanyInfoSource source = 3;
+}
+
+// POST /v1/company-info/batch：整批新增（略過重複與使用者改過／停用的舊內容）。
+message SaveCompanyInfoBatchRequest {
+  string client_mutation_id = 1;
+  repeated CompanyInfoDraft items = 2;
+}
+
+message SaveCompanyInfoBatchResult {
+  repeated CompanyInfoItem saved = 1; // 這次新存的（不含略過的重複項）
+  uint32 skipped_duplicate = 2;       // 完全重複而略過的則數
+  uint32 skipped_edited = 3;          // 命中使用者已改過／停用內容而略過的則數
+  MutationRef mutation = 4;
+}
+
+// POST /v1/company-info/update：使用者改一則內容或類別（#463 卡片點列修改；#526 沿用）。
+message UpdateCompanyInfoRequest {
+  string client_mutation_id = 1;
+  string info_id = 2;
+  int64 base_revision = 3;
+  string category = 4;
+  string content = 5;
+}
+
+message UpdateCompanyInfoResult {
+  CompanyInfoItem item = 1;
+  string previous_category = 2;
+  string previous_content = 3;
+  MutationRef mutation = 4;
+}
+
+// POST /v1/company-info/undo：復原整批新增（檢查每則 revision，有人改過就整批 409）。
+message UndoCompanyInfoBatchItem {
+  string info_id = 1;
+  int64 base_revision = 2;
+}
+
+message UndoCompanyInfoBatchRequest {
+  string client_mutation_id = 1;
+  repeated UndoCompanyInfoBatchItem items = 2;
+}
+
+message UndoCompanyInfoBatchResult {
+  repeated string deleted_ids = 1;
+  MutationRef mutation = 2;
+}
+
+// POST /v1/company-info/search：用本文送查詢詞（網址會進紀錄，不放 query string）。
+message SearchCompanyInfoRequest {
+  string query = 1;
+  bool include_disabled = 2;
+}
+
+// GET /v1/company-info 或 POST /v1/company-info/search 的回應。
+message ListCompanyInfoResponse {
+  repeated CompanyInfoItem items = 1;
+  uint32 total = 2;
+}
+
+// 回答產品問題時附的公司資料出處（對話裡可點開看原文與來源）。
+message CompanyInfoCitation {
+  string info_id = 1;
+  string category = 2;
+  string content = 3;
+  CompanyInfoSource source = 4;
+}

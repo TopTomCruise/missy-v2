@@ -40,8 +40,7 @@ import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTo
 import { contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { buildImportUserMessage, checkImportRows, importBatches, importSystem, materializeImport } from "./brandImport";
 import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM, runOpportunitySelection } from "./importOpportunities";
-import { UpdateUserProfileRequestSchema } from "../../contract/gen/ts/missy/v2/profile_pb.js";
-import { profileWire } from "./userProfile";
+import { SaveCompanyInfoBatchRequestSchema, SearchCompanyInfoRequestSchema, UndoCompanyInfoBatchRequestSchema, UpdateCompanyInfoRequestSchema } from "../../contract/gen/ts/missy/v2/company_info_pb.js"; import { companyInfoForDraft, MAX_COMPANY_INFO_TOTAL_ACTIVE } from "./companyInfo"; import { UpdateUserProfileRequestSchema } from "../../contract/gen/ts/missy/v2/profile_pb.js"; import { profileWire } from "./userProfile";
 import { handleProfileAudio } from "./profileAudioRoute";
 import { handleMeetingPrep } from "./meetingPrepRoute";
 import { checkBody, openBody, parseMessage, parseObject, readText, type CheckedBody } from "./body";
@@ -1078,13 +1077,11 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       const providers = providersFor(c.env);
       // 品牌清單是這個帳號的全部品牌；案子清單在已指定品牌時只給那個品牌，
       // 未指定時附上品牌 id 讓模型先挑品牌再挑該品牌的案子（寫入前再由 DO 驗）。
-      const brands = await stub.brandCandidates(ctx);
-      const deals = await stub.dealCandidates(ctx, requestedBrandId);
-      const contacts = await stub.contactCandidates(ctx, requestedBrandId);
-      const profile = await stub.getProfile(ctx);
+      const [brands, deals, contacts, profile, allCompanyInfo] = await Promise.all([stub.brandCandidates(ctx), stub.dealCandidates(ctx, requestedBrandId), stub.contactCandidates(ctx, requestedBrandId), stub.getProfile(ctx), stub.activeCompanyInfo(ctx, MAX_COMPANY_INFO_TOTAL_ACTIVE)]);
+      const companyInfo = companyInfoForDraft(allCompanyInfo, lines.map((line) => line.text).join("\n"));
       const meeting = { startedAt, timezone: request.timezone };
-      // 配額預留要和實際送出的 prompt 同一份（含品牌、案子與聯絡人清單），不然會少扣。
-      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms, contacts, profile, counterpartLineName);
+      // 配額預留要和實際送出的 prompt 同一份（含品牌、案子、聯絡人、自我介紹與公司資料清單），不然會少扣。
+      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms, contacts, profile, counterpartLineName, companyInfo);
       reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
 
       const draftingAt = deps.now();
@@ -1101,6 +1098,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         contacts,
         rememberedTerms,
         profile,
+        companyInfo,
         ...(counterpartLineName === undefined ? {} : { counterpartLineName }),
       });
       if (drafted.run !== undefined) {
@@ -1202,9 +1200,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     );
     if (!checked.ok) throw ApiError.badRequest(checked.reason);
     // 品牌清單雲端自己讀：不收手機傳來的清單。
-    const [brands, gmail, profile] = await Promise.all([durableObject(c).brandCandidates(ctx), durableObject(c).gmailConnection(ctx), durableObject(c).getProfile(ctx)]);
+    const [brands, gmail, profile, companyItems] = await Promise.all([durableObject(c).brandCandidates(ctx), durableObject(c).gmailConnection(ctx), durableObject(c).getProfile(ctx), durableObject(c).activeCompanyInfo(ctx, 20)]);
     const context: ChatContext = {
       profile, acceptsProfile: request.acceptsProfile,
+      acceptsCompanyInfo: request.acceptsCompanyInfo, companyInfoCount: companyItems.length,
       turns: checked.turns, brands, currentBrandId: request.currentBrandId,
       recentCards: shownCards(request.recentCards), acceptsPoints: request.acceptsPoints,
       gmailConnected: gmail?.state === GmailConnectionState.CONNECTED,
@@ -1766,6 +1765,11 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "GET", path: "/v1/profile", name: "profile_get" }, async (c) => jsonResponse(profileWire(await durableObject(c).getProfile(workspace(c))), 200));
   registerRoute(app, { method: "POST", path: "/v1/profile", name: "profile_update" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).setProfile(workspace(c), await checkedBody(c, UpdateUserProfileRequestSchema))), 200));
   registerRoute(app, { method: "POST", path: "/v1/profile/audio", name: "profile_audio" }, (c) => handleProfileAudio({ env: c.env, ctx: workspace(c), traceId: c.get("traceId"), stub: durableObject(c), req: c.req.raw, providers: () => providersFor(c.env), now: deps.now }));
+  registerRoute(app, { method: "GET", path: "/v1/company-info", name: "company_info_list" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).listCompanyInfo(workspace(c))), 200));
+  registerRoute(app, { method: "POST", path: "/v1/company-info/search", name: "company_info_search" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).searchCompanyInfoWire(workspace(c), await checkedBody(c, SearchCompanyInfoRequestSchema))), 200));
+  registerRoute(app, { method: "POST", path: "/v1/company-info/batch", name: "company_info_batch" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).saveCompanyInfoBatch(workspace(c), await checkedBody(c, SaveCompanyInfoBatchRequestSchema), new Date(deps.now()).toISOString())), 200));
+  registerRoute(app, { method: "POST", path: "/v1/company-info/update", name: "company_info_update" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).updateCompanyInfo(workspace(c), await checkedBody(c, UpdateCompanyInfoRequestSchema), new Date(deps.now()).toISOString())), 200));
+  registerRoute(app, { method: "POST", path: "/v1/company-info/undo", name: "company_info_undo" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).undoCompanyInfoBatch(workspace(c), await checkedBody(c, UndoCompanyInfoBatchRequestSchema), new Date(deps.now()).toISOString())), 200));
   registerRoute(app, { method: "GET", path: "/v1/watches", name: "watches_list" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).listWatches(workspace(c), deps.now())), 200));
   registerRoute(app, { method: "POST", path: "/v1/watches", name: "watch_create" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).watchOp(workspace(c), "create", "", await checkedBody(c, CreateWatchRequestSchema), deps.now())), 200));
   registerRoute(app, { method: "POST", path: "/v1/watches/:watchId/update", name: "watch_update" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).watchOp(workspace(c), "update", c.req.param("watchId"), await checkedBody(c, UpdateWatchRequestSchema), deps.now())), 200));
