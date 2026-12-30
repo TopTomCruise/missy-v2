@@ -100,6 +100,7 @@ class LetterOnlineUiTest {
     private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
     private lateinit var presenter: T1Presenter
+    private lateinit var auth: AuthRepository
 
     private var generation by mutableIntStateOf(0)
     private val shownPresenter = mutableStateOf<T1Presenter?>(null)
@@ -188,6 +189,18 @@ class LetterOnlineUiTest {
         api.getDraftFailure = false
         compose.waitUntilAtLeastOneExists(hasText("怡君您好"), 30_000)
         awaitPresenter { !editor.needsRefresh(draftId) }
+    }
+
+    @Test
+    fun 登出後不再替這個帳號補抓換名() {
+        seed()
+        serverBody("宜君您好，", namesPending = true)
+        runBlocking { repository.refreshDraft(draftId) }
+        auth.signOut()
+        val fetched = api.getDraftCalls
+        // 第一次補抓排在 2 秒後。
+        Thread.sleep(3_000)
+        assertEquals(fetched, api.getDraftCalls)
     }
 
     /** 票 #575 第 4 點：內文框得像欄位，看得出可以點進去改；不另加按鈕。 */
@@ -444,7 +457,7 @@ class LetterOnlineUiTest {
             onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
             onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
         )
-        val auth = AuthRepository(api, FakeSession(workspace), { _, _ -> "id-token" }, "client-id")
+        auth = AuthRepository(api, FakeSession(workspace), { _, _ -> "id-token" }, "client-id")
         val dir = TestDatabaseDirs.newDir("letter-ui-")
         repository = MissyRepository(
             vault = vault,

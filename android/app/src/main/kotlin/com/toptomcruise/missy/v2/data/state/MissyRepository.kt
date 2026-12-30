@@ -1939,7 +1939,7 @@ class MissyRepository(
     val dueReplies: StateFlow<Map<String, ReplyRecord>> = replies.asStateFlow()
 
     init {
-        editor.onNamesPending = NameFollowUp(scope, editor)::watch // 票 #575
+        editor.onNamesPending = NameFollowUp(scope, editor) { auth.state.value.signedIn && auth.state.value.workspaceId == workspaceId }::watch // 票 #575
         // 4 秒到時 App 內直接試送（票 #98、#106）：系統排程要有網路才醒。
         val inApp = InAppFlush(
             scope,
