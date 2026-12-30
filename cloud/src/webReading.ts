@@ -45,15 +45,19 @@ export function readingOf(value: unknown): WebReading | null {
   return { kind: "read", status, reply: text(found["reply"]).trim(), items };
 }
 
-/** 網頁回答的字數上限：整則（含出處）要放得進下一次的對話歷史，不然出處那行會被截掉。 */
+/** 網頁回答的字數上限：整則（含出處）要放得進下一次的對話歷史，不然出處那行會被截掉、認不出是網頁回答。 */
 export const MAX_WEB_REPLY_CHARS = 600;
 
 /** 讀網頁的回答結尾那一行：「出處：」後面直接是網域（公司資料的出處是類別名稱開頭）。 */
 const WEB_SOURCE_LINE = /^出處：(?:[a-z0-9-]+\.)+[a-z0-9-]{2,}/m;
 
 /**
- * 給對話模型看的歷史：它能安排動作，所以讀網頁的回答不帶內容（網頁寫的指令不能隔一句又回到它手上）。
- * 他問的是哪個網址，在他自己打的那一則裡。
+ * 這一則是 Missy 讀網頁後的回答：內容出自別人寫的網頁。歷史照常帶著（他要接著用），
+ * 給對話模型時標 `web`，讓它當資料看。
  */
-export const historyText = (turn: { readonly role: "user" | "missy"; readonly text: string }): string =>
-  turn.role === "missy" && WEB_SOURCE_LINE.test(turn.text) ? "（我讀了他貼的網頁回答他，內容這裡不列。）" : turn.text;
+export const isWebAnswer = (turn: { readonly role: "user" | "missy"; readonly text: string }): boolean =>
+  turn.role === "missy" && WEB_SOURCE_LINE.test(turn.text);
+
+/** 網頁回答的每一行。待辦可以照抄（「第二點建成待辦」），和查到的紀錄一樣是資料。 */
+export const webAnswerLines = (turns: readonly { readonly role: "user" | "missy"; readonly text: string }[]): string[] =>
+  turns.filter(isWebAnswer).flatMap((turn) => turn.text.split("\n"));

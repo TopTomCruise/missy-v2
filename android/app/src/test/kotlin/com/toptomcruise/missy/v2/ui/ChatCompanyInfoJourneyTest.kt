@@ -209,10 +209,12 @@ class ChatCompanyInfoJourneyTest {
 
     @Test
     fun 貼網址按選項記成公司資料_之後問產品問題出處是那個網址() {
-        val url = "https://www.qinghe.example/products"
+        val url = "https://www.qinghe.example/products/outdoor-solar-lighting/garden-series/sl-240-garden-light?lang=zh-TW&from=catalog"
+        // 雲端給的出處名稱上限 80 字，超過的以「…」結尾。
+        val label = url.removePrefix("https://").take(79) + "…"
         val source = CompanyInfoSource.newBuilder()
             .setKind(CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_URL)
-            .setLabel("www.qinghe.example/products")
+            .setLabel(label)
             .setRef(url)
             .setDate("2026-12-30")
             .setExcerpt("SL-240 禮盒單價 480 元")
@@ -256,13 +258,15 @@ class ChatCompanyInfoJourneyTest {
         assertTrue(asked.last().contains(url))
         assertEquals(CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_URL, api.store.single().item.source.kind)
         assertEquals(url, api.store.single().item.source.ref)
-        assertTrue(count("www.qinghe.example/products") > 0)
+        // 卡片抬頭只放網域；完整網址留在出處面板。
+        assertEquals(1, exactly("www.qinghe.example"))
+        assertEquals(0, exactly(label))
 
         say("SL-240 單價多少？")
         settle { exists("chat-company-citation:cinfo_1") }
         compose.onNodeWithTag("chat-company-citation:cinfo_1").performScrollTo().performClick()
         settle { exists("company-citation-content") }
-        assertTrue(count("來源：www.qinghe.example/products 2026年12月30日") > 0)
+        assertTrue(count("來源：${url.removePrefix("https://")} 2026年12月30日") > 0)
     }
 
     @Test
@@ -346,6 +350,13 @@ class ChatCompanyInfoJourneyTest {
             val shown = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
                 listOfNotNull(node.config.getOrNull(SemanticsProperties.EditableText)?.text)
             shown.any { it.replace("\u2060", "").replace("\u00A0", " ").contains(text) }
+        },
+        useUnmergedTree = true,
+    ).fetchSemanticsNodes().size
+
+    private fun exactly(text: String): Int = compose.onAllNodes(
+        SemanticsMatcher("就是 $text") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.replace("\u2060", "") == text }
         },
         useUnmergedTree = true,
     ).fetchSemanticsNodes().size

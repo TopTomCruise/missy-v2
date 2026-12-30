@@ -69,7 +69,8 @@ class ChatWebReadScreenshotTest {
             companyInfo = ChatCompanyInfoCardView(
                 title = "已記成公司資料",
                 badge = "2 則",
-                sourceLabel = longLabel,
+                // 抬頭只放網域；放不下就一行省略。
+                sourceLabel = "www.qinghe-outdoor-solar-lighting.example",
                 rows = listOf(
                     ChatCompanyInfoRowView("cinfo_1", "價格", "SL-240 禮盒單價 480 元，最低訂購 50 盒。", clickable = true),
                     ChatCompanyInfoRowView("cinfo_2", "保固", "全系列保固 2 年。", clickable = true),
