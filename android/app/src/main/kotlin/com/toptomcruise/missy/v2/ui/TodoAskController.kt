@@ -28,10 +28,6 @@ internal class TodoAskController(
     private val online: () -> Boolean,
     private val launchBound: (suspend () -> Unit) -> Job,
     private val rebuild: () -> Unit,
-    /** 完成、移除、稍後、復原走畫面上那一條（快訊與 4 秒復原一起給）。 */
-    private val act: (todoId: String, kind: TodoActionKind, snoozeUntilMs: Long?) -> Unit,
-    /** 還沒送出的那一筆直接收掉（跟快訊上的「復原」同一條）。 */
-    private val cancel: (clientMutationId: String) -> Unit,
     private val clock: () -> Long,
 ) {
     /** 雲端上次列出的提問待辦；卡片照它排，內容以本機那一張為準。 */
@@ -165,15 +161,16 @@ internal class TodoAskController(
         val item = data.todoAskItems(listed, clock()).firstOrNull { it.card.todoId == todoId } ?: return
         asked += todoId
         when (answer) {
-            TodoAskAnswer.DONE -> act(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE, null)
-            TodoAskAnswer.SKIP -> act(todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE, null)
+            // 直接叫資料層、不出快訊：卡片上已經有「復原」，同畫面不放第二顆。
+            TodoAskAnswer.DONE -> data.completeTodo(todoId)
+            TodoAskAnswer.SKIP -> data.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)
             TodoAskAnswer.NOT_YET -> {
                 val agreed = runCatching { LocalDate.parse(item.card.ask.notYetDueDate) }.getOrNull()
                 if (agreed != null && agreed.isAfter(item.today)) {
                     changeDue(data, item.card, agreed.toString())
                 } else {
                     val tomorrow = item.today.plusDays(1).atTime(LocalTime.of(9, 0)).atZone(item.zone)
-                    act(todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, tomorrow.toInstant().toEpochMilli())
+                    data.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, tomorrow.toInstant().toEpochMilli())
                 }
             }
         }
@@ -206,7 +203,7 @@ internal class TodoAskController(
         if (busy || !online()) return
         notice = null
         val unsent = data.todoAskItems(listed, clock()).firstOrNull { it.card.todoId == todoId }?.unsentActionId
-        if (unsent != null) cancel(unsent) else act(todoId, TodoActionKind.TODO_ACTION_KIND_ADD, null)
+        if (unsent != null) data.undo(unsent) else data.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_ADD)
         rebuild()
     }
 

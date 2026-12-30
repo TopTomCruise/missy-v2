@@ -125,15 +125,6 @@ internal fun ChatTodoAskCard(ask: TodoAskView, canAct: Boolean, actions: T1Actio
                     .background(MissyColors.sunken).padding(MissySpacing.x16),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
             ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-                ) {
-                    Text("Missy 問你", style = MissyType.label, color = MissyColors.textSecondary)
-                    if (answered != null) {
-                        Text("已回答・${ask.labelOf(answered)}", style = MissyType.label, color = MissyColors.textPrimary)
-                    }
-                }
                 val where = listOf(ask.brandName, ask.dealName).filter { it.isNotBlank() }.joinToString("・")
                 if (where.isNotBlank()) Text(noOrphan(where), style = MissyType.meta, color = MissyColors.textSecondary)
                 Text(
@@ -142,14 +133,22 @@ internal fun ChatTodoAskCard(ask: TodoAskView, canAct: Boolean, actions: T1Actio
                     color = MissyColors.textPrimary,
                 )
                 if (ask.reason.isNotBlank()) Text(noOrphan(ask.reason), style = MissyType.meta, color = MissyColors.textSecondary)
-                if (ask.dueLabel.isNotBlank()) Text(ask.dueLabel, style = MissyType.meta, color = MissyColors.textPrimary)
-                if (ask.sourceChip.isNotBlank()) {
-                    PenChip(
-                        label = ask.sourceChip,
-                        onClick = { actions.openTodoAskSource(ask.todoId) },
-                        modifier = Modifier.testTag("todo-ask-source:${ask.todoId}")
-                            .semantics { contentDescription = "查看來源：${ask.sourceChip}" },
-                    )
+                // 到期與來源同一排讓卡片矮一點；放不下（放大字級）就換行。
+                if (ask.dueLabel.isNotBlank() || ask.sourceChip.isNotBlank()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (ask.dueLabel.isNotBlank()) Text(ask.dueLabel, style = MissyType.meta, color = MissyColors.textPrimary)
+                        if (ask.sourceChip.isNotBlank()) {
+                            PenChip(
+                                label = ask.sourceChip,
+                                onClick = { actions.openTodoAskSource(ask.todoId) },
+                                modifier = Modifier.testTag("todo-ask-source:${ask.todoId}")
+                                    .semantics { contentDescription = "查看來源：${ask.sourceChip}" },
+                            )
+                        }
+                    }
                 }
                 if (answered == null) {
                     FlowRow(

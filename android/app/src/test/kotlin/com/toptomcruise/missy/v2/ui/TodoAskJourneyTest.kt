@@ -20,6 +20,7 @@ import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealStage
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoAsk
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoCloseSource
@@ -147,6 +148,7 @@ class TodoAskJourneyTest {
         listOf("晴禾選品・五店擴點", "寄報價給林經理", "下週一預算送審", "送了", "還沒", "不用送").forEach {
             assertTrue("畫面沒有：$it", count(it) > 0)
         }
+        assertEquals("頭像已經看得出是誰說的", 0, count("Missy 問你"))
     }
 
     @Test
@@ -165,8 +167,11 @@ class TodoAskJourneyTest {
         assertEquals("窗內復原什麼都不該送", 0, api.base.base.sentMutations.size)
 
         click("todo-ask-done:$TODO")
+        settle { exists("todo-ask-undo:$TODO") }
+        assertEquals("同畫面只能有卡片上那一顆復原", 1, count("復原"))
         flush()
         settle { count("階段從「提案／報價」改為「議價」") > 0 }
+        assertEquals(1, count("復原"))
         assertEquals(TodoState.TODO_STATE_DONE, api.todo(TODO).state)
 
         clock.now += 3_600_000L
@@ -207,6 +212,21 @@ class TodoAskJourneyTest {
         // 2026-12-31 09:00（台北）。
         assertEquals(1_798_678_800L, api.todo(TODO).snoozedUntil.seconds)
         assertTrue(homeDue().isEmpty())
+    }
+
+    @Test
+    fun 首頁剛完成就打開對話框_也只有卡片上那一顆復原() {
+        arrive(todo())
+        show()
+        settle { homeDue() == listOf(TODO) }
+        openChat()
+        settle { exists("todo-ask-done:$TODO") }
+        compose.runOnUiThread { presenter.value.closeMissy() }
+        compose.runOnUiThread { presenter.value.todo(TODO, TodoActionKind.TODO_ACTION_KIND_COMPLETE) }
+        settle { count("已完成「寄報價給林經理」") > 0 }
+        openChat()
+        settle { exists("todo-ask-undo:$TODO") }
+        assertEquals(1, count("復原"))
     }
 
     @Test

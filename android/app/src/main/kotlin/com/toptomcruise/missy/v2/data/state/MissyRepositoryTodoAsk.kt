@@ -84,3 +84,7 @@ internal fun MissyRepository.todoAskItems(listedTodos: List<TodoCard>, nowMs: Lo
         )
     }
 }
+
+/** 這一筆還能復原的動作是不是落在提問待辦上：對話框裡由卡片自己給「復原」。 */
+internal fun MissyRepository.isTodoAskAction(clientMutationId: String): Boolean =
+    editor.onlineTodoActionById(clientMutationId)?.let { vault.todo(it.todoId)?.hasAsk() } == true

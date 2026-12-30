@@ -54,6 +54,7 @@ import com.toptomcruise.missy.v2.data.state.DraftUi
 import com.toptomcruise.missy.v2.data.state.DueUi
 import com.toptomcruise.missy.v2.data.state.HomeUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.isTodoAskAction
 import com.toptomcruise.missy.v2.data.state.hasLocalTranscript
 import com.toptomcruise.missy.v2.data.state.readChatDeal
 import com.toptomcruise.missy.v2.data.state.todoChanges
@@ -382,7 +383,7 @@ class T1Presenter(
     override val contactCards: ContactCardActions get() = contactEditor.cards
     private val segmentActions = ProcessingSegmentActions({ this.repository }, { block -> boundScope.launch { block() } }, { rebuild() }, ::notice)
     private val watches = WatchController { this.repository }; override fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = repository.startBrief(itemId, kind, ::noticeWithUndo); override fun retryBrief(clientMutationId: String) = repository.retryBrief(clientMutationId, scope); override fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String, brandName: String) = repository.actOnPendingMail(mailId, kind, brandId, brandName, scope, ::notice); override fun ackGmailExpiryNotice() = repository.ackGmailExpiryNotice(scope); override fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = repository.startImportOpportunity(opportunityId, kind, ::noticeWithUndo); override fun retryImportOpportunity(clientMutationId: String) = repository.retryImportOpportunity(clientMutationId, scope); override fun updateWatch(watchId: String, request: com.toptomcruise.missy.v2.UpdateWatchRequest) { scope.launch { watches.update(watchId, request).onFailure { notice(it.message ?: "更新失敗，請稍後再試") }; rebuild() } }; override fun stopWatch(watchId: String) { scope.launch { watches.stop(watchId).onFailure { notice(it.message ?: "停掉失敗，請稍後再試") }; rebuild() } }; override fun resumeWatch(watchId: String) { scope.launch { watches.resume(watchId).onFailure { notice(it.message ?: "復原失敗，請稍後再試") }; rebuild() } }
-    private val todoAsks = TodoAskController({ this.repository }, { sync.online }, { block -> boundScope.launch { block() } }, { rebuild() }, { todoId, kind, until -> todo(todoId, kind, until); Unit }, ::undo) { clock.nowMs() }
+    private val todoAsks = TodoAskController({ this.repository }, { sync.online }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() }
     /** 票 #495：自我介紹；收音畫面與改內容面板也走它。 */
     private val profile = ChatProfile({ this.repository }, { sync.online }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() }; private val companyInfo = ChatCompanyInfo({ this.repository }, { sync.online }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() }
     private var profileMicPending = false
@@ -2355,7 +2356,7 @@ class T1Presenter(
             notice("先登入才能和 Missy 說話")
             return
         }
-        missyStep = MissyStep.CHAT; todoAsks.refresh()
+        missyStep = MissyStep.CHAT; todoAsks.refresh(); _ui.value.notice?.undo?.clientMutationId?.takeIf(data::isTodoAskAction)?.let(::clearUndoNotice)
         rebuild(); loadAllDeals(); refreshBrandsInBackground(data)
     }
 
