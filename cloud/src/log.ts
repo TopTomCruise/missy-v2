@@ -214,6 +214,16 @@ export function logMailRead(event: MailReadEvent): void {
   writeLog(event);
 }
 
+/** 一直讀不到、超過讀信範圍而放棄的信（票 #602）：只記封數。 */
+export function logMailGiveUp(event: {
+  readonly evt: "mail_give_up";
+  readonly workspaceId: WorkspaceId;
+  readonly inbox: number;
+  readonly sent: number;
+}): void {
+  writeLog(event);
+}
+
 /** 記錄失敗（例如序列化或輸出被攔截）不能影響原本功能；這裡吞掉錯誤、不等待。 */
 function writeLog(event: object): void {
   try {
