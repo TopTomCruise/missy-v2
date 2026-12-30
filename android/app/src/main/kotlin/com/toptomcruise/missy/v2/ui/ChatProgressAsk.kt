@@ -76,7 +76,7 @@ data class ProgressAskView(
 
 private val STAGE_LABEL_BY_NUM = mapOf(
     1 to "潛在",
-    2 to "提案／報價",
+    2 to "提案\u2060／報價",
     3 to "議價",
     4 to "成交",
     5 to "未成交",
