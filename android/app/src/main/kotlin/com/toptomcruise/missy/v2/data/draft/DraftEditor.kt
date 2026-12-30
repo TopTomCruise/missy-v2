@@ -594,6 +594,7 @@ class DraftEditor(
                             if (localDraft) refreshDraftIds += action.draftId
                             clearTodoDraftFor(action)
                             forgetOnline(action)
+                            if (action.reopen && !localDraft) adoptDealTodo(action.todoId)
                         }
                         // 同一個 id 重試仍被拒：到此為止，卡片回到雲端內容（補拉記號留著）。
                         OnlineSendOutcome.FINALIZED -> if (localDraft) refreshDraftIds += action.draftId
@@ -2283,6 +2284,16 @@ class DraftEditor(
     private suspend fun dealTodosOf(todoId: String): Draft {
         val dealId = (vault.todo(todoId) ?: vault.snapshotTodo(todoId))?.dealId.orEmpty()
         return Draft.newBuilder().addAllTodos(api.dealSnapshot(dealId).todosList).build()
+    }
+
+    /** 沒有草稿可補拉的那件按復原後（票 #543）：雲端放回的稍後時間跟那一案拿；拿不到就照手機上的。 */
+    private suspend fun adoptDealTodo(todoId: String) {
+        try {
+            dealTodosOf(todoId).todosList.firstOrNull { it.todoId == todoId }?.let { vault.saveTodo(it) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+        }
     }
 
     /** 上次補拉沒成功（斷線、5xx）：下次開這份草稿時再補一次。 */

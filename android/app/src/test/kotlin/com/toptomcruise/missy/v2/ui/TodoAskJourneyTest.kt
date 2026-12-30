@@ -350,6 +350,21 @@ class TodoAskJourneyTest {
     }
 
     @Test
+    fun 沒有草稿的待辦被收掉再復原_稍後時間跟雲端一樣() {
+        val until = com.google.protobuf.Timestamp.newBuilder().setSeconds(clock.nowMs() / 1000 + 86_400).build()
+        val closed = todo(ask = null).toBuilder().setDraftId("").setState(TodoState.TODO_STATE_DONE).setRevision(3)
+            .setCloseSource(TodoCloseSource.newBuilder().setSuggestionId("missy:draft_new").setQuote("報價昨天寄了"))
+            .build()
+        vault.saveTodo(closed)
+        api.base.todos[TODO] = closed
+        api.restoredSnooze = until
+        repository.todoActionOnline(TODO, TodoActionKind.TODO_ACTION_KIND_ADD)!!
+        flush()
+        assertEquals(until, vault.todo(TODO)!!.snoozedUntil)
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO)!!.state)
+    }
+
+    @Test
     fun 舊版雲端沒有這個端點_對話照常() {
         api.oldCloud = true
         arrive(todo(ask = null))

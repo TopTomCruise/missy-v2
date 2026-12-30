@@ -119,9 +119,12 @@ export function detachTodoAsksForMove(sql: SqlExecutor, draftId: string, newDeal
       newDealId,
     );
   }
+  // Missy 收掉的那件也一樣拿掉提問，只留「收掉前」的時間，復原才不會把舊商機的提問帶回來。
+  const closed = "COALESCE(json_extract(ask_undo_json, '$.kind'), '') = 'missy'";
   sql.exec(
-    `UPDATE todo SET ask_json = NULL, ask_show = 0, ask_undo_json = NULL, revision = revision + 1
-      WHERE ${moved} AND state IN (?, ?)`,
+    `UPDATE todo SET ask_json = NULL, ask_show = 0,
+      ask_undo_json = CASE WHEN ${closed} THEN json_set(ask_undo_json, '$.previous', NULL) END, revision = revision + 1
+      WHERE ${moved} AND (state IN (?, ?) OR ${closed})`,
     draftId,
     newDealId,
     TodoState.ADDED,

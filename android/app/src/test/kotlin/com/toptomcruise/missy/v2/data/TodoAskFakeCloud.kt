@@ -27,6 +27,8 @@ class TodoAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi by 
     var completeResult = "已記下完成，階段從「提案／報價」改為「議價」。"
     var completeNeedsWon = false
     private val before = mutableMapOf<String, TodoCard>()
+    /** 沒有草稿的那件（只在商機快照裡）按復原時，雲端放回去的稍後時間。 */
+    var restoredSnooze: com.google.protobuf.Timestamp? = null
 
     fun todo(todoId: String): TodoCard = cloud.draft!!.todosList.first { it.todoId == todoId }
 
@@ -57,6 +59,12 @@ class TodoAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi by 
 
     override suspend fun sendMutation(mutation: PendingMutation): Receipt {
         if (mutation.route != MutationRoute.TODO_ACTION) return base.sendMutation(mutation)
+        restoredSnooze?.let { until ->
+            val todo = base.todos.getValue(mutation.entityId)
+            base.todos[todo.todoId] = todo.toBuilder().setState(TodoState.TODO_STATE_ADDED).clearCloseSource()
+                .setSnoozedUntil(until).setRevision(todo.revision + 1).build()
+            return Receipt.newBuilder().setStatus(ReceiptStatus.RECEIPT_STATUS_APPLIED).setRevision(todo.revision + 1).build()
+        }
         val previous = todo(mutation.entityId)
         val action = TodoAction.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
         val receipt = base.sendMutation(mutation)

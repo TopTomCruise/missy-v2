@@ -45,6 +45,26 @@ const WON_QUESTION = "要標成成交嗎？我還沒幫你改。";
 const taipeiDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" });
 const dayOf = (ms: number): string => taipeiDay.format(ms);
 
+/**
+ * Missy 依會議收掉那件之前的樣子：復原＝整件回到這裡。只放時間與旗標，不放原句。
+ * 文字、日期、歸屬不存：收掉之後他自己改的就留著。
+ */
+interface MissyUndo {
+  readonly kind: "missy";
+  readonly show: number;
+  readonly snoozedUntil: string | null;
+  /** 收掉前那一筆復原資料（例如「還沒」改期），放回去後照樣能復原。 */
+  readonly previous: string | null;
+  /** 收掉後他又移除時寫下的「不再提」，復原時一起拿掉。 */
+  readonly removedKeys?: readonly string[];
+}
+
+const missyUndoOf = (row: unknown): MissyUndo | null => {
+  const json = maybeText(row, "ask_undo_json");
+  const undo = json === null ? null : (parseJson(json) as unknown as Undo);
+  return undo?.kind === "missy" ? undo : null;
+};
+
 /** 上一個回答改了什麼；按「復原」（ADD）時照這份退回。 */
 type Undo =
   | {
@@ -56,7 +76,7 @@ type Undo =
     }
   | { readonly kind: "remove"; readonly keys: readonly string[]; readonly show: number }
   | { readonly kind: "snooze"; readonly show: number }
-  | { readonly kind: "missy"; readonly show: number }
+  | MissyUndo
   | {
       readonly kind: "due";
       readonly show: number;
@@ -293,8 +313,16 @@ const saveUndo = (sql: SqlExecutor, todoId: string, undo: Undo | null): void => 
 /** 期限要改之前呼叫：記下原本的日期，改完後等到那天才再出現。 */
 export function todoAskDueChanging(sql: SqlExecutor, todoId: string): void {
   const row = rowOf(sql, todoId);
-  const ask = row === undefined ? null : readAsk(row);
-  if (row === undefined || ask === null) return;
+  if (row === undefined) return;
+  const ask = readAsk(row);
+  const closed = missyUndoOf(row);
+  if (closed !== null) {
+    // 收掉後才改的日期：復原後照新日期等，舊的「還沒」不能再把它蓋回去。
+    saveUndo(sql, todoId, { ...closed, show: SHOW_WHEN_DUE, previous: null });
+    if (ask !== null) writeAsk(sql, todoId, { ...ask, resultText: "", needsWonConfirm: false, touched: true });
+    return;
+  }
+  if (ask === null) return;
   saveUndo(sql, todoId, {
     kind: "due",
     show: num(row, "ask_show"),
@@ -325,6 +353,8 @@ export function todoAskReplied(sql: SqlExecutor, todoId: string, dueDate: string
  * 不管從對話框、首頁還是商機頁按，結果都一樣。
  */
 export function todoAskAfterAction(sql: SqlExecutor, before: unknown, kind: TodoActionKind, nowMs: number): void {
+  const closed = missyUndoOf(before);
+  if (closed !== null) return afterMissyClosed(sql, before, kind, closed, nowMs);
   const stored = readAsk(before);
   if (stored === null) return;
   const { deferredUntil: _, ...previous } = stored; // 任何新的回答都蓋掉上一次的「還沒」
@@ -386,7 +416,8 @@ const latestStageSeq = (sql: SqlExecutor, dealId: string): number | null => {
   return latest === undefined ? null : num(latest, "seq");
 };
 
-function removeAsk(sql: SqlExecutor, todoId: string, ask: StoredAsk, show: number, nowIso: string): void {
+/** 移除＝同一件事不再提；回傳寫了哪幾筆，復原時拿掉。 */
+function suppressRemoved(sql: SqlExecutor, todoId: string, ask: StoredAsk, nowIso: string): string[] {
   const deal = sql.exec("SELECT brand_id FROM deal WHERE deal_id = ?", ask.dealId).toArray()[0];
   const keys = [`projection:todo:${todoId}`];
   if (deal !== undefined) {
@@ -398,6 +429,11 @@ function removeAsk(sql: SqlExecutor, todoId: string, ask: StoredAsk, show: numbe
       keys.push(key);
     }
   }
+  return keys;
+}
+
+function removeAsk(sql: SqlExecutor, todoId: string, ask: StoredAsk, show: number, nowIso: string): void {
+  const keys = suppressRemoved(sql, todoId, ask, nowIso);
   saveUndo(sql, todoId, { kind: "remove", keys, show });
   writeAsk(sql, todoId, { ...ask, resultText: "好，以後不再拿出這件事。", needsWonConfirm: false });
 }
@@ -408,7 +444,7 @@ function revertAsk(sql: SqlExecutor, todoId: string, ask: StoredAsk, undoJson: s
     return;
   }
   const undo = parseJson(undoJson) as unknown as Undo;
-  let resultText = undo.kind === "missy" ? "" : "已復原。"; // Missy 收掉的復原後回到原來的題目
+  let resultText = "已復原。";
   if (undo.kind === "complete") {
     if (undo.progressSeq !== null) undoAskedProgressDone(sql, ask.dealId, ask.itemId, undo.progressSeq, nowIso);
     if (undo.stageSeq !== null) {
@@ -439,6 +475,25 @@ function revertAsk(sql: SqlExecutor, todoId: string, ask: StoredAsk, undoJson: s
   writeAsk(sql, todoId, { ...ask, resultText, needsWonConfirm: false });
 }
 
+/** Missy 收掉的那件：只有「復原」把它放回收掉前；期間的其他動作不蓋掉那包資料。 */
+function afterMissyClosed(sql: SqlExecutor, before: unknown, kind: TodoActionKind, closed: MissyUndo, nowMs: number): void {
+  const todoId = text(before, "todo_id");
+  const ask = readAsk(before);
+  if (kind === TodoActionKind.REMOVE && ask !== null) {
+    saveUndo(sql, todoId, { ...closed, removedKeys: suppressRemoved(sql, todoId, ask, new Date(nowMs).toISOString()) });
+  }
+  if (kind !== TodoActionKind.ADD) return;
+  for (const key of closed.removedKeys ?? []) sql.exec("DELETE FROM suppression WHERE question_key = ?", key);
+  sql.exec(
+    "UPDATE todo SET snoozed_until = ?, ask_show = ?, ask_undo_json = ? WHERE todo_id = ?",
+    closed.snoozedUntil,
+    ask === null ? 0 : closed.show,
+    closed.previous,
+    todoId,
+  );
+  if (ask !== null) writeAsk(sql, todoId, { ...ask, touched: true });
+}
+
 /** Missy 在這場找到「已經做完」的原句：附依據完成，不推階段（交給既有的階段判斷）。 */
 export function completeTodoByMissy(
   sql: SqlExecutor,
@@ -452,8 +507,13 @@ export function completeTodoByMissy(
     quote: [...input.quote].slice(0, 60).join(""),
     closedAt: timestampFromDate(new Date(input.nowMs)),
   });
-  // 提問留在原地、只是收起來：按「復原」要能重新回答。
-  const undo: Undo | null = maybeText(row, "ask_json") === null ? null : { kind: "missy", show: num(row, "ask_show") };
+  // 提問留在原地、只是收起來。
+  const undo: MissyUndo = {
+    kind: "missy",
+    show: num(row, "ask_show"),
+    snoozedUntil: maybeText(row, "snoozed_until"),
+    previous: maybeText(row, "ask_undo_json"),
+  };
   sql.exec(
     "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = ?, done_ms = ?, ask_show = 0, revision = revision + 1 WHERE todo_id = ?",
     TodoState.DONE,

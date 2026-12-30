@@ -3,6 +3,7 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { create, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { AssignDraftSchema, DealStage, DraftAssignmentTarget } from "../../contract/gen/ts/missy/v2/deal_pb.js";
@@ -22,7 +23,7 @@ import { createFakeProviders, setProviderOverride } from "../src/providers";
 import { estimateTextTokens } from "../src/draftProtocol";
 import { mintTraceId, WorkspaceId } from "../src/ids";
 import { buildTodoAskDecisionUser, TODO_ASK_DECISION_SYSTEM, type TodoAskDecisionInput, type TodoAskDecisionOutput } from "../src/todoAskPrompt";
-import { purgeExpiredTodoAskQuotes } from "../src/todoAsk";
+import { askedTodos, purgeExpiredTodoAskQuotes, suppressedAskTopics } from "../src/todoAsk";
 import { loadTodoAskEvalContext, type TodoAskEvalContext } from "../src/todoAskContext";
 import { evaluateDraftTodoAsk, tryAutoEvaluateDraftInDo, type TodoAskRouteDeps } from "../src/todoAskRoute";
 import { call, makeApp, pullTranscription, runWorkspaceAlarm, tokenFor, uniqueWorkspace, uploadSegments, type TestApp } from "./support";
@@ -158,6 +159,15 @@ const progressDone = (workspace: string, deal: string): Promise<boolean> =>
   inDb(workspace, (sql) =>
     dealProgress(sql, idOf(deal)).entries.some((entry) => entry.itemId === "proposal_and_quote_sent" && entry.done),
   );
+
+/** 使用者自己建的那件：沒有提問、不屬於任何草稿。 */
+const insertMine = (workspace: string) => inDb(workspace, (sql) => {
+  sql.exec(
+    `INSERT INTO todo (todo_id, draft_id, text, due_state, due_source, state, accepts_input, quick_replies_json, revision, deal_id)
+     VALUES ('todo_mine', '', '寄報價', 1, 1, ?, 0, '[]', 1, 'deal_main')`,
+    TodoState.ADDED,
+  );
+});
 
 const only = (cards: TodoCard[]): TodoCard => {
   expect(cards).toHaveLength(1);
@@ -809,14 +819,6 @@ describe("審查重現：人工內容、刪除、回覆與上限（票 #543）",
       token, json: { mutation: { workspaceId: workspace, clientMutationId: `m_${path}_${recording}`, entityId: recording },
         ...(path === "draft-deletion" ? { scope: "DRAFT_DELETION_SCOPE_DRAFT_ONLY" } : {}) },
     });
-  const insertMine = (workspace: string) => inDb(workspace, (sql) => {
-    sql.exec(
-      `INSERT INTO todo (todo_id, draft_id, text, due_state, due_source, state, accepts_input, quick_replies_json, revision, deal_id)
-       VALUES ('todo_mine', '', '寄報價', 1, 1, ?, 0, '[]', 1, 'deal_main')`,
-      TodoState.ADDED,
-    );
-  });
-
   it("一般刪草稿：留下的提問待辦不再指向那場", async () => {
     const { token, workspace } = await workspaceWithDeals(["擴點"]);
     const { app } = harness(() => askFor("擴點"));
@@ -873,5 +875,237 @@ describe("審查重現：人工內容、刪除、回覆與上限（票 #543）",
     const next = only(await asks(app, token));
     expect(next.ask?.awaitingTurn).toBe(false);
     expect(next.ask?.surfacedDate).toBe("2026-12-30");
+  });
+});
+
+/** 一場會開出提問，下一場 Missy 依原句把那件收掉。 */
+async function closableByMissy(seed?: (workspace: string) => Promise<string>) {
+  const { workspace } = await workspaceWithDeals(["擴點", "甲"]);
+  // 屬性測試會把時鐘撥過好幾天。
+  const token = await tokenFor(workspace, undefined, 30 * 24 * 60 * 60);
+  let id = "";
+  const h = harness(({ deal }) => {
+    if (id !== "") return { ask: false, reasonCode: "already_covered", completeTodoId: id, sourceExcerpt: "下週三再對欄位" };
+    return seed === undefined && deal.dealName === "擴點"
+      ? askFor("擴點")
+      : { ask: false, reasonCode: "no_stage_blocker", completeTodoId: "", sourceExcerpt: "" };
+  });
+  const draftId = await meeting(h.app, token, "rec_1", "擴點");
+  const todoId = seed === undefined ? only(await asks(h.app, token)).todoId : await seed(workspace);
+  const card = async (): Promise<{ todoId: string; revision: bigint }> => ({
+    todoId,
+    revision: BigInt(Number((await row())["revision"])),
+  });
+  const row = (): Promise<Record<string, unknown>> =>
+    inDb(workspace, (sql) => sql.exec("SELECT * FROM todo WHERE todo_id = ?", todoId).one() as Record<string, unknown>);
+  const press = async (kind: TodoActionKind, extra: Parameters<typeof act>[5] = {}) =>
+    act(h.app, token, workspace, await card(), kind, extra);
+  const missyCompletes = async (): Promise<void> => {
+    id = todoId;
+    await meeting(h.app, token, "rec_2", "擴點");
+    expect((await row())["state"]).toBe(TodoState.DONE);
+  };
+  return { ...h, token, workspace, draftId, todoId, card, row, press, missyCompletes };
+}
+
+const seedPlain = async (workspace: string): Promise<string> => {
+  await insertMine(workspace);
+  return "todo_mine";
+};
+
+/** 除了版號與「使用者碰過」的內部記號，整件都要比得回去。 */
+const comparable = (row: Record<string, unknown>): Record<string, unknown> => {
+  const { revision: _, ask_json: askJson, ...rest } = row;
+  const { touched: __, ...ask } = typeof askJson === "string" ? (JSON.parse(askJson) as Record<string, unknown>) : {};
+  return { ...rest, ask };
+};
+
+describe("復原 Missy 自動完成＝回到完成前一刻（票 #543）", () => {
+  it("改期後被自動完成，復原應保留原來的回答", async () => {
+    const t = await closableByMissy();
+    await t.press(TodoActionKind.REPLY, { dueDate: "2027-01-05" });
+    expect(only(await asks(t.app, t.token)).ask?.resultText).toBe("好，1月5日再拿出來。");
+    await t.missyCompletes();
+    expect(await t.press(TodoActionKind.ADD)).toBe("RECEIPT_STATUS_APPLIED");
+    expect(only(await asks(t.app, t.token)).ask?.resultText).toBe("好，1月5日再拿出來。");
+    // 原本「還沒」的復原還在：再按一次就回到改期前。
+    expect(await t.press(TodoActionKind.ADD)).toBe("RECEIPT_STATUS_APPLIED");
+    expect((await t.row())["due_date"]).toBeNull();
+  });
+
+  it("稍後再自動完成，復原仍要等到明天，沒有提問的一般待辦也一樣", async () => {
+    for (const seed of [undefined, seedPlain]) {
+      const t = await closableByMissy(seed);
+      await t.press(TodoActionKind.SNOOZE, { snoozeUntil: MONDAY + DAY });
+      const before = comparable(await t.row());
+      await t.missyCompletes();
+      expect(await t.press(TodoActionKind.ADD)).toBe("RECEIPT_STATUS_APPLIED");
+      expect(comparable(await t.row())).toEqual(before);
+      // 今天已經問過、也還在稍後：不會因為復原又馬上被問。
+      expect(await inDb(t.workspace, (sql) => askedTodos(sql, MONDAY))).toEqual([]);
+    }
+  });
+
+  it("任意順序的還沒、改期、稍後、完成之後被自動完成，復原整件相同", async () => {
+    type Step =
+      | { readonly kind: "due"; readonly day: number }
+      | { readonly kind: "snooze"; readonly days: number }
+      | { readonly kind: "completeThenUndo" }
+      | { readonly kind: "nextDay" };
+    const step: fc.Arbitrary<Step> = fc.oneof(
+      fc.record({ kind: fc.constant("due" as const), day: fc.integer({ min: 1, max: 20 }) }),
+      fc.record({ kind: fc.constant("snooze" as const), days: fc.integer({ min: 1, max: 3 }) }),
+      fc.constant({ kind: "completeThenUndo" as const }),
+      fc.constant({ kind: "nextDay" as const }),
+    );
+    await fc.assert(
+      fc.asyncProperty(fc.boolean(), fc.array(step, { maxLength: 5 }), async (plain, steps) => {
+        const t = await closableByMissy(plain ? seedPlain : undefined);
+        for (const s of steps) {
+          if (s.kind === "nextDay") t.clock.now += DAY;
+          else if (s.kind === "due") await t.press(TodoActionKind.REPLY, { dueDate: `2027-01-${String(s.day).padStart(2, "0")}` });
+          else if (s.kind === "snooze") await t.press(TodoActionKind.SNOOZE, { snoozeUntil: t.clock.now + s.days * DAY });
+          else {
+            await t.press(TodoActionKind.COMPLETE);
+            await t.press(TodoActionKind.ADD);
+          }
+        }
+        const before = comparable(await t.row());
+        await t.missyCompletes();
+        expect(await t.press(TodoActionKind.ADD)).toBe("RECEIPT_STATUS_APPLIED");
+        expect(comparable(await t.row())).toEqual(before);
+      }),
+      { numRuns: 25 },
+    );
+  }, 60_000);
+
+  it("完成後自己改的文字與期限留著，改歸商機後不把舊提問帶回去", async () => {
+    const t = await closableByMissy();
+    await t.press(TodoActionKind.SNOOZE, { snoozeUntil: MONDAY + DAY });
+    await t.missyCompletes();
+    const send = async (path: string, json: unknown) =>
+      (await call<{ status?: string; receipt?: { status: string } }>(t.app, "POST", path, { token: t.token, json })).body;
+    const mutationFor = async (id: string) => ({
+      workspaceId: t.workspace,
+      clientMutationId: id,
+      entityId: t.todoId,
+      baseRevision: String((await t.card()).revision),
+    });
+    await send(`/v1/todos/${t.todoId}/actions`, {
+      mutation: await mutationFor("m_text"),
+      kind: "TODO_ACTION_KIND_UPDATE_TEXT",
+      text: "我改過的報價",
+    });
+    await send(`/v1/todos/${t.todoId}/actions`, {
+      mutation: await mutationFor("m_date"),
+      kind: "TODO_ACTION_KIND_REPLY",
+      replyText: "2027-01-08",
+    });
+    const edited = await t.row();
+    expect(edited["due_date"]).toBe("2027-01-08");
+    await send(`/v1/drafts/${t.draftId}/assignments`, {
+      mutation: { workspaceId: t.workspace, clientMutationId: "m_move", entityId: t.draftId, baseRevision: "1" },
+      target: "DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL",
+      dealId: "deal_a",
+    });
+    expect(await t.press(TodoActionKind.ADD)).toBe("RECEIPT_STATUS_APPLIED");
+    expect(await t.row()).toMatchObject({
+      state: TodoState.ADDED,
+      text: "我改過的報價",
+      due_date: "2027-01-08",
+      deal_id: "deal_a",
+      ask_json: null,
+      ask_show: 0,
+      snoozed_until: expect.stringContaining("2026-12-30"),
+    });
+  });
+
+  it("收掉後改歸商機再復原：稍後照舊，但不再是等名額的提問", async () => {
+    const t = await closableByMissy();
+    await t.press(TodoActionKind.SNOOZE, { snoozeUntil: MONDAY + DAY });
+    await t.missyCompletes();
+    await call(t.app, "POST", `/v1/drafts/${t.draftId}/assignments`, {
+      token: t.token,
+      json: {
+        mutation: { workspaceId: t.workspace, clientMutationId: "m_move", entityId: t.draftId, baseRevision: "1" },
+        target: "DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL",
+        dealId: "deal_a",
+      },
+    });
+    await t.press(TodoActionKind.ADD);
+    expect(await t.row()).toMatchObject({ ask_json: null, ask_show: 0, snoozed_until: expect.stringContaining("2026-12-30") });
+  });
+
+  it("「還沒」改期後被收掉、又改了日期：復原後再按一次也不蓋掉新日期", async () => {
+    const t = await closableByMissy();
+    await t.press(TodoActionKind.REPLY, { dueDate: "2027-01-05" });
+    await t.missyCompletes();
+    await call(t.app, "POST", `/v1/todos/${t.todoId}/actions`, {
+      token: t.token,
+      json: {
+        mutation: {
+          workspaceId: t.workspace,
+          clientMutationId: "m_date",
+          entityId: t.todoId,
+          baseRevision: String((await t.card()).revision),
+        },
+        kind: "TODO_ACTION_KIND_REPLY",
+        replyText: "2027-01-08",
+      },
+    });
+    await t.press(TodoActionKind.ADD);
+    await t.press(TodoActionKind.ADD);
+    expect((await t.row())["due_date"]).toBe("2027-01-08");
+  });
+
+  it("同一筆復原重送、或拿舊版號再按，結果都一樣", async () => {
+    const t = await closableByMissy();
+    await t.press(TodoActionKind.SNOOZE, { snoozeUntil: MONDAY + DAY });
+    await t.missyCompletes();
+    const json = {
+      mutation: {
+        workspaceId: t.workspace,
+        clientMutationId: "m_undo",
+        entityId: t.todoId,
+        baseRevision: String((await t.card()).revision),
+      },
+      kind: "TODO_ACTION_KIND_ADD",
+    };
+    const post = async (body: unknown) =>
+      (await call<{ status: string }>(t.app, "POST", `/v1/todos/${t.todoId}/actions`, { token: t.token, json: body })).body;
+    const first = await post(json);
+    const restored = await t.row();
+    expect(await post(json)).toEqual(first);
+    expect((await post({ ...json, mutation: { ...json.mutation, clientMutationId: "m_again" } })).status).toBe(
+      "RECEIPT_STATUS_CONFLICT",
+    );
+    expect(await t.row()).toEqual(restored);
+  });
+
+  it("收掉之後又移除，復原仍回到完成前，之後同一件事還能再拿出來", async () => {
+    const t = await closableByMissy();
+    await t.press(TodoActionKind.SNOOZE, { snoozeUntil: MONDAY + DAY });
+    const before = comparable(await t.row());
+    await t.missyCompletes();
+    await t.press(TodoActionKind.REMOVE);
+    expect(await inDb(t.workspace, (sql) => suppressedAskTopics(sql, "deal_main"))).toHaveLength(1);
+    expect(await t.press(TodoActionKind.ADD)).toBe("RECEIPT_STATUS_APPLIED");
+    expect(comparable(await t.row())).toEqual(before);
+    expect(await inDb(t.workspace, (sql) => suppressedAskTopics(sql, "deal_main"))).toHaveLength(0);
+  });
+
+  it("私人刪除提供完成依據的那場，復原資料與回執都不留原句", async () => {
+    for (const seed of [undefined, seedPlain]) {
+      const t = await closableByMissy(seed);
+      await t.press(TodoActionKind.SNOOZE, { snoozeUntil: MONDAY + DAY });
+      await t.missyCompletes();
+      const res = await call(t.app, "POST", "/v1/recordings/rec_2/private-deletion", {
+        token: t.token,
+        json: { mutation: { workspaceId: t.workspace, clientMutationId: "m_del", entityId: "rec_2" } },
+      });
+      expect(res.status).toBe(200);
+      const left = await inDb(t.workspace, (sql) => JSON.stringify(sql.exec("SELECT * FROM todo").toArray()));
+      expect(left).not.toContain("下週三再對欄位");
+    }
   });
 });
