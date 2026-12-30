@@ -123,4 +123,68 @@ public interface CompanyInfoItemOrBuilder extends
    */
   com.google.protobuf.ByteString
       getUpdatedAtBytes();
+
+  /**
+   * <pre>
+   * 只有待確認的才有（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.CompanyInfoChoice> 
+      getReviewChoicesList();
+  /**
+   * <pre>
+   * 只有待確認的才有（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+   */
+  com.toptomcruise.missy.v2.CompanyInfoChoice getReviewChoices(int index);
+  /**
+   * <pre>
+   * 只有待確認的才有（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+   */
+  int getReviewChoicesCount();
+  /**
+   * <pre>
+   * 只有待確認的才有（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder> 
+      getReviewChoicesOrBuilderList();
+  /**
+   * <pre>
+   * 只有待確認的才有（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+   */
+  com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder getReviewChoicesOrBuilder(
+      int index);
+
+  /**
+   * <pre>
+   * ISO-8601；只有「最近刪除」的才有（#526）
+   * </pre>
+   *
+   * <code>string deleted_at = 10 [json_name = "deletedAt"];</code>
+   * @return The deletedAt.
+   */
+  java.lang.String getDeletedAt();
+  /**
+   * <pre>
+   * ISO-8601；只有「最近刪除」的才有（#526）
+   * </pre>
+   *
+   * <code>string deleted_at = 10 [json_name = "deletedAt"];</code>
+   * @return The bytes for deletedAt.
+   */
+  com.google.protobuf.ByteString
+      getDeletedAtBytes();
 }

@@ -212,6 +212,130 @@ public object CompanyInfoItemKt {
     public fun clearUpdatedAt() {
       _builder.clearUpdatedAt()
     }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class ReviewChoicesProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 只有待確認的才有（#526）
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];`
+     */
+     public val reviewChoices: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoChoice, ReviewChoicesProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.reviewChoicesList
+      )
+    /**
+     * ```
+     * 只有待確認的才有（#526）
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];`
+     * @param value The reviewChoices to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addReviewChoices")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoChoice, ReviewChoicesProxy>.add(value: com.toptomcruise.missy.v2.CompanyInfoChoice) {
+      _builder.addReviewChoices(value)
+    }
+    /**
+     * ```
+     * 只有待確認的才有（#526）
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];`
+     * @param value The reviewChoices to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignReviewChoices")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoChoice, ReviewChoicesProxy>.plusAssign(value: com.toptomcruise.missy.v2.CompanyInfoChoice) {
+      add(value)
+    }
+    /**
+     * ```
+     * 只有待確認的才有（#526）
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];`
+     * @param values The reviewChoices to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllReviewChoices")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoChoice, ReviewChoicesProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.CompanyInfoChoice>) {
+      _builder.addAllReviewChoices(values)
+    }
+    /**
+     * ```
+     * 只有待確認的才有（#526）
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];`
+     * @param values The reviewChoices to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllReviewChoices")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoChoice, ReviewChoicesProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.CompanyInfoChoice>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 只有待確認的才有（#526）
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];`
+     * @param index The index to set the value at.
+     * @param value The reviewChoices to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setReviewChoices")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoChoice, ReviewChoicesProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.CompanyInfoChoice) {
+      _builder.setReviewChoices(index, value)
+    }
+    /**
+     * ```
+     * 只有待確認的才有（#526）
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearReviewChoices")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoChoice, ReviewChoicesProxy>.clear() {
+      _builder.clearReviewChoices()
+    }
+
+    /**
+     * ```
+     * ISO-8601；只有「最近刪除」的才有（#526）
+     * ```
+     *
+     * `string deleted_at = 10 [json_name = "deletedAt"];`
+     */
+    public var deletedAt: kotlin.String
+      @kotlin.jvm.JvmName("getDeletedAt")
+        get() = _builder.deletedAt
+      @kotlin.jvm.JvmName("setDeletedAt")
+        set(value) {
+        _builder.deletedAt = value
+      }
+    /**
+     * ```
+     * ISO-8601；只有「最近刪除」的才有（#526）
+     * ```
+     *
+     * `string deleted_at = 10 [json_name = "deletedAt"];`
+     */
+    public fun clearDeletedAt() {
+      _builder.clearDeletedAt()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

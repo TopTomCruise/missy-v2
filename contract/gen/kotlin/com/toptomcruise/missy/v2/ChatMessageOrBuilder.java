@@ -40,4 +40,45 @@ public interface ChatMessageOrBuilder extends
    */
   com.google.protobuf.ByteString
       getTextBytes();
+
+  /**
+   * <pre>
+   * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+   * </pre>
+   *
+   * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+   * @return A list containing the companyInfoIds.
+   */
+  java.util.List<java.lang.String>
+      getCompanyInfoIdsList();
+  /**
+   * <pre>
+   * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+   * </pre>
+   *
+   * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+   * @return The count of companyInfoIds.
+   */
+  int getCompanyInfoIdsCount();
+  /**
+   * <pre>
+   * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+   * </pre>
+   *
+   * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+   * @param index The index of the element to return.
+   * @return The companyInfoIds at the given index.
+   */
+  java.lang.String getCompanyInfoIds(int index);
+  /**
+   * <pre>
+   * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+   * </pre>
+   *
+   * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+   * @param index The index of the value to return.
+   * @return The bytes of the companyInfoIds at the given index.
+   */
+  com.google.protobuf.ByteString
+      getCompanyInfoIdsBytes(int index);
 }

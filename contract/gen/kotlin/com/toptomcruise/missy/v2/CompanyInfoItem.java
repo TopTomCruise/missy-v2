@@ -33,6 +33,8 @@ private static final long serialVersionUID = 0L;
     content_ = "";
     state_ = 0;
     updatedAt_ = "";
+    reviewChoices_ = java.util.Collections.emptyList();
+    deletedAt_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -299,6 +301,114 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int REVIEW_CHOICES_FIELD_NUMBER = 9;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.CompanyInfoChoice> reviewChoices_;
+  /**
+   * <pre>
+   * 只有待確認的才有（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.CompanyInfoChoice> getReviewChoicesList() {
+    return reviewChoices_;
+  }
+  /**
+   * <pre>
+   * 只有待確認的才有（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder> 
+      getReviewChoicesOrBuilderList() {
+    return reviewChoices_;
+  }
+  /**
+   * <pre>
+   * 只有待確認的才有（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+   */
+  @java.lang.Override
+  public int getReviewChoicesCount() {
+    return reviewChoices_.size();
+  }
+  /**
+   * <pre>
+   * 只有待確認的才有（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.CompanyInfoChoice getReviewChoices(int index) {
+    return reviewChoices_.get(index);
+  }
+  /**
+   * <pre>
+   * 只有待確認的才有（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder getReviewChoicesOrBuilder(
+      int index) {
+    return reviewChoices_.get(index);
+  }
+
+  public static final int DELETED_AT_FIELD_NUMBER = 10;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object deletedAt_ = "";
+  /**
+   * <pre>
+   * ISO-8601；只有「最近刪除」的才有（#526）
+   * </pre>
+   *
+   * <code>string deleted_at = 10 [json_name = "deletedAt"];</code>
+   * @return The deletedAt.
+   */
+  @java.lang.Override
+  public java.lang.String getDeletedAt() {
+    java.lang.Object ref = deletedAt_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      deletedAt_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * ISO-8601；只有「最近刪除」的才有（#526）
+   * </pre>
+   *
+   * <code>string deleted_at = 10 [json_name = "deletedAt"];</code>
+   * @return The bytes for deletedAt.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getDeletedAtBytes() {
+    java.lang.Object ref = deletedAt_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      deletedAt_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -337,6 +447,12 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(updatedAt_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 8, updatedAt_);
     }
+    for (int i = 0; i < reviewChoices_.size(); i++) {
+      output.writeMessage(9, reviewChoices_.get(i));
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(deletedAt_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 10, deletedAt_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -374,6 +490,13 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(updatedAt_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(8, updatedAt_);
     }
+    for (int i = 0; i < reviewChoices_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(9, reviewChoices_.get(i));
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(deletedAt_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(10, deletedAt_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -407,6 +530,10 @@ private static final long serialVersionUID = 0L;
         != other.getRevision()) return false;
     if (!getUpdatedAt()
         .equals(other.getUpdatedAt())) return false;
+    if (!getReviewChoicesList()
+        .equals(other.getReviewChoicesList())) return false;
+    if (!getDeletedAt()
+        .equals(other.getDeletedAt())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -438,6 +565,12 @@ private static final long serialVersionUID = 0L;
         getRevision());
     hash = (37 * hash) + UPDATED_AT_FIELD_NUMBER;
     hash = (53 * hash) + getUpdatedAt().hashCode();
+    if (getReviewChoicesCount() > 0) {
+      hash = (37 * hash) + REVIEW_CHOICES_FIELD_NUMBER;
+      hash = (53 * hash) + getReviewChoicesList().hashCode();
+    }
+    hash = (37 * hash) + DELETED_AT_FIELD_NUMBER;
+    hash = (53 * hash) + getDeletedAt().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -569,6 +702,7 @@ private static final long serialVersionUID = 0L;
       if (com.google.protobuf.GeneratedMessage
               .alwaysUseFieldBuilders) {
         internalGetSourceFieldBuilder();
+        internalGetReviewChoicesFieldBuilder();
       }
     }
     @java.lang.Override
@@ -587,6 +721,14 @@ private static final long serialVersionUID = 0L;
       edited_ = false;
       revision_ = 0L;
       updatedAt_ = "";
+      if (reviewChoicesBuilder_ == null) {
+        reviewChoices_ = java.util.Collections.emptyList();
+      } else {
+        reviewChoices_ = null;
+        reviewChoicesBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000100);
+      deletedAt_ = "";
       return this;
     }
 
@@ -613,9 +755,22 @@ private static final long serialVersionUID = 0L;
     @java.lang.Override
     public com.toptomcruise.missy.v2.CompanyInfoItem buildPartial() {
       com.toptomcruise.missy.v2.CompanyInfoItem result = new com.toptomcruise.missy.v2.CompanyInfoItem(this);
+      buildPartialRepeatedFields(result);
       if (bitField0_ != 0) { buildPartial0(result); }
       onBuilt();
       return result;
+    }
+
+    private void buildPartialRepeatedFields(com.toptomcruise.missy.v2.CompanyInfoItem result) {
+      if (reviewChoicesBuilder_ == null) {
+        if (((bitField0_ & 0x00000100) != 0)) {
+          reviewChoices_ = java.util.Collections.unmodifiableList(reviewChoices_);
+          bitField0_ = (bitField0_ & ~0x00000100);
+        }
+        result.reviewChoices_ = reviewChoices_;
+      } else {
+        result.reviewChoices_ = reviewChoicesBuilder_.build();
+      }
     }
 
     private void buildPartial0(com.toptomcruise.missy.v2.CompanyInfoItem result) {
@@ -647,6 +802,9 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000080) != 0)) {
         result.updatedAt_ = updatedAt_;
+      }
+      if (((from_bitField0_ & 0x00000200) != 0)) {
+        result.deletedAt_ = deletedAt_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -693,6 +851,37 @@ private static final long serialVersionUID = 0L;
       if (!other.getUpdatedAt().isEmpty()) {
         updatedAt_ = other.updatedAt_;
         bitField0_ |= 0x00000080;
+        onChanged();
+      }
+      if (reviewChoicesBuilder_ == null) {
+        if (!other.reviewChoices_.isEmpty()) {
+          if (reviewChoices_.isEmpty()) {
+            reviewChoices_ = other.reviewChoices_;
+            bitField0_ = (bitField0_ & ~0x00000100);
+          } else {
+            ensureReviewChoicesIsMutable();
+            reviewChoices_.addAll(other.reviewChoices_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.reviewChoices_.isEmpty()) {
+          if (reviewChoicesBuilder_.isEmpty()) {
+            reviewChoicesBuilder_.dispose();
+            reviewChoicesBuilder_ = null;
+            reviewChoices_ = other.reviewChoices_;
+            bitField0_ = (bitField0_ & ~0x00000100);
+            reviewChoicesBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetReviewChoicesFieldBuilder() : null;
+          } else {
+            reviewChoicesBuilder_.addAllMessages(other.reviewChoices_);
+          }
+        }
+      }
+      if (!other.getDeletedAt().isEmpty()) {
+        deletedAt_ = other.deletedAt_;
+        bitField0_ |= 0x00000200;
         onChanged();
       }
       this.mergeUnknownFields(other.getUnknownFields());
@@ -763,6 +952,24 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000080;
               break;
             } // case 66
+            case 74: {
+              com.toptomcruise.missy.v2.CompanyInfoChoice m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.CompanyInfoChoice.parser(),
+                      extensionRegistry);
+              if (reviewChoicesBuilder_ == null) {
+                ensureReviewChoicesIsMutable();
+                reviewChoices_.add(m);
+              } else {
+                reviewChoicesBuilder_.addMessage(m);
+              }
+              break;
+            } // case 74
+            case 82: {
+              deletedAt_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000200;
+              break;
+            } // case 82
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1372,6 +1579,410 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       updatedAt_ = value;
       bitField0_ |= 0x00000080;
+      onChanged();
+      return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.CompanyInfoChoice> reviewChoices_ =
+      java.util.Collections.emptyList();
+    private void ensureReviewChoicesIsMutable() {
+      if (!((bitField0_ & 0x00000100) != 0)) {
+        reviewChoices_ = new java.util.ArrayList<com.toptomcruise.missy.v2.CompanyInfoChoice>(reviewChoices_);
+        bitField0_ |= 0x00000100;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.CompanyInfoChoice, com.toptomcruise.missy.v2.CompanyInfoChoice.Builder, com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder> reviewChoicesBuilder_;
+
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.CompanyInfoChoice> getReviewChoicesList() {
+      if (reviewChoicesBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(reviewChoices_);
+      } else {
+        return reviewChoicesBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public int getReviewChoicesCount() {
+      if (reviewChoicesBuilder_ == null) {
+        return reviewChoices_.size();
+      } else {
+        return reviewChoicesBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoChoice getReviewChoices(int index) {
+      if (reviewChoicesBuilder_ == null) {
+        return reviewChoices_.get(index);
+      } else {
+        return reviewChoicesBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public Builder setReviewChoices(
+        int index, com.toptomcruise.missy.v2.CompanyInfoChoice value) {
+      if (reviewChoicesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureReviewChoicesIsMutable();
+        reviewChoices_.set(index, value);
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public Builder setReviewChoices(
+        int index, com.toptomcruise.missy.v2.CompanyInfoChoice.Builder builderForValue) {
+      if (reviewChoicesBuilder_ == null) {
+        ensureReviewChoicesIsMutable();
+        reviewChoices_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public Builder addReviewChoices(com.toptomcruise.missy.v2.CompanyInfoChoice value) {
+      if (reviewChoicesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureReviewChoicesIsMutable();
+        reviewChoices_.add(value);
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public Builder addReviewChoices(
+        int index, com.toptomcruise.missy.v2.CompanyInfoChoice value) {
+      if (reviewChoicesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureReviewChoicesIsMutable();
+        reviewChoices_.add(index, value);
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public Builder addReviewChoices(
+        com.toptomcruise.missy.v2.CompanyInfoChoice.Builder builderForValue) {
+      if (reviewChoicesBuilder_ == null) {
+        ensureReviewChoicesIsMutable();
+        reviewChoices_.add(builderForValue.build());
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public Builder addReviewChoices(
+        int index, com.toptomcruise.missy.v2.CompanyInfoChoice.Builder builderForValue) {
+      if (reviewChoicesBuilder_ == null) {
+        ensureReviewChoicesIsMutable();
+        reviewChoices_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public Builder addAllReviewChoices(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.CompanyInfoChoice> values) {
+      if (reviewChoicesBuilder_ == null) {
+        ensureReviewChoicesIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, reviewChoices_);
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public Builder clearReviewChoices() {
+      if (reviewChoicesBuilder_ == null) {
+        reviewChoices_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000100);
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public Builder removeReviewChoices(int index) {
+      if (reviewChoicesBuilder_ == null) {
+        ensureReviewChoicesIsMutable();
+        reviewChoices_.remove(index);
+        onChanged();
+      } else {
+        reviewChoicesBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoChoice.Builder getReviewChoicesBuilder(
+        int index) {
+      return internalGetReviewChoicesFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder getReviewChoicesOrBuilder(
+        int index) {
+      if (reviewChoicesBuilder_ == null) {
+        return reviewChoices_.get(index);  } else {
+        return reviewChoicesBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder> 
+         getReviewChoicesOrBuilderList() {
+      if (reviewChoicesBuilder_ != null) {
+        return reviewChoicesBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(reviewChoices_);
+      }
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoChoice.Builder addReviewChoicesBuilder() {
+      return internalGetReviewChoicesFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.CompanyInfoChoice.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoChoice.Builder addReviewChoicesBuilder(
+        int index) {
+      return internalGetReviewChoicesFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.CompanyInfoChoice.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 只有待確認的才有（#526）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoChoice review_choices = 9 [json_name = "reviewChoices"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.CompanyInfoChoice.Builder> 
+         getReviewChoicesBuilderList() {
+      return internalGetReviewChoicesFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.CompanyInfoChoice, com.toptomcruise.missy.v2.CompanyInfoChoice.Builder, com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder> 
+        internalGetReviewChoicesFieldBuilder() {
+      if (reviewChoicesBuilder_ == null) {
+        reviewChoicesBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.CompanyInfoChoice, com.toptomcruise.missy.v2.CompanyInfoChoice.Builder, com.toptomcruise.missy.v2.CompanyInfoChoiceOrBuilder>(
+                reviewChoices_,
+                ((bitField0_ & 0x00000100) != 0),
+                getParentForChildren(),
+                isClean());
+        reviewChoices_ = null;
+      }
+      return reviewChoicesBuilder_;
+    }
+
+    private java.lang.Object deletedAt_ = "";
+    /**
+     * <pre>
+     * ISO-8601；只有「最近刪除」的才有（#526）
+     * </pre>
+     *
+     * <code>string deleted_at = 10 [json_name = "deletedAt"];</code>
+     * @return The deletedAt.
+     */
+    public java.lang.String getDeletedAt() {
+      java.lang.Object ref = deletedAt_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        deletedAt_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * ISO-8601；只有「最近刪除」的才有（#526）
+     * </pre>
+     *
+     * <code>string deleted_at = 10 [json_name = "deletedAt"];</code>
+     * @return The bytes for deletedAt.
+     */
+    public com.google.protobuf.ByteString
+        getDeletedAtBytes() {
+      java.lang.Object ref = deletedAt_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        deletedAt_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * ISO-8601；只有「最近刪除」的才有（#526）
+     * </pre>
+     *
+     * <code>string deleted_at = 10 [json_name = "deletedAt"];</code>
+     * @param value The deletedAt to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDeletedAt(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      deletedAt_ = value;
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * ISO-8601；只有「最近刪除」的才有（#526）
+     * </pre>
+     *
+     * <code>string deleted_at = 10 [json_name = "deletedAt"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearDeletedAt() {
+      deletedAt_ = getDefaultInstance().getDeletedAt();
+      bitField0_ = (bitField0_ & ~0x00000200);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * ISO-8601；只有「最近刪除」的才有（#526）
+     * </pre>
+     *
+     * <code>string deleted_at = 10 [json_name = "deletedAt"];</code>
+     * @param value The bytes for deletedAt to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDeletedAtBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      deletedAt_ = value;
+      bitField0_ |= 0x00000200;
       onChanged();
       return this;
     }

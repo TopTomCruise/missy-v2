@@ -21,6 +21,14 @@ enum CompanyInfoState {
   COMPANY_INFO_STATE_ACTIVE = 1;
   COMPANY_INFO_STATE_DISABLED = 2; // 停用（#526）：不出現在搜尋與草稿，不刪
   COMPANY_INFO_STATE_DELETED = 3;  // 已刪除 tombstone（#526）
+  COMPANY_INFO_STATE_REVIEW = 4;   // 來源讀不清楚，待確認（#526）：回答與草稿都不用
+}
+
+// 待確認的一組選項（#530／#527 讀不清楚時帶來）。options[0] 是目前寫在內容裡的那個值；
+// 使用者選完後手機把內容裡的 options[0] 換成選的值，再走 update 確認。
+message CompanyInfoChoice {
+  string label = 1;
+  repeated string options = 2;
 }
 
 message CompanyInfoSource {
@@ -40,6 +48,8 @@ message CompanyInfoItem {
   bool edited = 6;            // true＝使用者改過，後續匯入絕不覆蓋
   int64 revision = 7;
   string updated_at = 8;      // ISO-8601
+  repeated CompanyInfoChoice review_choices = 9; // 只有待確認的才有（#526）
+  string deleted_at = 10;     // ISO-8601；只有「最近刪除」的才有（#526）
 }
 
 // 一則要新增的資料（模型從使用者貼的文字整理出來，或未來 #530／#527 匯入）。
@@ -47,6 +57,8 @@ message CompanyInfoDraft {
   string category = 1;
   string content = 2;
   CompanyInfoSource source = 3;
+  bool needs_review = 4; // 來源讀不清楚（#526）：存成待確認
+  repeated CompanyInfoChoice review_choices = 5;
 }
 
 // POST /v1/company-info/batch：整批新增（略過重複與使用者改過／停用的舊內容）。
@@ -100,10 +112,32 @@ message SearchCompanyInfoRequest {
   bool include_disabled = 2;
 }
 
-// GET /v1/company-info 或 POST /v1/company-info/search 的回應。
+// GET /v1/company-info、GET /v1/company-info/library 或 POST /v1/company-info/search 的回應。
 message ListCompanyInfoResponse {
   repeated CompanyInfoItem items = 1;
   uint32 total = 2;
+  repeated CompanyInfoItem deleted = 3; // 只有 library 帶：30 天內可救回的（#526）
+}
+
+enum CompanyInfoAction {
+  COMPANY_INFO_ACTION_UNSPECIFIED = 0;
+  COMPANY_INFO_ACTION_DISABLE = 1;
+  COMPANY_INFO_ACTION_ENABLE = 2;
+  COMPANY_INFO_ACTION_DELETE = 3;
+  COMPANY_INFO_ACTION_RESTORE = 4; // 只救回使用者刪除且未滿 30 天的
+}
+
+// POST /v1/company-info/state：停用、開回、刪除、救回（#526）。
+message ChangeCompanyInfoStateRequest {
+  string client_mutation_id = 1;
+  string info_id = 2;
+  int64 base_revision = 3;
+  CompanyInfoAction action = 4;
+}
+
+message ChangeCompanyInfoStateResult {
+  CompanyInfoItem item = 1;
+  MutationRef mutation = 2;
 }
 
 // 回答產品問題時附的公司資料出處（對話裡可點開看原文與來源）。

@@ -70,36 +70,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi", application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @OptIn(ExperimentalTestApi::class)
-class ChatCompanyInfoJourneyTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<T1TestHostActivity>()
-
-    private val context: Application = ApplicationProvider.getApplicationContext()
-    private val clock = FixedClock(1_766_000_000_000L)
-    private val api = CompanyInfoFakeCloud()
-    private val network = OnlineMonitor()
-    private val dir = TestDatabaseDirs.newDir("chat-company-info-")
-    private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private lateinit var vault: Vault
-    private lateinit var auth: AuthRepository
-    private lateinit var repository: MissyRepository
-    private lateinit var presenter: MutableState<T1Presenter>
-
-    @Before
-    fun setUp() {
-        vault = testVault(clock)
-        auth = AuthRepository(api, FakeSessionStore(), { _, _ -> "id-token" }, "client-id")
-        repository = buildRepository(vault)
-    }
-
-    @After
-    fun tearDown() {
-        presenterScope.cancel()
-        repositoryScope.cancel()
-        dir.deleteRecursively()
-    }
-
+class ChatCompanyInfoJourneyTest : CompanyInfoUiHarness() {
     @Test
     fun 貼上產品介紹直接出卡_點列修改後復原不會蓋掉_重開App還在() {
         var seenRequest: ChatTurnRequest? = null
@@ -127,13 +98,11 @@ class ChatCompanyInfoJourneyTest {
         assertEquals(2, activeCount())
         assertTrue(count("SL-240 崁燈單價 1,450 元。") > 0)
 
-        // 點第一列打開修改面板並改價格。
-        compose.onNodeWithTag("company-info-row:cinfo_1").performScrollTo().performClick()
-        settle { exists("company-info-content-input") }
-        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("company-info-content-input")))
-            .performScrollTo()
-            .performTextReplacement("SL-240 崁燈單價 1,380 元。")
-        compose.onNodeWithTag("company-info-save").performScrollTo().performClick()
+        // 點第一列看單則、改價格，再一路返回到對話（票 #526：修改在公司資料頁）。
+        openFromCard("cinfo_1")
+        typeAndSave("SL-240 崁燈單價 1,380 元。")
+        settle { count("已儲存修改") > 0 }
+        backToChat()
         settle { count("1,380") > 0 }
 
         val edited = api.store.first { it.item.infoId == "cinfo_1" }.item
@@ -206,130 +175,19 @@ class ChatCompanyInfoJourneyTest {
         assertTrue(count("來源：貼上的文字 2026年12月29日") > 0)
     }
 
-    private fun draft(category: String, content: String): CompanyInfoDraft =
-        CompanyInfoDraft.newBuilder()
-            .setCategory(category)
-            .setContent(content)
-            .setSource(
-                CompanyInfoSource.newBuilder()
-                    .setKind(CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_PASTE)
-                    .setLabel("貼上的文字")
-                    .setDate("2026-12-29")
-                    .setExcerpt(content),
-            )
-            .build()
-
-    private fun activeCount() = api.store.count { it.item.state == CompanyInfoState.COMPANY_INFO_STATE_ACTIVE }
-
-    private fun show() {
-        presenter = mutableStateOf(newPresenter())
-        compose.setContent {
-            MissyTheme { androidx.compose.runtime.key(presenter.value) { T1App(presenter.value) } }
-        }
-        compose.waitForIdle()
-    }
-
-    private fun reopen() {
-        compose.runOnUiThread {
-            repository = buildRepository(vault)
-            presenter.value = newPresenter()
-        }
-        compose.waitForIdle()
-    }
-
-    private fun openChat() {
-        compose.runOnUiThread { presenter.value.openMissy() }
-        settle { exists("chat-panel") }
-    }
-
-    private fun say(text: String) {
-        compose.onNodeWithTag("chat-input").performTextInput(text)
-        compose.onNodeWithTag("chat-send").performClick()
-        compose.waitForIdle()
-    }
-
-    private fun settle(predicate: () -> Boolean) {
-        compose.waitUntil(timeoutMillis = 5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
-            predicate()
-        }
-        compose.waitForIdle()
-    }
-
-    private fun exists(tag: String) = compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
-
-    private fun hasTag(prefix: String) = SemanticsMatcher("testTag 開頭 $prefix") { node ->
-        node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
-    }
-
-    private fun count(text: String): Int = compose.onAllNodes(
-        SemanticsMatcher("含 $text") { node ->
-            val shown = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
-                listOfNotNull(node.config.getOrNull(SemanticsProperties.EditableText)?.text)
-            shown.any { it.replace("\u2060", "").replace("\u00A0", " ").contains(text) }
-        },
-        useUnmergedTree = true,
-    ).fetchSemanticsNodes().size
-
-    private fun buildRepository(target: Vault) = MissyRepository(
-        vault = target,
-        editor = DraftEditor(target, api, clock, schedule = {}),
-        processor = ProcessingCoordinator(
-            vault = target,
-            api = api,
-            uploader = SegmentUploader(api) { emptyList() },
-            clock = clock,
-            timezone = { "Asia/Taipei" },
-            onDraftReady = {},
-        ),
-        clock = clock,
-        appContext = context,
-        connectivity = network,
-        workspaceId = WORKSPACE,
-        deviceId = { "dev_test" },
-        auth = auth,
-        recovery = RecordingRecovery(dir, target),
-        scope = repositoryScope,
-        zone = { ZoneId.of("Asia/Taipei") },
-        storageAvailableBytes = { Long.MAX_VALUE / 4 },
-        cloudApi = api,
-        deals = DealCoordinator(vault = target, api = api, clock = clock),
-    )
-
-    private fun newPresenter(): T1Presenter {
-        presenterScope.cancel()
-        presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        return T1Presenter(repository, auth, context, presenterScope, clock = clock)
-    }
-
-    private class OnlineMonitor : NetworkMonitor {
-        private val flow = MutableStateFlow(true)
-        override val online: Flow<Boolean> = flow
-        override fun isOnlineNow(): Boolean = flow.value
-    }
-
-    private class FakeSessionStore : SessionAccess {
-        private var current: SessionPair? = SessionPair("tok_test", WORKSPACE)
-        override fun session(): SessionPair? = current
-        override fun deviceId(): String = "dev_test"
-        override fun save(session: SessionPair) { current = session }
-        override fun clear() { current = null }
-    }
-
     @Test
     fun keptCanStillEdit() {
         seedReviewCard()
         settle { exists("company-info-row:cinfo_1") }
-        compose.onNodeWithTag("company-info-row:cinfo_1").performScrollTo().performClick()
-        settle { exists("company-info-content-input") }
-        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("company-info-content-input")))
-            .performScrollTo().performTextReplacement("A1 新規格")
-        compose.onNodeWithTag("company-info-save").performScrollTo().performClick()
-        settle { count("A1 新規格") > 0 }
+        openFromCard("cinfo_1")
+        typeAndSave("A1 新規格")
+        settle { count("已儲存修改") > 0 }
+        backToChat()
         compose.onNode(hasTag("chat-undo:")).performScrollTo().performClick()
         settle { count("沒有復原：這則資料後面已經改過。") > 0 }
         assertEquals(1, activeCount())
-        compose.onNodeWithTag("company-info-row:cinfo_1").performScrollTo().performClick()
+        openFromCard("cinfo_1")
+        compose.onNodeWithTag("company-info-edit-open").performScrollTo().performClick()
         settle { exists("company-info-content-input") }
     }
 
@@ -337,13 +195,50 @@ class ChatCompanyInfoJourneyTest {
     fun editorLongPaste() {
         seedReviewCard()
         settle { exists("company-info-row:cinfo_1") }
-        compose.onNodeWithTag("company-info-row:cinfo_1").performScrollTo().performClick()
-        settle { exists("company-info-content-input") }
-        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("company-info-content-input")))
-            .performScrollTo().performTextReplacement("甲".repeat(600) + "乙")
-        compose.onNodeWithTag("company-info-save").performScrollTo().performClick()
+        openFromCard("cinfo_1")
+        typeAndSave("甲".repeat(600) + "乙")
         compose.waitForIdle()
         assertEquals("A1 規格", api.store.single().item.content)
+    }
+
+    @Test
+    fun 整批復原後可以再存一次() {
+        seedReviewCard()
+        settle { exists("company-info-row:cinfo_1") }
+        compose.onNode(hasTag("chat-undo:")).performScrollTo().performClick()
+        settle { count("已復原公司資料") > 0 }
+        assertEquals(0, activeCount())
+
+        compose.onNode(hasTag("chat-retry:")).performScrollTo().performClick()
+        settle { count("已記成公司資料") > 0 }
+        assertEquals(1, activeCount())
+
+        compose.onNode(hasTag("chat-undo:")).performScrollTo().performClick()
+        settle { count("已復原公司資料") > 0 }
+        assertEquals(0, activeCount())
+    }
+
+    private fun openFromCard(infoId: String) {
+        compose.onNodeWithTag("company-info-row:$infoId").performScrollTo().performClick()
+        settle { exists("company-info-detail") }
+    }
+
+    private fun typeAndSave(content: String) {
+        compose.onNodeWithTag("company-info-edit-open").performScrollTo().performClick()
+        settle { exists("company-info-content-input") }
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("company-info-content-input")))
+            .performScrollTo().performTextReplacement(content)
+        compose.onNodeWithTag("company-info-save").performClick()
+        compose.waitForIdle()
+    }
+
+    /** 單則 → 清單 → 回到對話。 */
+    private fun backToChat() {
+        compose.runOnUiThread {
+            presenter.value.goBack()
+            presenter.value.goBack()
+        }
+        settle { exists("chat-panel") }
     }
 
     private fun seedReviewCard() {
@@ -357,9 +252,5 @@ class ChatCompanyInfoJourneyTest {
         show()
         openChat()
         say("A1 規格")
-    }
-
-    private companion object {
-        const val WORKSPACE = "ws_ci_journey"
     }
 }

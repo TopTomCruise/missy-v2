@@ -6,6 +6,7 @@ import com.toptomcruise.missy.v2.ChatCompanyInfoUpdate
 import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.CompanyInfoCitation
 import com.toptomcruise.missy.v2.CompanyInfoItem
+import com.toptomcruise.missy.v2.CompanyInfoState
 import com.toptomcruise.missy.v2.data.chat.ChatCard
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
 import com.toptomcruise.missy.v2.data.chat.ChatKind
@@ -14,7 +15,6 @@ import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.security.MessageDigest
-import kotlinx.coroutines.Job
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -27,6 +27,8 @@ data class ChatCompanyInfoRowView(
     val content: String,
     val edited: Boolean = false,
     val clickable: Boolean = false,
+    /** 「已停用」「已刪除」：這則現在回答不會用到。 */
+    val status: String? = null,
 )
 
 /** 對話裡「已記成公司資料」那張卡（對齊核定示意稿 `design/company-info-526/412-100-Chat_entry.png`）。 */
@@ -39,18 +41,8 @@ data class ChatCompanyInfoCardView(
     val note: String? = null,
     val canUndo: Boolean = false,
     val succeeded: Boolean = true,
-)
-
-data class CompanyInfoEditorView(
-    val token: Int,
-    val entryId: String,
-    val infoId: String,
-    val baseRevision: Long,
-    val category: String,
-    val content: String,
-    val busy: Boolean = false,
-    val online: Boolean = true,
-    val error: String? = null,
+    /** 「管理公司資料」入口（票 #526）。 */
+    val canManage: Boolean = false,
 )
 
 data class CompanyInfoCitationView(
@@ -74,30 +66,26 @@ private data class StoredCompanyInfoBatch(
     val previousContent: String = "",
     /** 寫入當下的版本號：點列修改後不跟著改，整批復原時雲端才知道已被人改過而回 409。 */
     val originalRevisions: Map<String, Long> = emptyMap(),
+    /** 復原後「再存一次」的次數：每次換一組指令編號，雲端不會拿上一次的回執回答。 */
+    val generation: Int = 0,
 )
 
 /**
- * 票 #463：對話裡的公司資料卡片、修改面板、出處預覽與復原。
+ * 票 #463：對話裡的公司資料卡片、出處預覽與復原；修改在公司資料頁（票 #526）。
  * 所有寫入皆線上送出，使用確定性 clientMutationId（重送只生效一次）。
  */
 internal class ChatCompanyInfo(
     private val repository: () -> MissyRepository?,
-    private val online: () -> Boolean,
-    private val launchBound: (suspend () -> Unit) -> Job,
     private val rebuild: () -> Unit,
     private val clock: () -> Long,
 ) {
     private val writer = CompanyInfoController()
-    private var editor: CompanyInfoEditorView? = null
-    private var editorToken = 0
     private var citationSheet: CompanyInfoCitationView? = null
 
     fun reset() {
-        editor = null
         citationSheet = null
     }
 
-    fun editorView(): CompanyInfoEditorView? = editor?.copy(online = online())
     fun citationView(): CompanyInfoCitationView? = citationSheet
 
     // ---------------------------------------------------------------- 對話帶來的寫入
@@ -142,8 +130,8 @@ internal class ChatCompanyInfo(
         runUpdate(data, slot, wanted, draftJson)
     }
 
-    private suspend fun runSave(data: MissyRepository, slot: String, wanted: ChatCompanyInfoSave, draftJson: String) {
-        when (val write = writer.saveBatch(data, mutationId(slot), wanted.itemsList)) {
+    private suspend fun runSave(data: MissyRepository, slot: String, wanted: ChatCompanyInfoSave, draftJson: String, generation: Int = 0) {
+        when (val write = writer.saveBatch(data, mutationId(slot, generation), wanted.itemsList)) {
             is CompanyInfoBatchWrite.Saved -> {
                 if (repository() !== data) return
                 val result = write.result
@@ -154,6 +142,7 @@ internal class ChatCompanyInfo(
                     skippedDuplicate = result.skippedDuplicate,
                     skippedEdited = result.skippedEdited,
                     originalRevisions = result.savedList.associate { it.infoId to it.revision },
+                    generation = generation,
                 )
                 val note = buildString {
                     if (result.savedCount == 0 && (result.skippedDuplicate > 0 || result.skippedEdited > 0)) {
@@ -172,7 +161,7 @@ internal class ChatCompanyInfo(
             }
             is CompanyInfoBatchWrite.Failed -> {
                 if (repository() !== data) return
-                put(data, slot, ChatState.COMPANY_INFO_FAILED, "沒記成：${write.message}", encode(StoredCompanyInfoBatch("save", emptyList(), draftJson)))
+                put(data, slot, ChatState.COMPANY_INFO_FAILED, "沒記成：${write.message}", encode(StoredCompanyInfoBatch("save", emptyList(), draftJson, generation = generation)))
             }
         }
     }
@@ -219,6 +208,7 @@ internal class ChatCompanyInfo(
 
     fun retryLabel(entry: ChatEntry): String? = when (entry.state) {
         ChatState.COMPANY_INFO_SENDING, ChatState.COMPANY_INFO_FAILED -> "再試一次"
+        ChatState.COMPANY_INFO_UNDONE -> "再存一次".takeIf { decode(entry.actions)?.mode == "save" }
         else -> null
     }
 
@@ -228,7 +218,12 @@ internal class ChatCompanyInfo(
             ChatTurnResponse.newBuilder().also { ProtoJson.parseInto(stored.draftJson, it) }.build().actionsList.firstOrNull()
         }.getOrNull() ?: return
         when {
-            action.hasCompanyInfoSave() -> runSave(data, entry.id, action.companyInfoSave, stored.draftJson)
+            action.hasCompanyInfoSave() && entry.state == ChatState.COMPANY_INFO_UNDONE -> {
+                val next = stored.generation + 1
+                put(data, entry.id, ChatState.COMPANY_INFO_SENDING, "", encode(StoredCompanyInfoBatch("save", emptyList(), stored.draftJson, generation = next)))
+                runSave(data, entry.id, action.companyInfoSave, stored.draftJson, next)
+            }
+            action.hasCompanyInfoSave() -> runSave(data, entry.id, action.companyInfoSave, stored.draftJson, stored.generation)
             action.hasCompanyInfoUpdate() -> runUpdate(data, entry.id, action.companyInfoUpdate, stored.draftJson)
         }
     }
@@ -261,7 +256,7 @@ internal class ChatCompanyInfo(
                 is CompanyInfoUndoWrite.Failed -> write.message
             }
         } else {
-            val write = writer.undoBatch(data, mutationId(entry.id) + "_undo", stored.items, stored.originalRevisions)
+            val write = writer.undoBatch(data, mutationId(entry.id, stored.generation) + "_undo", stored.items, stored.originalRevisions)
             if (repository() !== data) return null
             when (write) {
                 CompanyInfoUndoWrite.Undone -> {
@@ -274,76 +269,6 @@ internal class ChatCompanyInfo(
                 }
                 is CompanyInfoUndoWrite.Failed -> write.message
             }
-        }
-    }
-
-    // ---------------------------------------------------------------- 點列修改面板
-
-    fun openEditor(entryId: String, infoId: String) {
-        val data = repository() ?: return
-        val entry = data.chat.log.entry(entryId) ?: return
-        if (entry.state != ChatState.COMPANY_INFO_SAVED && entry.state != ChatState.COMPANY_INFO_KEPT) return
-        val stored = decode(entry.actions) ?: return
-        val item = stored.items.firstOrNull { it.infoId == infoId } ?: return
-        editor = CompanyInfoEditorView(
-            token = ++editorToken,
-            entryId = entryId,
-            infoId = item.infoId,
-            baseRevision = item.revision,
-            category = item.category,
-            content = item.content,
-            online = online(),
-        )
-        rebuild()
-    }
-
-    fun closeEditor() {
-        editor = null
-        rebuild()
-    }
-
-    fun saveEditor(category: String, content: String) {
-        val current = editor ?: return
-        val data = repository() ?: return
-        if (current.busy || !online()) return
-        val trimmedCategory = category.trim().ifBlank { "其他" }
-        val trimmedContent = content.trim()
-        if (trimmedContent.isEmpty()) return
-        if (trimmedCategory.codePointCount(0, trimmedCategory.length) > MAX_COMPANY_INFO_CATEGORY_CHARS) {
-            editor = current.copy(busy = false, online = online(), error = "類別最多 ${numberWithUnit(MAX_COMPANY_INFO_CATEGORY_CHARS, "字")}，請精簡後再存。")
-            rebuild()
-            return
-        }
-        if (trimmedContent.codePointCount(0, trimmedContent.length) > MAX_COMPANY_INFO_CONTENT_CHARS) {
-            editor = current.copy(busy = false, online = online(), error = "內容最多 ${numberWithUnit(MAX_COMPANY_INFO_CONTENT_CHARS, "字")}，請拆短再存。")
-            rebuild()
-            return
-        }
-        editor = current.copy(busy = true, error = null)
-        rebuild()
-        launchBound {
-            when (val write = writer.update(data, "ci_edit_${current.infoId}_r${current.baseRevision}_${current.token}", current.infoId, current.baseRevision, trimmedCategory, trimmedContent)) {
-                is CompanyInfoUpdateWrite.Saved -> {
-                    if (repository() !== data) return@launchBound
-                    val result = write.result
-                    val entry = data.chat.log.entry(current.entryId)
-                    val stored = entry?.let { decode(it.actions) }
-                    if (entry != null && stored != null) {
-                        val nextItems = stored.items.map { if (it.infoId == result.item.infoId) result.item else it }
-                        data.chat.log.update(entry.copy(actions = encode(stored.copy(items = nextItems))))
-                    }
-                    editor = null
-                }
-                is CompanyInfoUpdateWrite.Conflict -> {
-                    if (repository() !== data) return@launchBound
-                    editor = current.copy(busy = false, online = online(), error = "這則資料剛在別處改過，請關閉後重新整理。")
-                }
-                is CompanyInfoUpdateWrite.Failed -> {
-                    if (repository() !== data) return@launchBound
-                    editor = current.copy(busy = false, online = online(), error = write.message)
-                }
-            }
-            rebuild()
         }
     }
 
@@ -374,19 +299,37 @@ internal class ChatCompanyInfo(
         rebuild()
     }
 
+    /** 這一筆紀錄帶到哪幾則公司資料（他貼的那句、回答引用的）：停用或刪除後雲端才知道別再拿給模型。 */
+    fun historyIds(data: MissyRepository, entry: ChatEntry): List<String> {
+        val cards = when (entry.kind) {
+            ChatKind.USER -> data.chat.log.entries().filter { it.id.startsWith("${entry.id}:") }
+            else -> listOf(entry)
+        }
+        val saved = cards.filter { it.card?.kind == ChatCard.COMPANY_INFO }.flatMap { decode(it.actions)?.items.orEmpty() }.map { it.infoId }
+        return (saved + citations(entry).map { it.infoId }).filter(String::isNotBlank).distinct()
+    }
+
     // ---------------------------------------------------------------- 卡片投影
 
     fun card(entry: ChatEntry): ChatCompanyInfoCardView? {
         if (entry.card?.kind != ChatCard.COMPANY_INFO) return null
         val stored = decode(entry.actions) ?: return null
         val editable = entry.state == ChatState.COMPANY_INFO_SAVED || entry.state == ChatState.COMPANY_INFO_KEPT
-        val savedRows = stored.items.map { item ->
+        // 在公司資料頁改過、停用或刪除的，卡片照手機裡最新那一版顯示。
+        val latest = repository()?.let(writer::known).orEmpty()
+        val savedRows = stored.items.map { saved ->
+            val item = latest[saved.infoId]?.takeIf { it.revision >= saved.revision } ?: saved
             ChatCompanyInfoRowView(
                 infoId = item.infoId,
                 category = item.category,
                 content = item.content,
                 edited = item.edited,
-                clickable = editable && item.infoId.isNotBlank(),
+                clickable = editable && item.infoId.isNotBlank() && item.state != CompanyInfoState.COMPANY_INFO_STATE_DELETED,
+                status = when (item.state) {
+                    CompanyInfoState.COMPANY_INFO_STATE_DISABLED -> "已停用"
+                    CompanyInfoState.COMPANY_INFO_STATE_DELETED -> "已刪除"
+                    else -> null
+                },
             )
         }
         val sourceLabel = stored.items.firstOrNull()?.source?.label?.takeIf(String::isNotBlank)
@@ -416,6 +359,7 @@ internal class ChatCompanyInfo(
             note = note,
             canUndo = entry.state == ChatState.COMPANY_INFO_SAVED && savedRows.isNotEmpty(),
             succeeded = editable,
+            canManage = editable,
         )
     }
 
@@ -444,10 +388,10 @@ internal class ChatCompanyInfo(
         }
     }
 
-    private fun mutationId(slot: String): String {
+    private fun mutationId(slot: String, generation: Int = 0): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(slot.toByteArray(Charsets.UTF_8))
         val hex = digest.take(8).joinToString("") { "%02x".format(it) }
-        return "ci_$hex"
+        return if (generation == 0) "ci_$hex" else "ci_${hex}_g$generation"
     }
 
     private fun encode(batch: StoredCompanyInfoBatch): String {
@@ -464,6 +408,7 @@ internal class ChatCompanyInfo(
             .put("previousCategory", batch.previousCategory)
             .put("previousContent", batch.previousContent)
             .put("originalRevisions", origRevObj)
+            .put("generation", batch.generation)
             .toString()
     }
 
@@ -492,6 +437,7 @@ internal class ChatCompanyInfo(
             previousCategory = obj.optString("previousCategory", ""),
             previousContent = obj.optString("previousContent", ""),
             originalRevisions = originalRevisions,
+            generation = obj.optInt("generation", 0),
         )
     }.getOrNull()
 }

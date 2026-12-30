@@ -39,4 +39,48 @@ public interface ListCompanyInfoResponseOrBuilder extends
    * @return The total.
    */
   int getTotal();
+
+  /**
+   * <pre>
+   * 只有 library 帶：30 天內可救回的（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.CompanyInfoItem> 
+      getDeletedList();
+  /**
+   * <pre>
+   * 只有 library 帶：30 天內可救回的（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+   */
+  com.toptomcruise.missy.v2.CompanyInfoItem getDeleted(int index);
+  /**
+   * <pre>
+   * 只有 library 帶：30 天內可救回的（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+   */
+  int getDeletedCount();
+  /**
+   * <pre>
+   * 只有 library 帶：30 天內可救回的（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.CompanyInfoItemOrBuilder> 
+      getDeletedOrBuilderList();
+  /**
+   * <pre>
+   * 只有 library 帶：30 天內可救回的（#526）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];</code>
+   */
+  com.toptomcruise.missy.v2.CompanyInfoItemOrBuilder getDeletedOrBuilder(
+      int index);
 }
