@@ -80,6 +80,35 @@ async function setup(say: (asked: readonly ChatAskedEntry[], shown: readonly { c
       nowMs: Date.now(),
     });
     if (!saved.saved) throw new Error(saved.reason);
+    // 同一個商機今天的第二件：建好了但還沒拿出來，不能當成正在問。
+    sql.exec(
+      `INSERT INTO draft (draft_id, recording_id, brand_id, deal_id, state, revision, created_at, framework_json)
+       VALUES ('draft_2', 'rec_2', 'brand_q', 'deal_main', 1, 1, ?, '{}')`,
+      now,
+    );
+    const waiting = createTodoAsk(sql, {
+      dealId: "deal_main",
+      brandId: "brand_q",
+      draftId: "draft_2",
+      decision: {
+        ask: true,
+        trigger: "post_meeting",
+        existingTodoId: "",
+        itemId: "",
+        topicKey: "約老闆",
+        reason: "還沒約到決策者。",
+        options: { done: "約了", notYet: "還沒", skip: "不用約" },
+        targetStage: DealStage.PROPOSAL,
+        sourceExcerpt: "",
+        todoText: "約老闆吃飯",
+        todoDueDate: "",
+        notYetDueDate: "",
+      },
+      quote: "",
+      occurredAt: now,
+      nowMs: Date.now(),
+    });
+    if (!waiting.saved) throw new Error(waiting.reason);
     return saved.todoId;
   });
   let sent = "";
@@ -115,7 +144,7 @@ const answer = (fields: Record<string, unknown>) => (asked: readonly ChatAskedEn
 });
 
 describe("打字回答 Missy 拿出來的待辦（票 #543）", () => {
-  it("模型看得到拿出來問的那一件（含三顆鈕的字），一般待辦不在裡面", async () => {
+  it("模型看得到拿出來問的那一件（含三顆鈕的字）；一般待辦、還沒拿出來的不在裡面", async () => {
     const { send, listed, sent } = await setup(() => ({ reply: "嗨", actions: [] }));
     await send("嗨");
     expect(listed()).toEqual([
@@ -129,6 +158,7 @@ describe("打字回答 Missy 拿出來的待辦（票 #543）", () => {
     ]);
     expect(sent()).toContain("寄擴點報價給林經理");
     expect(sent()).not.toContain("寄樣品");
+    expect(sent()).not.toContain("約老闆吃飯");
   });
 
   it.each([
