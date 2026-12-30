@@ -1,11 +1,14 @@
 package com.toptomcruise.missy.v2.ui
 
+import android.net.Uri
 import com.toptomcruise.missy.v2.ChatAction
 import com.toptomcruise.missy.v2.ChatCompanyInfoSave
 import com.toptomcruise.missy.v2.ChatCompanyInfoUpdate
 import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.CompanyInfoCitation
 import com.toptomcruise.missy.v2.CompanyInfoItem
+import com.toptomcruise.missy.v2.CompanyInfoSourceKind
+import com.toptomcruise.missy.v2.CompanyInfoSource
 import com.toptomcruise.missy.v2.CompanyInfoState
 import com.toptomcruise.missy.v2.data.chat.ChatCard
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
@@ -332,7 +335,7 @@ internal class ChatCompanyInfo(
                 },
             )
         }
-        val sourceLabel = stored.items.firstOrNull()?.source?.label?.takeIf(String::isNotBlank)
+        val sourceLabel = stored.items.firstOrNull()?.source?.let(::headerSource)
         val title = when (entry.state) {
             ChatState.COMPANY_INFO_UNDONE -> "已復原公司資料"
             ChatState.COMPANY_INFO_FAILED -> if (stored.mode == "update") "沒改好公司資料" else "沒記成公司資料"
@@ -363,16 +366,26 @@ internal class ChatCompanyInfo(
         )
     }
 
+    /** 卡片抬頭：網址來源只放網域（完整網址在出處面板），其他照來源名稱。 */
+    private fun headerSource(source: CompanyInfoSource): String? {
+        val label = source.label.takeIf(String::isNotBlank) ?: return null
+        if (source.kind != CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_URL) return label
+        return label.substringBefore('/').substringBefore('?')
+    }
+
     private fun toCitationView(id: String, citation: CompanyInfoCitation): CompanyInfoCitationView {
         val sourceLabel = citation.source.label.ifBlank { "公司資料" }
         val date = citation.source.date
         val label = listOf(citation.category.ifBlank { "資料" }, sourceLabel).joinToString("・")
+        // 太長的網址名稱被雲端截成「…」；面板要看得到完整那一個。
+        val cut = citation.source.kind == CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_URL && sourceLabel.endsWith("…")
+        val address = Uri.decode(citation.source.ref).removePrefix("https://")
         return CompanyInfoCitationView(
             id = id,
             infoId = citation.infoId,
             category = citation.category,
             content = citation.content,
-            sourceLabel = sourceLabel,
+            sourceLabel = if (cut && address.isNotBlank()) address else sourceLabel,
             sourceDate = date,
             label = label,
         )

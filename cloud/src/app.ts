@@ -459,7 +459,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
           configured:
             spec.kind === "stt"
               ? (c.env.SONIOX_API_KEY ?? "").length > 0
-              : spec.kind === "llm"
+              : spec.kind === "llm" || spec.kind === "web_reader"
                 ? (spec.provider !== undefined ? (llmApiKeyFor(c.env, spec.provider) ?? "").length > 0 : false)
                 : (c.env.GEMINI_API_KEY ?? "").length > 0,
         })),
@@ -1222,7 +1222,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
           llm: providers.llm,
           workspaceId: ctx.workspaceId,
           traceId: c.get("traceId"),
-          context,
+          context, web: providers.web,
           lookups: chatLookupsOver((lookup) => durableObject(c).chatLookup(ctx, lookup), deps.now),
           ...(onProgress === undefined ? {} : { onProgress }),
         });

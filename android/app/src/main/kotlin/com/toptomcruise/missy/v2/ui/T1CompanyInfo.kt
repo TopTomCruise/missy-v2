@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
@@ -84,7 +85,7 @@ internal fun ChatCompanyInfoCard(
                         color = MissyColors.textPrimary,
                         modifier = Modifier.semantics { heading() },
                     )
-                    card.sourceLabel?.let { Meta(it) }
+                    card.sourceLabel?.let { T1Text(it, MissyType.meta, MissyColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 card.badge?.let { badge ->
                     Box(

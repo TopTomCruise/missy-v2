@@ -1,6 +1,8 @@
 import { ApiError } from "../errors";
 import type { Env } from "../env";
+import type { ChatWeb } from "../chatWeb";
 import type { LlmClient, PlanAttachment, PlanRecipient } from "./llm";
+import { createWebPageReader } from "./webPage";
 import type { SttClient } from "./stt";
 import {
   createFakeCallJudgementClient,
@@ -26,6 +28,8 @@ import { createFakePushClient, createFcmPushClient, type FakePushClient, type Pu
 export interface Providers {
   readonly stt: SttClient;
   readonly llm: LlmClient;
+  /** 票 #530：抓公開網頁＋讀網頁的模型（Muse Ember）；沒設定 OpenKodo 金鑰就沒有，其他照常。 */
+  readonly web?: ChatWeb;
   readonly judgement: CallJudgementClient;
   /** 票 #495：只給自我介紹錄音。 */
   readonly profileAudio?: ProfileAudioClient;
@@ -110,6 +114,18 @@ export function createProviders(env: Env, fetchImpl?: typeof fetch, workspaceId?
       ...(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
     }),
     llm: createConfiguredLlmClient(env, fetchImpl === undefined ? {} : { fetch: fetchImpl }),
+    ...((env.OPENKODO_API_KEY ?? "") === ""
+      ? {}
+      : {
+          web: {
+            pages: createWebPageReader(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
+            reader: createOpenkodoLlmClient(endpointOf("web_reader"), {
+              apiKey: env.OPENKODO_API_KEY!,
+              reasoningEffort: "low",
+              ...(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
+            }),
+          },
+        }),
     // 沒設定 GEMINI_API_KEY 不會讓其他供應商建立失敗；只有通話判斷端點回明確的未設定錯誤。
     judgement: createGeminiCallJudgementClient(endpointOf("call_judgement"), {
       apiKey: env.GEMINI_API_KEY ?? "",

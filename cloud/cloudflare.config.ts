@@ -14,7 +14,9 @@ export function workerConfigForMode(
       name: workerName,
       entrypoint: "src/index.ts",
       compatibilityDate: "2026-12-01",
-      compatibilityFlags: ["nodejs_compat"],
+      // `global_fetch_strictly_public`（票 #530，抓使用者給的網址）：對外 fetch 一律走公開網路，
+      // 不走同一個 zone 的內部捷徑直打來源伺服器。
+      compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
       workersDev: true,
       previewUrls: false,
       // 只有 staging 保存紀錄（票 #401，查草稿耗時與失敗原因）。呼叫紀錄關掉：它會帶請求標頭，
