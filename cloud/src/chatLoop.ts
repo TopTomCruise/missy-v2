@@ -8,6 +8,8 @@ import { createAssistantMessageEventStream, type AssistantMessage, type JsonObje
 
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { followedBy } from "./chatClaims";
+import { companyCitationFooter, companyInfoObjection, onlyCompanyInfo, pickCompanyCitations } from "./chatCompanyInfo";
+import type { CompanyInfoRecord } from "./companyInfo";
 import { askObjection, isQuestion, MAX_CHAT_OPTIONS, offered, rawOptions, YES_NO_LABELS, type ChatAsk, type RawOption } from "./chatOptions";
 import { MAX_CHAT_POINTS, MAX_PROGRESS_POINTS, rawPoints, sourceLabel, sourcedPoints, type ChatAnswerPoint } from "./chatPoints";
 import { chatSystemPrompt } from "./chatPrompt";
@@ -46,6 +48,8 @@ export type ChatAnswer = Omit<ChatPlan, "ask"> &
     readonly options: readonly ChatOption[];
     /** 查往來紀錄的重點（票 #421）；舊手機收不到，寫在 reply 裡。 */
     readonly points: readonly ChatAnswerPoint[];
+    /** 回答產品問題附的公司資料出處（票 #463）；舊手機收不到，寫在 reply 裡。 */
+    readonly companyCitations?: readonly CompanyInfoRecord[];
   };
 
 /** 問一句就好的提問最多幾個字；更長的多半是在講事情。 */
@@ -226,7 +230,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     ...FINISH_TOOL,
     label: FINISH_TOOL.name,
     // 模型漏給選項不算錯：沒有按鈕照樣回得了話（清單寫必填是為了讓它記得給）。
-    prepareArguments: (args) => (typeof args === "object" && args !== null ? { options: [], points: [], ...args } : {}),
+    prepareArguments: (args) => (typeof args === "object" && args !== null ? { options: [], points: [], companySources: [], ...args } : {}),
     async execute(_id, args) {
       answer = args as Record<string, unknown>;
       return { ...toolResult("ok"), terminate: true };
@@ -305,7 +309,11 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
           return { block: true, reason: "finish 要單獨呼叫：先看查詢結果，再回答。" };
         }
         // 只退一次，還要留得下再查一次和收尾的回合。
-        const why = objected !== null || turns >= MAX_TURNS - 2 ? null : askObjection(toolCall.arguments, session);
+        const why =
+          objected !== null || turns >= MAX_TURNS - 2
+            ? null
+            : (askObjection(toolCall.arguments, session) ??
+              (session.queriedCompanyInfo() ? companyInfoObjection(toolCall.arguments, session.companyInfoHits(), session.companyInfoCodes()) : null));
         if (why === null) return undefined;
         objected = toolCall.arguments as Record<string, unknown>;
         blind = !rawOptions(objected["options"], session).some((option) => "code" in option);
@@ -333,11 +341,20 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   }
   const picks = session.pick(final["cards"]);
   const targets = await session.targets([...targetCodes(final), ...(picked === undefined ? [] : [picked.code])]);
+  const companyUpdateCodes = (Array.isArray(final["actions"]) ? final["actions"] : []).flatMap((item) => {
+    const obj = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : null;
+    if (obj?.["action"] !== "companyInfo.update") return [];
+    const fields = typeof obj["fields"] === "object" && obj["fields"] !== null ? (obj["fields"] as Record<string, unknown>) : null;
+    const code = fields?.["target"];
+    return typeof code === "string" && code.trim() !== "" ? [code.trim()] : [];
+  });
+  const companyTargets = await session.companyInfoEntries(companyUpdateCodes);
   const materialized = materializeChatPlan(final, context, {
     queried: session.queried(),
     cards: picks.cards.length,
     records: session.records(),
     targets,
+    companyTargets,
     ...(picked === undefined ? {} : { picked }),
   });
   if (materialized === null) {
@@ -349,21 +366,38 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const wanted = rawPoints(final["points"]);
   const maxPoints = final["progress"] === true ? MAX_PROGRESS_POINTS : MAX_CHAT_POINTS;
   const points = sourcedPoints(wanted, await session.sources(wanted.flatMap((point) => point.codes)), context, plan.actions, maxPoints);
+  const rawCompanyCodes = Array.isArray(final["companySources"])
+    ? final["companySources"].filter((item): item is string => typeof item === "string")
+    : [];
+  const companyNotFound = final["companyNotFound"] === true;
+  const allowCompanyCitations = plan.actions.length === 0 || onlyCompanyInfo(plan.actions);
+  const liveCompany = session.queriedCompanyInfo() && allowCompanyCitations ? await session.companyInfoEntries(rawCompanyCodes) : new Map();
+  const pickedCitations = companyNotFound ? [] : pickCompanyCitations(rawCompanyCodes, liveCompany);
   const brandsRead = session.historyBrands();
   const asking = points.length === 0 && isQuestion(plan.reply) && [...plan.reply].length <= MAX_ASK_CHARS;
-  // 查過紀錄：整句由程式寫（開頭句＋程式要交代的那句），同一句又交代做事也一樣。
-  const ownWords = brandsRead.length === 0 || asking;
+  // 查過紀錄：純紀錄問答由程式寫開頭句（票 #421）；混問公司資料，或同時記公司資料並回答時，保留模型回答。
+  const ownWords =
+    brandsRead.length === 0 ||
+    asking ||
+    pickedCitations.length > 0 ||
+    (session.queriedCompanyInfo() && companyNotFound) ||
+    (onlyCompanyInfo(plan.actions) && plan.reply.trim() !== "");
   // 有重點一定有開頭句；沒有重點時，只有單純問來龍去脈才說「沒查到／還沒有紀錄」。
   const opens = points.length > 0 || (plan.actions.length === 0 && program === "");
   const lead = !ownWords && opens ? historyReply(context, brandsRead, points, final["transcript"] === true, picks.cards.length) : "";
   const rewritten = `${lead}${program}`;
   const spoken = ownWords ? plan.reply : after === "" ? rewritten : followedBy(rewritten, after);
-  const choices = (await chatOptions(session, context, ask, spoken, rawOptions(final["options"], session))).map(
+  const replySpoken =
+    session.queriedCompanyInfo() && plan.actions.length === 0 && ownWords && spoken.trim() === "" && pickedCitations.length > 0
+      ? pickedCitations[0]!.content
+      : spoken;
+  const choices = (await chatOptions(session, context, ask, replySpoken, rawOptions(final["options"], session))).map(
     (option): ChatOption => ("label" in option ? { label: readable(toTaiwanTraditional(option.label)) } : option),
   );
   // 舊手機畫不出出處：重點連日期寫在回話裡。
   const listed = context.acceptsPoints === true ? "" : points.map((point) => `\n・${point.text}（${sourceLabel(point.sources[0])}）`).join("");
-  const reply = `${readable(spoken)}${listed}`;
+  const citationFooter = context.acceptsCompanyInfo === true ? "" : companyCitationFooter(pickedCitations);
+  const reply = `${readable(replySpoken)}${listed}${citationFooter}`;
   const value = {
     ...plan,
     reply,
@@ -373,6 +407,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     ...picks,
     options: choices,
     points: context.acceptsPoints === true ? points : [],
+    companyCitations: context.acceptsCompanyInfo === true ? pickedCitations : [],
   };
   return { ok: true, value, ...usage() };
 }

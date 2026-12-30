@@ -1,5 +1,6 @@
 import type { Ephemeral } from "../ephemeral";
 import type { ChatContext } from "../chatProtocol";
+import type { CompanyInfoRecord } from "../companyInfo";
 import type { ProfileFields } from "../userProfile";
 import type { ChatToolSpec } from "../chatTools";
 import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtocol";
@@ -114,6 +115,8 @@ export interface DraftRequest {
   readonly rememberedTerms?: readonly string[];
   /** 票 #495：業務本人的自我介紹。 */
   readonly profile?: ProfileFields;
+  /** 票 #463：啟用中的公司與產品資料（與對話共用同一份）。 */
+  readonly companyInfo?: readonly CompanyInfoRecord[];
   /** 票 #541：僅在 source = line_call、非私人且比對不到聯絡人時帶給模型判斷一次，不落地、不進日誌。 */
   readonly counterpartLineName?: string;
 }

@@ -439,6 +439,19 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
     }),
   },
   "POST /v1/contacts/:contactId/delete": { body: JSON.stringify({ mutation: mutationBody("cm_slow_contact_delete", "contact_auth_first") }) },
+  "POST /v1/company-info/search": { body: JSON.stringify({ query: "SL-240" }) },
+  "POST /v1/company-info/batch": {
+    body: JSON.stringify({
+      client_mutation_id: "cm_slow_ci_batch",
+      items: [{ category: "價格", content: "慢速本文公司資料", source: { kind: "COMPANY_INFO_SOURCE_KIND_PASTE", label: "貼上的文字", date: "2026-12-29" } }],
+    }),
+  },
+  "POST /v1/company-info/update": {
+    body: JSON.stringify({ client_mutation_id: "cm_slow_ci_update", info_id: "cinfo_auth_first", base_revision: 1, category: "價格", content: "慢速本文更新" }),
+  },
+  "POST /v1/company-info/undo": {
+    body: JSON.stringify({ client_mutation_id: "cm_slow_ci_undo", items: [{ info_id: "cinfo_auth_first", base_revision: 1 }] }),
+  },
   "POST /v1/brands": { body: JSON.stringify({ request_id: "brand_req_slow_body", display_name: "慢速本文品牌" }) },
   "POST /v1/brand-imports/analyze": { body: JSON.stringify({ rows: [{ row: 1, cells: ["慢速本文品牌"] }] }) },
   "POST /v1/brand-imports/opportunities": {

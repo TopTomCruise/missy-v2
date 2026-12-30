@@ -316,6 +316,54 @@ public object ChatActionKt {
     public fun hasProfileUpdate(): kotlin.Boolean {
       return _builder.hasProfileUpdate()
     }
+
+    /**
+     * `.missy.v2.ChatCompanyInfoSave company_info_save = 13 [json_name = "companyInfoSave"];`
+     */
+    public var companyInfoSave: com.toptomcruise.missy.v2.ChatCompanyInfoSave
+      @kotlin.jvm.JvmName("getCompanyInfoSave")
+        get() = _builder.companyInfoSave
+      @kotlin.jvm.JvmName("setCompanyInfoSave")
+        set(value) {
+        _builder.companyInfoSave = value
+      }
+    /**
+     * `.missy.v2.ChatCompanyInfoSave company_info_save = 13 [json_name = "companyInfoSave"];`
+     */
+    public fun clearCompanyInfoSave() {
+      _builder.clearCompanyInfoSave()
+    }
+    /**
+     * `.missy.v2.ChatCompanyInfoSave company_info_save = 13 [json_name = "companyInfoSave"];`
+     * @return Whether the companyInfoSave field is set.
+     */
+    public fun hasCompanyInfoSave(): kotlin.Boolean {
+      return _builder.hasCompanyInfoSave()
+    }
+
+    /**
+     * `.missy.v2.ChatCompanyInfoUpdate company_info_update = 14 [json_name = "companyInfoUpdate"];`
+     */
+    public var companyInfoUpdate: com.toptomcruise.missy.v2.ChatCompanyInfoUpdate
+      @kotlin.jvm.JvmName("getCompanyInfoUpdate")
+        get() = _builder.companyInfoUpdate
+      @kotlin.jvm.JvmName("setCompanyInfoUpdate")
+        set(value) {
+        _builder.companyInfoUpdate = value
+      }
+    /**
+     * `.missy.v2.ChatCompanyInfoUpdate company_info_update = 14 [json_name = "companyInfoUpdate"];`
+     */
+    public fun clearCompanyInfoUpdate() {
+      _builder.clearCompanyInfoUpdate()
+    }
+    /**
+     * `.missy.v2.ChatCompanyInfoUpdate company_info_update = 14 [json_name = "companyInfoUpdate"];`
+     * @return Whether the companyInfoUpdate field is set.
+     */
+    public fun hasCompanyInfoUpdate(): kotlin.Boolean {
+      return _builder.hasCompanyInfoUpdate()
+    }
     public val fieldsCase: com.toptomcruise.missy.v2.ChatAction.FieldsCase
     @kotlin.jvm.JvmName("getFieldsCase")
       get() = _builder.getFieldsCase()
@@ -361,4 +409,10 @@ public val com.toptomcruise.missy.v2.ChatActionOrBuilder.profileShowOrNull: com.
 
 public val com.toptomcruise.missy.v2.ChatActionOrBuilder.profileUpdateOrNull: com.toptomcruise.missy.v2.ChatProfileUpdate?
   get() = if (hasProfileUpdate()) getProfileUpdate() else null
+
+public val com.toptomcruise.missy.v2.ChatActionOrBuilder.companyInfoSaveOrNull: com.toptomcruise.missy.v2.ChatCompanyInfoSave?
+  get() = if (hasCompanyInfoSave()) getCompanyInfoSave() else null
+
+public val com.toptomcruise.missy.v2.ChatActionOrBuilder.companyInfoUpdateOrNull: com.toptomcruise.missy.v2.ChatCompanyInfoUpdate?
+  get() = if (hasCompanyInfoUpdate()) getCompanyInfoUpdate() else null
 

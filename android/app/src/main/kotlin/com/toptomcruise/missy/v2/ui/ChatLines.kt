@@ -26,6 +26,7 @@ internal class ChatLines(
     private val sources: ChatSources,
     private val watches: WatchController,
     private val profile: ChatProfile,
+    private val companyInfo: ChatCompanyInfo,
     private val working: Set<String>,
 ) {
     /** 要畫的那幾筆紀錄和它們的畫面。 */
@@ -35,7 +36,7 @@ internal class ChatLines(
         val hidden = sources.hidden(data)
         // 送出中的記號、收掉之後沒字沒卡沒重點的那幾筆不畫。
         val entries = all.filterNot {
-            val bare = it.text.isEmpty() && sources.visible(it, hidden).isEmpty()
+            val bare = it.text.isEmpty() && sources.visible(it, hidden).isEmpty() && companyInfo.citations(it).isEmpty()
             it.state in MARKS || it.kind == ChatKind.MISSY && bare && (it.state == ChatState.DONE || it.state in OLD_PICKS)
         }
         val items = entries.map { entry ->
@@ -59,6 +60,7 @@ internal class ChatLines(
                     retryLabel = ("再試一次".takeIf { entry.state == ChatState.CREATE_FAILED } ?: childLabel(entry))
                         ?.takeIf { entry.id !in working },
                     points = sources.views(entry, hidden),
+                    companyCitations = companyInfo.citations(entry),
                 )
                 ChatKind.CARD -> cardItem(data, entry, rows, brands.ready)
             }
@@ -115,12 +117,13 @@ internal class ChatLines(
             else -> null
         }
         val watchCanUndo = !looked && entry.state == ChatState.WATCH_CREATED && watch?.state == WatchState.WATCH_STATE_ACTIVE
+        val companyCard = companyInfo.card(entry)
         return ChatItemView(
             entry.id,
             mine = false,
-            text = entry.text,
+            text = if (companyCard != null) "" else entry.text,
             // 「改到一半」要沒有任何事在做，才是真的卡住。
-            retryLabel = (renameLabel(entry) ?: found.label(entry) ?: childLabel(entry) ?: profile.retryLabel(entry))?.takeIf {
+            retryLabel = (renameLabel(entry) ?: found.label(entry) ?: childLabel(entry) ?: profile.retryLabel(entry) ?: companyInfo.retryLabel(entry))?.takeIf {
                 entry.id !in working && (entry.state != ChatState.RENAMING || working.isEmpty())
             },
             card = brand,
@@ -131,6 +134,7 @@ internal class ChatLines(
             watchNote = watchNote,
             watchCanUndo = watchCanUndo,
             profile = profile.card(data, entry),
+            companyInfo = companyCard,
         )
     }
 
@@ -204,6 +208,8 @@ data class ChatView(
     val progressAsks: List<ProgressAskView> = emptyList(),
     val profileEditor: ProfileEditorView? = null,
     val profileRecorder: ProfileRecorderView? = null,
+    val companyInfoEditor: CompanyInfoEditorView? = null,
+    val companyInfoCitation: CompanyInfoCitationView? = null,
 )
 
 data class ChatItemView(
@@ -225,6 +231,9 @@ data class ChatItemView(
     val points: List<ChatPointView> = emptyList(),
     /** 票 #495：Missy 記得你什麼。 */
     val profile: ChatProfileCardView? = null,
+    /** 票 #463：已記成公司資料卡片與產品問答出處。 */
+    val companyInfo: ChatCompanyInfoCardView? = null,
+    val companyCitations: List<CompanyInfoCitationView> = emptyList(),
 )
 
 /** 一個選項。[name]＝卡片上那一筆的名字（按鈕念出來用）；[open]＝這一題還能按。 */
