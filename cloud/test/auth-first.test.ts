@@ -515,6 +515,9 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   "POST /v1/brief/items/:itemId/actions": {
     body: JSON.stringify({ mutation: mutationBody("cm_slow_brief", "brief_auth_first"), kind: "MORNING_BRIEF_ACTION_KIND_SNOOZE" }),
   },
+  "POST /v1/terms/judge": {
+    body: JSON.stringify({ kind: "TERM_EDIT_KIND_BRAND_NAME", before: "許海科技", after: "旭海科技" }),
+  },
   "POST /v1/meeting-prep": {
     body: JSON.stringify({ occurrenceKey: "cal|ev_auth|0", title: "晴禾週會" }),
   },

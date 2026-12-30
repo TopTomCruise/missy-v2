@@ -53,6 +53,7 @@ const NON_WRITING_ROUTES: Readonly<Record<string, string>> = {
   "POST /v1/company-info/search": "只讀查詢公司資料（用本文送查詢詞避免進網址紀錄），不寫任何資料列。",
   "POST /v1/profile/audio": "只回聽出要改哪幾欄，不寫任何資料列、不存錄音；寫入由手機走 POST /v1/profile。",
   "POST /v1/recordings/:recordingId/call-judgement": "只回通話類型判斷結果，不寫任何資料列。",
+  "POST /v1/terms/judge": "只回哪些詞是聽錯字，不寫任何資料列、不存改前改後的文字；詞表只在手機。",
 };
 
 function routeKeys(): Set<string> {

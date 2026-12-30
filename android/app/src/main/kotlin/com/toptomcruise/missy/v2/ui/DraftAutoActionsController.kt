@@ -170,7 +170,7 @@ internal class DraftAutoActionsController(
         } ?: return@submitRename RenameOutcome(false, BrandRenameResult.UNAVAILABLE)
         val key = "brand_ren|$brandId|$base|$newName"
         val mutationId = mutationIds.getOrPut(key) { "draft_auto_ren_" + UUID.randomUUID().toString().replace("-", "") }
-        val result = data.renameBrand(brandId, newName, base, mutationId)
+        val result = data.renameBrand(brandId, newName, base, mutationId, draftId = draftId)
         if (result !is BrandRenameResult.Failed) mutationIds.remove(key)
         when (result) {
             BrandRenameResult.Renamed -> RenameOutcome(true, "品牌已改名為「$newName」")
@@ -187,7 +187,7 @@ internal class DraftAutoActionsController(
         } ?: return@submitRename RenameOutcome(false, DealWriteResult.RENAME_FAILED)
         val key = "deal_ren|$dealId|$base|$newName"
         val mutationId = mutationIds.getOrPut(key) { "draft_auto_ren_" + UUID.randomUUID().toString().replace("-", "") }
-        val result = data.renameDeal(dealId, newName, base, mutationId)
+        val result = data.renameDeal(dealId, newName, base, mutationId, draftId = draftId)
         if (result !is DealWriteResult.Failed) mutationIds.remove(key)
         when (result) {
             is DealWriteResult.Saved -> RenameOutcome(true, "商機已改名為「$newName」")

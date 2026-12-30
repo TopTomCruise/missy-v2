@@ -118,6 +118,7 @@ class ChatFileJourneyTest : CompanyInfoUiHarness() {
         assertTrue(count("記好了，之後問產品或寫信都會用到。") > 0)
         assertEquals(1, count(FILE_ANSWER_NOTE))
         assertEquals("只說一次", 0, count(FILE_SAVE_NOTE))
+        assertTrue("從檔案記的不拿去記詞（票 #578）", cloud.judgeCalls.isEmpty())
     }
 
     @Test
@@ -229,6 +230,8 @@ class ChatFileJourneyTest : CompanyInfoUiHarness() {
         assertEquals(1, activeCount())
         // 再存一次不必重讀檔案。
         assertEquals(1, cloud.chatCalls.size)
+        // 從檔案記的是 Missy 代寫：不拿去記聽錯的字（票 #578）。
+        assertTrue(cloud.judgeCalls.isEmpty())
     }
 
     // ---------------------------------------------------------------- 讀的時候、失敗、清掉

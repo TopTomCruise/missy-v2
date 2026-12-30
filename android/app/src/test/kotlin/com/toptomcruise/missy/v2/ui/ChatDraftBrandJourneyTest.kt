@@ -289,6 +289,22 @@ class ChatDraftBrandJourneyTest {
     }
 
     @Test
+    fun 對話裡歸品牌與復原_不拿去學詞() {
+        // 票 #578 只學使用者自己改的字；請 Missy 歸品牌、再按復原都不算。
+        api.fallback.judged = { listOf(it.before to it.after) }
+        answerYes()
+        settle { count(ASSIGNED) > 0 && !ui().missy!!.chat.busy }
+        press("復原")
+        settle { count("復原了，那一場還沒歸品牌。") > 0 }
+        // 判斷在背景執行緒送出：留時間給它，沒送才算數。
+        Thread.sleep(500)
+        compose.waitForIdle()
+
+        assertTrue("不該送去判斷：${api.fallback.judgeCalls}", api.fallback.judgeCalls.isEmpty())
+        assertTrue("詞表不該多東西：${vault.rememberedTerms()}", vault.rememberedTerms().isEmpty())
+    }
+
+    @Test
     fun 按是_告訴雲端指的是剛問的那一家() {
         answerYes()
         settle { count(ASSIGNED) > 0 && !ui().missy!!.chat.busy }
@@ -530,6 +546,11 @@ class ChatDraftBrandJourneyTest {
         vault.saveDraft(meeting)
         api.serverDrafts[DRAFT] = meeting
         api.unlistedBrandIds += "brand_rec_blank"
+        // 復原歸回備用品牌時，雲端回的名字是「未命名品牌」，不是那一場剛掛的那家。
+        api.brands["brand_rec_blank"] = com.toptomcruise.missy.v2.brand {
+            brandId = "brand_rec_blank"
+            displayName = "未命名品牌"
+        }
     }
 
     /** 問過「是這家嗎」、按下「是」。[before] 在按之前動手腳。 */

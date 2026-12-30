@@ -76,6 +76,7 @@ internal object CallBrandFailedStore {
         put("selectionBase", action.selectionBase)
         put("rejection", action.rejection?.name ?: "")
         put("newBrand", action.newBrand)
+        put("learnTerms", action.learnTerms)
         put("failureMessage", action.failureMessage ?: "")
     }.toString()
 
@@ -86,6 +87,7 @@ internal object CallBrandFailedStore {
             runCatching { MutationRejection.valueOf(it) }.getOrNull()
         }
         return CrossBrandAssignment(
+            learnTerms = json.optBoolean("learnTerms", true),
             clientMutationId = json.getString("clientMutationId"),
             draftId = json.getString("draftId"),
             workspaceId = json.optString("workspaceId"),
