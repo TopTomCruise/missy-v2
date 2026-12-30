@@ -777,11 +777,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
       });
     },
     async judgeTerms(request) {
-      return single(TERM_JUDGE_SYSTEM, buildTermJudgeUserMessage(request), readTermJudgement, {
-        purpose: "term_judge",
-        workspaceId: request.workspaceId,
-        traceId: request.traceId ?? mintTraceId(),
-      });
+      return single(TERM_JUDGE_SYSTEM, buildTermJudgeUserMessage(request), readTermJudgement, { purpose: "term_judge", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() });
     },
     async meetingPrep(request) {
       return single(MEETING_PREP_SYSTEM, buildMeetingPrepUserMessage(request), readMeetingPrepOutput, {
