@@ -1,8 +1,9 @@
 name: check-pr
 
 # 只在 PR 跑：說明要有票與技能，漏寫只提醒、不擋合併。edited 是改 PR 說明會重跑，補一行就不再提醒。
-# 離線佇列的動作清單（票 #85）是唯一會擋合併的一條：沒有 offline-approved 標籤就失敗，
+# 離線佇列的動作清單（票 #85）會擋合併：沒有 offline-approved 標籤就失敗，
 # 貼上或拿掉標籤（labeled／unlabeled）會重跑這個檢查。
+# 新增資料表沒在說明寫「為什麼現有的表不能用」也擋合併（票 #543），改說明就重跑。
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
@@ -29,7 +30,7 @@ jobs:
           node-version: 24
       - name: 判斷函式的測試
         run: node --test scripts/check-pr.test.mjs
-      - name: PR 說明要有票與技能，離線動作與行數預算調高要有核准
+      - name: PR 說明要有票與技能，離線動作、行數預算調高要有核准，新資料表要交代
         # 說明與標籤只從環境變數進來，引號、反引號、$(...) 都只是文字，不進 shell 指令。
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
