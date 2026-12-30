@@ -35,6 +35,14 @@ public enum CompanyInfoState
    * <code>COMPANY_INFO_STATE_DELETED = 3;</code>
    */
   COMPANY_INFO_STATE_DELETED(3),
+  /**
+   * <pre>
+   * 來源讀不清楚，待確認（#526）：回答與草稿都不用
+   * </pre>
+   *
+   * <code>COMPANY_INFO_STATE_REVIEW = 4;</code>
+   */
+  COMPANY_INFO_STATE_REVIEW(4),
   UNRECOGNIZED(-1),
   ;
 
@@ -71,6 +79,14 @@ public enum CompanyInfoState
    * <code>COMPANY_INFO_STATE_DELETED = 3;</code>
    */
   public static final int COMPANY_INFO_STATE_DELETED_VALUE = 3;
+  /**
+   * <pre>
+   * 來源讀不清楚，待確認（#526）：回答與草稿都不用
+   * </pre>
+   *
+   * <code>COMPANY_INFO_STATE_REVIEW = 4;</code>
+   */
+  public static final int COMPANY_INFO_STATE_REVIEW_VALUE = 4;
 
 
   public final int getNumber() {
@@ -101,6 +117,7 @@ public enum CompanyInfoState
       case 1: return COMPANY_INFO_STATE_ACTIVE;
       case 2: return COMPANY_INFO_STATE_DISABLED;
       case 3: return COMPANY_INFO_STATE_DELETED;
+      case 4: return COMPANY_INFO_STATE_REVIEW;
       default: return null;
     }
   }

@@ -184,6 +184,23 @@ class T1AllActionsTest {
             override fun undo() = record("brandImport.undo")
             override fun finish() = record("brandImport.finish")
         }
+        /** 公司資料頁（票 #526）的導覽也是另一個介面。 */
+        override val companyPage: CompanyInfoPageActions = object : CompanyInfoPageActions {
+            override fun open() = record("companyPage.open")
+            override fun openFromChat(infoId: String?) = record("companyPage.openFromChat")
+            override fun back() = record("companyPage.back")
+            override fun openDetail(infoId: String) = record("companyPage.openDetail")
+            override fun openEdit() = record("companyPage.openEdit")
+            override fun discardEdit() = record("companyPage.discardEdit")
+            override fun openDeleted() = record("companyPage.openDeleted")
+            override fun supplement() = record("companyPage.supplement")
+            override fun show(filter: CompanyInfoFilter) = record("companyPage.show")
+        }
+        override fun setCompanyInfoEnabled(enabled: Boolean, insteadOfDelete: Boolean) = record("setCompanyInfoEnabled:$enabled")
+        override fun deleteCompanyInfo() = record("deleteCompanyInfo")
+        override fun restoreCompanyInfo(infoId: String) = record("restoreCompanyInfo:$infoId")
+        override fun pickCompanyInfoChoice(group: Int, option: String) = record("pickCompanyInfoChoice:$group")
+        override fun saveCompanyInfoEdit(content: String) = record("saveCompanyInfoEdit")
         override fun openSettings() = record("openSettings")
         override fun closeSettings() = record("closeSettings")
         override fun askLogoutAll() = record("askLogoutAll")

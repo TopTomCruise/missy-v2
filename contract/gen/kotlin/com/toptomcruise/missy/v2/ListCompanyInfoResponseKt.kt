@@ -11,7 +11,7 @@ public inline fun listCompanyInfoResponse(block: com.toptomcruise.missy.v2.ListC
   com.toptomcruise.missy.v2.ListCompanyInfoResponseKt.Dsl._create(com.toptomcruise.missy.v2.ListCompanyInfoResponse.newBuilder()).apply { block() }._build()
 /**
  * ```
- * GET /v1/company-info 或 POST /v1/company-info/search 的回應。
+ * GET /v1/company-info、GET /v1/company-info/library 或 POST /v1/company-info/search 的回應。
  * ```
  *
  * Protobuf type `missy.v2.ListCompanyInfoResponse`
@@ -118,6 +118,105 @@ public object ListCompanyInfoResponseKt {
      */
     public fun clearTotal() {
       _builder.clearTotal()
+    }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class DeletedProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 只有 library 帶：30 天內可救回的（#526）
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];`
+     */
+     public val deleted: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoItem, DeletedProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.deletedList
+      )
+    /**
+     * ```
+     * 只有 library 帶：30 天內可救回的（#526）
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];`
+     * @param value The deleted to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addDeleted")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoItem, DeletedProxy>.add(value: com.toptomcruise.missy.v2.CompanyInfoItem) {
+      _builder.addDeleted(value)
+    }
+    /**
+     * ```
+     * 只有 library 帶：30 天內可救回的（#526）
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];`
+     * @param value The deleted to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignDeleted")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoItem, DeletedProxy>.plusAssign(value: com.toptomcruise.missy.v2.CompanyInfoItem) {
+      add(value)
+    }
+    /**
+     * ```
+     * 只有 library 帶：30 天內可救回的（#526）
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];`
+     * @param values The deleted to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllDeleted")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoItem, DeletedProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.CompanyInfoItem>) {
+      _builder.addAllDeleted(values)
+    }
+    /**
+     * ```
+     * 只有 library 帶：30 天內可救回的（#526）
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];`
+     * @param values The deleted to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllDeleted")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoItem, DeletedProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.CompanyInfoItem>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 只有 library 帶：30 天內可救回的（#526）
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];`
+     * @param index The index to set the value at.
+     * @param value The deleted to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setDeleted")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoItem, DeletedProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.CompanyInfoItem) {
+      _builder.setDeleted(index, value)
+    }
+    /**
+     * ```
+     * 只有 library 帶：30 天內可救回的（#526）
+     * ```
+     *
+     * `repeated .missy.v2.CompanyInfoItem deleted = 3 [json_name = "deleted"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearDeleted")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoItem, DeletedProxy>.clear() {
+      _builder.clearDeleted()
     }
   }
 }

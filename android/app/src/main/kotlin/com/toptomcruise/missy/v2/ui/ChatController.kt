@@ -98,7 +98,6 @@ internal class ChatController(
             renamingDeal = deals.renaming(),
             profileEditor = profile.form.editorView(),
             profileRecorder = profile.form.recorderView(),
-            companyInfoEditor = companyInfo.editorView(),
             companyInfoCitation = companyInfo.citationView(),
         )
     }
@@ -387,12 +386,13 @@ internal class ChatController(
         val hidden = sources.hidden(data)
         val spoken = (before + entry).mapNotNull {
             val lines = listOf(it.text) + sources.visible(it, hidden).map { point -> point.text }
-            lines.filter(String::isNotBlank).joinToString("\n").takeIf(String::isNotEmpty)?.let { said -> it.kind to said }
+            lines.filter(String::isNotBlank).joinToString("\n").takeIf(String::isNotEmpty)?.let { said -> Triple(it.kind, said, companyInfo.historyIds(data, it)) }
         }
-        val messages = spoken.takeLast(ChatLimits.MAX_MESSAGES).map { (kind, said) ->
+        val messages = spoken.takeLast(ChatLimits.MAX_MESSAGES).map { (kind, said, infoIds) ->
             ChatMessage.newBuilder()
                 .setRole(if (kind == ChatKind.USER) ChatRole.CHAT_ROLE_USER else ChatRole.CHAT_ROLE_MISSY)
                 .setText(mask.mask(said).take(ChatLimits.MAX_MESSAGE_CHARS))
+                .addAllCompanyInfoIds(infoIds)
                 .build()
         }
         return ChatTurnRequest.newBuilder()
@@ -750,6 +750,12 @@ internal class ChatController(
             is BrandRenameResult.Conflict -> notice = "這個品牌剛在別處改成「${result.latest.displayName}」。"
             is BrandRenameResult.Failed -> notice = result.message
         }
+    }
+
+    /** 票 #526：公司資料頁「去對話補充」。上一句已經是這句就不重複。 */
+    fun invite(text: String) {
+        val data = repository() ?: return
+        if (data.chat.log.entries().lastOrNull()?.text != text) say(data, "invite_${clock()}", text, ChatState.DONE)
     }
 
     private fun requestId(userId: String, index: Int) = "${userId}_a$index"

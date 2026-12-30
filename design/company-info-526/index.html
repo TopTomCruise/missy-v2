@@ -1,0 +1,2154 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Missy V2 公司資料管理 — 示意稿（票 #526）</title>
+<style>
+/* ==========================================================================
+   DESIGN.md v4.4 tokens（沿用 design/chat-files-527/index.html）
+   ========================================================================== */
+:root {
+  --canvas: #E9EBEC; --raised: #FFFFFF; --raised-glass: rgba(255,255,255,0.80);
+  --sunken: #E0E3E4;
+  --border-subtle: #E2E5E6; --border-strong: #D3D7D9; --border-ui: #7D7C82;
+  --ink: #26222F; --mut: #595D61; --inv: #FFFFFF; --icon-muted: #7D7C82;
+  --pen: #2F5FD0; --pen-tint: #E8EEFC;
+  --hl: #EBB800; --hl-tint: #FFF4C2; --hl-text: #735600;
+  --done: #237A49; --done-tint: #E6F3EC;
+  --now: #EC5216; --now-text: #B23C0B; --now-tint: #FFEDE5;
+  --rec: #D42F25; --scrim: rgba(38,34,47,0.36);
+  --missy: #A39DBC; --missy-tint: #E9E6F0; --missy-glow: #CFC8E6; --blush: #F4B9C1;
+  --b1-ink: #8A5426; --b1-tint: #F6E9DC;
+  --b2-ink: #3B7354; --b2-tint: #E3F0E8;
+  --b3-ink: #9A3F2E; --b3-tint: #F5E3DF;
+  --shadow-sheet: 0 -8px 32px rgba(38,34,47,0.12);
+  --ease-enter: cubic-bezier(0.23,1,0.32,1);
+  --ease-sheet: cubic-bezier(0.32,0.72,0,1);
+  --k: 1;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { background: #F4F4F5; color: var(--ink); font-family: "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,-apple-system,sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+button, input, textarea { font: inherit; color: inherit; }
+button { text-align: left; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex="0"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.tnum { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.w { white-space: nowrap; }
+.cl { display: inline-block; max-width: 100%; }
+.nw { white-space: nowrap; }
+.fname-seg { white-space: nowrap; }
+.phone-screen { text-wrap: pretty; }
+svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+svg.i.sm { width: 16px; height: 16px; }
+svg.i.xs { width: 14px; height: 14px; }
+
+/* ---------- 示意稿外殼（不是 App 畫面） ---------- */
+.page { max-width: 1240px; margin: 0 auto; padding: 20px 20px 64px; }
+.page-head h1 { font-size: 22px; line-height: 30px; font-weight: 600; margin: 0 0 4px; }
+.honest { font-size: 14px; line-height: 1.65; color: var(--mut); margin: 0 0 12px; }
+.honest b { color: var(--ink); }
+.ctrl { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 10px 14px; margin-bottom: 16px; position: sticky; top: 8px; z-index: 100; }
+.ctrl label { font-size: 13px; font-weight: 700; color: var(--mut); display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.seg { display: inline-flex; background: var(--sunken); border-radius: 12px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.seg button { border: 0; background: transparent; border-radius: 9px; min-height: 36px; padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--ink); }
+.seg button.on { background: var(--raised); box-shadow: 0 1px 2px rgba(38,34,47,0.12); }
+.mbtn { min-height: 36px; border-radius: 18px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--ink); }
+.layout { display: grid; grid-template-columns: 412px minmax(0,1fr); gap: 24px; align-items: start; }
+.side { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 14px; min-width: 0; }
+.panel > summary { cursor: pointer; font-weight: 700; font-size: 15px; min-height: 36px; display: flex; align-items: center; }
+.cur-state { font-size: 14px; line-height: 1.65; }
+.cur-state b { font-size: 16px; }
+.cur-state dl { display: grid; grid-template-columns: 76px minmax(0,1fr); gap: 4px 8px; margin: 8px 0 0; }
+.cur-state dt { color: var(--mut); font-weight: 700; font-size: 13px; }
+.cur-state dd { margin: 0; overflow-wrap: anywhere; }
+.state-nav { display: grid; gap: 10px; }
+.state-nav .grp { font-size: 12px; font-weight: 700; color: var(--mut); margin-top: 4px; }
+.state-nav .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.state-nav button { border: 1.5px solid var(--border-strong); background: var(--raised); border-radius: 10px; min-height: 36px; padding: 4px 10px; font-size: 13px; cursor: pointer; text-align: left; color: var(--ink); }
+.state-nav button.on { border-color: var(--ink); background: var(--ink); color: var(--inv); }
+.tscroll { overflow-x: auto; max-height: 60vh; overflow-y: auto; }
+.slist { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.55; }
+.slist th, .slist td { border-top: 1px solid var(--border-subtle); padding: 8px 6px; vertical-align: top; text-align: left; }
+.slist th { font-size: 12px; color: var(--mut); position: sticky; top: 0; background: var(--raised); }
+.slist td:first-child { white-space: nowrap; font-weight: 700; }
+.dec-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.65; color: var(--ink); }
+.dec-list li { margin-bottom: 6px; }
+.v0-sub { font-size: 13px; font-weight: 700; color: var(--ink); margin: 10px 0 4px; }
+
+/* ---------- 手機框 ---------- */
+.phone { width: 412px; max-width: 100%; height: 915px; border-radius: 28px; overflow: hidden; overflow: clip; position: relative; background: var(--canvas); isolation: isolate; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); box-shadow: 0 18px 48px -16px rgba(38,34,47,0.22); }
+.phone-screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--canvas); overflow: hidden; overflow: clip; }
+.sbar { flex: none; height: 28px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; color: var(--ink); background: var(--raised); position: relative; z-index: 10; }
+.sbar .sr { display: flex; align-items: center; gap: 6px; }
+
+/* ---------- 頂欄（TopBar） ---------- */
+.topbar { flex: none; display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 4px 8px 4px 4px; background: var(--raised); border-bottom: 1px solid var(--border-subtle); z-index: 5; }
+.topbar h2 { flex: 1; min-width: 0; margin: 0; font-size: calc(18px * var(--k)); line-height: 1.4; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.ib { width: 48px; height: 48px; border-radius: 50%; border: 0; background: transparent; color: var(--ink); display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; transition: transform 140ms var(--ease-enter), background 140ms ease; }
+.ib:active { transform: scale(0.94); background: rgba(38,34,47,0.06); }
+.ib:disabled { color: var(--border-strong); cursor: default; }
+
+/* ---------- 捲動內容區 ---------- */
+.scroll-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 16px 32px; display: flex; flex-direction: column; gap: 12px; -webkit-overflow-scrolling: touch; }
+.scroll-body.tight { gap: 8px; }
+.scroll-body.pb-bar { padding-bottom: 24px; }
+.sec-label { font-size: calc(13px * var(--k)); line-height: 1.38; font-weight: 700; color: var(--mut); padding: 12px 2px 0; }
+.sec-label:first-child { padding-top: 2px; }
+
+/* ---------- 卡片 ---------- */
+.card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; overflow: hidden; flex: none; }
+.card.pad { padding: 16px; display: grid; gap: 10px; }
+.card.warn { border-color: rgba(115,86,0,0.55); }
+.card.hl-bg { background: var(--hl-tint); border-color: rgba(115,86,0,0.55); }
+.card.sunk-bg { background: var(--sunken); border-color: var(--border-subtle); }
+.card-head { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px 10px; }
+.card-head .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.card-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.card-title { font-size: calc(16px * var(--k)); line-height: 1.4; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.card-sub { font-size: calc(14px * var(--k)); line-height: 1.45; color: var(--mut); overflow-wrap: anywhere; }
+.card-head-ico { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--sunken); color: var(--ink); }
+.card-head-ico.done { background: var(--done-tint); color: var(--done); }
+.card-head-ico.hl { background: var(--hl-tint); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.card-div { height: 1px; background: var(--border-subtle); margin: 0; border: 0; }
+.card-foot { padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; background: var(--raised); }
+.card-foot.between { justify-content: space-between; }
+.card-foot .foot-note { flex: 1 1 140px; font-size: calc(13px * var(--k)); line-height: 1.45; color: var(--mut); padding: 2px 2px; overflow-wrap: anywhere; }
+.field-label { font-size: calc(13px * var(--k)); line-height: 1.38; font-weight: 700; color: var(--mut); margin: 0; }
+.body-text { margin: 0; font-size: calc(16px * var(--k)); line-height: 1.55; color: var(--ink); overflow-wrap: anywhere; }
+.meta-text { margin: 0; font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); overflow-wrap: anywhere; }
+.meta-text.warn { color: var(--hl-text); }
+
+/* ---------- 提示橫幅 ---------- */
+.banner { border-radius: 16px; padding: 12px 14px; display: flex; align-items: flex-start; gap: 10px; font-size: calc(14px * var(--k)); line-height: 1.5; flex: none; }
+.banner.hl { background: var(--hl-tint); color: var(--hl-text); border: 1.5px solid rgba(115,86,0,0.55); }
+.banner.sunk { background: var(--sunken); color: var(--ink); border: 1px solid var(--border-strong); }
+.banner.done { background: var(--done-tint); color: var(--done); border: 1px solid rgba(35,122,73,0.3); }
+.banner svg.i { margin-top: 2px; }
+.banner .b-grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.banner .b-title { font-weight: 700; color: inherit; font-size: calc(14px * var(--k)); }
+.banner .b-desc { color: var(--ink); font-size: calc(14px * var(--k)); overflow-wrap: anywhere; }
+.banner.hl .b-desc { color: var(--hl-text); }
+.banner.done .b-desc { color: var(--ink); }
+
+/* ---------- 標籤 Chip ---------- */
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; font-size: calc(12px * var(--k)); line-height: 1.35; font-weight: 700; white-space: normal; }
+.chip-sunk { background: var(--sunken); color: var(--ink); }
+.chip-done { background: var(--done-tint); color: var(--done); }
+.chip-hl { background: var(--hl-tint); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.chip-pen { background: var(--pen-tint); color: var(--pen); }
+
+/* ---------- 搜尋列與篩選 ---------- */
+.search-wrap { display: flex; align-items: center; gap: 8px; background: var(--raised); border: 1.5px solid var(--border-ui); border-radius: 16px; padding: 4px 4px 4px 12px; min-height: 48px; flex: none; }
+.search-wrap:focus-within { border-color: var(--ink); }
+.search-wrap svg.i { color: var(--icon-muted); }
+.search-wrap input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 8px 0; font-size: calc(16px * var(--k)); line-height: 1.4; color: var(--ink); outline: none; }
+.search-wrap input::placeholder { color: var(--mut); }
+.filter-row { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0; flex: none; }
+.fchip { flex: none; min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); font-size: calc(14px * var(--k)); line-height: 1.3; font-weight: 600; cursor: pointer; position: relative; }
+.fchip::before { content: ""; position: absolute; inset: -4px 0; }
+.fchip.on { background: var(--ink); border-color: var(--ink); color: var(--inv); }
+
+/* ---------- 清單列（設定 & 公司資料） ---------- */
+.row-btn { display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: 56px; padding: 14px 16px; border: 0; background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
+.row-btn.mid { align-items: center; }
+.row-btn + .row-btn { border-top: 1px solid var(--border-subtle); }
+.row-btn:active { background: rgba(38,34,47,0.04); }
+.row-btn.paused { background: rgba(224,227,228,0.34); }
+.row-btn.paused .r-title, .row-btn.paused .r-snippet { opacity: 0.7; }
+.row-btn.flagged { background: rgba(255,244,194,0.30); }
+.row-btn.flagged:active { background: rgba(255,244,194,0.55); }
+.row-ico { width: 36px; height: 36px; border-radius: 50%; background: var(--sunken); color: var(--ink); display: grid; place-items: center; flex: none; margin-top: 2px; }
+.row-ico.hl { background: var(--hl-tint); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.row-ico.done { background: var(--done-tint); color: var(--done); }
+.row-ico.sq { border-radius: 10px; width: 32px; height: 32px; }
+.row-btn .rg { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.row-btn .r-title { font-size: calc(16px * var(--k)); line-height: 1.4; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.row-btn .r-snippet { font-size: calc(15px * var(--k)); line-height: 1.45; color: var(--mut); overflow-wrap: anywhere; }
+.row-btn .r-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: calc(13px * var(--k)); line-height: 1.4; color: var(--mut); overflow-wrap: anywhere; }
+.row-btn .r-meta svg.i { color: var(--icon-muted); }
+.src-inline { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
+.meta-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); }
+.row-btn .r-meta .warn-t { color: var(--hl-text); font-weight: 700; }
+.row-btn .chev { color: var(--icon-muted); align-self: center; flex: none; }
+
+/* 來源引述（DESIGN.md：客戶原話與引用來源用 pen 藍＋「」） */
+.src-box { background: var(--pen-tint); border: 1px solid rgba(47,95,208,0.28); border-radius: 12px; padding: 10px 12px; font-size: calc(15px * var(--k)); line-height: 1.55; color: var(--ink); overflow-wrap: anywhere; }
+.src-box strong { color: var(--pen); }
+.src-quote { color: var(--pen); font-size: calc(15px * var(--k)); line-height: 1.55; margin: 0; overflow-wrap: anywhere; }
+.src-url { color: var(--pen); font-size: calc(14px * var(--k)); line-height: 1.45; overflow-wrap: anywhere; margin: 0; }
+.pick-group { display: grid; gap: 6px; }
+.pick-label { font-size: calc(13px * var(--k)); line-height: 1.38; font-weight: 700; color: var(--hl-text); }
+.pick-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pchip { min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid rgba(115,86,0,0.55); background: var(--raised); color: var(--ink); font-size: calc(14px * var(--k)); line-height: 1.3; font-weight: 600; cursor: pointer; position: relative; }
+.pchip::before { content: ""; position: absolute; inset: -4px 0; }
+.pchip.on { background: var(--ink); border-color: var(--ink); color: var(--inv); }
+.pchip:disabled { opacity: 0.45; cursor: default; }
+
+/* 停用 vs 刪除 對照卡 */
+.diff-box { background: var(--sunken); border-radius: 14px; padding: 12px 14px; display: grid; gap: 8px; }
+.diff-row { display: flex; align-items: flex-start; gap: 8px; font-size: calc(14px * var(--k)); line-height: 1.45; color: var(--ink); }
+.diff-tag { flex: none; font-weight: 700; min-width: 36px; }
+.diff-desc { flex: 1; min-width: 0; color: var(--mut); overflow-wrap: anywhere; }
+.diff-desc strong { color: var(--ink); font-weight: 600; }
+
+/* 開關（Switch） */
+.switch-row { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: transparent; padding: 14px 16px; cursor: pointer; text-align: left; }
+.switch-row:disabled { cursor: default; opacity: 0.55; }
+.switch-row .sg { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.switch-row .st { font-size: calc(16px * var(--k)); line-height: 1.4; font-weight: 600; color: var(--ink); }
+.switch-row .sd { font-size: calc(14px * var(--k)); line-height: 1.45; color: var(--mut); overflow-wrap: anywhere; }
+.sw { width: 52px; height: 32px; border-radius: 999px; background: var(--border-ui); position: relative; flex: none; transition: background 180ms var(--ease-enter); }
+.sw::after { content: ""; position: absolute; width: 24px; height: 24px; border-radius: 50%; background: var(--raised); top: 4px; left: 4px; transition: transform 180ms var(--ease-enter); box-shadow: 0 1px 3px rgba(38,34,47,0.25); }
+.sw.on { background: var(--ink); }
+.sw.on::after { transform: translateX(20px); }
+
+/* 膠囊按鈕（DESIGN.md：每頁最多 1 顆實心主要鈕） */
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 10px 18px; border-radius: 999px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); font-size: calc(15px * var(--k)); line-height: 1.3; font-weight: 600; cursor: pointer; text-align: center; transition: transform 140ms var(--ease-enter), background 140ms ease; }
+.pill:active { transform: scale(0.97); }
+.pill:disabled { opacity: 0.45; cursor: default; transform: none; }
+.pill.sm { min-height: 40px; padding: 6px 14px; font-size: calc(14px * var(--k)); position: relative; }
+.pill.sm::before { content: ""; position: absolute; inset: -4px 0; }
+.pill.main { background: var(--ink); border-color: var(--ink); color: var(--inv); }
+.pill.main:active { background: #383343; }
+.pill.full { width: 100%; }
+.pill.danger-outline { border-color: rgba(212,47,37,0.45); color: #A6231B; }
+
+/* 固定底部動作列 */
+.bottom-bar { flex: none; background: var(--raised); border-top: 1px solid var(--border-subtle); padding: 12px 16px 16px; display: grid; gap: 8px; z-index: 6; }
+
+/* 編輯欄位 */
+.edit-field { width: 100%; border: 1.5px solid var(--border-ui); border-radius: 16px; padding: 12px 14px; font-size: calc(16px * var(--k)); line-height: 1.55; color: var(--ink); background: var(--raised); resize: vertical; min-height: 132px; }
+.edit-field:focus { border-color: var(--ink); outline: none; }
+.edit-count { font-size: calc(13px * var(--k)); color: var(--mut); text-align: right; }
+
+/* 輕提示 / 4 秒復原條 */
+.snack-inline { margin: 0 12px 12px; background: var(--ink); color: var(--inv); border-radius: 14px; padding: 10px 12px 10px 16px; display: flex; align-items: center; gap: 10px; font-size: calc(14px * var(--k)); line-height: 1.45; flex: none; z-index: 8; }
+.snack-inline span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.snack-inline button { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.38); background: transparent; color: var(--inv); font-weight: 700; font-size: calc(14px * var(--k)); cursor: pointer; flex: none; }
+
+/* 空狀態 */
+.empty-box { padding: 36px 20px; display: grid; gap: 12px; justify-items: center; text-align: center; }
+.empty-ico { width: 56px; height: 56px; border-radius: 50%; background: var(--sunken); color: var(--ink); display: grid; place-items: center; }
+.empty-box h3 { margin: 0; font-size: calc(18px * var(--k)); line-height: 1.4; font-weight: 600; color: var(--ink); }
+.empty-box p { margin: 0; font-size: calc(15px * var(--k)); line-height: 1.55; color: var(--mut); max-width: 280px; }
+
+/* 對話入口畫面（承接 #527 卡片樣式） */
+.chat-backdrop { position: absolute; inset: 0; top: 28px; background: rgba(38,34,47,0.16); display: flex; flex-direction: column; justify-content: flex-end; z-index: 2; }
+.chat-sheet { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--canvas); border-radius: 24px 24px 0 0; overflow: hidden; margin-top: 8px; }
+.chat-sheet-handle { display: flex; justify-content: center; padding: 8px 0 2px; background: var(--raised); flex: none; }
+.chat-sheet-handle span { width: 36px; height: 4px; border-radius: 99px; background: var(--border-strong); }
+.chat-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 2px 4px 8px 16px; background: var(--raised); border-bottom: 1px solid var(--border-subtle); }
+.chat-brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.chat-brand h2 { margin: 0; font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; color: var(--ink); }
+.chat-list { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 16px 16px; display: flex; flex-direction: column; gap: 14px; }
+.msg-me-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.msg-me { background: var(--ink); color: var(--inv); border-radius: 20px 20px 8px 20px; padding: 10px 14px; max-width: 86%; font-size: calc(16px * var(--k)); line-height: 1.5; display: grid; gap: 8px; overflow-wrap: anywhere; }
+.bubble-file { display: flex; gap: 10px; align-items: center; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22); border-radius: 14px; padding: 8px 10px; min-width: 0; }
+.bubble-file .meta { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.bubble-file .fname { font-size: calc(14px * var(--k)); line-height: 1.35; font-weight: 600; color: var(--inv); overflow-wrap: anywhere; }
+.bubble-file .fsub { font-size: calc(12px * var(--k)); line-height: 1.35; color: rgba(255,255,255,0.82); }
+.file-thumb { width: 38px; height: 46px; border-radius: 8px; background: var(--raised); color: var(--ink); display: grid; place-items: center; flex: none; position: relative; border: 1px solid var(--border-subtle); }
+.file-thumb svg { width: 16px; height: 16px; margin-bottom: 10px; }
+.file-thumb::after { content: "PDF"; position: absolute; bottom: 3px; left: 0; right: 0; text-align: center; font-size: 9px; font-weight: 800; color: var(--ink); line-height: 1; }
+.msg-ai-wrap { display: flex; gap: 8px; align-items: flex-start; }
+.ai-avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--canvas); border: 1px solid var(--border-strong); display: grid; place-items: center; flex: none; margin-top: 2px; }
+.ai-col { flex: 1; min-width: 0; display: grid; gap: 8px; align-content: start; }
+.ai-text { margin: 2px 0 0; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+.ai-note-once { margin: 0; font-size: calc(13px * var(--k)); line-height: 1.45; color: var(--mut); display: flex; gap: 6px; align-items: flex-start; }
+.chat-item-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: 56px; padding: 12px 16px; border: 0; background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
+.chat-item-row + .chat-item-row { border-top: 1px solid var(--border-subtle); }
+.chat-item-row:active { background: rgba(38,34,47,0.04); }
+.chat-item-row .rk { flex: none; min-width: 56px; font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); padding-top: 1px; }
+.chat-item-row .rv { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.chat-item-row .rt { font-size: calc(15px * var(--k)); line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+.chat-item-row .chev { color: var(--icon-muted); align-self: center; flex: none; }
+.chat-composer-fake { flex: none; background: var(--raised); border-top: 1px solid var(--border-subtle); padding: 10px 12px 14px; display: flex; align-items: center; gap: 8px; }
+.chat-composer-pill { flex: 1; min-width: 0; min-height: 48px; border: 1.5px solid var(--border-ui); border-radius: 24px; padding: 10px 14px; font-size: calc(15px * var(--k)); color: var(--mut); display: flex; align-items: center; }
+
+/* 底部面板（DESIGN.md §5：白底、24dp 上圓角、36×4 把手） */
+.scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 20; display: flex; flex-direction: column; justify-content: flex-end; }
+.sheet { background: var(--raised); border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); max-height: 86%; display: flex; flex-direction: column; overflow: hidden; }
+.sheet-handle { display: flex; justify-content: center; padding: 10px 0 2px; flex: none; }
+.sheet-handle span { width: 36px; height: 4px; border-radius: 99px; background: var(--border-strong); }
+.sheet-head { display: flex; align-items: center; gap: 4px; padding: 6px 6px 10px 16px; border-bottom: 1px solid var(--border-subtle); flex: none; }
+.sheet-head h3 { flex: 1; min-width: 0; margin: 0; font-size: calc(18px * var(--k)); line-height: 1.4; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 20px; display: grid; gap: 12px; align-content: start; }
+.sheet-foot { flex: none; border-top: 1px solid var(--border-subtle); padding: 12px 16px 20px; display: flex; flex-wrap: wrap; gap: 8px; }
+.sheet-foot .pill { flex: 1 1 120px; }
+.page-preview { background: var(--canvas); border: 1px solid var(--border-strong); border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
+.page-preview-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: calc(13px * var(--k)); color: var(--mut); font-weight: 700; flex-wrap: wrap; }
+.page-preview-body { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px; display: grid; gap: 8px; font-size: calc(15px * var(--k)); line-height: 1.55; color: var(--ink); }
+
+/* 減少動態 */
+@media (prefers-reduced-motion: reduce) { body { --rm: 1; } }
+body.rm * { transition: none !important; animation: none !important; }
+
+/* 手機外殼工具（窄螢幕才出現，不佔 App 畫面） */
+.mobile-tools-btn, .mobile-tools-scrim, .mobile-tools-panel { display: none; }
+.mobile-tools-btn { position: fixed; right: 0; top: 0; z-index: 401; flex-direction: row; align-items: center; justify-content: center; gap: 4px; width: 68px; height: 48px; padding: 0 8px; border: 0; border-left: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); border-radius: 0 0 0 16px; background: var(--raised); color: var(--ink); font: 700 12px/1 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; cursor: pointer; }
+.mobile-tools-scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 499; }
+.mobile-tools-panel { --k: 1; position: fixed; left: 0; right: 0; bottom: 0; z-index: 500; background: var(--raised); border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); padding: 16px 16px calc(20px + env(safe-area-inset-bottom, 0px)); flex-direction: column; gap: 14px; max-height: 86dvh; overflow-y: auto; color: var(--ink); font-size: 14px; line-height: 1.5; }
+.mobile-tools-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mobile-tools-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.mobile-tools-group { display: grid; gap: 8px; }
+.mobile-tools-label { font-size: 13px; font-weight: 700; color: var(--mut); }
+.mobile-tools-panel .seg button { min-height: 44px; padding: 0 14px; font-size: 14px; }
+.mobile-tools-panel .mbtn { min-height: 44px; padding: 0 12px; font-size: 13px; }
+.mobile-state-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.mobile-state-grid button.on { background: var(--ink); color: var(--inv); border-color: var(--ink); }
+
+@media (max-width: 980px) {
+  html, body { height: 100%; overflow: hidden; }
+  body { background: var(--canvas); }
+  .page { max-width: none; margin: 0; padding: 0; height: 100vh; height: 100dvh; overflow: hidden; }
+  .page-head, .ctrl, .side { display: none !important; }
+  .layout { display: block; height: 100%; }
+  .phone { width: 100%; max-width: none; height: 100vh; height: 100dvh; border-radius: 0; box-shadow: none; }
+  .sbar { height: 48px; padding-right: 76px; }
+  .chat-backdrop { top: 48px; }
+  .mobile-tools-btn { display: flex; }
+  .mobile-tools-panel:not([hidden]) { display: flex; }
+  .mobile-tools-scrim:not([hidden]) { display: block; }
+  .bottom-bar { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .sheet-body { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* 截圖模式（?shot=1） */
+body.shot { background: var(--canvas); overflow: hidden; }
+body.shot .page { padding: 0; max-width: none; margin: 0; width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; }
+body.shot .page-head, body.shot .ctrl, body.shot .side, body.shot .mobile-tools-btn, body.shot .mobile-tools-scrim, body.shot .mobile-tools-panel { display: none !important; }
+body.shot .layout { display: block; height: 100%; }
+body.shot .phone { width: 100%; max-width: none; height: 100vh; height: 100dvh; border-radius: 0; box-shadow: none; }
+body.shot .sbar { height: 28px; padding: 0 20px; }
+body.shot .chat-backdrop { top: 28px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Missy V2：公司資料看得到、改得到、能停用與刪除（票 #526 示意稿）</h1>
+    <p class="honest">這裡全部是<b>虛構資料與互動模擬</b>，給 Tom 看畫面與流程決定後再寫程式。平常靠對話新增，這裡是查看和修正，不是另一套建檔系統；個人輪廓（#495）不放這裡。</p>
+  </header>
+
+  <div class="ctrl" aria-label="示意稿控制列">
+    <label>字級
+      <span class="seg" role="group" aria-label="字級切換">
+        <button type="button" data-k="1" class="on">100%</button>
+        <button type="button" data-k="1.3">130%</button>
+      </span>
+    </label>
+    <label><input type="checkbox" id="chkRm"> 減少動態效果</label>
+    <button type="button" class="mbtn" id="btnReset">從設定開始</button>
+    <button type="button" class="mbtn" id="btnChatEntry">從對話卡進入</button>
+    <button type="button" class="mbtn" id="btnSimOnline">模擬恢復網路</button>
+  </div>
+
+  <main class="layout">
+    <section class="phone" aria-label="手機畫面模擬">
+      <div class="phone-screen" id="screen"></div>
+    </section>
+
+    <aside class="side" aria-label="狀態說明與跳轉">
+      <div class="panel cur-state" id="curState"></div>
+      <details class="panel" open>
+        <summary>跳到任一狀態（共 <span id="stateCount"></span> 個）</summary>
+        <div class="state-nav" id="stateNav"></div>
+      </details>
+      <details class="panel">
+        <summary>V0 沿用與拿掉（給 Tom 對照）</summary>
+        <div class="v0-sub">保留什麼</div>
+        <ul class="dec-list">
+          <li>設定頁一列「公司資料」，副標直接顯示則數與待確認數量（沿用 V0 <code>knowledgeCountLabel</code>）。</li>
+          <li>清單列兩行摘要＋來源與狀態；已停用降低對比並加明確文字標籤（沿用 V0 <code>KnowledgeCardRow</code>）。</li>
+          <li>單則詳情分卡顯示內容、來源、使用開關與刪除確認面板（沿用 V0 <code>KnowledgeCardDetailScreen</code>）。</li>
+          <li>編輯時有未存離開保護，與「再匯入不覆蓋你改過的」（沿用 V0 <code>KnowledgeCardEditorScreen</code>）。</li>
+          <li>來源失效或模糊時，用黃框「待確認」標記，暫不用於回答（沿用 V0 <code>CompanyFieldCard</code>）。</li>
+        </ul>
+        <div class="v0-sub">拿掉什麼與為什麼</div>
+        <ul class="dec-list">
+          <li>七種固定分類（題庫、說法框架、案例、ROI 基準、紅線、公司與產品、其他）：平常靠對話新增，找資料靠搜尋與狀態篩選，不逼人先分類。</li>
+          <li>標籤編輯（最多 10 個標籤）與「自己新增／匯入 JSON／產業範本／拆成卡片」：這裡不是另一套建檔系統。</li>
+          <li>「公司輪廓」與「知識庫」拆兩頁和唯讀投影：V0 看到卻不能改很困惑；統一直接看、直接改。</li>
+          <li>品牌風格與 15 欄空白表單（logo、hex 色碼、字型、ICP 搜尋字串）：與業務查價格、保固、條款無關，空白表單製造焦慮。</li>
+          <li>「最近使用時間」區塊與「永久刪除無法復原」：刪減低頻欄位；改為可復原刪除與「最近刪除」。</li>
+        </ul>
+      </details>
+      <details class="panel">
+        <summary>替 Tom 先定的選擇</summary>
+        <ul class="dec-list">
+          <li>「公司資料」放在設定頁最上方一組，業務點開設定第一眼就找得到。</li>
+          <li>搜尋列與四顆篩選（全部、待確認、使用中、已停用）固定在清單上方，待確認項目排最前面，不怕漏看。</li>
+          <li>單則詳情頁直接放「停用／刪除」兩行差別對照，開關切換停用、底部確認面板給「改用停用」與「刪除」，一眼看懂不怕按錯。</li>
+          <li>編輯採用全頁而非底部面板，在 360px 寬、130% 字級與跳鍵盤時空間充裕不裁切。</li>
+          <li>刪除後立即回到清單並跳出 4 秒「復原」提示；同時在清單底部留「最近刪除」列，超過 4 秒也能救回。</li>
+          <li>沒有網路時仍可瀏覽手機存好的清單與內容，但修改、停用與刪除都標明須連網，編輯失敗會保留使用者打的字。</li>
+        </ul>
+      </details>
+      <details class="panel">
+        <summary>全部狀態清單</summary>
+        <div class="tscroll"><table class="slist" id="stateTable"></table></div>
+      </details>
+    </aside>
+  </main>
+</div>
+
+<!-- 手機版外殼工具（窄螢幕才出現，不佔 App 畫面） -->
+<button class="mobile-tools-btn" id="mobileToolsBtn" type="button" aria-label="示意稿工具" aria-expanded="false">工具</button>
+<div class="mobile-tools-scrim" id="mobileToolsScrim" hidden></div>
+<section class="mobile-tools-panel" id="mobileToolsPanel" role="dialog" aria-modal="true" aria-label="示意稿工具" hidden>
+  <div class="mobile-tools-head">
+    <h2>示意稿工具</h2>
+    <button type="button" class="mbtn" id="mobileToolsClose">關閉</button>
+  </div>
+  <div class="mobile-tools-group">
+    <div class="mobile-tools-label">字級</div>
+    <div class="seg" role="group" aria-label="手機字級">
+      <button type="button" data-k="1" class="on">100%</button>
+      <button type="button" data-k="1.3">130%</button>
+    </div>
+  </div>
+  <div class="mobile-tools-group">
+    <div class="mobile-tools-label">跳到狀態</div>
+    <div class="mobile-state-grid" id="mobileStateNav"></div>
+  </div>
+  <div class="mobile-tools-group">
+    <button type="button" class="mbtn" id="mobileBtnSimOnline">模擬恢復網路</button>
+    <button type="button" class="mbtn" id="mobileBtnReset">從設定開始</button>
+  </div>
+</section>
+
+<script>
+/* ==========================================================================
+   虛構資料（全部虛構：森川照明，RFC 2606 .example 網址，不含真實公司或個資）
+   ========================================================================== */
+const INITIAL_ITEMS = [
+  {
+    id: 'c_uncertain',
+    title: '專案燈具色溫客製',
+    body: '特殊色溫最小訂量 30 盞，交期約 21 天。',
+    status: 'review',
+    sourceType: 'url',
+    sourceLabel: '官網網址',
+    sourceName: 'senchuan.example/custom',
+    sourceMeta: '抓於 12月28日',
+    updatedAt: '12月28日',
+    uncertainNote: '哪個數字才對？都不對就按下面的「修改」。',
+    uncertainOptions: {
+      qty: ['30 盞', '50 盞'],
+      days: ['21 天', '24 天']
+    },
+    quoteBefore: '特殊訂製款皆需確認燈珠庫存後方可排單。',
+    quote: '特殊色溫最小訂量 30 盞，交期約 21 天。',
+    quoteAfter: '急件請另行與業務確認空運加價條件。'
+  },
+  {
+    id: 'c1',
+    title: 'SL-240 與 SL-510 單價',
+    body: 'SL-240 崁燈單價 1,450 元；SL-510 軌道燈單價 2,800 元，附電源驅動器，安裝費另計。',
+    status: 'active',
+    sourceType: 'file',
+    sourceLabel: '型錄檔案',
+    sourceName: '2027_森川照明_型錄報價.pdf',
+    sourcePage: 3,
+    sourceTotal: 12,
+    sourceMeta: '第 3 頁',
+    updatedAt: '12月28日',
+    quoteHeading: 'SL-240 崁燈與 SL-510 軌道燈價格',
+    quoteBefore: '標準商用系列出貨皆附電源驅動器，安裝費用另計。',
+    quote: 'SL-240 崁燈單價 1,450 元；SL-510 軌道燈單價 2,800 元。',
+    quoteAfter: '特殊色溫需提前 21 天下單，其餘常備款交期 14 天。'
+  },
+  {
+    id: 'c2',
+    title: '年約折扣門檻',
+    body: '年約滿 50 盞享 85 折；滿 150 盞另議專案價。',
+    status: 'active',
+    sourceType: 'file',
+    sourceLabel: '型錄檔案',
+    sourceName: '2027_森川照明_型錄報價.pdf',
+    sourcePage: 3,
+    sourceTotal: 12,
+    sourceMeta: '第 3 頁',
+    updatedAt: '12月28日',
+    quoteHeading: '年約採購折數級距',
+    quoteBefore: '單筆或年度累計皆可列入計算，須於合約載明。',
+    quote: '年約滿 50 盞享 85 折；滿 150 盞另議專案價。',
+    quoteAfter: '優惠價格不含跨區安裝與高空作業費。'
+  },
+  {
+    id: 'c3',
+    title: '常備款交期',
+    body: '常備款下單後 14 天出貨，特殊色溫需提前 21 天下單。',
+    status: 'active',
+    sourceType: 'file',
+    sourceLabel: '型錄檔案',
+    sourceName: '2027_森川照明_型錄報價.pdf',
+    sourcePage: 3,
+    sourceTotal: 12,
+    sourceMeta: '第 3 頁',
+    updatedAt: '12月28日',
+    quoteHeading: '交期說明',
+    quoteBefore: '出貨日自收到訂金與確認品項翌日起算。',
+    quote: '特殊色溫需提前 21 天下單，其餘常備款交期 14 天。',
+    quoteAfter: '連續假期前後請再預留 3 個工作天。'
+  },
+  {
+    id: 'c4',
+    title: '保固與換修',
+    body: '全系列保固 3 年，非人為損壞 7 個工作天內換新。',
+    status: 'active',
+    sourceType: 'file',
+    sourceLabel: '型錄檔案',
+    sourceName: '2027_森川照明_型錄報價.pdf',
+    sourcePage: 7,
+    sourceTotal: 12,
+    sourceMeta: '第 7 頁',
+    updatedAt: '12月28日',
+    quoteHeading: '保固與售後換修規則',
+    quoteBefore: '本系列燈具自驗收完成日起算保固。',
+    quote: '全系列保固 3 年，非人為損壞 7 個工作天內換新。',
+    quoteAfter: '戶外潮濕環境請改選 IP65 防水系列，否則不列入保固。'
+  },
+  {
+    id: 'c5',
+    title: '戶外防潮規範',
+    body: '戶外與潮濕環境須改選 IP65 防水系列，否則不列入保固。',
+    status: 'active',
+    sourceType: 'file',
+    sourceLabel: '型錄檔案',
+    sourceName: '2027_森川照明_型錄報價.pdf',
+    sourcePage: 7,
+    sourceTotal: 12,
+    sourceMeta: '第 7 頁',
+    updatedAt: '12月28日',
+    quoteHeading: '使用環境限制',
+    quoteBefore: '一般室內款僅適用乾燥通風空間。',
+    quote: '戶外潮濕環境請改選 IP65 防水系列，否則不列入保固。',
+    quoteAfter: '海邊鹽分環境需另外加選防鏽塗層。'
+  },
+  {
+    id: 'c6',
+    title: '年度經銷基本折數',
+    body: '年度採購滿 200 萬元，隔年續約享基本 82 折。',
+    status: 'active',
+    sourceType: 'file',
+    sourceLabel: '合約檔案',
+    sourceName: '年度經銷合約草案.pdf',
+    sourcePage: 6,
+    sourceTotal: 40,
+    sourceMeta: '第 6 頁',
+    updatedAt: '12月25日',
+    quoteHeading: '第三條 經銷折扣與年度門檻',
+    quoteBefore: '經銷商每年應完成約定之最低採購金額。',
+    quote: '年度採購滿 200 萬元，隔年續約享基本 82 折。',
+    quoteAfter: '若未達標，將於次年第一季重新議定折扣級距。'
+  },
+  {
+    id: 'c7',
+    title: '提前解約規則',
+    body: '未滿一年提前解約，須補回已享專案折扣差額，不收懲罰性違約金。',
+    status: 'active',
+    sourceType: 'file',
+    sourceLabel: '合約檔案',
+    sourceName: '年度經銷合約草案.pdf',
+    sourcePage: 14,
+    sourceTotal: 40,
+    sourceMeta: '第 14 頁',
+    updatedAt: '12月25日',
+    quoteHeading: '第七條 提前終止與違約',
+    quoteBefore: '任一方欲提前終止合約，應於 30 日前以書面通知。',
+    quote: '未滿一年提前解約，須補回已享專案折扣差額，不另收懲罰性違約金。',
+    quoteAfter: '雙方爭議之管轄法院條款請見第 19 頁之後。'
+  },
+  {
+    id: 'c8',
+    title: '付款條件',
+    body: '新客戶首單預付 30%，出貨前付清尾款；老客戶可月結 30 天。',
+    status: 'active',
+    sourceType: 'spoken',
+    sourceLabel: '你說的',
+    sourceName: '語音紀錄',
+    sourceMeta: '12月27日',
+    updatedAt: '12月27日',
+    quote: '新客戶第一次合作都先收三成訂金，出貨前付清，老客戶我們給月結 30 天。'
+  },
+  {
+    id: 'c9',
+    title: '免運門檻',
+    body: '單筆滿 30,000 元免運費；偏遠地區與上樓搬運費另計。',
+    status: 'active',
+    sourceType: 'spoken',
+    sourceLabel: '你說的',
+    sourceName: '語音紀錄',
+    sourceMeta: '12月27日',
+    updatedAt: '12月27日',
+    quote: '只要單筆有到 3 萬就免運，不過偏遠地區跟上樓搬運要另外算。'
+  },
+  {
+    id: 'c10',
+    title: '樣品借用規範',
+    body: '商用樣品最多借用 14 天，退回時包裝完整不收費。',
+    status: 'active',
+    sourceType: 'spoken',
+    sourceLabel: '你說的',
+    sourceName: '語音紀錄',
+    sourceMeta: '12月24日',
+    updatedAt: '12月24日',
+    quote: '樣品可以借客人看兩週，只要包裝完整退回來就不收費用。'
+  },
+  {
+    id: 'c11',
+    title: '公司基本介紹',
+    body: '森川照明專做商用空間 LED 照明，主力客戶為餐飲連鎖、選物店與展間設計。',
+    status: 'active',
+    sourceType: 'pasted',
+    sourceLabel: '你貼的',
+    sourceName: '貼上文字',
+    sourceMeta: '12月26日',
+    updatedAt: '12月26日',
+    quote: '森川照明成立於台中，專注商用空間 LED 照明解決方案，服務對象涵蓋餐飲連鎖、選物店與展間設計團隊。'
+  },
+  {
+    id: 'c12',
+    title: '客服與報修時段',
+    body: '客服與報修收件時間為週一至週五 09:00 至 18:00，國定假日休。',
+    status: 'active',
+    sourceType: 'pasted',
+    sourceLabel: '你貼的',
+    sourceName: '貼上文字',
+    sourceMeta: '12月26日',
+    updatedAt: '12月26日',
+    quote: '報修與售後專線服務時段：週一至週五 09:00 至 18:00（國定假日公休）。'
+  },
+  {
+    id: 'c13',
+    title: '安裝配合說明',
+    body: '不提供水電施工，可協助介紹配合工程行或提供接線圖。',
+    status: 'active',
+    sourceType: 'url',
+    sourceLabel: '官網網址',
+    sourceName: 'senchuan.example/support',
+    sourceMeta: '抓於 12月22日',
+    updatedAt: '12月22日',
+    quoteBefore: '若現場已有委任之室內裝修團隊，可直接依附圖施工。',
+    quote: '本公司不提供現場水電施工，惟可協助轉介配合工程行並提供接線圖。',
+    quoteAfter: '配線規格如有疑問，請於施工前三日聯繫技術窗口。'
+  },
+  {
+    id: 'c14',
+    title: '色溫與演色性選項',
+    body: '常備提供 2700K、3000K、4000K，全系列 CRI 90 以上。',
+    status: 'active',
+    sourceType: 'url',
+    sourceLabel: '官網網址',
+    sourceName: 'senchuan.example/specs',
+    sourceMeta: '抓於 12月22日',
+    updatedAt: '12月22日',
+    quoteBefore: '所有商用崁燈與軌道燈皆通過無頻閃檢測。',
+    quote: '常備提供 2700K、3000K、4000K 三種色溫，全系列演色性達 CRI 90 以上。',
+    quoteAfter: '另可選配調光型驅動器。'
+  },
+  {
+    id: 'c_old',
+    title: '2026 年底早鳥折數',
+    body: '2026 年 12 月底前下單滿 20 盞享 88 折（活動已結束）。',
+    status: 'disabled',
+    sourceType: 'pasted',
+    sourceLabel: '你貼的',
+    sourceName: '貼上文字',
+    sourceMeta: '10月15日',
+    updatedAt: '12月20日',
+    quote: '年底促銷：12 月 31 日前單筆滿 20 盞直接給 88 折。'
+  }
+];
+
+const INITIAL_DELETED = [
+  {
+    id: 'd_old1',
+    title: '舊版保固條款（2025）',
+    body: '全系列保固 2 年，到府檢修另收車馬費 800 元。',
+    status: 'active',
+    sourceType: 'file',
+    sourceLabel: '舊型錄檔案',
+    sourceName: '2025_森川照明_型錄.pdf',
+    sourcePage: 9,
+    sourceTotal: 10,
+    sourceMeta: '第 9 頁',
+    updatedAt: '11月02日',
+    deletedAgo: '10 天前刪除',
+    quote: '全系列保固 2 年，到府檢修酌收車馬費 800 元。'
+  }
+];
+
+/* ==========================================================================
+   狀態清單（STATES）—— 每個狀態都能從工具跳轉，也給 same-result-buttons.cjs 逐頁掃描
+   ========================================================================== */
+const STATES = [
+  { id: 'Settings', g: 'a', name: '設定頁入口', enter: '打開設定頁', shows: '最上方「公司資料」一列，副標顯示則數與待確認數。', acts: '點「公司資料」進清單' },
+  { id: 'Chat_entry', g: 'a', name: '對話卡入口', enter: '在對話裡貼完或傳檔後', shows: '沿用「已記成公司資料」卡片，保留「復原」，並附「管理公司資料」入口。', acts: '點任一列／復原／管理公司資料' },
+  { id: 'List', g: 'a', name: '公司資料清單', enter: '從設定或對話卡進來', shows: '16 則虛構資料；待確認排最前、已停用降對比並標「已停用」；附搜尋框與篩選。', acts: '搜尋／篩選／點一則／最近刪除' },
+  { id: 'List_search', g: 'a', name: '搜尋結果', enter: '在清單搜尋欄輸入 SL-240', shows: '即時篩出內容或來源符合的項目，附清除搜尋鈕。', acts: '點結果看詳情／清除搜尋' },
+  { id: 'List_search_empty', g: 'a', name: '找不到結果', enter: '輸入清單裡沒有的詞', shows: '老實說找不到，並提供「清除搜尋」。', acts: '清除搜尋回清單' },
+  { id: 'List_filter_disabled', g: 'a', name: '只看已停用', enter: '點「已停用」篩選', shows: '列出目前已停用、Missy 回答不會用到的資料。', acts: '點該則進去重新開啟' },
+  { id: 'Empty', g: 'a', name: '空白清單', enter: '還沒有任何公司資料', shows: '一句說明平常靠對話新增，唯一主鈕「去對話補充」。', acts: '去對話補充' },
+
+  { id: 'Detail', g: 'b', name: '單則內容（檔案）', enter: '從清單點 SL-240 單價', shows: '完整內容、檔案與第幾頁來源、使用開關、停用與刪除差別說明、「刪除這則」。', acts: '修改／看原文／切換停用／刪除' },
+  { id: 'Detail_url', g: 'b', name: '單則內容（網址）', enter: '從清單點安裝配合說明', shows: '來源明確列出網址與抓取日期。', acts: '修改／看抓取段落／切換停用／刪除' },
+  { id: 'Detail_spoken', g: 'b', name: '單則內容（你說的）', enter: '從清單點付款條件', shows: '來源明確標示「你說的」與日期，可點開看原話。', acts: '修改／看原話／切換停用／刪除' },
+  { id: 'Source_preview', g: 'b', name: '來源原文預覽', enter: '在單則點「看原文」', shows: '底部面板顯示檔名、第幾頁或網址，藍底標出原文。', acts: '關閉回單則' },
+  { id: 'Edit', g: 'b', name: '修改內容', enter: '在單則點「修改」', shows: '全頁編輯，提醒之後再匯入同一份也不會蓋掉；有未存保護。', acts: '改字儲存／返回' },
+  { id: 'Edit_discard', g: 'b', name: '未存返回確認', enter: '改字後還沒存就按返回', shows: '底部確認面板提供「繼續編輯」與「放棄變更」。', acts: '繼續編輯／放棄變更' },
+
+  { id: 'Detail_disabled', g: 'c', name: '已停用', enter: '把「讓回答使用」開關關掉', shows: '頂部清楚寫「已停用・回答不會用到」，內容仍留著，開關可隨時開回。', acts: '再打開開關／修改／刪除' },
+  { id: 'Delete_confirm', g: 'c', name: '刪除確認面板', enter: '在單則點「刪除這則」', shows: '寫明刪除與停用差在哪，提供「改用停用」與「刪除」兩條路。', acts: '刪除／改用停用／關閉' },
+  { id: 'Deleted_toast', g: 'c', name: '刪除後可復原', enter: '確認刪除後回到清單', shows: '清單移除該則，底部 4 秒提示條附「復原」鈕。', acts: '復原／看最近刪除' },
+  { id: 'Recently_deleted', g: 'c', name: '最近刪除', enter: '點清單底部「最近刪除」', shows: '列出 30 天內刪掉的項目，每則都能一鍵復原。', acts: '復原這則／返回清單' },
+
+  { id: 'Detail_uncertain', g: 'd', name: '來源模糊待確認', enter: '點清單最上方「待確認」項目', shows: '黃框提醒與可直接點選的數字選項（選完即確認），內容只放公司事實。', acts: '點選數字／修改／看抓取段落／刪除' },
+  { id: 'Offline_list', g: 'd', name: '沒網路瀏覽', enter: '離線打開公司資料清單', shows: '可看手機已存內容，頂部說明連上網才能修改、停用或刪除。', acts: '瀏覽單則／外殼「模擬恢復網路」' },
+  { id: 'Offline_edit', g: 'd', name: '沒網路儲存失敗', enter: '離線按儲存修改', shows: '誠實說沒存到，你改的字完整保留，可連網後按「再存一次」。', acts: '再存一次／放棄返回' }
+];
+
+const STATE_GROUPS = [
+  ['a', '入口、清單與搜尋'],
+  ['b', '看一則、來源與修改'],
+  ['c', '停用、刪除與復原'],
+  ['d', '待確認與沒網路']
+];
+
+/* ==========================================================================
+   SVG 圖示（單色線條）
+   ========================================================================== */
+const ICONS = {
+  back: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>',
+  down: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+  close: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  closeSm: '<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  chev: '<svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
+  search: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  book: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/></svg>',
+  file: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>',
+  fileXs: '<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>',
+  linkXs: '<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.1-1.1"/></svg>',
+  mic: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v3M8 21h8"/></svg>',
+  micXs: '<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v3"/></svg>',
+  pasteXs: '<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>',
+  pause: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
+  trash: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
+  check: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-9"/></svg>',
+  warn: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 9v5M12 17h.01"/></svg>',
+  warnXs: '<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 9v4M12 16.5h.01"/></svg>',
+  wifiOff: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 2 20 20"/><path d="M8.5 16.5a5 5 0 0 1 7 0M5 12.8a10 10 0 0 1 5.2-2.7M16.7 10.6a10 10 0 0 1 2.3 2.2M1.5 9a15 15 0 0 1 4.7-3.2M10.7 5.1A15 15 0 0 1 22.5 9"/><path d="M12 20h.01"/></svg>',
+  undo: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
+  info: '<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
+  mail: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+  cal: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
+  logout: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="m15 8 4 4-4 4M19 12H9"/></svg>',
+  edit: '<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'
+};
+
+function missySvg(size = 28) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">
+    <path d="M11 33c2-9 10-13 15-8s10-2 11-11" fill="none" stroke="#A39DBC" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="33" cy="15" r="7.5" fill="#A39DBC"/>
+    <circle cx="35.5" cy="13.5" r="1.5" fill="#26222F"/>
+    <circle cx="30" cy="17.5" r="1.8" fill="#F4B9C1" opacity="0.85"/>
+  </svg>`;
+}
+
+/* ==========================================================================
+   應用狀態
+   ========================================================================== */
+function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+const APP = {
+  state: 'Settings',
+  view: 'settings', // settings | chatEntry | chatCompose | list | detail | edit | recentlyDeleted | empty
+  origin: 'settings', // settings | chatEntry
+  k: 1,
+  rm: false,
+  offline: false,
+  items: clone(INITIAL_ITEMS),
+  deleted: clone(INITIAL_DELETED),
+  filter: 'all', // all | review | active | disabled
+  search: '',
+  selectedId: 'c1',
+  editDraft: '',
+  editError: '',
+  sheet: null, // null | source | deleteConfirm | editDiscard
+  snack: null, // { text, undoId }
+  emptyMode: false,
+  chatSavedUndone: false,
+  uncertainPick: { qty: null, days: null }
+};
+
+let snackTimer = null;
+function clearSnack() {
+  if (snackTimer) { clearTimeout(snackTimer); snackTimer = null; }
+  APP.snack = null;
+}
+function showSnack(text, undoId = null) {
+  clearSnack();
+  APP.snack = { text, undoId };
+  if (undoId) {
+    snackTimer = setTimeout(() => {
+      if (APP.snack && APP.snack.undoId === undoId) {
+        APP.snack = null;
+        render();
+      }
+    }, 4000);
+  }
+}
+
+function resetData() {
+  APP.items = clone(INITIAL_ITEMS);
+  APP.deleted = clone(INITIAL_DELETED);
+  APP.offline = false;
+  APP.filter = 'all';
+  APP.search = '';
+  APP.selectedId = 'c1';
+  APP.editDraft = '';
+  APP.editError = '';
+  APP.sheet = null;
+  APP.emptyMode = false;
+  APP.chatSavedUndone = false;
+  APP.uncertainPick = { qty: null, days: null };
+  clearSnack();
+}
+
+function applyState(stateId) {
+  resetData();
+  APP.state = stateId;
+
+  if (stateId === 'Settings') {
+    APP.view = 'settings';
+    APP.origin = 'settings';
+  } else if (stateId === 'Chat_entry') {
+    APP.view = 'chatEntry';
+    APP.origin = 'chatEntry';
+  } else if (stateId === 'List') {
+    APP.view = 'list';
+    APP.origin = 'settings';
+  } else if (stateId === 'List_search') {
+    APP.view = 'list';
+    APP.search = 'SL-240';
+  } else if (stateId === 'List_search_empty') {
+    APP.view = 'list';
+    APP.search = '海外';
+  } else if (stateId === 'List_filter_disabled') {
+    APP.view = 'list';
+    APP.filter = 'disabled';
+  } else if (stateId === 'Empty') {
+    APP.items = [];
+    APP.deleted = [];
+    APP.emptyMode = true;
+    APP.view = 'list';
+  } else if (stateId === 'Detail') {
+    APP.view = 'detail';
+    APP.selectedId = 'c1';
+  } else if (stateId === 'Detail_url') {
+    APP.view = 'detail';
+    APP.selectedId = 'c13';
+  } else if (stateId === 'Detail_spoken') {
+    APP.view = 'detail';
+    APP.selectedId = 'c8';
+  } else if (stateId === 'Source_preview') {
+    APP.view = 'detail';
+    APP.selectedId = 'c1';
+    APP.sheet = 'source';
+  } else if (stateId === 'Edit') {
+    const it = findItem('c1');
+    APP.view = 'edit';
+    APP.selectedId = 'c1';
+    APP.editDraft = it.body;
+  } else if (stateId === 'Edit_discard') {
+    const it = findItem('c1');
+    APP.view = 'edit';
+    APP.selectedId = 'c1';
+    APP.editDraft = it.body + ' 現金價再另議。';
+    APP.sheet = 'editDiscard';
+  } else if (stateId === 'Detail_disabled') {
+    const it = findItem('c1');
+    it.status = 'disabled';
+    APP.view = 'detail';
+    APP.selectedId = 'c1';
+  } else if (stateId === 'Delete_confirm') {
+    APP.view = 'detail';
+    APP.selectedId = 'c1';
+    APP.sheet = 'deleteConfirm';
+  } else if (stateId === 'Deleted_toast') {
+    const idx = APP.items.findIndex(x => x.id === 'c1');
+    if (idx >= 0) {
+      const [removed] = APP.items.splice(idx, 1);
+      removed.deletedAgo = '剛剛刪除';
+      APP.deleted.unshift(removed);
+      APP.snack = { text: '已刪除「SL-240 與 SL-510 單價」', undoId: 'c1' };
+    }
+    APP.view = 'list';
+  } else if (stateId === 'Recently_deleted') {
+    const idx = APP.items.findIndex(x => x.id === 'c2');
+    if (idx >= 0) {
+      const [removed] = APP.items.splice(idx, 1);
+      removed.deletedAgo = '2 分鐘前刪除';
+      APP.deleted.unshift(removed);
+    }
+    APP.view = 'recentlyDeleted';
+  } else if (stateId === 'Detail_uncertain') {
+    APP.view = 'detail';
+    APP.selectedId = 'c_uncertain';
+  } else if (stateId === 'Offline_list') {
+    APP.offline = true;
+    APP.view = 'list';
+  } else if (stateId === 'Offline_edit') {
+    const it = findItem('c1');
+    APP.offline = true;
+    APP.view = 'edit';
+    APP.selectedId = 'c1';
+    APP.editDraft = 'SL-240 崁燈單價 1,500 元；SL-510 軌道燈單價 2,800 元，附電源驅動器，安裝費另計。';
+    APP.editError = '沒有網路，還沒存到。你改的字還留著，連上網後再按一次儲存。';
+  }
+  render();
+}
+
+function findItem(id) {
+  return APP.items.find(x => x.id === id) || null;
+}
+
+/* ==========================================================================
+   文字與斷句保護（沿用 chat-files-527，絕不改動任何一個字）
+   ========================================================================== */
+function esc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function fmtFname(name) {
+  return String(name).split(/([_\-./])/).map(part =>
+    /^[_\-./]$/.test(part) ? `${esc(part)}<wbr>` : `<span class="fname-seg">${esc(part)}</span>`
+  ).join('');
+}
+
+const BREAK_TERMS = [
+  '已記成公司資料', '管理公司資料', '確認沒問題', '放棄變更', '繼續編輯', '改用停用',
+  '刪除這則', '清除搜尋', '去對話補充', '再存一次', '最近刪除', '看原文', '看原話',
+  '森川照明', 'SL-240', 'SL-510', 'IP65', 'CRI 90',
+  '2027_森川照明_型錄報價.pdf', '年度經銷合約草案.pdf', '2025_森川照明_型錄.pdf',
+  'senchuan.example/custom', 'senchuan.example/support', 'senchuan.example/specs',
+  '1,450 元', '2,800 元', '1,500 元', '30,000 元', '800 元', '200 萬元',
+  '50 盞', '150 盞', '30 盞', '20 盞', '85 折', '82 折', '88 折',
+  '2700K', '3000K', '4000K', '09:00', '18:00',
+  '12月28日', '12月27日', '12月26日', '12月25日', '12月24日', '12月22日', '12月20日', '10月15日', '11月02日',
+  '7 個工作天', '14 天', '21 天', '24 天', '30 天', '3 年', '2 年', '10 天前', '2 分鐘前',
+  '第 3 頁', '第 6 頁', '第 7 頁', '第 9 頁', '第 14 頁',
+  '待確認', '已停用', '使用中', '已刪除', '已復原', '回答不會用到', '連上網',
+  '下單', '搬運費', '上樓', '出貨', '報修', '車馬費', '安裝費', '早鳥', '折數', '解約',
+  '違約金', '專案價', '防水系列', '驅動器', '工程行', '接線圖', '國定假日', '最小訂量', '月底前', '另計'
+];
+const BREAK_TERM_RE = new RegExp(
+  [...BREAK_TERMS].sort((a, b) => b.length - a.length)
+    .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*'))
+    .concat(['\\d+(?:[.,]\\d+)?\\s*(?:MB|KB|GB|頁|天|日|年|元|盞|折|則|份|張|秒|%|K)'])
+    .join('|'),
+  'g'
+);
+function splitClauses(text) {
+  const parts = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (/[，。！？；：、]/.test(ch)) {
+      let j = i + 1;
+      while (j < text.length && /[」』）】》〉”’]/.test(text[j])) j++;
+      parts.push(text.slice(start, j));
+      start = j;
+      i = j - 1;
+    } else if (/[」』）】》〉]/.test(ch) && i + 1 < text.length && !/[，。、；：！？）」』】》〉”’]/.test(text[i + 1])) {
+      parts.push(text.slice(start, i + 1));
+      start = i + 1;
+    }
+  }
+  if (start < text.length) parts.push(text.slice(start));
+  return parts.filter(Boolean);
+}
+function breakLineGroups(text) {
+  const parts = [];
+  let last = 0;
+  BREAK_TERM_RE.lastIndex = 0;
+  let m;
+  while ((m = BREAK_TERM_RE.exec(text))) {
+    if (m.index > last) parts.push({ t: text.slice(last, m.index), prot: false });
+    parts.push({ t: m[0], prot: true });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) parts.push({ t: text.slice(last), prot: false });
+  const seg = new Intl.Segmenter('zh-Hant', { granularity: 'word' });
+  const groups = [];
+  let pendingOpen = '';
+  const pushGroup = g => {
+    if (!g) return;
+    if (pendingOpen) { g = pendingOpen + g; pendingOpen = ''; }
+    groups.push(g);
+  };
+  const lastNonSpaceIdx = () => {
+    let i = groups.length - 1;
+    while (i >= 0 && /^\s+$/.test(groups[i])) i--;
+    return i;
+  };
+  for (const part of parts) {
+    if (part.prot) { pushGroup(part.t); continue; }
+    for (const piece of part.t.split(/(\s+)/)) {
+      if (!piece) continue;
+      if (/^\s+$/.test(piece)) { groups.push(piece); continue; }
+      for (const s of seg.segment(piece)) {
+        const g = s.segment;
+        if (!g) continue;
+        if (/^\s+$/.test(g)) { groups.push(g); continue; }
+        if (/^[，。、；：！？）」』】》〉%％]$/.test(g)) {
+          const idx = lastNonSpaceIdx();
+          if (idx >= 0 && !/^[「『（【《〈]$/.test(groups[idx])) { groups[idx] += g; continue; }
+        }
+        if (/^[「『（【《〈]$/.test(g)) { pendingOpen += g; continue; }
+        if (/^[\u4e00-\u9fff]$/.test(g)) {
+          if (!pendingOpen) {
+            const idx = lastNonSpaceIdx();
+            if (idx >= 0 && /[\u4e00-\u9fff]$/.test(groups[idx]) && groups[idx].length < 4 && !/[，。、；：！？「『（【《〈]$/.test(groups[idx])) {
+              groups[idx] += g; continue;
+            }
+          }
+          pushGroup(g); continue;
+        }
+        pushGroup(g);
+      }
+    }
+  }
+  if (pendingOpen) pushGroup(pendingOpen);
+  return groups;
+}
+function enhanceText(root) {
+  if (!root || typeof Intl === 'undefined' || !Intl.Segmenter) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const val = node.nodeValue;
+    if (!val || !/[\u4e00-\u9fff]/.test(val)) continue;
+    const parent = node.parentElement;
+    if (!parent) continue;
+    if (parent.closest('svg, input, textarea, select, .nw, .sr-only, .sbar, .w, .cl, .fname, .pill, .fchip, .chip, .src-url')) continue;
+    const frag = document.createDocumentFragment();
+    for (const clause of splitClauses(val)) {
+      if (/^\s+$/.test(clause)) { frag.appendChild(document.createTextNode(clause)); continue; }
+      const cl = document.createElement('span');
+      cl.className = 'cl';
+      for (const g of breakLineGroups(clause)) {
+        if (/^\s+$/.test(g)) { cl.appendChild(document.createTextNode(g)); continue; }
+        const sp = document.createElement('span');
+        sp.className = 'w';
+        sp.textContent = g;
+        cl.appendChild(sp);
+      }
+      if (cl.childNodes.length) frag.appendChild(cl);
+    }
+    if (frag.childNodes.length) node.parentNode.replaceChild(frag, node);
+  }
+}
+
+/* ==========================================================================
+   共用畫面片段
+   ========================================================================== */
+function statusBarHtml() {
+  return `<div class="sbar" aria-hidden="true"><span>09:42</span><span class="sr">${APP.offline ? '無網路' : '5G'} · 82%</span></div>`;
+}
+
+function sourceIcon(type) {
+  if (type === 'url') return ICONS.linkXs;
+  if (type === 'spoken') return ICONS.micXs;
+  if (type === 'pasted') return ICONS.pasteXs;
+  return ICONS.fileXs;
+}
+
+function sourceLineHtml(item) {
+  if (item.sourceType === 'file') {
+    return `<span class="src-inline">${ICONS.fileXs}<span class="fname">${fmtFname(item.sourceName)}</span></span><span class="nw">${esc(item.sourceMeta)}</span>`;
+  }
+  if (item.sourceType === 'url') {
+    return `<span class="src-inline">${ICONS.linkXs}<span class="fname">${fmtFname(item.sourceName)}</span></span><span class="nw">${esc(item.sourceMeta)}</span>`;
+  }
+  return `<span class="src-inline">${sourceIcon(item.sourceType)}<span>${esc(item.sourceLabel)}</span></span><span class="nw">${esc(item.sourceMeta)}</span>`;
+}
+
+function countSummaryText() {
+  if (APP.items.length === 0) return '還沒有';
+  const review = APP.items.filter(x => x.status === 'review').length;
+  const active = APP.items.filter(x => x.status === 'active').length;
+  const disabled = APP.items.filter(x => x.status === 'disabled').length;
+  const parts = [`${active} 則使用中`];
+  if (review > 0) parts.push(`${review} 則待確認`);
+  if (disabled > 0) parts.push(`${disabled} 則已停用`);
+  return parts.join('、');
+}
+
+/* ==========================================================================
+   各畫面渲染
+   ========================================================================== */
+function renderSettings() {
+  return `
+    ${statusBarHtml()}
+    <div class="topbar">
+      <button type="button" class="ib" data-act="settingsBack" aria-label="返回">${ICONS.back}</button>
+      <h2>設定</h2>
+    </div>
+    <div class="scroll-body tight">
+      <div class="card">
+        <button type="button" class="row-btn mid" data-act="openList">
+          <span class="row-ico">${ICONS.book}</span>
+          <span class="rg">
+            <span class="r-title">公司資料</span>
+            <span class="r-snippet">${esc(countSummaryText())}</span>
+          </span>
+          ${ICONS.chev}
+        </button>
+      </div>
+
+      <div class="sec-label">錄音</div>
+      <div class="card">
+        <div class="row-btn mid" style="cursor:default">
+          <span class="row-ico">${ICONS.mic}</span>
+          <span class="rg">
+            <span class="r-title">待錄</span>
+            <span class="r-snippet">未啟用</span>
+          </span>
+          ${ICONS.chev}
+        </div>
+      </div>
+
+      <div class="sec-label">Google 與 Gmail</div>
+      <div class="card pad">
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="row-ico">${ICONS.mail}</span>
+          <div style="flex:1;min-width:0;display:grid;gap:2px">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="card-title">Gmail</span>
+              <span class="chip chip-sunk">已連接</span>
+            </div>
+            <span class="card-sub"><span class="nw">sales@</span><wbr><span class="nw">senchuan.example</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec-label">行事曆</div>
+      <div class="card">
+        <div class="row-btn mid" style="cursor:default">
+          <span class="row-ico">${ICONS.cal}</span>
+          <span class="rg">
+            <span class="r-title">讀取的行事曆</span>
+            <span class="r-snippet">工作行事曆</span>
+          </span>
+          ${ICONS.chev}
+        </div>
+        <div class="row-btn mid" style="cursor:default">
+          <span class="row-ico">${ICONS.cal}</span>
+          <span class="rg">
+            <span class="r-title">會前簡報</span>
+            <span class="r-snippet">提前 30 分鐘</span>
+          </span>
+          ${ICONS.chev}
+        </div>
+      </div>
+
+      <div class="sec-label">帳號與裝置</div>
+      <div class="card">
+        <div class="row-btn mid" style="cursor:default">
+          <span class="row-ico">${ICONS.logout}</span>
+          <span class="rg">
+            <span class="r-title">登出所有裝置</span>
+          </span>
+          ${ICONS.chev}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderChatEntry() {
+  const c1 = findItem('c1') || INITIAL_ITEMS[1];
+  const c2 = findItem('c2') || INITIAL_ITEMS[2];
+  const c3 = findItem('c3') || INITIAL_ITEMS[3];
+  return `
+    ${statusBarHtml()}
+    <div class="chat-backdrop">
+      <div class="chat-sheet">
+        <div class="chat-sheet-handle" aria-hidden="true"><span></span></div>
+        <div class="chat-top">
+          <div class="chat-brand">
+            ${missySvg(30)}
+            <h2>Missy</h2>
+          </div>
+          <button type="button" class="ib" data-act="chatToSettings" aria-label="收起 Missy">${ICONS.down}</button>
+        </div>
+        <div class="chat-list">
+          <div class="msg-me-wrap">
+            <div class="msg-me">
+              <div class="bubble-file">
+                <div class="file-thumb">${ICONS.fileXs}</div>
+                <div class="meta">
+                  <div class="fname">${fmtFname('2027_森川照明_型錄報價.pdf')}</div>
+                  <div class="fsub">12 頁 · 3.4 MB</div>
+                </div>
+              </div>
+              <div>這是新的產品報價，幫我記成公司資料</div>
+            </div>
+          </div>
+
+          <div class="msg-ai-wrap">
+            <div class="ai-avatar">${missySvg(24)}</div>
+            <div class="ai-col">
+              ${APP.chatSavedUndone ? `
+              <p class="ai-text">已復原，沒有記進公司資料。</p>
+              <div class="card">
+                <div class="card-head">
+                  <div class="card-head-ico">${ICONS.undo}</div>
+                  <div class="grow">
+                    <div class="card-title">已取消儲存</div>
+                    <div class="card-sub">來自 <span class="fname">${fmtFname('2027_森川照明_型錄報價.pdf')}</span></div>
+                  </div>
+                </div>
+                <hr class="card-div">
+                <div class="card-foot">
+                  <button type="button" class="pill sm" data-act="redoChatSave">再存一次</button>
+                </div>
+              </div>` : `
+              <p class="ai-text">記好了，之後問產品或寫信都會用到。</p>
+              <div class="card">
+                <div class="card-head">
+                  <div class="card-head-ico done">${ICONS.check}</div>
+                  <div class="grow">
+                    <div class="card-title-row">
+                      <div class="card-title">已記成公司資料</div>
+                      <span class="chip chip-done">3 則</span>
+                    </div>
+                    <div class="card-sub"><span class="fname">${fmtFname('2027_森川照明_型錄報價.pdf')}</span></div>
+                  </div>
+                </div>
+                <hr class="card-div">
+                <div>
+                  <button type="button" class="chat-item-row" data-act="openDetailFromChat" data-id="${c1.id}">
+                    <span class="rk">價格</span>
+                    <span class="rv"><span class="rt">${esc(c1.body)}</span></span>
+                    ${ICONS.chev}
+                  </button>
+                  <button type="button" class="chat-item-row" data-act="openDetailFromChat" data-id="${c2.id}">
+                    <span class="rk">年約</span>
+                    <span class="rv"><span class="rt">${esc(c2.body)}</span></span>
+                    ${ICONS.chev}
+                  </button>
+                  <button type="button" class="chat-item-row" data-act="openDetailFromChat" data-id="${c3.id}">
+                    <span class="rk">交期</span>
+                    <span class="rv"><span class="rt">${esc(c3.body)}</span></span>
+                    ${ICONS.chev}
+                  </button>
+                </div>
+                <hr class="card-div">
+                <div class="card-foot between">
+                  <span class="foot-note">點任一列可查看或修改</span>
+                  <button type="button" class="pill sm" data-act="undoChatSave">復原</button>
+                </div>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="pill sm" data-act="openListFromChat">管理公司資料</button>
+              </div>
+              <p class="ai-note-once">${ICONS.info}<span>原始檔一天後會清掉，上面記下的內容會留著。</span></p>`}
+            </div>
+          </div>
+        </div>
+        <div class="chat-composer-fake">
+          <div class="chat-composer-pill">跟 Missy 說</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderChatCompose() {
+  return `
+    ${statusBarHtml()}
+    <div class="chat-backdrop">
+      <div class="chat-sheet">
+        <div class="chat-sheet-handle" aria-hidden="true"><span></span></div>
+        <div class="chat-top">
+          <div class="chat-brand">
+            ${missySvg(30)}
+            <h2>Missy</h2>
+          </div>
+          <button type="button" class="ib" data-act="backToList" aria-label="收起 Missy">${ICONS.down}</button>
+        </div>
+        <div class="chat-list">
+          <div class="msg-ai-wrap">
+            <div class="ai-avatar">${missySvg(24)}</div>
+            <div class="ai-col">
+              <p class="ai-text">想記公司資料，直接貼上文字、傳檔案、貼網址，或用說的給我。</p>
+            </div>
+          </div>
+        </div>
+        <div class="chat-composer-fake">
+          <div class="chat-composer-pill">跟 Missy 說</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function filterItems() {
+  const q = APP.search.trim().toLowerCase();
+  const list = APP.items.filter(item => {
+    if (APP.filter === 'review' && item.status !== 'review') return false;
+    if (APP.filter === 'active' && item.status !== 'active') return false;
+    if (APP.filter === 'disabled' && item.status !== 'disabled') return false;
+    if (!q) return true;
+    return [item.title, item.body, item.sourceName, item.sourceLabel, item.sourceMeta]
+      .join(' ').toLowerCase().includes(q);
+  });
+  // 排序：待確認置頂 → 使用中 → 已停用
+  const rank = s => (s === 'review' ? 0 : s === 'active' ? 1 : 2);
+  return list.sort((a, b) => rank(a.status) - rank(b.status));
+}
+
+function renderList() {
+  const backAct = APP.origin === 'chatEntry' ? 'backToChatEntry' : 'backToSettings';
+  const snackHtml = APP.snack ? `<div class="snack-inline" role="status">
+    <span>${esc(APP.snack.text)}</span>
+    ${APP.snack.undoId ? `<button type="button" data-act="undoDelete" data-id="${esc(APP.snack.undoId)}">復原</button>` : ''}
+  </div>` : '';
+
+  if (APP.items.length === 0) {
+    return `
+      ${statusBarHtml()}
+      <div class="topbar">
+        <button type="button" class="ib" data-act="${backAct}" aria-label="返回">${ICONS.back}</button>
+        <h2>公司資料</h2>
+      </div>
+      <div class="scroll-body">
+        <div class="card">
+          <div class="empty-box">
+            <div class="empty-ico">${ICONS.book}</div>
+            <h3>還沒有公司資料</h3>
+            <p>在對話裡說一段、貼上文字、貼網址或傳檔案，Missy 會幫你整理進來。</p>
+            <button type="button" class="pill main" data-act="goChatCompose">去對話補充</button>
+          </div>
+        </div>
+      </div>
+      ${snackHtml}
+    `;
+  }
+
+  const shown = filterItems();
+  const counts = {
+    all: APP.items.length,
+    review: APP.items.filter(x => x.status === 'review').length,
+    active: APP.items.filter(x => x.status === 'active').length,
+    disabled: APP.items.filter(x => x.status === 'disabled').length
+  };
+
+  const chips = [
+    ['all', '全部'],
+    ['review', '待確認'],
+    ['active', '使用中'],
+    ['disabled', '已停用']
+  ].filter(([id]) => id !== 'review' || counts.review > 0)
+   .map(([id, label]) => `<button type="button" class="fchip${APP.filter === id ? ' on' : ''}" data-act="setFilter" data-id="${id}">${label}</button>`)
+   .join('');
+
+  const offlineBanner = APP.offline ? `
+    <div class="banner sunk">
+      ${ICONS.wifiOff}
+      <div class="b-grow">
+        <div class="b-title">目前沒有網路</div>
+        <div class="b-desc">先顯示手機存好的內容；連上網才能修改、停用或刪除。</div>
+      </div>
+    </div>` : '';
+
+  const rowsHtml = shown.map(item => {
+    const cls = item.status === 'review' ? ' flagged' : (item.status === 'disabled' ? ' paused' : '');
+    const badge = item.status === 'review'
+      ? `<span class="chip chip-hl">${ICONS.warnXs}待確認</span>`
+      : (item.status === 'disabled' ? `<span class="chip chip-sunk">已停用</span>` : '');
+    const hint = item.status === 'review'
+      ? `<span class="warn-t">回答暫不用到</span>`
+      : (item.status === 'disabled' ? `<span>回答不會用到</span>` : '');
+    return `
+      <button type="button" class="row-btn${cls}" data-act="openDetail" data-id="${item.id}">
+        <span class="rg">
+          <span class="card-title-row">
+            <span class="r-title">${esc(item.title)}</span>
+            ${badge}
+          </span>
+          <span class="r-snippet">${esc(item.body)}</span>
+          <span class="r-meta">
+            ${sourceLineHtml(item)}
+            ${hint}
+          </span>
+        </span>
+        ${ICONS.chev}
+      </button>`;
+  }).join('');
+
+  const bodyContent = shown.length === 0 ? `
+    <div class="card">
+      <div class="empty-box">
+        <div class="empty-ico">${ICONS.search}</div>
+        <h3>${APP.search.trim() ? `找不到「${esc(APP.search.trim())}」` : '這個篩選沒有資料'}</h3>
+        <p>${APP.search.trim() ? '換個關鍵字試試，例如產品型號、保固或檔名。' : '切換到「全部」就能看到其他公司資料。'}</p>
+        ${APP.search.trim()
+          ? `<button type="button" class="pill" data-act="clearSearch">清除搜尋</button>`
+          : `<button type="button" class="pill" data-act="setFilter" data-id="all">看全部</button>`}
+      </div>
+    </div>` : `<div class="card">${rowsHtml}</div>`;
+
+  const deletedRow = APP.deleted.length > 0 ? `
+    <div class="card">
+      <button type="button" class="row-btn mid" data-act="openRecentlyDeleted">
+        <span class="row-ico">${ICONS.trash}</span>
+        <span class="rg">
+          <span class="r-title">最近刪除（${APP.deleted.length}）</span>
+          <span class="r-snippet">30 天內可以復原</span>
+        </span>
+        ${ICONS.chev}
+      </button>
+    </div>` : '';
+
+  return `
+    ${statusBarHtml()}
+    <div class="topbar">
+      <button type="button" class="ib" data-act="${backAct}" aria-label="返回">${ICONS.back}</button>
+      <h2>公司資料</h2>
+    </div>
+    <div class="scroll-body">
+      ${offlineBanner}
+      <div class="search-wrap">
+        ${ICONS.search}
+        <input id="searchInput" type="search" placeholder="搜尋內容或來源" aria-label="搜尋公司資料" value="${esc(APP.search)}">
+        ${APP.search ? `<button type="button" class="ib" style="width:40px;height:40px" data-act="clearSearch" aria-label="清除搜尋">${ICONS.closeSm}</button>` : ''}
+      </div>
+      <div class="filter-row" role="group" aria-label="狀態篩選">${chips}</div>
+      <p class="meta-text" style="padding:0 2px">${esc(countSummaryText())}</p>
+      ${bodyContent}
+      ${deletedRow}
+      <p class="meta-text" style="padding:4px 4px 0">平常在對話說、貼、貼網址或傳檔案就會加進來。</p>
+    </div>
+    ${snackHtml}
+  `;
+}
+
+function renderDetail() {
+  const item = findItem(APP.selectedId) || APP.items[0];
+  if (!item) return renderList();
+  const isDisabled = item.status === 'disabled';
+  const isReview = item.status === 'review';
+
+  let topBanner = '';
+  if (APP.offline) {
+    topBanner = `
+      <div class="banner sunk">
+        ${ICONS.wifiOff}
+        <div class="b-grow">
+          <div class="b-title">目前沒有網路</div>
+          <div class="b-desc">連上網才能修改、停用或刪除。</div>
+        </div>
+      </div>`;
+  } else if (isReview) {
+    const qtyPicked = APP.uncertainPick.qty;
+    const daysPicked = APP.uncertainPick.days;
+    const remaining = !qtyPicked && !daysPicked ? '兩項都選完就完成確認。'
+      : !qtyPicked ? '再選「最小訂量」就完成確認。'
+      : '再選「交期」就完成確認。';
+    const optHtml = item.uncertainOptions ? `
+      <div class="pick-group">
+        <div class="pick-label">最小訂量</div>
+        <div class="pick-row">${item.uncertainOptions.qty.map(v =>
+          `<button type="button" class="pchip${qtyPicked === v ? ' on' : ''}" data-act="pickUncertain" data-field="qty" data-val="${esc(v)}" aria-pressed="${qtyPicked === v}" ${APP.offline ? 'disabled' : ''}>${esc(v)}</button>`
+        ).join('')}</div>
+      </div>
+      <div class="pick-group">
+        <div class="pick-label">交期</div>
+        <div class="pick-row">${item.uncertainOptions.days.map(v =>
+          `<button type="button" class="pchip${daysPicked === v ? ' on' : ''}" data-act="pickUncertain" data-field="days" data-val="${esc(v)}" aria-pressed="${daysPicked === v}" ${APP.offline ? 'disabled' : ''}>${esc(v)}</button>`
+        ).join('')}</div>
+      </div>
+      <div class="b-desc">${esc(remaining)}</div>` : '';
+    topBanner = `
+      <div class="banner hl">
+        ${ICONS.warn}
+        <div class="b-grow">
+          <div class="b-title">來源讀不清楚，待確認</div>
+          <div class="b-desc">${esc(item.uncertainNote || '確認前，Missy 回答不會用到這則。')}</div>
+          ${optHtml}
+        </div>
+      </div>`;
+  }
+
+  const sourceDetail = item.sourceType === 'file'
+    ? `<p class="body-text"><span class="fname">${fmtFname(item.sourceName)}</span></p>
+       <div class="meta-pair tnum"><span class="nw">第 ${item.sourcePage} 頁（共 ${item.sourceTotal} 頁）</span><span class="nw">記於 ${esc(item.updatedAt)}</span></div>`
+    : item.sourceType === 'url'
+      ? `<p class="src-url">${fmtFname('https://' + item.sourceName)}</p>
+         <p class="meta-text">${esc(item.sourceMeta)}</p>`
+      : `<p class="body-text">${esc(item.sourceLabel)}</p>
+         <p class="meta-text">記於 ${esc(item.sourceMeta)}</p>`;
+
+  const previewBtnLabel = item.sourceType === 'file' ? '看原文'
+    : item.sourceType === 'url' ? '看抓取段落'
+    : '看原話';
+
+  const confirmBar = '';
+
+  const snackHtml = APP.snack ? `<div class="snack-inline" role="status"><span>${esc(APP.snack.text)}</span></div>` : '';
+
+  return `
+    ${statusBarHtml()}
+    <div class="topbar">
+      <button type="button" class="ib" data-act="backToList" aria-label="返回">${ICONS.back}</button>
+      <h2>${esc(item.title)}</h2>
+    </div>
+    <div class="scroll-body">
+      ${topBanner}
+
+      <div class="card pad">
+        <p class="field-label">內容</p>
+        <p class="body-text">${esc(item.body)}</p>
+        ${item.edited ? `<p class="meta-text">你${esc(item.editedAt || '剛剛')}改過，下次再匯入同來源不會覆蓋。</p>` : ''}
+        <div class="btn-row">
+          <button type="button" class="pill sm" data-act="openEdit" data-id="${item.id}" ${APP.offline ? 'disabled' : ''}>${ICONS.edit}<span>修改</span></button>
+        </div>
+      </div>
+
+      <div class="card pad">
+        <p class="field-label">來源</p>
+        ${sourceDetail}
+        <div class="btn-row">
+          <button type="button" class="pill sm" data-act="openSource" data-id="${item.id}">${previewBtnLabel}</button>
+        </div>
+      </div>
+
+      ${isReview ? '' : `
+      <div class="card">
+        <button type="button" class="switch-row" role="switch" aria-checked="${!isDisabled}" data-act="toggleDisable" data-id="${item.id}" ${APP.offline ? 'disabled' : ''}>
+          <span class="sg">
+            <span class="st">${isDisabled ? '已停用' : '讓 Missy 回答時使用'}</span>
+            <span class="sd">${isDisabled ? '回答不會用到，內容仍保留；打開就能再用。' : '關掉就先停用，內容留著，回答不會用到。'}</span>
+          </span>
+          <span class="sw${isDisabled ? '' : ' on'}" aria-hidden="true"></span>
+        </button>
+      </div>`}
+
+      <button type="button" class="pill danger-outline full" data-act="openDeleteConfirm" data-id="${item.id}" ${APP.offline ? 'disabled' : ''}>刪除這則</button>
+    </div>
+    ${snackHtml}
+    ${confirmBar}
+  `;
+}
+
+function renderEdit() {
+  const item = findItem(APP.selectedId) || APP.items[0];
+  if (!item) return renderList();
+  const dirty = APP.editDraft.trim() !== item.body.trim();
+  const canSave = dirty && APP.editDraft.trim().length > 0;
+
+  return `
+    ${statusBarHtml()}
+    <div class="topbar">
+      <button type="button" class="ib" data-act="leaveEdit" aria-label="返回">${ICONS.back}</button>
+      <h2>修改公司資料</h2>
+    </div>
+    <div class="scroll-body">
+      ${APP.editError ? `
+        <div class="banner hl">
+          ${ICONS.warn}
+          <div class="b-grow">
+            <div class="b-title">還沒存到</div>
+            <div class="b-desc">${esc(APP.editError)}</div>
+          </div>
+        </div>` : ''}
+
+      <div class="card pad">
+        <p class="field-label">${esc(item.title)}</p>
+        <textarea id="editDraftInput" class="edit-field" rows="5" aria-label="公司資料內容">${esc(APP.editDraft)}</textarea>
+        <div class="edit-count tnum">${APP.editDraft.length} / 1,000</div>
+        <p class="meta-text">改完後，Missy 回答會用你改過的。之後再匯入同一份來源也不會蓋掉。</p>
+      </div>
+
+      <div class="card pad">
+        <p class="field-label">原本來源</p>
+        <p class="meta-text" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">${sourceLineHtml(item)}</p>
+      </div>
+    </div>
+    <div class="bottom-bar">
+      <button type="button" class="pill main full" data-act="saveEdit" ${canSave ? '' : 'disabled'}>${APP.editError ? '再存一次' : '儲存'}</button>
+    </div>
+  `;
+}
+
+function renderRecentlyDeleted() {
+  const rows = APP.deleted.map(item => `
+    <div class="card pad">
+      <div class="card-title-row">
+        <span class="card-title">${esc(item.title)}</span>
+        <span class="chip chip-sunk">已刪除</span>
+      </div>
+      <p class="body-text" style="font-size:calc(15px * var(--k))">${esc(item.body)}</p>
+      <p class="meta-text">${esc(item.deletedAgo || '剛剛刪除')}</p>
+      <div class="btn-row">
+        <button type="button" class="pill sm" data-act="restoreDeleted" data-id="${item.id}" ${APP.offline ? 'disabled' : ''}>${ICONS.undo}<span>復原這則</span></button>
+      </div>
+    </div>`).join('');
+
+  const body = APP.deleted.length > 0 ? rows : `
+    <div class="card">
+      <div class="empty-box">
+        <div class="empty-ico">${ICONS.trash}</div>
+        <h3>沒有最近刪除的資料</h3>
+        <p>刪除後的公司資料會在這裡留 30 天，方便救回。</p>
+      </div>
+    </div>`;
+
+  return `
+    ${statusBarHtml()}
+    <div class="topbar">
+      <button type="button" class="ib" data-act="backToList" aria-label="返回">${ICONS.back}</button>
+      <h2>最近刪除</h2>
+    </div>
+    <div class="scroll-body">
+      <p class="meta-text">刪除後會留在這裡 30 天，期間 Missy 回答不會用到。按下「復原這則」就會放回清單。</p>
+      ${body}
+    </div>
+  `;
+}
+
+function renderSheet() {
+  if (!APP.sheet) return '';
+  const item = findItem(APP.selectedId) || APP.items[0];
+
+  if (APP.sheet === 'source' && item) {
+    const title = item.sourceType === 'file' ? `來源：第 ${item.sourcePage} 頁`
+      : item.sourceType === 'url' ? '來源：抓取段落'
+      : '來源：原本內容';
+    return `<div class="scrim" data-scrim="1">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+        <div class="sheet-handle"><span></span></div>
+        <div class="sheet-head">
+          <h3>${esc(title)}</h3>
+          <button type="button" class="ib" data-act="closeSheet" aria-label="關閉">${ICONS.close}</button>
+        </div>
+        <div class="sheet-body">
+          <p class="meta-text">${item.sourceType === 'file'
+            ? `<span class="fname">${fmtFname(item.sourceName)}</span>`
+            : item.sourceType === 'url'
+              ? `<span class="fname">${fmtFname('https://' + item.sourceName)}</span>（${esc(item.sourceMeta)}）`
+              : `${esc(item.sourceLabel)}（${esc(item.sourceMeta)}）`}</p>
+          <div class="page-preview">
+            ${item.quoteHeading ? `<div class="page-preview-head"><span>${esc(item.quoteHeading)}</span><span class="tnum">${item.sourcePage} / ${item.sourceTotal}</span></div>` : ''}
+            <div class="page-preview-body">
+              ${item.quoteBefore ? `<p style="margin:0;color:var(--mut)">${esc(item.quoteBefore)}</p>` : ''}
+              <div class="src-box"><strong>原文：</strong>${esc(item.quote || item.body)}</div>
+              ${item.quoteAfter ? `<p style="margin:0;color:var(--mut)">${esc(item.quoteAfter)}</p>` : ''}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (APP.sheet === 'deleteConfirm' && item) {
+    return `<div class="scrim" data-scrim="1">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="刪除這則公司資料">
+        <div class="sheet-handle"><span></span></div>
+        <div class="sheet-head">
+          <h3>刪除這則公司資料？</h3>
+          <button type="button" class="ib" data-act="closeSheet" aria-label="取消">${ICONS.close}</button>
+        </div>
+        <div class="sheet-body">
+          <p class="body-text"><strong>${esc(item.title)}</strong></p>
+          <p class="meta-text">刪除後會從清單移掉，Missy 回答不會再用它。刪完 4 秒內可以按「復原」，之後也能在「最近刪除」救回。</p>
+          <div class="diff-box">
+            <div class="diff-row">
+              <span class="diff-tag">提示</span>
+              <span class="diff-desc">如果只是暫時過期、以後可能還要用，改成<strong>停用</strong>會把內容留在清單裡。</span>
+            </div>
+          </div>
+        </div>
+        <div class="sheet-foot">
+          ${item.status !== 'disabled' ? `<button type="button" class="pill" data-act="switchToDisable" data-id="${item.id}">改用停用</button>` : ''}
+          <button type="button" class="pill main" data-act="confirmDelete" data-id="${item.id}">刪除</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (APP.sheet === 'editDiscard') {
+    return `<div class="scrim" data-scrim="1">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="放棄這次修改">
+        <div class="sheet-handle"><span></span></div>
+        <div class="sheet-head">
+          <h3>放棄這次修改？</h3>
+        </div>
+        <div class="sheet-body">
+          <p class="body-text">你剛剛改的字還沒儲存，現在離開不會存下來。</p>
+        </div>
+        <div class="sheet-foot">
+          <button type="button" class="pill" data-act="continueEdit">繼續編輯</button>
+          <button type="button" class="pill main" data-act="discardEdit">放棄變更</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  return '';
+}
+
+function buildScreenHtml() {
+  let main = '';
+  if (APP.view === 'settings') main = renderSettings();
+  else if (APP.view === 'chatEntry') main = renderChatEntry();
+  else if (APP.view === 'chatCompose') main = renderChatCompose();
+  else if (APP.view === 'detail') main = renderDetail();
+  else if (APP.view === 'edit') main = renderEdit();
+  else if (APP.view === 'recentlyDeleted') main = renderRecentlyDeleted();
+  else main = renderList();
+  return `${main}${renderSheet()}`;
+}
+
+function render() {
+  document.documentElement.style.setProperty('--k', String(APP.k));
+  document.body.classList.toggle('rm', APP.rm);
+
+  const screen = document.getElementById('screen');
+  screen.innerHTML = buildScreenHtml();
+  enhanceText(screen);
+
+  const searchInp = document.getElementById('searchInput');
+  if (searchInp) {
+    searchInp.addEventListener('input', () => {
+      APP.search = searchInp.value;
+      const pos = searchInp.selectionStart;
+      render();
+      const again = document.getElementById('searchInput');
+      if (again) {
+        again.focus();
+        try { again.setSelectionRange(pos, pos); } catch {}
+      }
+    });
+  }
+
+  const editInp = document.getElementById('editDraftInput');
+  if (editInp) {
+    editInp.addEventListener('input', () => {
+      APP.editDraft = editInp.value;
+      if (APP.editDraft.length > 1000) APP.editDraft = APP.editDraft.slice(0, 1000);
+      const it = findItem(APP.selectedId);
+      const cnt = screen.querySelector('.edit-count');
+      if (cnt) cnt.textContent = `${APP.editDraft.length} / 1,000`;
+      const btn = screen.querySelector('[data-act="saveEdit"]');
+      if (btn && it) {
+        const dirty = APP.editDraft.trim() !== it.body.trim() && APP.editDraft.trim().length > 0;
+        btn.disabled = !dirty;
+      }
+    });
+  }
+
+  renderSide();
+}
+
+function renderSide() {
+  const st = STATES.find(x => x.id === APP.state) || STATES[0];
+  document.getElementById('stateCount').textContent = String(STATES.length);
+  document.getElementById('curState').innerHTML = `
+    <b>${esc(st.name)}</b> <span style="color:var(--mut);font-size:13px">(${esc(st.id)})</span>
+    <dl>
+      <dt>怎麼來</dt><dd>${esc(st.enter)}</dd>
+      <dt>看得到</dt><dd>${esc(st.shows)}</dd>
+      <dt>可操作</dt><dd>${esc(st.acts)}</dd>
+    </dl>
+  `;
+
+  document.getElementById('stateNav').innerHTML = STATE_GROUPS.map(([g, label]) => `
+    <div>
+      <div class="grp">${esc(label)}</div>
+      <div class="btns">${STATES.filter(x => x.g === g).map(x =>
+        `<button type="button" data-jump="${x.id}" class="${x.id === APP.state ? 'on' : ''}">${esc(x.name)}</button>`
+      ).join('')}</div>
+    </div>
+  `).join('');
+
+  document.getElementById('mobileStateNav').innerHTML = STATES.map(x =>
+    `<button type="button" class="mbtn${x.id === APP.state ? ' on' : ''}" data-jump="${x.id}">${esc(x.name)}</button>`
+  ).join('');
+
+  document.getElementById('stateTable').innerHTML = `
+    <thead><tr><th>狀態</th><th>怎麼來</th><th>看得到</th></tr></thead>
+    <tbody>${STATES.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.enter)}</td><td>${esc(x.shows)}</td></tr>`).join('')}</tbody>
+  `;
+
+  document.querySelectorAll('[data-k]').forEach(btn => {
+    btn.classList.toggle('on', Number(btn.dataset.k) === APP.k);
+  });
+}
+
+/* ==========================================================================
+   點擊互動
+   ========================================================================== */
+document.addEventListener('click', e => {
+  const jumpBtn = e.target.closest('[data-jump]');
+  if (jumpBtn) {
+    applyState(jumpBtn.dataset.jump);
+    closeMobileTools();
+    return;
+  }
+  const kBtn = e.target.closest('[data-k]');
+  if (kBtn) {
+    APP.k = Number(kBtn.dataset.k);
+    render();
+    return;
+  }
+  if (e.target.matches('.scrim[data-scrim="1"]')) {
+    if (APP.state === 'Source_preview' || APP.state === 'Delete_confirm') APP.state = 'Detail';
+    if (APP.state === 'Edit_discard') APP.state = 'Edit';
+    APP.sheet = null;
+    render();
+    return;
+  }
+
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  const act = el.dataset.act;
+
+  if (act === 'settingsBack') {
+    APP.view = 'chatEntry';
+    APP.state = 'Chat_entry';
+    clearSnack();
+    render();
+    return;
+  }
+  if (act === 'chatToSettings' || act === 'backToSettings') {
+    APP.view = 'settings';
+    APP.state = 'Settings';
+    clearSnack();
+    render();
+    return;
+  }
+  if (act === 'openList') {
+    APP.origin = 'settings';
+    APP.view = 'list';
+    APP.state = APP.offline ? 'Offline_list' : (APP.items.length === 0 ? 'Empty' : 'List');
+    render();
+    return;
+  }
+  if (act === 'openListFromChat') {
+    APP.origin = 'chatEntry';
+    APP.view = 'list';
+    APP.state = APP.items.length === 0 ? 'Empty' : 'List';
+    render();
+    return;
+  }
+  if (act === 'backToChatEntry') {
+    APP.view = 'chatEntry';
+    APP.state = 'Chat_entry';
+    clearSnack();
+    render();
+    return;
+  }
+  if (act === 'openDetailFromChat') {
+    APP.origin = 'chatEntry';
+    APP.selectedId = el.dataset.id;
+    APP.view = 'detail';
+    APP.state = 'Detail';
+    clearSnack();
+    render();
+    return;
+  }
+  if (act === 'openDetail') {
+    APP.selectedId = el.dataset.id;
+    APP.view = 'detail';
+    const it = findItem(APP.selectedId);
+    APP.state = it && it.status === 'review' ? 'Detail_uncertain'
+      : (it && it.status === 'disabled' ? 'Detail_disabled' : 'Detail');
+    clearSnack();
+    render();
+    return;
+  }
+  if (act === 'backToList') {
+    APP.sheet = null;
+    APP.editError = '';
+    APP.view = 'list';
+    APP.state = APP.offline ? 'Offline_list' : (APP.items.length === 0 ? 'Empty' : 'List');
+    render();
+    return;
+  }
+  if (act === 'goChatCompose') {
+    APP.view = 'chatCompose';
+    APP.state = 'Chat_entry';
+    render();
+    return;
+  }
+  if (act === 'setFilter') {
+    APP.filter = el.dataset.id;
+    APP.state = APP.filter === 'disabled' ? 'List_filter_disabled' : 'List';
+    render();
+    return;
+  }
+  if (act === 'clearSearch') {
+    APP.search = '';
+    APP.state = 'List';
+    render();
+    return;
+  }
+  if (act === 'openSource') {
+    APP.sheet = 'source';
+    APP.state = 'Source_preview';
+    render();
+    return;
+  }
+  if (act === 'closeSheet') {
+    if (APP.sheet === 'source' || APP.sheet === 'deleteConfirm') APP.state = 'Detail';
+    if (APP.sheet === 'editDiscard') APP.state = 'Edit';
+    APP.sheet = null;
+    render();
+    return;
+  }
+  if (act === 'openEdit') {
+    const it = findItem(el.dataset.id || APP.selectedId);
+    if (!it) return;
+    APP.selectedId = it.id;
+    APP.editDraft = it.body;
+    APP.editError = '';
+    APP.view = 'edit';
+    APP.state = 'Edit';
+    clearSnack();
+    render();
+    return;
+  }
+  if (act === 'leaveEdit') {
+    const it = findItem(APP.selectedId);
+    if (it && APP.editDraft.trim() !== it.body.trim()) {
+      APP.sheet = 'editDiscard';
+      APP.state = 'Edit_discard';
+      render();
+      return;
+    }
+    APP.editError = '';
+    APP.view = 'detail';
+    APP.state = 'Detail';
+    render();
+    return;
+  }
+  if (act === 'continueEdit') {
+    APP.sheet = null;
+    APP.state = 'Edit';
+    render();
+    return;
+  }
+  if (act === 'discardEdit') {
+    APP.sheet = null;
+    APP.editError = '';
+    APP.view = 'detail';
+    APP.state = 'Detail';
+    render();
+    return;
+  }
+  if (act === 'undoChatSave') {
+    APP.chatSavedUndone = true;
+    render();
+    return;
+  }
+  if (act === 'redoChatSave') {
+    APP.chatSavedUndone = false;
+    render();
+    return;
+  }
+  if (act === 'saveEdit') {
+    const it = findItem(APP.selectedId);
+    if (!it || !APP.editDraft.trim()) return;
+    if (APP.offline) {
+      APP.editError = '沒有網路，還沒存到。你改的字還留著，連上網後再按一次儲存。';
+      APP.state = 'Offline_edit';
+      render();
+      return;
+    }
+    it.body = APP.editDraft.trim();
+    it.edited = true;
+    it.editedAt = '剛剛';
+    APP.editError = '';
+    APP.view = 'detail';
+    APP.state = 'Detail';
+    showSnack('已儲存修改');
+    render();
+    return;
+  }
+  if (act === 'pickUncertain') {
+    const it = findItem(APP.selectedId);
+    if (!it || APP.offline) return;
+    const field = el.dataset.field;
+    const val = el.dataset.val;
+    APP.uncertainPick[field] = val;
+    if (APP.uncertainPick.qty && APP.uncertainPick.days) {
+      it.body = `特殊色溫最小訂量 ${APP.uncertainPick.qty}，交期約 ${APP.uncertainPick.days}。`;
+      it.status = 'active';
+      it.edited = true;
+      it.editedAt = '剛剛';
+      APP.state = 'Detail';
+      showSnack('已確認，回答現在會用到');
+    }
+    render();
+    return;
+  }
+  if (act === 'toggleDisable') {
+    const it = findItem(el.dataset.id || APP.selectedId);
+    if (!it || APP.offline) return;
+    if (it.status === 'disabled') {
+      it.status = 'active';
+      APP.state = 'Detail';
+      showSnack('已恢復使用');
+    } else {
+      it.status = 'disabled';
+      APP.state = 'Detail_disabled';
+      showSnack('回答不會用到這則了');
+    }
+    render();
+    return;
+  }
+  if (act === 'openDeleteConfirm') {
+    APP.sheet = 'deleteConfirm';
+    APP.state = 'Delete_confirm';
+    render();
+    return;
+  }
+  if (act === 'switchToDisable') {
+    const it = findItem(el.dataset.id || APP.selectedId);
+    if (it) {
+      it.status = 'disabled';
+      APP.sheet = null;
+      APP.state = 'Detail_disabled';
+      showSnack('已改成停用，回答不會用到');
+    }
+    render();
+    return;
+  }
+  if (act === 'confirmDelete') {
+    const id = el.dataset.id || APP.selectedId;
+    const idx = APP.items.findIndex(x => x.id === id);
+    if (idx >= 0) {
+      const [removed] = APP.items.splice(idx, 1);
+      removed.deletedAgo = '剛剛刪除';
+      APP.deleted.unshift(removed);
+      APP.sheet = null;
+      APP.view = 'list';
+      APP.state = 'Deleted_toast';
+      showSnack(`已刪除「${removed.title}」`, removed.id);
+    }
+    render();
+    return;
+  }
+  if (act === 'undoDelete') {
+    const id = el.dataset.id;
+    const idx = APP.deleted.findIndex(x => x.id === id);
+    if (idx >= 0) {
+      const [restored] = APP.deleted.splice(idx, 1);
+      delete restored.deletedAgo;
+      APP.items.unshift(restored);
+      clearSnack();
+      showSnack(`已復原「${restored.title}」`);
+      APP.state = 'List';
+    }
+    render();
+    return;
+  }
+  if (act === 'openRecentlyDeleted') {
+    clearSnack();
+    APP.view = 'recentlyDeleted';
+    APP.state = 'Recently_deleted';
+    render();
+    return;
+  }
+  if (act === 'restoreDeleted') {
+    if (APP.offline) return;
+    const id = el.dataset.id;
+    const idx = APP.deleted.findIndex(x => x.id === id);
+    if (idx >= 0) {
+      const [restored] = APP.deleted.splice(idx, 1);
+      delete restored.deletedAgo;
+      APP.items.unshift(restored);
+      showSnack(`已復原「${restored.title}」`);
+      APP.view = 'list';
+      APP.state = 'List';
+    }
+    render();
+    return;
+  }
+});
+
+/* 控制列與手機工具 */
+document.getElementById('chkRm').addEventListener('change', e => {
+  APP.rm = e.target.checked;
+  render();
+});
+document.getElementById('btnReset').addEventListener('click', () => applyState('Settings'));
+document.getElementById('btnChatEntry').addEventListener('click', () => applyState('Chat_entry'));
+function simOnline() {
+  APP.offline = false;
+  if (APP.state === 'Offline_list') APP.state = 'List';
+  if (APP.state === 'Offline_edit') { APP.editError = ''; APP.state = 'Edit'; }
+  render();
+}
+document.getElementById('btnSimOnline').addEventListener('click', simOnline);
+
+const mBtn = document.getElementById('mobileToolsBtn');
+const mScrim = document.getElementById('mobileToolsScrim');
+const mPanel = document.getElementById('mobileToolsPanel');
+function openMobileTools() {
+  mScrim.hidden = false;
+  mPanel.hidden = false;
+  mBtn.setAttribute('aria-expanded', 'true');
+}
+function closeMobileTools() {
+  mScrim.hidden = true;
+  mPanel.hidden = true;
+  mBtn.setAttribute('aria-expanded', 'false');
+}
+mBtn.addEventListener('click', openMobileTools);
+mScrim.addEventListener('click', closeMobileTools);
+document.getElementById('mobileToolsClose').addEventListener('click', closeMobileTools);
+document.getElementById('mobileBtnReset').addEventListener('click', () => { applyState('Settings'); closeMobileTools(); });
+document.getElementById('mobileBtnSimOnline').addEventListener('click', () => { simOnline(); closeMobileTools(); });
+
+/* URL 參數啟動（?shot=1&rm=1&s=<stateId>&k=<1|1.3>） */
+const params = new URLSearchParams(location.search);
+if (params.get('shot') === '1') document.body.classList.add('shot');
+if (params.get('rm') === '1') { APP.rm = true; document.getElementById('chkRm').checked = true; }
+const pk = Number(params.get('k'));
+if (pk === 1 || pk === 1.3) APP.k = pk;
+const ps = params.get('s');
+applyState(ps && STATES.some(x => x.id === ps) ? ps : 'Settings');
+
+/* 檢查入口 */
+globalThis.__MOCK__ = {
+  STATES,
+  setView(stateId, k = 1) {
+    APP.k = k;
+    APP.rm = true;
+    applyState(stateId);
+  },
+  rawState(stateId, k = 1) {
+    APP.k = k;
+    APP.rm = true;
+    applyState(stateId);
+    const d = document.createElement('div');
+    d.innerHTML = buildScreenHtml();
+    return d.textContent;
+  }
+};
+</script>
+</body>
+</html>

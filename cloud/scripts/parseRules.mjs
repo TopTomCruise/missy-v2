@@ -10,6 +10,8 @@ export const PARSE_BUDGET = {
   "src/legacySegmentUpload.ts": 2, // 自己 DO 回傳的分段 JSON（不是請求本文）
   "src/segmentSubmission.ts": 2, // 自己 DO 回傳的分段 JSON（不是請求本文）
   "src/auth.ts": 1,
+  "src/companyInfo.ts": 1, // 資料庫欄位（待確認選項）
+  "src/companyInfoManage.ts": 1, // 自己寫的回執（刪除滿 30 天時清掉裡面的內文）
   "src/dealExpectedClose.ts": 4, // 上一版欄位（資料庫）、自己寫的回執（寫入端點回應與清原句）
   "src/dealCloseView.ts": 1, // 資料庫欄位（deal_expected_close.previous_json）
   "src/dealProgress.ts": 4, // 資料庫欄位（忽略清單、確認前的樣子）、自己寫的回執
