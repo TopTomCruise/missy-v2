@@ -30,10 +30,13 @@ const OFFLINE_REFUSAL =
 // 這一條會擋合併，所以檢查自己壞掉時要 fail closed：讀不到 diff 就不知道清單有沒有被動。
 const OFFLINE_UNREADABLE = '讀不到改動清單（git diff）：無法確認離線動作清單有沒有被改，這一條不放行；先讓 check-pr 讀得到 git 事件資料（BASE_SHA／HEAD_SHA）再合併。';
 
-// 雲端與手機正式程式裡建表的地方；測試裡建的表不算。
+// 雲端與手機正式程式裡建表的地方，兩邊是兩個資料庫、各比各的；測試裡建的表不算。
 const SCHEMA_ROOTS = ['cloud/src', 'android/app/src/main'];
+const SCHEMA_EXTENSIONS = ['ts', 'kt', 'java', 'sq', 'sqm', 'sql'];
 const TABLE_REASON = '為什麼現有的表不能用';
 const TABLE_REASON_LINE = new RegExp(`^[\\s#>*-]*${TABLE_REASON}[\\s*]*[？?]?[\\s*]*[：:]?[\\s*]*(.*)$`);
+// 空白原因的下一行是這些，就不能拿來當原因：標題、分隔線、票／技能欄、工具署名。
+const NOT_A_REASON = /^\s*(#|-{3,}\s*$|🤖|[\s>*-]*(票|技能)\**[：:])/;
 
 const TICKET_LINE = /^[ \t]*票[：:][ \t]*(#\d+\b|無[，,][ \t]*\S.*)$/gm;
 const SKILL_LINE = /^[ \t]*技能[：:][ \t]*(.+)$/gm;
@@ -152,11 +155,20 @@ export function checkOfflineKinds({ files = [], labels = [], sourceBefore = null
   return offlineKindsTouched({ files, sourceBefore, sourceAtHead, sources }) ? [OFFLINE_REFUSAL] : [];
 }
 
+/** 拿掉註解：整段的區塊註解，與行首或行尾的 `//`、`--`。 */
+function withoutComments(source) {
+  return String(source)
+    // 區塊註解只認行首開始的：字串裡的 "image/*" 不能吃掉後面整段。
+    .replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, '')
+    .replace(/^[ \t]*\*.*$/gm, '')
+    .replace(/(^|[^:])\/\/.*$/gm, '$1')
+    .replace(/(^|[\s;,()'"`])--.*$/gm, '$1');
+}
+
 /** 原始碼裡建了哪些表（註解與 TEMP 表不算）。 */
 function tableNames(source) {
-  const code = String(source).split('\n').filter((line) => !/^\s*(\/\/|--|\*|\/\*)/.test(line)).join('\n');
   const created = /\bCREATE\s+(?:VIRTUAL\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`[]?([A-Za-z_]\w*)/gi;
-  return new Set([...code.matchAll(created)].map(([, name]) => name.toLowerCase()));
+  return new Set([...withoutComments(source).matchAll(created)].map(([, name]) => name.toLowerCase()));
 }
 
 /**
@@ -167,7 +179,7 @@ export function newTables({ before = '', after = '' } = {}) {
   const old = tableNames(before);
   const renames = /\bALTER\s+TABLE\s+["`[]?(\w+)["`\]]?\s+RENAME\s+TO\s+["`[]?(\w+)/gi;
   const known = new Set(old);
-  for (const [, from, to] of String(after).matchAll(renames)) {
+  for (const [, from, to] of withoutComments(after).matchAll(renames)) {
     // 兩邊有一邊本來就在：是重建或改名，不是多一張表。
     const pair = [from.toLowerCase(), to.toLowerCase()];
     if (pair.some((name) => old.has(name))) for (const name of pair) known.add(name);
@@ -183,7 +195,10 @@ function explainsNewTable(body) {
     if (!match) return false;
     if (match[1].trim() !== '') return true;
     const next = lines.slice(index + 1).find((candidate) => candidate.trim() !== '');
-    return next !== undefined && !/^\s*(#|(票|技能)[：:])/.test(next);
+    if (next === undefined || NOT_A_REASON.test(next)) return false;
+    // 標題本身是清單項目時，原因要縮在它底下；同一層的下一項是別的欄位。
+    const bullet = /^(\s*)[-*+]\s/.exec(line);
+    return !bullet || /^\s*/.exec(next)[0].length > bullet[1].length;
   });
 }
 
@@ -197,17 +212,17 @@ export function checkNewTables({ tables = [], body = '' } = {}) {
   return [`這次新增資料表（${tables.join('、')}）：PR 說明要寫「${TABLE_REASON}：原因」。`];
 }
 
-/** 某個 commit 裡建表與改名的那幾行（多帶下一行：表名可能換行寫）。 */
-function schemaAt(commit) {
-  const pattern = 'CREATE[[:space:]]+(VIRTUAL[[:space:]]+)?TABLE|RENAME[[:space:]]+TO';
+/** 某個 commit 裡某一端的正式程式全文（建表與改名可能跨行，要整份看）。 */
+function schemaAt(commit, root) {
+  const paths = SCHEMA_EXTENSIONS.map((extension) => `${root}/*.${extension}`);
   try {
-    return execFileSync('git', ['grep', '-h', '-I', '-i', '-A1', '-E', pattern, commit, '--', ...SCHEMA_ROOTS], {
+    return execFileSync('git', ['grep', '-h', '-I', '-e', '', commit, '--', ...paths], {
       cwd: ROOT,
       encoding: 'utf8',
-      maxBuffer: 8 * 1024 * 1024,
+      maxBuffer: 128 * 1024 * 1024,
     });
   } catch (error) {
-    if (error.status === 1) return ''; // git grep：一行都沒有
+    if (error.status === 1) return ''; // git grep：這一端一個檔案都沒有
     throw error;
   }
 }
@@ -217,7 +232,8 @@ function newTableFailures({ files, base, head, body }) {
   if (!files.map(pathOf).some((path) => SCHEMA_ROOTS.some((root) => path.startsWith(`${root}/`)))) return [];
   try {
     const from = execFileSync('git', ['merge-base', base, head], { cwd: ROOT, encoding: 'utf8' }).trim();
-    return checkNewTables({ tables: newTables({ before: schemaAt(from), after: schemaAt(head) }), body });
+    const tables = SCHEMA_ROOTS.flatMap((root) => newTables({ before: schemaAt(from, root), after: schemaAt(head, root) }));
+    return checkNewTables({ tables: [...new Set(tables)].sort(), body });
   } catch (error) {
     return [`讀不到資料表定義（git）：無法確認有沒有新增資料表，這一條不放行。${error.message.replace(/\s+/g, ' ').trim()}`];
   }

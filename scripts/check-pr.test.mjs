@@ -372,6 +372,7 @@ test('新表沒寫為什麼現有的表不能用：擋，並點名是哪張', ()
     '## 為什麼現有的表不能用\n<!-- 這裡寫原因 -->\n',
     '為什麼現有的表不能用\n\n票：#543',
     '這次沒有交代為什麼現有的表不能用的問題',
+    '- 為什麼現有的表不能用：\n- 驗證：跑過了',
   ]) {
     const failures = checkNewTables({ tables: ['progress_ask'], body });
     assert.equal(failures.length, 1, JSON.stringify({ body, failures }));
@@ -438,4 +439,35 @@ test('CI 跑法：雲端或手機加了資料表沒交代就紅，寫了就綠',
   // 原本一張表都沒有的 repo 不能因此被擋。
   const empty = runOnRepo({ 'cloud/src/x.ts': 'export {};\n' }, '', 'export const none = 1;\n');
   assert.equal(empty.status, 0, empty.stdout);
+});
+
+test('雲端已有 progress_ask，手機第一次建同名表仍須說明', () => {
+  const phone = { 'android/app/src/main/sqldelight/x/Vault.sq': ASK_TABLE + ';' };
+  const result = runOnRepo(phone, '', 'export const sql = `' + ASK_TABLE + '`;');
+  assert.equal(result.status, 1, result.stdout);
+});
+
+test('重建時 ALTER TABLE 和 RENAME TO 分行仍應放行', () => {
+  const sql = 'CREATE TABLE todo_new (id TEXT);\nDROP TABLE todo;\nALTER TABLE todo_new\n  RENAME TO todo;';
+  const result = runOnRepo({ 'cloud/src/v.ts': 'export const sql = `' + sql + '`;' }, '');
+  assert.equal(result.status, 0, result.stdout);
+});
+
+test('空白原因後接下一個清單欄位仍應擋', () => {
+  const result = runOnRepo({ 'cloud/src/v.ts': 'export const sql = `' + ASK_TABLE + '`;' },
+    '- 為什麼現有的表不能用：\n- 技能：tdd');
+  assert.equal(result.status, 1, result.stdout);
+});
+
+test('只改既有表的索引，行尾註解提到建表不應擋', () => {
+  const sql = 'CREATE INDEX todo_idx ON todo(todo_id); -- CREATE TABLE progress_ask 延後';
+  const result = runOnRepo({ 'cloud/src/v.ts': 'export const sql = `' + sql + '`;' }, '');
+  assert.equal(result.status, 0, result.stdout);
+});
+
+test('建表修飾詞與表名各佔一行仍須說明', () => {
+  const sql = 'CREATE TABLE\n  IF NOT EXISTS\n  progress_ask (id TEXT);';
+  const result = runOnRepo({ 'cloud/src/v.ts': 'export const sql = `' + sql + '`;' }, '');
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stdout, /progress_ask/);
 });
