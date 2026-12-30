@@ -23,6 +23,9 @@ import com.toptomcruise.missy.v2.Deal
 import com.google.protobuf.Timestamp
 import com.toptomcruise.missy.v2.DealStage
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.MorningBrief
+import com.toptomcruise.missy.v2.MorningBriefItem
+import com.toptomcruise.missy.v2.ProgressAskOption
 import com.toptomcruise.missy.v2.ProgressAsk
 import com.toptomcruise.missy.v2.ProgressAskIntent
 import com.toptomcruise.missy.v2.ProgressAskStatus
@@ -469,6 +472,93 @@ class ProgressAskJourneyTest {
         clickTag(saidSource)
         settle { exists("progress-ask-source-sheet") }
         assertSays("「方案下週要給林經理看」")
+    }
+
+    /** 送 Tom 看的首頁截圖：加長畫面，上面的錄音入口與下面的「今天先追」一起入鏡。 */
+    @Test
+    @Config(qualifiers = "w412dp-h1500dp-xhdpi")
+    fun 首頁要你回答各狀態截圖() {
+        seedBrief()
+        val qId = createAsk("rec_shot")
+        show()
+        settle { exists(homeOption(qId, DONE)) && count("今天先追") > 0 }
+        captureBothScales("home-01-one-open")
+
+        clickTag(homeOption(qId, DONE))
+        settle { exists("home-progress-ask-result:$qId") }
+        captureBothScales("home-03-answered")
+
+        clickTag("home-progress-ask-undo:$qId")
+        settle { exists("home-progress-ask-undone:$qId") }
+        captureBothScales("home-04-undone")
+
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1500dp-xhdpi")
+    fun 首頁標成成交截圖() {
+        seedBrief()
+        api.onAutoEvaluate = { draft -> ProgressAskFakeCloud.defaultAskFor(draft, DealStage.DEAL_STAGE_WON) }
+        val qId = createAsk("rec_shot_won")
+        show()
+        settle { exists(homeOption(qId, DONE)) }
+        clickTag(homeOption(qId, DONE))
+        settle { exists("home-progress-ask-won-gate:$qId") && count("今天先追") > 0 }
+        captureBothScales("home-05-won-gate")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1500dp-xhdpi")
+    fun 首頁兩題待答截圖() = captureTwoOpen("home-02-two-open")
+
+    /** 實際手機高度：兩題待答時第一屏看得到多少。 */
+    @Test
+    fun 首頁兩題待答_手機第一屏截圖() = captureTwoOpen("home-06-two-open-phone")
+
+    private fun captureTwoOpen(name: String) {
+        seedBrief()
+        val qId = createAsk("rec_shot_two")
+        serverSecondAsk()
+        show()
+        settle { exists(homeOption(qId, DONE)) && exists(homeOption("second", DONE)) }
+        captureBothScales(name)
+    }
+
+    private fun serverSecondAsk() {
+        api.asks["second"] = ProgressAskFakeCloud.defaultAskFor(
+            Draft.newBuilder().setDraftId("draft_second").setDealId("deal_web").setBrandId(BRAND_ID).build(),
+        ).toBuilder()
+            .setQuestionId("second")
+            .setQuestion("合約用印了嗎？")
+            .setReason("林經理說下週要簽約，沒用印簽不了")
+            .clearOptions()
+            .addOptions(ProgressAskOption.newBuilder().setIntent(DONE).setLabel("用印了"))
+            .addOptions(ProgressAskOption.newBuilder().setIntent(NOT_YET).setLabel("還沒"))
+            .addOptions(ProgressAskOption.newBuilder().setIntent(ProgressAskIntent.PROGRESS_ASK_INTENT_SKIP).setLabel("不用"))
+            .setAskedAt(Timestamp.newBuilder().setSeconds(NOW_SECONDS - 60))
+            .build()
+    }
+
+    private fun seedBrief() {
+        val items = listOf(Triple("tea", "山嵐茶飲", "6 天沒有新往來" to "打給陳店長"), Triple("food", "小島餐飲", "沒有下一步" to "約老闆談價格"))
+        api.base.base.brief = MorningBrief.newBuilder()
+            .setWorkspaceId(WORKSPACE)
+            .setDay("2025-12-18")
+            .addAllItems(
+                items.map { (key, brand, why) ->
+                    MorningBriefItem.newBuilder()
+                        .setItemId("brief_$key").setDealId("deal_$key").setBrandId("brand_$key")
+                        .setBrandName(brand).setDealName("春季合作").setReason(why.first).setNextStep(why.second)
+                        .build()
+                },
+            )
+            .build()
+        items.forEach { (key, _, _) ->
+            vault.saveDeal(
+                Deal.newBuilder().setWorkspaceId(WORKSPACE).setDealId("deal_$key").setBrandId("brand_$key")
+                    .setShortName("春季合作").setRevision(1).build(),
+            )
+        }
     }
 
     private fun line(recordingId: String, ordinal: Int, speaker: String, text: String) =

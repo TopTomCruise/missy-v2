@@ -163,30 +163,30 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
         var appliedStage = 0
         var needsWonConfirm = false
         val status: ProgressAskStatus
-        val summary: String
+        val summary: String // 與雲端 answerProgressAsk 回的字一樣，截圖才是使用者會看到的。
         when (intent) {
             ProgressAskIntent.PROGRESS_ASK_INTENT_DONE -> {
                 status = ProgressAskStatus.PROGRESS_ASK_STATUS_ANSWERED
                 if (current.targetStage == DealStage.DEAL_STAGE_WON_VALUE) {
                     needsWonConfirm = true
-                    summary = "已記下：合約與報價簽回"
+                    summary = "已記下完成。要標成成交嗎？"
                 } else {
                     if (current.targetStage > 0 && current.targetStage != prevStage.number) {
                         appliedStage = current.targetStage
                         dealStages[current.dealId] = DealStage.forNumber(current.targetStage) ?: prevStage
                     }
-                    summary = "方案設計與報價送出"
+                    summary = if (appliedStage != 0) "已記下完成，階段從「提案／報價」改為「議價」。" else "已記下完成。"
                 }
             }
             ProgressAskIntent.PROGRESS_ASK_INTENT_NOT_YET -> {
                 status = ProgressAskStatus.PROGRESS_ASK_STATUS_TODO_CREATED
                 createdTodos += current.suggestedTodoText.ifBlank { current.question }
-                summary = "已加入待辦：${current.suggestedTodoText}"
+                summary = "已排成待辦。"
             }
             ProgressAskIntent.PROGRESS_ASK_INTENT_SKIP -> {
                 status = ProgressAskStatus.PROGRESS_ASK_STATUS_SUPPRESSED
                 suppressedKeys += "${current.dealId}:${current.topicKey}"
-                summary = "好，以後不再問這件事"
+                summary = "好，以後不再問這件事。"
             }
             else -> throw ApiException("bad_request", 400, "未知的回答")
         }
@@ -235,6 +235,7 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
         if (current.status == ProgressAskStatus.PROGRESS_ASK_STATUS_TODO_CREATED && current.suggestedTodoText.isNotBlank()) {
             createdTodos.remove(current.suggestedTodoText)
         }
+        val undoSummary = if (current.appliedStage != 0) "已復原，可以重新回答。階段回到「提案／報價」，剛剛記下的也移除了。" else "已復原，可以重新回答。"
         val restored = (prev ?: current).toBuilder()
             .setStatus(ProgressAskStatus.PROGRESS_ASK_STATUS_ASKED)
             .setAnswerIntent(ProgressAskIntent.PROGRESS_ASK_INTENT_UNSPECIFIED)
@@ -242,7 +243,7 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
             .clearAnsweredAt() // 對齊雲端：復原後 answered_at 是空的。
             .setAppliedStage(0)
             .setNeedsWonConfirm(false)
-            .setResultSummary("已復原，可以重新回答。")
+            .setResultSummary(undoSummary)
             .setCanUndo(false)
             .setRevision(nextRev)
             .build()
@@ -251,7 +252,7 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
             ProgressAskMutationResult.newBuilder()
                 .setReceipt(receipt(req.mutation, ReceiptStatus.RECEIPT_STATUS_APPLIED, nextRev))
                 .setQuestion(restored)
-                .setResultSummary("已復原，可以重新回答。")
+                .setResultSummary(undoSummary)
                 .build(),
         ).also { receipts[req.mutation.clientMutationId] = it }
     }
