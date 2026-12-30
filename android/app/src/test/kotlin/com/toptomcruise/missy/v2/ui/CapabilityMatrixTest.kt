@@ -491,6 +491,8 @@ class CapabilityMatrixTest {
             "android:ProgressAskController.currentNotice",
             "android:ProgressAskController.mergeInto",
             "android:ProgressAskController.refresh",
+            "android:ProgressAskController.homeView",
+            "android:T1Actions.refreshProgressAsks",
         )
     }
 }
