@@ -120,7 +120,8 @@ try {
         got: decision === null ? `err:${res.ok ? "unknown" : res.failure}` : gotAsk ? `ask:${decision.existingTodoId || decision.todoText}/${decision.trigger}${decision.todoDueDate === "" ? "" : `@${decision.todoDueDate}`}` : completed !== "" ? `complete:${completed}` : `skip:${decision.reasonCode}`,
         pass,
         alreadyToldAsked: item.category.startsWith("already_told") && gotAsk,
-        wrongTimingAsked: item.category === "wrong_timing" && gotAsk,
+        // 這類題目裡有「該拿出既有那件」的：拿對那件不算問錯時機，另建一件仍算。
+        wrongTimingAsked: item.category === "wrong_timing" && gotAsk && !(item.expectAsk && pass),
         notToldMarkedDone: wrongDone,
         tokens: res.usage?.totalTokens ?? 0,
       });

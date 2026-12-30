@@ -272,7 +272,8 @@
       ],
       "openWatches": [],
       "suppressedTopics": [],
-      "expectAsk": false
+      "expectAsk": true,
+      "expectExisting": "todo_ask_08_0"
     },
     {
       "id": "ask-09-wrong-timing-has-watch",
