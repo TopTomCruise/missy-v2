@@ -72,6 +72,8 @@ message TodoAsk {
   // 剛做完那一步的結果（階段改了什麼、要不要標成交、為什麼沒改回）；沒有就空。
   string result_text = 10;
   bool needs_won_confirm = 11;
+  // 回過「還沒」走稍後：之後要再拿出來得等一個當天名額，手機不能只因為到期就再問。
+  bool awaiting_turn = 12;
 }
 
 message TodoCard {

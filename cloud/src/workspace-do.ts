@@ -28,7 +28,7 @@ import { assignDraftTodoDealResult, AssignDraftTodoDealSchema, autoAddTodosOnAss
 import { applyCustomerHopes, buildBrandFactMessage, careItemDraftIds, nextCareItemSeq, reassignDraftCareItems, recordHumanAddedFact, recordHumanPendingAnswer, recordHumanSupplementEdit } from "./careItemSql";
 import { insertTodoRow, todoCardMessage, type InsertTodoInput } from "./workspaceTodos";
 import type { AskedTodo } from "./chatProtocol";
-import { detachTodoAsksForMove } from "./todoAskCard";
+import { detachTodoAsksForMove, markTodoAskTouched } from "./todoAskCard";
 import { askedTodos, hasTodoAskForDraft, nextTodoAskQuoteExpiryMs, purgeExpiredTodoAskQuotes, todoAskAfterAction, todoAskDueChanging, todoAskReplied } from "./todoAsk";
 import { loadTodoAskEvalContext, type TodoAskEvalContext } from "./todoAskContext";
 import type { TodoAskDecisionOutput } from "./todoAskPrompt";
@@ -2417,7 +2417,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         if (state === TodoState.DONE || state === TodoState.DISMISSED) return this.saveReceipt("todo_action", mutation, this.staleReceipt(mutation, "state", revision));
         return this.ctx.storage.transactionSync(() => {
           this.updateTodoDue(todoId, { ...resolved.due, state: resolved.dueState }, TodoDueSource.AGENT_FROM_USER_REPLY, next);
-          todoAskReplied(this.sql(), todoId, resolved.due.dueDate ?? "", nowMs);
+          todoAskReplied(this.sql(), todoId, resolved.due.dueDate ?? "");
           return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
         });
       }
@@ -2601,7 +2601,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.ctx.storage.transactionSync(() => {
       // 只換期限與來源；待辦文字與 state 不動（回覆不是重新命名，也不是加入／稍後）。
       this.updateTodoDue(todoId, due, TodoDueSource.AGENT_FROM_USER_REPLY, next);
-      todoAskReplied(this.sql(), todoId, due.dueDate ?? "", nowMs);
+      todoAskReplied(this.sql(), todoId, due.dueDate ?? "");
       const receipt = this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       this.complete(claim, receipt);
       return receipt;
@@ -2659,6 +2659,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             todoId,
             dealId,
           );
+    markTodoAskTouched(this.sql(), todoId); // 票 #543：改過字的不能當沒碰過收掉
     return updated.rowsWritten;
   }
   /**

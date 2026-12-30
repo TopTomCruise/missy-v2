@@ -501,6 +501,21 @@ private static final long serialVersionUID = 0L;
     return needsWonConfirm_;
   }
 
+  public static final int AWAITING_TURN_FIELD_NUMBER = 12;
+  private boolean awaitingTurn_ = false;
+  /**
+   * <pre>
+   * 回過「還沒」走稍後：之後要再拿出來得等一個當天名額，手機不能只因為到期就再問。
+   * </pre>
+   *
+   * <code>bool awaiting_turn = 12 [json_name = "awaitingTurn"];</code>
+   * @return The awaitingTurn.
+   */
+  @java.lang.Override
+  public boolean getAwaitingTurn() {
+    return awaitingTurn_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -548,6 +563,9 @@ private static final long serialVersionUID = 0L;
     if (needsWonConfirm_ != false) {
       output.writeBool(11, needsWonConfirm_);
     }
+    if (awaitingTurn_ != false) {
+      output.writeBool(12, awaitingTurn_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -592,6 +610,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeBoolSize(11, needsWonConfirm_);
     }
+    if (awaitingTurn_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(12, awaitingTurn_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -632,6 +654,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getResultText())) return false;
     if (getNeedsWonConfirm()
         != other.getNeedsWonConfirm()) return false;
+    if (getAwaitingTurn()
+        != other.getAwaitingTurn()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -668,6 +692,9 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + NEEDS_WON_CONFIRM_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
         getNeedsWonConfirm());
+    hash = (37 * hash) + AWAITING_TURN_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getAwaitingTurn());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -824,6 +851,7 @@ private static final long serialVersionUID = 0L;
       quoteDraftId_ = "";
       resultText_ = "";
       needsWonConfirm_ = false;
+      awaitingTurn_ = false;
       return this;
     }
 
@@ -894,6 +922,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000400) != 0)) {
         result.needsWonConfirm_ = needsWonConfirm_;
       }
+      if (((from_bitField0_ & 0x00000800) != 0)) {
+        result.awaitingTurn_ = awaitingTurn_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -959,6 +990,9 @@ private static final long serialVersionUID = 0L;
       }
       if (other.getNeedsWonConfirm() != false) {
         setNeedsWonConfirm(other.getNeedsWonConfirm());
+      }
+      if (other.getAwaitingTurn() != false) {
+        setAwaitingTurn(other.getAwaitingTurn());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -1043,6 +1077,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000400;
               break;
             } // case 88
+            case 96: {
+              awaitingTurn_ = input.readBool();
+              bitField0_ |= 0x00000800;
+              break;
+            } // case 96
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1997,6 +2036,50 @@ private static final long serialVersionUID = 0L;
     public Builder clearNeedsWonConfirm() {
       bitField0_ = (bitField0_ & ~0x00000400);
       needsWonConfirm_ = false;
+      onChanged();
+      return this;
+    }
+
+    private boolean awaitingTurn_ ;
+    /**
+     * <pre>
+     * 回過「還沒」走稍後：之後要再拿出來得等一個當天名額，手機不能只因為到期就再問。
+     * </pre>
+     *
+     * <code>bool awaiting_turn = 12 [json_name = "awaitingTurn"];</code>
+     * @return The awaitingTurn.
+     */
+    @java.lang.Override
+    public boolean getAwaitingTurn() {
+      return awaitingTurn_;
+    }
+    /**
+     * <pre>
+     * 回過「還沒」走稍後：之後要再拿出來得等一個當天名額，手機不能只因為到期就再問。
+     * </pre>
+     *
+     * <code>bool awaiting_turn = 12 [json_name = "awaitingTurn"];</code>
+     * @param value The awaitingTurn to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAwaitingTurn(boolean value) {
+
+      awaitingTurn_ = value;
+      bitField0_ |= 0x00000800;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 回過「還沒」走稍後：之後要再拿出來得等一個當天名額，手機不能只因為到期就再問。
+     * </pre>
+     *
+     * <code>bool awaiting_turn = 12 [json_name = "awaitingTurn"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAwaitingTurn() {
+      bitField0_ = (bitField0_ & ~0x00000800);
+      awaitingTurn_ = false;
       onChanged();
       return this;
     }

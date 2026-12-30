@@ -284,6 +284,31 @@ public object TodoAskKt {
     public fun clearNeedsWonConfirm() {
       _builder.clearNeedsWonConfirm()
     }
+
+    /**
+     * ```
+     * 回過「還沒」走稍後：之後要再拿出來得等一個當天名額，手機不能只因為到期就再問。
+     * ```
+     *
+     * `bool awaiting_turn = 12 [json_name = "awaitingTurn"];`
+     */
+    public var awaitingTurn: kotlin.Boolean
+      @kotlin.jvm.JvmName("getAwaitingTurn")
+        get() = _builder.awaitingTurn
+      @kotlin.jvm.JvmName("setAwaitingTurn")
+        set(value) {
+        _builder.awaitingTurn = value
+      }
+    /**
+     * ```
+     * 回過「還沒」走稍後：之後要再拿出來得等一個當天名額，手機不能只因為到期就再問。
+     * ```
+     *
+     * `bool awaiting_turn = 12 [json_name = "awaitingTurn"];`
+     */
+    public fun clearAwaitingTurn() {
+      _builder.clearAwaitingTurn()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

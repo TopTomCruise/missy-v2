@@ -43,7 +43,7 @@ internal class ChatLines(
             if (entry.state == ChatState.ASKED) return@map asked(data, entry, all, rows, brands.ready)
             // 票 #543：提問卡只記位置，內容由 TodoAskController 照待辦填。
             entry.card?.takeIf { it.kind == ChatCard.TODO_ASK }?.let {
-                return@map ChatItemView(entry.id, mine = false, text = "", askTodoId = it.id, askReceipt = entry.state == ChatState.TODO_ASK_ANSWERED)
+                return@map ChatItemView(entry.id, mine = false, text = "", askTodoId = it.id, askReceipt = entry.state == ChatState.TODO_ASK_ANSWERED, askPressed = entry.actions.orEmpty())
             }
             when (entry.kind) {
                 ChatKind.USER -> {
@@ -241,6 +241,7 @@ data class ChatItemView(
     /** 票 #543：這一則是提問待辦的位置；[askReceipt]＝打字回答後接的結果卡。 */
     val askTodoId: String? = null,
     val askReceipt: Boolean = false,
+    val askPressed: String = "",
     val ask: TodoAskView? = null,
 )
 

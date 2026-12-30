@@ -64,8 +64,10 @@ data class TodoAskView(
     val needsWonConfirm: Boolean = false,
     val canAct: Boolean = false,
     val canUndo: Boolean = false,
-    /** 打字回答的：他那句就是回答，提問卡不補泡泡，結果接在他那句話下面。 */
+    /** 打字回答的：他那句就是回答，結果接在他那句話下面。 */
     val typedAnswer: Boolean = false,
+    /** 這個回答是在提問卡上按出來的：才補一顆按鈕字的泡泡。 */
+    val pressed: Boolean = false,
 ) {
     fun labelOf(answer: TodoAskAnswer): String = when (answer) {
         TodoAskAnswer.DONE -> doneLabel
@@ -173,7 +175,7 @@ internal fun ChatTodoAskCard(ask: TodoAskView, receipt: Boolean, canAct: Boolean
 
         }
 
-        if (answered != null && !ask.typedAnswer) {
+        if (answered != null && ask.pressed) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Box(
                     Modifier.clip(RoundedCornerShape(20.dp, 20.dp, 8.dp, 20.dp))

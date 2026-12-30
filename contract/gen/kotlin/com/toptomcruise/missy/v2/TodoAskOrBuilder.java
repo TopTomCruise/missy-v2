@@ -194,4 +194,14 @@ public interface TodoAskOrBuilder extends
    * @return The needsWonConfirm.
    */
   boolean getNeedsWonConfirm();
+
+  /**
+   * <pre>
+   * 回過「還沒」走稍後：之後要再拿出來得等一個當天名額，手機不能只因為到期就再問。
+   * </pre>
+   *
+   * <code>bool awaiting_turn = 12 [json_name = "awaitingTurn"];</code>
+   * @return The awaitingTurn.
+   */
+  boolean getAwaitingTurn();
 }

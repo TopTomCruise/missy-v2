@@ -327,10 +327,12 @@ describe("Missy 要拿出來問的事就是待辦（票 #543）", () => {
     const later = only(await asks(app, token));
     expect(later.due?.dueDate).toBe("2027-01-03");
     expect(later.ask?.surfacedDate).toBe("");
-    // 對話框那張卡要能顯示「回過了」：兩天內帶一句結果，之後就不再帶。
+    // 對話框那張卡要能顯示「回過了」並給復原：說好的那天到之前都帶著，到了就不再帶。
     expect(later.ask?.resultText).toBe("好，1月3日再拿出來。");
-    clock.now = MONDAY + 3 * DAY;
     const week = await tokenFor(workspace, undefined, 7 * 24 * 60 * 60);
+    clock.now = MONDAY + 3 * DAY;
+    expect(only(await asks(app, week)).ask?.resultText).toBe("好，1月3日再拿出來。");
+    clock.now = MONDAY + 5 * DAY;
     expect(only(await asks(app, week)).ask?.resultText).toBe("");
     clock.now = MONDAY;
 
@@ -693,5 +695,183 @@ describe("Missy 要拿出來問的事就是待辦（票 #543）", () => {
       return log;
     });
     expect(events).toEqual(["spend", "spend", "judge", "settle:150"]);
+  });
+});
+
+describe("審查重現：人工內容、刪除、回覆與上限（票 #543）", () => {
+  it("私人刪除後不再列出這場自動產生的提問", async () => {
+    const { token, workspace } = await workspaceWithDeals(["擴點"]);
+    const { app } = harness(() => askFor("擴點"));
+    await meeting(app, token, "rec_1", "擴點");
+    only(await asks(app, token));
+    const res = await call(app, "POST", "/v1/recordings/rec_1/private-deletion", {
+      token, json: { mutation: { workspaceId: workspace, clientMutationId: "m_del", entityId: "rec_1" } },
+    });
+    expect(res.status).toBe(200);
+    expect(await asks(app, token)).toHaveLength(0);
+    // 整件都是這場產出的：待辦本身也要不在，不能只是拿掉提問。
+    expect(await inDb(workspace, (sql) => sql.exec("SELECT todo_id FROM todo WHERE todo_id LIKE 'todo_ask_%'").toArray())).toHaveLength(0);
+  });
+
+  it("刪掉提供完成依據的草稿後不再回傳該場摘錄", async () => {
+    const { token, workspace } = await workspaceWithDeals(["擴點"]);
+    let id = "";
+    const { app } = harness(() => id === "" ? askFor("擴點") :
+      { ask: false, reasonCode: "already_covered", completeTodoId: id, sourceExcerpt: "下週三再對欄位" });
+    await meeting(app, token, "rec_1", "擴點");
+    id = only(await asks(app, token)).todoId;
+    await meeting(app, token, "rec_2", "擴點");
+    expect(only(await asks(app, token)).closeSource?.quote).toBe("下週三再對欄位");
+    const res = await call(app, "POST", "/v1/recordings/rec_2/draft-deletion", {
+      token, json: { mutation: { workspaceId: workspace, clientMutationId: "m_del", entityId: "rec_2" },
+        scope: "DRAFT_DELETION_SCOPE_DRAFT_ONLY" },
+    });
+    expect(res.status).toBe(200);
+    expect(only(await asks(app, token)).closeSource?.quote ?? "").toBe("");
+  });
+
+  it("復原 Missy 自動完成後回到原來可回答的提問", async () => {
+    const { token, workspace } = await workspaceWithDeals(["擴點"]);
+    let id = "";
+    const { app } = harness(() => id === "" ? askFor("擴點") :
+      { ask: false, reasonCode: "already_covered", completeTodoId: id, sourceExcerpt: "下週三再對欄位" });
+    await meeting(app, token, "rec_1", "擴點");
+    const first = only(await asks(app, token));
+    id = first.todoId;
+    await meeting(app, token, "rec_2", "擴點");
+    const closed = only(await asks(app, token));
+    expect(closed.state).toBe(TodoState.DONE);
+    expect(closed.ask).toBeUndefined();
+    expect(await act(app, token, workspace, closed, TodoActionKind.ADD)).toBe("RECEIPT_STATUS_APPLIED");
+    expect(only(await asks(app, token)).ask).toEqual(first.ask);
+  });
+
+  it("改到下週後第三天仍有結果可復原", async () => {
+    const { token, workspace } = await workspaceWithDeals(["擴點"]);
+    const { app, clock } = harness(() => askFor("擴點"));
+    await meeting(app, token, "rec_1", "擴點");
+    await act(app, token, workspace, only(await asks(app, token)), TodoActionKind.REPLY, { dueDate: "2027-01-05" });
+    clock.now += 3 * DAY;
+    const week = await tokenFor(workspace, undefined, 7 * 24 * 60 * 60);
+    expect(only(await asks(app, week)).ask?.resultText).toBe("好，1月5日再拿出來。");
+  });
+
+  it("同步整理第一份草稿回應就含剛開的提問待辦", async () => {
+    const { token } = await workspaceWithDeals(["擴點"]);
+    const { app } = harness(() => askFor("擴點"));
+    const res = await call<{ todos?: {todoId: string}[] }>(app, "POST", "/v1/recordings/rec_sync/draft", {
+      token, json: { brandId: "brand_q", dealId: "deal_main", startedAt: "2026-12-29T03:00:00.000Z",
+        durationMs: 120000, segmentCount: 1, timezone: "Asia/Taipei",
+        transcript: [{ speakerLabel: "林經理", startMs: 0, endMs: 8000, text: "下週一預算要送審，報價要一起附進去。" }] },
+    });
+    expect(res.status).toBe(201);
+    const created = only(await asks(app, token));
+    expect(res.body.todos?.some(t => t.todoId === created.todoId)).toBe(true);
+  });
+
+  it("改過待辦文字後改歸新品牌保留人工內容", async () => {
+    const { token, workspace } = await workspaceWithDeals(["擴點"]);
+    const { app } = harness(() => askFor("擴點"));
+    const draftId = await meeting(app, token, "rec_edit", "擴點");
+    const card = only(await asks(app, token));
+    const edit = await call<{status:string}>(app, "POST", `/v1/todos/${card.todoId}/actions`, {
+      token, json: { mutation: { workspaceId: workspace, clientMutationId: "m_edit", entityId: card.todoId,
+        baseRevision: String(card.revision) }, kind: "TODO_ACTION_KIND_UPDATE_TEXT", text: "我改過的報價" },
+    });
+    expect(edit.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const read = async () => (await call<{revision:string; todos:{text:string}[]}>(app, "GET", `/v1/drafts/${draftId}`, {token})).body;
+    const before = await read();
+    expect(before.todos.map(t => t.text)).toContain("我改過的報價");
+    const res = await call<{receipt:{status:string}}>(app, "POST", `/v1/drafts/${draftId}/brand-assignments`, {
+      token, json: { mutation: { workspaceId: workspace, clientMutationId: "m_brand", entityId: draftId,
+        baseRevision: before.revision }, target: "BRAND_ASSIGNMENT_TARGET_NEW_BRAND", displayName: "山霧設計" },
+    });
+    expect(res.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect((await read()).todos.map(t => t.text)).toContain("我改過的報價");
+  });
+
+  it("到期日按還沒稍後，明天再拿出時也算進上限", async () => {
+    const { token, workspace } = await workspaceWithDeals(["甲", "乙", "丙"]);
+    const { app, clock } = harness(({deal}) => askFor(deal.dealName,
+      deal.dealName === "甲" ? {trigger: "agreed_date", todoDueDate: "2026-12-29"} : {}));
+    await meeting(app, token, "rec_a", "甲");
+    await act(app, token, workspace, only(await asks(app, token)), TodoActionKind.SNOOZE, { snoozeUntil: MONDAY + DAY });
+    clock.now = MONDAY + DAY + 60_000;
+    await meeting(app, token, "rec_b", "乙");
+    await meeting(app, token, "rec_c", "丙");
+    await asks(app, token);
+    const { askedTodos } = await import("../src/todoAsk");
+    expect(await inDb(workspace, sql => askedTodos(sql, clock.now))).toHaveLength(2);
+  });
+
+  const remove = (app: TestApp, token: string, workspace: string, recording: string, path: "private-deletion" | "draft-deletion") =>
+    call(app, "POST", `/v1/recordings/${recording}/${path}`, {
+      token, json: { mutation: { workspaceId: workspace, clientMutationId: `m_${path}_${recording}`, entityId: recording },
+        ...(path === "draft-deletion" ? { scope: "DRAFT_DELETION_SCOPE_DRAFT_ONLY" } : {}) },
+    });
+  const insertMine = (workspace: string) => inDb(workspace, (sql) => {
+    sql.exec(
+      `INSERT INTO todo (todo_id, draft_id, text, due_state, due_source, state, accepts_input, quick_replies_json, revision, deal_id)
+       VALUES ('todo_mine', '', '寄報價', 1, 1, ?, 0, '[]', 1, 'deal_main')`,
+      TodoState.ADDED,
+    );
+  });
+
+  it("一般刪草稿：留下的提問待辦不再指向那場", async () => {
+    const { token, workspace } = await workspaceWithDeals(["擴點"]);
+    const { app } = harness(() => askFor("擴點"));
+    await meeting(app, token, "rec_1", "擴點");
+    const before = only(await asks(app, token));
+    expect((await remove(app, token, workspace, "rec_1", "draft-deletion")).status).toBe(200);
+    const after = only(await asks(app, token));
+    expect(after.ask?.quoteDraftId).toBe("");
+    expect(after.ask?.quote).toBe("");
+    expect(after.revision > before.revision).toBe(true);
+  });
+
+  it("私人刪除：掛在別件待辦上的提問拿掉，那件待辦留著", async () => {
+    const { token, workspace } = await workspaceWithDeals(["擴點"]);
+    await insertMine(workspace);
+    const { app } = harness(() => askFor("擴點", { existingTodoId: "todo_mine", todoText: "" }));
+    await meeting(app, token, "rec_1", "擴點");
+    expect(only(await asks(app, token)).todoId).toBe("todo_mine");
+    expect((await remove(app, token, workspace, "rec_1", "private-deletion")).status).toBe(200);
+    expect(await asks(app, token)).toHaveLength(0);
+    expect(await inDb(workspace, (sql) => sql.exec("SELECT state, ask_json FROM todo WHERE todo_id = 'todo_mine'").one())).toEqual({
+      state: TodoState.ADDED,
+      ask_json: null,
+    });
+  });
+
+  it("Missy 收掉時附的那句到期也清掉，待辦照舊完成", async () => {
+    const { workspace, token } = await workspaceWithDeals(["擴點"]);
+    await insertMine(workspace);
+    const { app } = harness(() => ({ ask: false, reasonCode: "already_covered", completeTodoId: "todo_mine", sourceExcerpt: "下週三再對欄位" }));
+    await meeting(app, token, "rec_1", "擴點");
+    expect(only(await asks(app, token)).closeSource?.quote).toBe("下週三再對欄位");
+    const { nextTodoAskQuoteExpiryMs } = await import("../src/todoAsk");
+    expect(await inDb(workspace, (sql) => nextTodoAskQuoteExpiryMs(sql))).toBe(MONDAY + 30 * DAY);
+    await inDb(workspace, (sql) => purgeExpiredTodoAskQuotes(sql, "2027-03-01T00:00:00.000Z"));
+    const closed = only(await asks(app, token));
+    expect(closed.closeSource?.quote).toBe("");
+    expect(closed.state).toBe(TodoState.DONE);
+    expect(await inDb(workspace, (sql) => nextTodoAskQuoteExpiryMs(sql))).toBeNull();
+  });
+
+  it("按還沒稍後：標明要等名額，拿到名額才再問", async () => {
+    const { token, workspace } = await workspaceWithDeals(["擴點"]);
+    const { app, clock } = harness(() => askFor("擴點", { trigger: "agreed_date", todoDueDate: "2026-12-29" }));
+    await meeting(app, token, "rec_1", "擴點");
+    const first = only(await asks(app, token));
+    expect(first.ask?.awaitingTurn).toBe(false);
+    await act(app, token, workspace, first, TodoActionKind.SNOOZE, { snoozeUntil: MONDAY + DAY });
+    expect(only(await asks(app, token)).ask?.awaitingTurn).toBe(true);
+    clock.now = MONDAY + DAY + 60_000;
+    const { askedTodos } = await import("../src/todoAsk");
+    // 到期日已過也一樣：還沒拿到名額就不算正在問。
+    expect(await inDb(workspace, (sql) => askedTodos(sql, clock.now))).toHaveLength(0);
+    const next = only(await asks(app, token));
+    expect(next.ask?.awaitingTurn).toBe(false);
+    expect(next.ask?.surfacedDate).toBe("2026-12-30");
   });
 });

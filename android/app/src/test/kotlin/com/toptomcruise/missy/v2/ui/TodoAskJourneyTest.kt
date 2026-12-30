@@ -234,7 +234,54 @@ class TodoAskJourneyTest {
         openChat()
         settle { exists("todo-ask-undo:$TODO") }
         assertEquals(1, count("復原"))
+        assertEquals("他在首頁完成的，沒按卡片上的鈕，不能出現按鈕的字", 0, count("送了"))
     }
+
+    @Test
+    fun 按過又復原_之後在首頁完成_不冒出按鈕泡泡() {
+        arrive(todo())
+        show()
+        openChat()
+        click("todo-ask-done:$TODO")
+        click("todo-ask-undo:$TODO")
+        flush()
+        settle { exists("todo-ask-done:$TODO") }
+        compose.runOnUiThread { presenter.value.closeMissy() }
+        compose.runOnUiThread { presenter.value.todo(TODO, TodoActionKind.TODO_ACTION_KIND_COMPLETE) }
+        flush()
+        openChat()
+        settle { exists("todo-ask-undo:$TODO") }
+        assertEquals(0, count("送了"))
+    }
+
+    @Test
+    fun 稍後時間到了還沒輪到名額_對話框不再問() {
+        arrive(todo())
+        show()
+        openChat()
+        settle { exists("todo-ask-done:$TODO") }
+        compose.runOnUiThread { presenter.value.closeMissy() }
+        api.put(waiting())
+
+        openChat()
+        settle { count("好，改天再拿出來。") > 0 }
+        assertFalse(exists("todo-ask-done:$TODO"))
+    }
+
+    @Test
+    fun 還在等名額而對話裡沒出現過的_不排進對話框() {
+        arrive(waiting())
+        show()
+        openChat()
+        settle { api.listCalls > 0 }
+        assertFalse(exists("todo-ask:$TODO"))
+    }
+
+    /** 回過「還沒」、稍後時間已過、雲端還沒給名額的那一張。 */
+    private fun waiting(): TodoCard = todo(ask = ask { setSurfacedDate(""); setAwaitingTurn(true) }).toBuilder()
+        .setSnoozedUntil(com.google.protobuf.Timestamp.newBuilder().setSeconds(1_798_590_000L))
+        .setRevision(2)
+        .build()
 
     @Test
     fun 不用送_移除_復原回到待辦() {

@@ -74,7 +74,8 @@ internal class TodoAskController(
         val typed = receipt.filter { (id, index) -> index > (question[id] ?: -1) }
         val items = base.items.mapIndexedNotNull { index, item ->
             val id = item.askTodoId ?: return@mapIndexedNotNull item
-            val view = views[id]?.copy(typedAnswer = id in typed) ?: return@mapIndexedNotNull null
+            val found = views[id] ?: return@mapIndexedNotNull null
+            val view = found.copy(typedAnswer = id in typed, pressed = item.askPressed == found.answered?.name)
             val drawn = if (item.askReceipt) {
                 typed[id] == index && (view.answered != null || view.resultText.isNotBlank())
             } else {
@@ -134,6 +135,8 @@ internal class TodoAskController(
             card.state == TodoState.TODO_STATE_DISMISSED -> TodoAskAnswer.SKIP
             item.snoozing && (dueNow || card.todoId in asked) -> TodoAskAnswer.NOT_YET
             item.snoozing -> return null
+            // 稍後時間到了、雲端還沒給當天名額：問過的照舊是「還沒」，沒問過的不拿出來。
+            ask.awaitingTurn -> if (card.todoId in asked) TodoAskAnswer.NOT_YET else return null
             // 回過「還沒」改了日期：到那天之前照回過的樣子。
             ask.resultText.isNotEmpty() && ask.surfacedDate.isEmpty() && !dueNow -> TodoAskAnswer.NOT_YET
             ask.surfacedDate.isNotEmpty() || dueNow -> null
@@ -157,7 +160,7 @@ internal class TodoAskController(
             notYetLabel = ask.notYetLabel.ifBlank { "還沒" },
             skipLabel = ask.skipLabel.ifBlank { "不用做" },
             answered = answered,
-            resultText = resultText(card, answered),
+            resultText = resultText(card, answered, item.snoozing),
             needsWonConfirm = ask.needsWonConfirm,
             canAct = item.actions.complete || item.actions.remove,
             canUndo = item.unsentActionId != null || item.actions.reopen || item.actions.add,
@@ -174,11 +177,11 @@ internal class TodoAskController(
         }
     }
 
-    private fun resultText(card: TodoCard, answered: TodoAskAnswer?): String = card.ask.resultText.ifBlank {
+    private fun resultText(card: TodoCard, answered: TodoAskAnswer?, snoozing: Boolean): String = card.ask.resultText.ifBlank {
         when (answered) {
             TodoAskAnswer.DONE -> "已記下完成。"
             TodoAskAnswer.SKIP -> "好，以後不再拿出這件事。"
-            TodoAskAnswer.NOT_YET -> if (card.hasSnoozedUntil()) {
+            TodoAskAnswer.NOT_YET -> if (snoozing) {
                 val wake = card.snoozedUntil.seconds * 1000
                 "好，${T1Format.date(wake)} ${T1Format.clock(wake)} 再拿出來。"
             } else {
@@ -209,6 +212,7 @@ internal class TodoAskController(
         notice = null
         val item = item(data, todoId) ?: return
         asked += todoId
+        press(data, todoId, answer.name)
         data.chat.log.entries()
             .filter { it.state == ChatState.TODO_ASK_ANSWERED && it.card?.id == todoId }
             .forEach { data.chat.log.remove(it.id) }
@@ -246,12 +250,20 @@ internal class TodoAskController(
         if (repository() !== data) return
         if (failure == null) {
             asked += wanted.todoId
+            press(data, wanted.todoId, "")
             val card = ChatCard(ChatCard.TODO_ASK, wanted.todoId)
             data.chat.log.add(ChatEntry(slot, ChatKind.CARD, "", ChatState.TODO_ASK_ANSWERED, card, createdAtMs = clock()))
         } else {
             data.chat.log.add(ChatEntry(slot, ChatKind.MISSY, failure, ChatState.DONE, createdAtMs = clock()))
         }
         rebuild()
+    }
+
+    /** 在提問卡上按了哪顆鈕，記在那張卡的位置紀錄上；只有按過的才補按鈕字的泡泡。 */
+    private fun press(data: MissyRepository, todoId: String, pressed: String) {
+        val card = ChatCard(ChatCard.TODO_ASK, todoId)
+        val shown = data.chat.log.entries().lastOrNull { it.card == card && it.state == ChatState.TODO_ASK_SHOWN } ?: return
+        data.chat.log.update(shown.copy(actions = pressed))
     }
 
     /** 跟三顆鈕走同一條路；回 null＝做了，否則是要照實說的那句。 */
@@ -306,6 +318,7 @@ internal class TodoAskController(
         val data = repository() ?: return
         if (busy || !online()) return
         notice = null
+        press(data, todoId, "")
         val unsent = data.todoAskItems(listed, clock()).firstOrNull { it.card.todoId == todoId }?.unsentActionId
         if (unsent != null) data.undo(unsent) else data.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_ADD)
         rebuild()

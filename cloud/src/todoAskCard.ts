@@ -33,20 +33,31 @@ export interface StoredAsk {
   readonly quoteExpiresAt: string;
   resultText: string;
   needsWonConfirm: boolean;
-  /** 回過「還沒」並改了日期：什麼時候回的、改到哪天；那句結果只帶到兩天內、且還沒到那天。 */
-  answeredAt?: string;
+  /** 回過「還沒」並改了日期：改到哪天；那句結果帶到那天為止。 */
   deferredUntil?: string;
+  /** 使用者碰過（回答、改字、改期限、復原）：改歸時不能當沒碰過的收掉。 */
+  touched?: boolean;
 }
-
-const REPLY_VISIBLE_MS = 48 * 60 * 60 * 1000;
 const taipeiDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" });
 
-/** 「好，X 再拿出來」過期了就不再帶；其他結果照原樣。 */
+/** 「好，X 再拿出來」到了那天就不再帶；其他結果照原樣。 */
 const resultTextAt = (ask: StoredAsk, nowMs: number): string => {
-  if (ask.answeredAt === undefined) return ask.resultText;
-  const stale = nowMs - Date.parse(ask.answeredAt) > REPLY_VISIBLE_MS;
   const reached = ask.deferredUntil !== undefined && ask.deferredUntil !== "" && ask.deferredUntil <= taipeiDay.format(nowMs);
-  return stale || reached ? "" : ask.resultText;
+  return reached ? "" : ask.resultText;
+};
+
+/** 回過「還沒」走稍後的那件：稍後時間到了也要先拿到當天名額。 */
+export const awaitingTurn = (row: unknown): boolean =>
+  num(row, "ask_show") === SHOW_WAITING && maybeText(row, "snoozed_until") !== null;
+
+/** Missy 依會議收掉的那件：提問先收起來，按「復原」再放回去。 */
+const closedByMissy = (row: unknown): boolean => {
+  const json = maybeText(row, "ask_undo_json");
+  return json !== null && (parseJson(json) as { kind?: string }).kind === "missy";
+};
+
+export const markTodoAskTouched = (sql: SqlExecutor, todoId: string): void => {
+  sql.exec("UPDATE todo SET ask_json = json_set(ask_json, '$.touched', 1) WHERE todo_id = ? AND ask_json IS NOT NULL", todoId);
 };
 
 export const readAsk = (row: unknown): StoredAsk | null => {
@@ -62,7 +73,7 @@ export const dealStageOf = (sql: SqlExecutor, dealId: string): number | null => 
 /** 待辦卡上的 `ask`；沒有就是一般待辦。 */
 export function todoAskMessage(sql: SqlExecutor, row: unknown, nowMs = Date.now()): TodoAsk | undefined {
   const ask = readAsk(row);
-  if (ask === null) return undefined;
+  if (ask === null || closedByMissy(row)) return undefined;
   const won = ask.needsWonConfirm && dealStageOf(sql, ask.dealId) === DealStage.WON;
   const expired = ask.quoteExpiresAt !== "" && ask.quoteExpiresAt <= new Date(nowMs).toISOString();
   const quote = expired ? "" : ask.quote;
@@ -78,6 +89,7 @@ export function todoAskMessage(sql: SqlExecutor, row: unknown, nowMs = Date.now(
     quoteDraftId: ask.draftId,
     resultText: won ? "已記下完成，已標成成交。" : resultTextAt(ask, nowMs),
     needsWonConfirm: ask.needsWonConfirm && !won,
+    awaitingTurn: awaitingTurn(row),
   });
 }
 
@@ -85,7 +97,7 @@ export function todoAskMessage(sql: SqlExecutor, row: unknown, nowMs = Date.now(
  * Missy 開的（或替使用者加入的）、還沒人回答過的那件。它不算使用者動過的內容，
  * 不能因為它就讓自動歸屬或自動建立的商機復原不掉。
  */
-export const UNTOUCHED_MISSY_TODO_SQL = `(ask_json IS NOT NULL AND ask_undo_json IS NULL AND state = ${TodoState.ADDED}
+export const UNTOUCHED_MISSY_TODO_SQL = `(ask_json IS NOT NULL AND ask_undo_json IS NULL AND json_extract(ask_json, '$.touched') IS NULL AND state = ${TodoState.ADDED}
   AND (COALESCE(json_extract(ask_json, '$.created'), 0) = 1 OR COALESCE(json_extract(ask_json, '$.wasSuggested'), 0) = 1))`;
 
 /**

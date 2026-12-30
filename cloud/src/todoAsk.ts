@@ -20,7 +20,7 @@ import type { SqlExecutor } from "./migrations";
 import { scrubReceiptQuotesForDrafts } from "./receiptQuotes";
 import { maybeText, num, text } from "./rows";
 import type { TodoAskDecision } from "./todoAskPrompt";
-import { dealStageOf, readAsk, SHOW_ON, SHOW_WAITING, SHOW_WHEN_DUE, type StoredAsk } from "./todoAskCard";
+import { awaitingTurn, dealStageOf, readAsk, SHOW_ON, SHOW_WAITING, SHOW_WHEN_DUE, type StoredAsk } from "./todoAskCard";
 import { insertTodoRow } from "./workspaceTodos";
 
 export const DAILY_ASK_LIMIT = 2;
@@ -56,6 +56,7 @@ type Undo =
     }
   | { readonly kind: "remove"; readonly keys: readonly string[]; readonly show: number }
   | { readonly kind: "snooze"; readonly show: number }
+  | { readonly kind: "missy"; readonly show: number }
   | {
       readonly kind: "due";
       readonly show: number;
@@ -227,7 +228,7 @@ export function surfaceTodoAsks(sql: SqlExecutor, nowMs: number): void {
     const snoozedUntil = maybeText(row, "snoozed_until");
     if (snoozedUntil !== null && Date.parse(snoozedUntil) > nowMs) continue;
     const due = dueDayOf(row);
-    if (due !== "" && due <= today) {
+    if (due !== "" && due <= today && snoozedUntil === null) {
       sql.exec("UPDATE todo SET ask_show = ?, revision = revision + 1 WHERE todo_id = ?", SHOW_WHEN_DUE, todoId);
       continue;
     }
@@ -257,7 +258,7 @@ export function askedTodos(sql: SqlExecutor, nowMs: number): AskedTodo[] {
       const ask = readAsk(row);
       const snoozedUntil = maybeText(row, "snoozed_until");
       const due = dueDayOf(row);
-      const open = num(row, "ask_show") === SHOW_ON || (due !== "" && due <= today);
+      const open = num(row, "ask_show") === SHOW_ON || (due !== "" && due <= today && !awaitingTurn(row));
       if (ask === null || !open || (snoozedUntil !== null && Date.parse(snoozedUntil) > nowMs)) return [];
       return [{ todoId: text(row, "todo_id"), why: ask.reason, buttons: [ask.doneLabel, ask.notYetLabel, ask.skipLabel] }];
     });
@@ -285,8 +286,6 @@ export function listedTodoAskRows(sql: SqlExecutor, nowMs: number): unknown[] {
     .toArray();
 }
 
-const hidden = (show: number): number => (show === SHOW_WHEN_DUE ? SHOW_WHEN_DUE : SHOW_WAITING);
-
 const saveUndo = (sql: SqlExecutor, todoId: string, undo: Undo | null): void => {
   sql.exec("UPDATE todo SET ask_undo_json = ? WHERE todo_id = ?", undo === null ? null : JSON.stringify(undo), todoId);
 };
@@ -304,12 +303,12 @@ export function todoAskDueChanging(sql: SqlExecutor, todoId: string): void {
     dueDate: maybeText(row, "due_date"),
     dueSource: num(row, "due_source"),
   });
-  writeAsk(sql, todoId, { ...ask, resultText: "", needsWonConfirm: false });
+  writeAsk(sql, todoId, { ...ask, resultText: "", needsWonConfirm: false, touched: true });
   sql.exec("UPDATE todo SET ask_show = ? WHERE todo_id = ?", SHOW_WHEN_DUE, todoId);
 }
 
 /** 回「還沒」改了日期之後：留一句結果給對話框那張卡。 */
-export function todoAskReplied(sql: SqlExecutor, todoId: string, dueDate: string, nowMs: number): void {
+export function todoAskReplied(sql: SqlExecutor, todoId: string, dueDate: string): void {
   const row = rowOf(sql, todoId);
   const ask = row === undefined ? null : readAsk(row);
   if (ask === null) return;
@@ -317,7 +316,6 @@ export function todoAskReplied(sql: SqlExecutor, todoId: string, dueDate: string
   writeAsk(sql, todoId, {
     ...ask,
     resultText: month && day ? `好，${month}月${day}日再拿出來。` : "好，改天再拿出來。",
-    answeredAt: new Date(nowMs).toISOString(),
     deferredUntil: dueDate,
   });
 }
@@ -329,7 +327,8 @@ export function todoAskReplied(sql: SqlExecutor, todoId: string, dueDate: string
 export function todoAskAfterAction(sql: SqlExecutor, before: unknown, kind: TodoActionKind, nowMs: number): void {
   const stored = readAsk(before);
   if (stored === null) return;
-  const { answeredAt: _, deferredUntil: __, ...ask } = stored; // 任何新的回答都蓋掉上一次的「還沒」
+  const { deferredUntil: _, ...previous } = stored; // 任何新的回答都蓋掉上一次的「還沒」
+  const ask: StoredAsk = { ...previous, touched: true };
   const todoId = text(before, "todo_id");
   const show = num(before, "ask_show");
   const state = num(before, "state");
@@ -341,11 +340,14 @@ export function todoAskAfterAction(sql: SqlExecutor, before: unknown, kind: Todo
     case TodoActionKind.REMOVE:
       if (state !== TodoState.DISMISSED) removeAsk(sql, todoId, ask, show, nowIso);
       return;
-    case TodoActionKind.SNOOZE:
+    case TodoActionKind.SNOOZE: {
       saveUndo(sql, todoId, { kind: "snooze", show });
       writeAsk(sql, todoId, { ...ask, resultText: "", needsWonConfirm: false });
-      sql.exec("UPDATE todo SET ask_show = ? WHERE todo_id = ?", hidden(show), todoId);
+      // 說好的日子還沒到的照舊等到那天（到期提醒）；其他的稍後回來要重新拿一個當天名額。
+      const agreedLater = show === SHOW_WHEN_DUE && dueDayOf(before) > dayOf(nowMs);
+      sql.exec("UPDATE todo SET ask_show = ? WHERE todo_id = ?", agreedLater ? SHOW_WHEN_DUE : SHOW_WAITING, todoId);
       return;
+    }
     case TodoActionKind.ADD:
       revertAsk(sql, todoId, ask, maybeText(before, "ask_undo_json"), nowIso);
       return;
@@ -406,7 +408,7 @@ function revertAsk(sql: SqlExecutor, todoId: string, ask: StoredAsk, undoJson: s
     return;
   }
   const undo = parseJson(undoJson) as unknown as Undo;
-  let resultText = "已復原。";
+  let resultText = undo.kind === "missy" ? "" : "已復原。"; // Missy 收掉的復原後回到原來的題目
   if (undo.kind === "complete") {
     if (undo.progressSeq !== null) undoAskedProgressDone(sql, ask.dealId, ask.itemId, undo.progressSeq, nowIso);
     if (undo.stageSeq !== null) {
@@ -450,42 +452,71 @@ export function completeTodoByMissy(
     quote: [...input.quote].slice(0, 60).join(""),
     closedAt: timestampFromDate(new Date(input.nowMs)),
   });
+  // 提問留在原地、只是收起來：按「復原」要能重新回答。
+  const undo: Undo | null = maybeText(row, "ask_json") === null ? null : { kind: "missy", show: num(row, "ask_show") };
   sql.exec(
-    "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = ?, done_ms = ?, ask_json = NULL, ask_show = 0, ask_undo_json = NULL, revision = revision + 1 WHERE todo_id = ?",
+    "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = ?, done_ms = ?, ask_show = 0, revision = revision + 1 WHERE todo_id = ?",
     TodoState.DONE,
     JSON.stringify(toJson(TodoCloseSourceSchema, closeSource)),
     input.nowMs,
     input.todoId,
   );
+  saveUndo(sql, input.todoId, undo);
   return true;
 }
 
-/** 這場轉私人或刪除：原句清掉；待辦本身照既有刪除規則處理。 */
-export function forgetDraftTodoAskQuotes(sql: SqlExecutor, draftId: string): void {
+/** Missy 收掉待辦時附的那句，出處是這一場（`missy:<draftId>`）。 */
+const MISSY_QUOTE = "json_extract(close_source_json, '$.suggestionId') LIKE 'missy:%' AND json_extract(close_source_json, '$.quote') <> ''";
+
+/** 這場轉私人或刪除：原句與出處清掉；私人刪除連掛在別件上的提問一起拿掉。待辦本身照既有刪除規則處理。 */
+export function forgetDraftTodoAskSources(sql: SqlExecutor, draftId: string, draftOnly: boolean): void {
+  const fromDraft = "json_extract(ask_json, '$.draftId') = ?";
+  if (draftOnly) {
+    // 草稿沒了就不能再給「看會議」。版號前進，手機才會換掉自己那一份。
+    sql.exec(`UPDATE todo SET ask_json = json_set(ask_json, '$.quote', '', '$.draftId', ''), revision = revision + 1 WHERE ${fromDraft}`, draftId);
+  } else {
+    sql.exec(`UPDATE todo SET ask_json = NULL, ask_show = 0, ask_undo_json = NULL, revision = revision + 1 WHERE ${fromDraft}`, draftId);
+  }
   sql.exec(
-    "UPDATE todo SET ask_json = json_set(ask_json, '$.quote', '') WHERE json_extract(ask_json, '$.draftId') = ?",
-    draftId,
+    "UPDATE todo SET close_source_json = json_set(close_source_json, '$.quote', ''), revision = revision + 1 WHERE json_extract(close_source_json, '$.suggestionId') = ?",
+    `missy:${draftId}`,
   );
 }
 
 export function purgeExpiredTodoAskQuotes(sql: SqlExecutor, nowIso: string): void {
   const due = "ask_json IS NOT NULL AND json_extract(ask_json, '$.quote') <> '' AND json_extract(ask_json, '$.quoteExpiresAt') <= ?";
+  const closedBefore = Date.parse(nowIso) - QUOTE_TTL_MS;
   const draftIds = new Set(
     sql
-      .exec(`SELECT json_extract(ask_json, '$.draftId') AS draft FROM todo WHERE ${due}`, nowIso)
+      .exec(
+        `SELECT json_extract(ask_json, '$.draftId') AS draft FROM todo WHERE ${due}
+          UNION SELECT substr(json_extract(close_source_json, '$.suggestionId'), 7) FROM todo WHERE ${MISSY_QUOTE} AND done_ms <= ?`,
+        nowIso,
+        closedBefore,
+      )
       .toArray()
       .map((row) => text(row, "draft")),
   );
   sql.exec(`UPDATE todo SET ask_json = json_set(ask_json, '$.quote', '') WHERE ${due}`, nowIso);
+  sql.exec(
+    `UPDATE todo SET close_source_json = json_set(close_source_json, '$.quote', ''), revision = revision + 1 WHERE ${MISSY_QUOTE} AND done_ms <= ?`,
+    closedBefore,
+  );
   scrubReceiptQuotesForDrafts(sql, draftIds); // 回執裡存的待辦卡副本也不能帶回原句
 }
 
 export function nextTodoAskQuoteExpiryMs(sql: SqlExecutor): number | null {
-  const row = sql
-    .exec(
-      "SELECT MIN(json_extract(ask_json, '$.quoteExpiresAt')) AS next FROM todo WHERE ask_json IS NOT NULL AND json_extract(ask_json, '$.quote') <> ''",
-    )
-    .toArray()[0];
-  const next = row === undefined ? null : maybeText(row, "next");
-  return next === null || next === "" ? null : Date.parse(next);
+  const next = (query: string): string | number | null => {
+    const value = (sql.exec(query).toArray()[0] as Record<string, unknown> | undefined)?.["next"];
+    return typeof value === "string" || typeof value === "number" ? value : null;
+  };
+  const asked = next(
+    "SELECT MIN(json_extract(ask_json, '$.quoteExpiresAt')) AS next FROM todo WHERE ask_json IS NOT NULL AND json_extract(ask_json, '$.quote') <> ''",
+  );
+  const closed = next(`SELECT MIN(done_ms) AS next FROM todo WHERE ${MISSY_QUOTE}`);
+  const times = [
+    ...(typeof asked === "string" && asked !== "" ? [Date.parse(asked)] : []),
+    ...(typeof closed === "number" ? [closed + QUOTE_TTL_MS] : []),
+  ];
+  return times.length === 0 ? null : Math.min(...times);
 }

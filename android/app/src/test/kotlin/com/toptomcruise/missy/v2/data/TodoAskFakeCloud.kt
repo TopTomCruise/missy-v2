@@ -78,7 +78,7 @@ class TodoAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi by 
         when (action.kind) {
             TodoActionKind.TODO_ACTION_KIND_COMPLETE -> ask.setResultText(completeResult).setNeedsWonConfirm(completeNeedsWon)
             TodoActionKind.TODO_ACTION_KIND_REMOVE -> ask.setResultText("好，以後不再拿出這件事。")
-            TodoActionKind.TODO_ACTION_KIND_SNOOZE -> ask.setSurfacedDate("")
+            TodoActionKind.TODO_ACTION_KIND_SNOOZE -> ask.setSurfacedDate("").setAwaitingTurn(true)
             TodoActionKind.TODO_ACTION_KIND_REPLY -> {
                 ask.setResultText("好，改天再拿出來。").setSurfacedDate("")
                 next.setDue(now.due.toBuilder().setDueDate(action.dueDate))

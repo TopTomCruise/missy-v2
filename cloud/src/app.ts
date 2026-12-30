@@ -1127,7 +1127,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       finished = true;
       await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
       if (result.created) await tryAutoEvaluateTodoAsk(c, draftIdFromJson(result.draftJson), askDeps);
-      return jsonResponse(JSON.parse(result.draftJson), result.created ? 201 : 200);
+      return jsonResponse(JSON.parse((result.created ? await stub.peekDraft(ctx, recordingId, request.revokePrivateDeletionId).catch(() => null) : null) ?? result.draftJson), result.created ? 201 : 200); // 判斷後重讀，帶上剛開的待辦
     } catch (error) {
       // 這次沒有草稿：記號與預扣的額度一起退回，同一個 recording 重送可以重做。
       await stub.releaseMutation(ctx, claimed.claim);
