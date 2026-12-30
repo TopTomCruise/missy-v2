@@ -36,6 +36,8 @@ export const MAX_COMPANY_INFO_SOURCE_LABEL_CHARS = 80;
 export const MAX_COMPANY_INFO_SOURCE_REF_CHARS = 300;
 export const MAX_COMPANY_INFO_EXCERPT_CHARS = 400;
 export const MAX_COMPANY_INFO_TOTAL_ACTIVE = 200;
+/** Durable Object SQLite 單條語句綁定參數上限是 100；分批查詢留足餘裕。 */
+const SQL_PARAM_CHUNK = 50;
 /** 帶進會後草稿／信稿的公司資料上限（字數）。 */
 export const MAX_DRAFT_COMPANY_INFO_CHARS = 2000;
 export const MAX_DRAFT_COMPANY_INFO_ITEMS = 20;
@@ -196,6 +198,45 @@ export function companyInfoById(sql: SqlExecutor, infoId: string): CompanyInfoRe
   return rowToRecord(row);
 }
 
+/** 依多個 id 直接讀取啟用中的公司資料（分批查，避免超過 DO SQLite 參數上限）。 */
+export function companyInfoByIds(sql: SqlExecutor, ids: readonly string[]): CompanyInfoRecord[] {
+  const unique = [...new Set(ids.filter((id) => id !== ""))];
+  if (unique.length === 0) return [];
+  const rows: CompanyInfoRecord[] = [];
+  for (let offset = 0; offset < unique.length; offset += SQL_PARAM_CHUNK) {
+    const chunk = unique.slice(offset, offset + SQL_PARAM_CHUNK);
+    const placeholders = chunk.map(() => "?").join(", ");
+    const found = sql
+      .exec(`SELECT ${SELECT_COLUMNS} FROM company_info WHERE state = ${CompanyInfoState.ACTIVE} AND info_id IN (${placeholders})`, ...chunk)
+      .toArray() as Row[];
+    for (const row of found) rows.push(rowToRecord(row));
+  }
+  return rows;
+}
+
+/** 會後草稿（含信稿）挑選公司資料：先挑跟逐字稿有關的，再補最新啟用項目直到上限。 */
+export function companyInfoForDraft(
+  items: readonly CompanyInfoRecord[],
+  transcriptText: string,
+  limit = MAX_DRAFT_COMPANY_INFO_ITEMS,
+): CompanyInfoRecord[] {
+  const active = items.filter((item) => item.state === CompanyInfoState.ACTIVE);
+  if (active.length <= limit) return active;
+  const queryTermsSet = new Set(extractSearchTerms(transcriptText));
+  const scored = active.map((item, idx) => {
+    const itemTerms = extractSearchTerms(`${item.category} ${item.content}`);
+    let hits = 0;
+    for (const term of itemTerms) {
+      if (queryTermsSet.has(term)) hits += /^[a-z0-9]/.test(term) ? 3 : 1;
+    }
+    return { item, hits, idx };
+  });
+  return scored
+    .sort((a, b) => (b.hits !== a.hits ? b.hits - a.hits : a.idx - b.idx))
+    .slice(0, limit)
+    .map((entry) => entry.item);
+}
+
 /**
  * 列出或搜尋公司資料。
  * - `query` 空白時回傳最新建立／更新的項目（預設只含 ACTIVE；`includeDisabled` 供 #526 使用）。
@@ -217,27 +258,30 @@ export function searchCompanyInfo(
   const { codes, bigrams, unigrams } = queryTerms(rawQuery);
   const allTerms = [...new Set([...codes, ...bigrams, ...unigrams])];
   if (allTerms.length === 0) return [];
-  const placeholders = allTerms.map(() => "?").join(", ");
-  const termRows = sql
-    .exec(
-      `SELECT t.info_id, t.term
-       FROM company_info_term t
-       JOIN company_info c ON c.info_id = t.info_id
-       WHERE ${states.replaceAll("state", "c.state")} AND t.term IN (${placeholders})`,
-      ...allTerms,
-    )
-    .toArray() as Row[];
-
+  const stateClause = states.replaceAll("state", "c.state");
   const matched = new Map<string, Set<string>>();
-  for (const row of termRows) {
-    const id = textOf(row, "info_id");
-    const term = textOf(row, "term");
-    let set = matched.get(id);
-    if (set === undefined) {
-      set = new Set<string>();
-      matched.set(id, set);
+  for (let offset = 0; offset < allTerms.length; offset += SQL_PARAM_CHUNK) {
+    const chunk = allTerms.slice(offset, offset + SQL_PARAM_CHUNK);
+    const placeholders = chunk.map(() => "?").join(", ");
+    const termRows = sql
+      .exec(
+        `SELECT t.info_id, t.term
+         FROM company_info_term t
+         JOIN company_info c ON c.info_id = t.info_id
+         WHERE ${stateClause} AND t.term IN (${placeholders})`,
+        ...chunk,
+      )
+      .toArray() as Row[];
+    for (const row of termRows) {
+      const id = textOf(row, "info_id");
+      const term = textOf(row, "term");
+      let set = matched.get(id);
+      if (set === undefined) {
+        set = new Set<string>();
+        matched.set(id, set);
+      }
+      set.add(term);
     }
-    set.add(term);
   }
   if (matched.size === 0) return [];
 
@@ -245,10 +289,15 @@ export function searchCompanyInfo(
   const codeSet = new Set(codes);
   const bigramSet = new Set(bigrams);
   const ids = [...matched.keys()];
-  const idPlaceholders = ids.map(() => "?").join(", ");
-  const rows = sql
-    .exec(`SELECT ${SELECT_COLUMNS} FROM company_info WHERE ${states} AND info_id IN (${idPlaceholders})`, ...ids)
-    .toArray() as Row[];
+  const rows: Row[] = [];
+  for (let offset = 0; offset < ids.length; offset += SQL_PARAM_CHUNK) {
+    const chunk = ids.slice(offset, offset + SQL_PARAM_CHUNK);
+    const idPlaceholders = chunk.map(() => "?").join(", ");
+    const found = sql
+      .exec(`SELECT ${SELECT_COLUMNS} FROM company_info WHERE ${states} AND info_id IN (${idPlaceholders})`, ...chunk)
+      .toArray() as Row[];
+    for (const row of found) rows.push(row);
+  }
 
   const scored = rows.map((row) => {
     const record = rowToRecord(row);
@@ -345,9 +394,12 @@ export function companyInfoBatchRequest(
   }
   const items = request.items.map((item): CompanyInfoDraftInput => {
     const category = clip(toTaiwanTraditional(item.category), MAX_COMPANY_INFO_CATEGORY_CHARS) || COMPANY_INFO_DEFAULT_CATEGORY;
-    const content = clip(toTaiwanTraditional(item.content), MAX_COMPANY_INFO_CONTENT_CHARS);
-    if (content === "") throw ApiError.badRequest("公司資料內容不能是空的");
-    return { category, content, source: normalizeSource(item.source, now) };
+    const rawContent = toTaiwanTraditional(item.content).trim();
+    if (rawContent === "") throw ApiError.badRequest("公司資料內容不能是空的");
+    if ([...rawContent].length > MAX_COMPANY_INFO_CONTENT_CHARS) {
+      throw ApiError.badRequest(`單則公司資料最多 ${MAX_COMPANY_INFO_CONTENT_CHARS} 字，請拆短再存。`);
+    }
+    return { category, content: rawContent, source: normalizeSource(item.source, now) };
   });
   return { clientMutationId: request.clientMutationId, items };
 }
@@ -365,8 +417,11 @@ export function companyInfoUpdateRequest(raw: CheckedBody<typeof UpdateCompanyIn
   const baseRevision = Number(request.baseRevision);
   if (!Number.isSafeInteger(baseRevision) || baseRevision < 1) throw ApiError.badRequest("base_revision 格式不正確");
   const category = clip(toTaiwanTraditional(request.category), MAX_COMPANY_INFO_CATEGORY_CHARS) || COMPANY_INFO_DEFAULT_CATEGORY;
-  const content = clip(toTaiwanTraditional(request.content), MAX_COMPANY_INFO_CONTENT_CHARS);
+  const content = toTaiwanTraditional(request.content).trim();
   if (content === "") throw ApiError.badRequest("公司資料內容不能是空的");
+  if ([...content].length > MAX_COMPANY_INFO_CONTENT_CHARS) {
+    throw ApiError.badRequest(`單則公司資料最多 ${MAX_COMPANY_INFO_CONTENT_CHARS} 字，請拆短再存。`);
+  }
   return { clientMutationId: request.clientMutationId, infoId: request.infoId, baseRevision, category, content };
 }
 

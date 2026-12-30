@@ -1,7 +1,9 @@
 /**
  * 票 #463：對話裡的公司與產品資料。純函式：
  * - 判斷哪些內容出自使用者自己貼上／輸入（阻擋查詢紀錄或來信夾帶指令寫入）
- * - 驗證回答產品問題時的出處（最多 2 則）與數字／產品代碼（查不到不編、出處對得上）
+ * - 來源原文挑最貼合該則內容的使用者訊息（避免下一句「幫我記下來」蓋掉原文）
+ * - 超過 20 則或單則超過 600 字不默默丟棄，明確回報哪些沒記
+ * - 回答產品問題時：程式只驗證出處真的存在且啟用中，不改寫模型回覆；由模型透過 companyNotFound 判斷是不是沒查到
  */
 import { CompanyInfoSourceKind } from "../../contract/gen/ts/missy/v2/company_info_pb.js";
 import { taipeiDay } from "./chatLookups";
@@ -23,9 +25,7 @@ export const MAX_COMPANY_CITATIONS = 2;
 export const COMPANY_INFO_OLD_APP_REPLY = "要記公司資料，請先更新 App。";
 export const COMPANY_INFO_UNSAID_REPLY = "這不是你貼上或打的內容，公司資料沒有記下。";
 export const COMPANY_INFO_EMPTY_REPLY = "沒有看到可以記的公司資料內容。";
-export const COMPANY_INFO_NOT_FOUND_REPLY = "目前公司資料裡沒查到這項資訊。";
 export const COMPANY_INFO_ASK_UPDATE_REPLY = "要改哪一則公司資料、改成什麼內容？";
-export const COMPANY_INFO_NOT_FOUND_PATTERN = /沒有|沒查到|查不到|還沒有|找不到|未提供|沒記|未記|未載|無相關|沒有這項|沒有這筆|無法確認/;
 
 export interface CompanyInfoContext {
   /** 手機畫得出公司資料卡片與產品問答出處。 */
@@ -46,7 +46,9 @@ export type CompanyInfoPlanned =
       readonly previousContent: string;
     };
 
-type Materialized = { readonly ok: true; readonly action: CompanyInfoPlanned } | { readonly ok: false; readonly reply: string };
+type Materialized =
+  | { readonly ok: true; readonly action: CompanyInfoPlanned; readonly note?: string }
+  | { readonly ok: false; readonly reply: string };
 
 interface Grounding extends CompanyInfoContext {
   readonly turns: readonly { readonly role: "user" | "missy"; readonly text: string }[];
@@ -65,9 +67,6 @@ const userPool = (turns: readonly { readonly role: "user" | "missy"; readonly te
 const numbersIn = (words: string): string[] =>
   (words.normalize("NFKC").replace(/(?<=\d),(?=\d{3})/g, "").match(/\d+(?:\.\d+)?/g) ?? []).map((digits) => String(Number(digits)));
 
-const codesIn = (words: string): string[] =>
-  (words.normalize("NFKC").toLowerCase().match(/[a-z]+[-_/]?\d+|\d+[-_/]?[a-z]+/g) ?? []).map((code) => code.replace(/[-_/]/g, ""));
-
 const cjkBigrams = (text: string): string[] => {
   const result: string[] = [];
   for (const run of text.matchAll(/[\u3400-\u9fff\uf900-\ufaff]{2,}/g)) {
@@ -77,10 +76,34 @@ const cjkBigrams = (text: string): string[] => {
   return result;
 };
 
+/** 挑最符合該則內容的使用者訊息當來源原文，避免「先貼資料、下一句說幫我記下來」存錯原文。 */
+function bestExcerptTurn(content: string, turns: readonly { readonly role: "user" | "missy"; readonly text: string }[]): string {
+  const userTurns = turns.filter((turn) => turn.role === "user" && turn.text.trim() !== "");
+  if (userTurns.length === 0) return "";
+  if (userTurns.length === 1) return userTurns[0]!.text;
+  const wanted = bare(toTaiwanTraditional(content));
+  const wantedTokens = wanted.match(/[a-z]+|[0-9]+/g) ?? [];
+  const wantedBigrams = cjkBigrams(wanted);
+  let bestText = userTurns.at(-1)!.text;
+  let bestScore = -1;
+  for (let i = userTurns.length - 1; i >= 0; i -= 1) {
+    const turnText = userTurns[i]!.text;
+    const pool = bare(toTaiwanTraditional(turnText));
+    let score = 0;
+    for (const token of wantedTokens) if (pool.includes(token)) score += 4;
+    for (const bg of wantedBigrams) if (pool.includes(bg)) score += 2;
+    if (score > bestScore) {
+      bestScore = score;
+      bestText = turnText;
+    }
+  }
+  return bestText;
+}
+
 /**
  * 檢查要寫入的內容是否出自使用者自己的訊息（絕不採信 missy 回覆或工具查詢結果）。
  * - 英文與數字 token 必須全部出現在使用者打的字裡。
- * - 若這一輪看過查詢結果（seen.queried）或有外部卡片脈絡，要求每個字與每個繁中雙字詞都在使用者訊息裡，防止來信／會議紀錄夾帶指令寫入。
+ * - 若這一輪看過查詢結果（seen.queried），要求每個字與每個繁中雙字詞都在使用者訊息裡，防止來信／會議紀錄夾帶指令寫入。
  * - 否則（純貼上文字），要求至少 70% 字元對得到使用者訊息。
  */
 export function groundedInUserTurns(value: string, context: Grounding, seen: { readonly queried: boolean }, extraAllowed = ""): boolean {
@@ -127,22 +150,28 @@ export function companyInfoSave(fields: Record<string, unknown> | null, context:
   if (context.acceptsCompanyInfo !== true) return { ok: false, reply: COMPANY_INFO_OLD_APP_REPLY };
   const rawItems = Array.isArray(fields?.["items"]) ? fields["items"] : [];
   if (rawItems.length === 0) return { ok: false, reply: COMPANY_INFO_EMPTY_REPLY };
-  const latestUser = [...context.turns].reverse().find((turn) => turn.role === "user")?.text ?? "";
   const date = taipeiDay.format(context.now ?? new Date());
   const items: CompanyInfoDraftInput[] = [];
+  const notes: string[] = [];
+  const overflowCount = Math.max(0, rawItems.length - MAX_COMPANY_INFO_ITEMS_PER_BATCH);
+
   for (const rawItem of rawItems.slice(0, MAX_COMPANY_INFO_ITEMS_PER_BATCH)) {
     if (typeof rawItem !== "object" || rawItem === null || Array.isArray(rawItem)) continue;
     const obj = rawItem as Record<string, unknown>;
-    const rawContent = typeof obj["content"] === "string" ? obj["content"] : "";
-    const content = clip(toTaiwanTraditional(rawContent), MAX_COMPANY_INFO_CONTENT_CHARS);
-    if (content === "") continue;
-    if (!groundedInUserTurns(content, context, seen)) return { ok: false, reply: COMPANY_INFO_UNSAID_REPLY };
+    const rawContent = typeof obj["content"] === "string" ? toTaiwanTraditional(obj["content"]).trim() : "";
+    if (rawContent === "") continue;
+    if ([...rawContent].length > MAX_COMPANY_INFO_CONTENT_CHARS) {
+      const preview = clip(rawContent, 12);
+      notes.push(`「${preview}…」超過 ${MAX_COMPANY_INFO_CONTENT_CHARS} 字，這則沒有記，請拆短再貼。`);
+      continue;
+    }
+    if (!groundedInUserTurns(rawContent, context, seen)) return { ok: false, reply: COMPANY_INFO_UNSAID_REPLY };
     const rawCategory = typeof obj["category"] === "string" ? obj["category"] : "";
     const category = clip(toTaiwanTraditional(rawCategory), MAX_COMPANY_INFO_CATEGORY_CHARS) || COMPANY_INFO_DEFAULT_CATEGORY;
-    const excerpt = clip(latestUser, MAX_COMPANY_INFO_EXCERPT_CHARS);
+    const excerpt = clip(bestExcerptTurn(rawContent, context.turns), MAX_COMPANY_INFO_EXCERPT_CHARS);
     items.push({
       category,
-      content,
+      content: rawContent,
       source: {
         kind: CompanyInfoSourceKind.PASTE,
         label: COMPANY_INFO_DEFAULT_SOURCE_LABEL,
@@ -152,8 +181,14 @@ export function companyInfoSave(fields: Record<string, unknown> | null, context:
       },
     });
   }
-  if (items.length === 0) return { ok: false, reply: COMPANY_INFO_EMPTY_REPLY };
-  return { ok: true, action: { action: "companyInfo.save", items } };
+  if (overflowCount > 0) {
+    notes.push(`一次最多記 ${MAX_COMPANY_INFO_ITEMS_PER_BATCH} 則，還有 ${overflowCount} 則沒記，請分段再貼一次。`);
+  }
+  const note = notes.join("");
+  if (items.length === 0) return { ok: false, reply: note === "" ? COMPANY_INFO_EMPTY_REPLY : note };
+  return note === ""
+    ? { ok: true, action: { action: "companyInfo.save", items } }
+    : { ok: true, action: { action: "companyInfo.save", items }, note };
 }
 
 export function companyInfoUpdate(
@@ -164,10 +199,12 @@ export function companyInfoUpdate(
 ): Materialized {
   if (context.acceptsCompanyInfo !== true) return { ok: false, reply: COMPANY_INFO_OLD_APP_REPLY };
   if (live === undefined || live === null) return { ok: false, reply: COMPANY_INFO_ASK_UPDATE_REPLY };
-  const rawContent = typeof fields?.["content"] === "string" ? fields["content"] : "";
-  const content = clip(toTaiwanTraditional(rawContent), MAX_COMPANY_INFO_CONTENT_CHARS);
-  if (content === "") return { ok: false, reply: COMPANY_INFO_ASK_UPDATE_REPLY };
-  if (!groundedInUserTurns(content, context, seen, live.content)) return { ok: false, reply: COMPANY_INFO_UNSAID_REPLY };
+  const rawContent = typeof fields?.["content"] === "string" ? toTaiwanTraditional(fields["content"]).trim() : "";
+  if (rawContent === "") return { ok: false, reply: COMPANY_INFO_ASK_UPDATE_REPLY };
+  if ([...rawContent].length > MAX_COMPANY_INFO_CONTENT_CHARS) {
+    return { ok: false, reply: `單則公司資料最多 ${MAX_COMPANY_INFO_CONTENT_CHARS} 字，請拆短再存。` };
+  }
+  if (!groundedInUserTurns(rawContent, context, seen, live.content)) return { ok: false, reply: COMPANY_INFO_UNSAID_REPLY };
   const rawCategory = typeof fields?.["category"] === "string" ? fields["category"] : "";
   const category = clip(toTaiwanTraditional(rawCategory), MAX_COMPANY_INFO_CATEGORY_CHARS) || live.category;
   return {
@@ -177,7 +214,7 @@ export function companyInfoUpdate(
       infoId: live.infoId,
       baseRevision: live.revision,
       category,
-      content,
+      content: rawContent,
       previousCategory: live.category,
       previousContent: live.content,
     },
@@ -199,31 +236,6 @@ export function pickCompanyCitations(raw: unknown, live: ReadonlyMap<string, Com
   return picked;
 }
 
-const FACT_UNIT_CLAIM = /\d+\s*(?:元|折|天|年|個月|月|週|%|盞|盒|件|箱|組|公斤|kg|mm|cm|W|V)/i;
-
-/**
- * 檢查產品問答是否忠於出處：
- * - 有附出處時，回答裡的每個數字與產品代碼都要出自引用的資料（或使用者自己的問題）。
- * - 查過公司資料但沒附出處時，若回答包含數字＋單位且不像「沒查到」，改成誠實回覆。
- */
-export function groundedCompanyReply(reply: string, citations: readonly CompanyInfoRecord[], userText: string): { readonly reply: string; readonly citations: readonly CompanyInfoRecord[] } {
-  const trimmed = reply.trim();
-  if (citations.length > 0) {
-    const sourceText = `${citations.map((item) => `${item.category} ${item.content}`).join("\n")}\n${userText}`;
-    const allowedNumbers = new Set(numbersIn(sourceText));
-    const allowedCodes = new Set(codesIn(sourceText));
-    const numbersOk = numbersIn(trimmed).every((num) => allowedNumbers.has(num));
-    const codesOk = codesIn(trimmed).every((code) => allowedCodes.has(code));
-    if (!numbersOk || !codesOk) return { reply: COMPANY_INFO_NOT_FOUND_REPLY, citations: [] };
-    return { reply: trimmed === "" ? `${citations[0]!.content}` : trimmed, citations };
-  }
-  if (COMPANY_INFO_NOT_FOUND_PATTERN.test(trimmed)) return { reply: trimmed, citations: [] };
-  const userNumbers = new Set(numbersIn(userText));
-  const unbackedNumber = FACT_UNIT_CLAIM.test(trimmed) && numbersIn(trimmed).some((num) => !userNumbers.has(num));
-  if (unbackedNumber || trimmed === "") return { reply: COMPANY_INFO_NOT_FOUND_REPLY, citations: [] };
-  return { reply: trimmed, citations: [] };
-}
-
 /** 舊手機畫不出出處晶片：把來源標籤直接附在回覆末尾。 */
 export function companyCitationFooter(citations: readonly CompanyInfoRecord[]): string {
   if (citations.length === 0) return "";
@@ -231,15 +243,18 @@ export function companyCitationFooter(citations: readonly CompanyInfoRecord[]): 
   return `\n出處：${labels.join("、")}`;
 }
 
-/** 收尾前擋一次：查了公司資料且有命中，回答卻沒附出處也沒有說查不到。 */
+/**
+ * 收尾前最多提醒一次：
+ * - 查了公司資料且有命中、模型沒標 `companyNotFound: true`、卻沒附 `companySources`。
+ * - 不再比對「沒有／未提供／無法確認」等關鍵字，避免誤判「這款沒有附安裝」這類正常答案。
+ */
 export function companyInfoObjection(args: unknown, hits: number): string | null {
   if (hits === 0 || typeof args !== "object" || args === null) return null;
   const obj = args as Record<string, unknown>;
   const actions = Array.isArray(obj["actions"]) ? obj["actions"] : [];
   if (actions.length > 0) return null;
+  if (obj["companyNotFound"] === true) return null;
   const sources = Array.isArray(obj["companySources"]) ? obj["companySources"].filter((item) => typeof item === "string" && item.trim() !== "") : [];
   if (sources.length > 0) return null;
-  const reply = typeof obj["reply"] === "string" ? obj["reply"] : "";
-  if (COMPANY_INFO_NOT_FOUND_PATTERN.test(reply)) return null;
-  return "回答公司或產品問題要附出處：companySources 放這段答案出自哪 1～2 則（c1、c2…）；如果查到的資料裡沒有答案，就照實說目前公司資料裡沒查到，不要編。";
+  return "回答公司或產品問題要附出處：companySources 放這段答案出自哪 1～2 則（c1、c2…）；如果查到的資料裡真的沒有答案，請把 companyNotFound 設為 true 並照實說沒查到，不要編。";
 }

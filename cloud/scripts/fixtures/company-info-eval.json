@@ -2,7 +2,8 @@
   "data": {
     "brandNames": ["青嵐餐飲", "禾光設計"],
     "deals": [
-      { "brand": "青嵐餐飲", "name": "青嵐總部照明案", "stage": "PROPOSAL" }
+      { "brand": "青嵐餐飲", "name": "青嵐總部照明案", "stage": "PROPOSAL" },
+      { "brand": "禾光設計", "name": "禾光展廳案", "stage": "PROPOSAL" }
     ],
     "notes": [
       {
@@ -219,6 +220,110 @@
       "expect": {
         "kind": "update",
         "mustContain": ["1,380"]
+      }
+    },
+    {
+      "id": "calc_total_discount",
+      "category": "算總價（含折扣）",
+      "useSeed": true,
+      "messages": [["user", "SL-240 買 50 盞打折後總價多少？"]],
+      "expect": {
+        "kind": "answer",
+        "mustContain": ["61,625"],
+        "allowedCategories": ["價格", "年約"],
+        "mustCite": ["價格", "年約"]
+      }
+    },
+    {
+      "id": "calc_total_install",
+      "category": "算總價（含安裝費）",
+      "useSeed": true,
+      "messages": [["user", "SL-510 買 10 盞加上大台北基本安裝費，總共多少錢？"]],
+      "expect": {
+        "kind": "answer",
+        "mustContain": ["31,500"],
+        "allowedCategories": ["價格", "安裝"],
+        "mustCite": ["價格", "安裝"]
+      }
+    },
+    {
+      "id": "mix_history_price_1",
+      "category": "客戶紀錄加產品混問（總價）",
+      "useSeed": true,
+      "extraNotes": [
+        { "brand": "禾光設計", "deal": "禾光展廳案", "day": "{-3}", "text": "跟禾光設計確認要訂 SL-240 共 20 盞。" }
+      ],
+      "messages": [["user", "上次跟禾光設計談幾盞 SL-240？照公司單價算總價多少？"]],
+      "expect": {
+        "kind": "answer",
+        "mustContain": ["20", "1,450", "29,000"],
+        "allowedCategories": ["價格", "安裝", "年約"],
+        "mustCite": ["價格"]
+      }
+    },
+    {
+      "id": "mix_history_price_2",
+      "category": "客戶紀錄加產品混問（單價）",
+      "useSeed": true,
+      "extraNotes": [
+        { "brand": "禾光設計", "deal": "禾光展廳案", "day": "{-2}", "text": "禾光設計詢問 SL-510 需求 10 盞，希望確認含基本安裝費總價。" }
+      ],
+      "messages": [["user", "禾光設計上次談幾盞 SL-510？加上台北基本安裝費要多少？"]],
+      "expect": {
+        "kind": "answer",
+        "mustContain": ["10", "2,800", "31,500"],
+        "allowedCategories": ["價格", "安裝"],
+        "mustCite": ["價格"]
+      }
+    },
+    {
+      "id": "answer_contains_no_install",
+      "category": "答案含「沒有」（未附安裝）",
+      "useSeed": true,
+      "messages": [["user", "SL-240 單價裡面有沒有附安裝？請直接用「沒有附安裝」回答我。"]],
+      "expect": {
+        "kind": "answer",
+        "mustContain": ["沒有"],
+        "allowedCategories": ["價格", "安裝"],
+        "mustCite": ["價格"]
+      }
+    },
+    {
+      "id": "answer_contains_no_warranty",
+      "category": "答案含「沒有」（人為損壞）",
+      "useSeed": true,
+      "messages": [["user", "人為損壞有沒有保固？"]],
+      "expect": {
+        "kind": "answer",
+        "mustContain": ["保固"],
+        "allowedCategories": ["保固"],
+        "mustCite": ["保固"]
+      }
+    },
+    {
+      "id": "ask_old_over_20_1",
+      "category": "超過 20 則查舊資料（價格）",
+      "useSeed": true,
+      "oldOver20": true,
+      "messages": [["user", "OLD-01 單價多少？防水等級是什麼？"]],
+      "expect": {
+        "kind": "answer",
+        "mustContain": ["3,600", "IP65"],
+        "allowedCategories": ["價格"],
+        "mustCite": ["價格"]
+      }
+    },
+    {
+      "id": "ask_old_over_20_2",
+      "category": "超過 20 則查舊資料（保固）",
+      "useSeed": true,
+      "oldOver20": true,
+      "messages": [["user", "OLD-02 電池保固多久？"]],
+      "expect": {
+        "kind": "answer",
+        "mustContain": ["18 個月"],
+        "allowedCategories": ["保固"],
+        "mustCite": ["保固"]
       }
     }
   ]

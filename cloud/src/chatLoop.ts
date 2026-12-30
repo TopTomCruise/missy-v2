@@ -8,7 +8,7 @@ import { createAssistantMessageEventStream, type AssistantMessage, type JsonObje
 
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { followedBy } from "./chatClaims";
-import { companyCitationFooter, companyInfoObjection, groundedCompanyReply, pickCompanyCitations } from "./chatCompanyInfo";
+import { companyCitationFooter, companyInfoObjection, pickCompanyCitations } from "./chatCompanyInfo";
 import type { CompanyInfoRecord } from "./companyInfo";
 import { askObjection, isQuestion, MAX_CHAT_OPTIONS, offered, rawOptions, YES_NO_LABELS, type ChatAsk, type RawOption } from "./chatOptions";
 import { MAX_CHAT_POINTS, MAX_PROGRESS_POINTS, rawPoints, sourceLabel, sourcedPoints, type ChatAnswerPoint } from "./chatPoints";
@@ -366,32 +366,32 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const wanted = rawPoints(final["points"]);
   const maxPoints = final["progress"] === true ? MAX_PROGRESS_POINTS : MAX_CHAT_POINTS;
   const points = sourcedPoints(wanted, await session.sources(wanted.flatMap((point) => point.codes)), context, plan.actions, maxPoints);
+  const rawCompanyCodes = Array.isArray(final["companySources"])
+    ? final["companySources"].filter((item): item is string => typeof item === "string")
+    : [];
+  const companyNotFound = final["companyNotFound"] === true;
+  const liveCompany = session.queriedCompanyInfo() && plan.actions.length === 0 ? await session.companyInfoEntries(rawCompanyCodes) : new Map();
+  const pickedCitations = companyNotFound ? [] : pickCompanyCitations(rawCompanyCodes, liveCompany);
   const brandsRead = session.historyBrands();
   const asking = points.length === 0 && isQuestion(plan.reply) && [...plan.reply].length <= MAX_ASK_CHARS;
-  // 查過紀錄：整句由程式寫（開頭句＋程式要交代的那句），同一句又交代做事也一樣。
-  const ownWords = brandsRead.length === 0 || asking;
+  // 查過紀錄：純紀錄問答由程式寫開頭句（票 #421）；混問公司資料且有有效出處時，保留整合回覆並同時附上 points 與 companyCitations。
+  const ownWords = brandsRead.length === 0 || asking || pickedCitations.length > 0;
   // 有重點一定有開頭句；沒有重點時，只有單純問來龍去脈才說「沒查到／還沒有紀錄」。
   const opens = points.length > 0 || (plan.actions.length === 0 && program === "");
   const lead = !ownWords && opens ? historyReply(context, brandsRead, points, final["transcript"] === true, picks.cards.length) : "";
   const rewritten = `${lead}${program}`;
   const spoken = ownWords ? plan.reply : after === "" ? rewritten : followedBy(rewritten, after);
-  const rawCompanyCodes = Array.isArray(final["companySources"])
-    ? final["companySources"].filter((item): item is string => typeof item === "string")
-    : [];
-  const liveCompany = session.queriedCompanyInfo() && plan.actions.length === 0 ? await session.companyInfoEntries(rawCompanyCodes) : new Map();
-  const pickedCitations = pickCompanyCitations(rawCompanyCodes, liveCompany);
-  const latestUserText = [...context.turns].reverse().find((turn) => turn.role === "user")?.text ?? "";
-  const checkedCompany =
-    session.queriedCompanyInfo() && plan.actions.length === 0 && ownWords
-      ? groundedCompanyReply(spoken, pickedCitations, latestUserText)
-      : { reply: spoken, citations: [] as readonly CompanyInfoRecord[] };
-  const choices = (await chatOptions(session, context, ask, checkedCompany.reply, rawOptions(final["options"], session))).map(
+  const replySpoken =
+    session.queriedCompanyInfo() && plan.actions.length === 0 && ownWords && spoken.trim() === "" && pickedCitations.length > 0
+      ? pickedCitations[0]!.content
+      : spoken;
+  const choices = (await chatOptions(session, context, ask, replySpoken, rawOptions(final["options"], session))).map(
     (option): ChatOption => ("label" in option ? { label: readable(toTaiwanTraditional(option.label)) } : option),
   );
   // 舊手機畫不出出處：重點連日期寫在回話裡。
   const listed = context.acceptsPoints === true ? "" : points.map((point) => `\n・${point.text}（${sourceLabel(point.sources[0])}）`).join("");
-  const citationFooter = context.acceptsCompanyInfo === true ? "" : companyCitationFooter(checkedCompany.citations);
-  const reply = `${readable(checkedCompany.reply)}${listed}${citationFooter}`;
+  const citationFooter = context.acceptsCompanyInfo === true ? "" : companyCitationFooter(pickedCitations);
+  const reply = `${readable(replySpoken)}${listed}${citationFooter}`;
   const value = {
     ...plan,
     reply,
@@ -401,7 +401,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     ...picks,
     options: choices,
     points: context.acceptsPoints === true ? points : [],
-    companyCitations: context.acceptsCompanyInfo === true ? checkedCompany.citations : [],
+    companyCitations: context.acceptsCompanyInfo === true ? pickedCitations : [],
   };
   return { ok: true, value, ...usage() };
 }

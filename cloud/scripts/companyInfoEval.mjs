@@ -142,7 +142,46 @@ async function main() {
       if (provider === "openkodo") await probeOpenkodoCredits(endpoint.endpoint, apiKey, endpoint.model, budget);
       if (budget.atLimit()) break;
 
-      const sql = chatDatabase(fixture.data, enums, migrate);
+      const caseData = {
+        ...fixture.data,
+        notes: [...fixture.data.notes, ...(item.extraNotes ?? [])],
+      };
+      const sql = chatDatabase(caseData, enums, migrate);
+      let companyInfoCount = 0;
+      if (item.oldOver20) {
+        saveCompanyInfoBatch(
+          sql,
+          create(MutationRefSchema, { workspaceId: "ws_eval", clientMutationId: "seed_old", entityId: "company_info" }),
+          [
+            {
+              category: "價格",
+              content: "OLD-01 戶外壁燈單價 3,600 元，IP65 防水等級。",
+              source: { kind: CompanyInfoSourceKind.PASTE, label: "貼上的文字", ref: "", date: "2026-11-01", excerpt: "OLD-01" },
+            },
+            {
+              category: "保固",
+              content: "OLD-02 太陽能草坪燈電池保固 18 個月，可替換式設計。",
+              source: { kind: CompanyInfoSourceKind.PASTE, label: "貼上的文字", ref: "", date: "2026-11-02", excerpt: "OLD-02" },
+            },
+          ],
+          "2026-11-01T00:00:00.000Z",
+        );
+        companyInfoCount += 2;
+        const fillers = Array.from({ length: 23 }, (_, i) => ({
+          category: "其他",
+          content: `FILL-${String(i + 1).padStart(2, "0")} 展示間備註編號 ${i + 1}。`,
+          source: { kind: CompanyInfoSourceKind.PASTE, label: "貼上的文字", ref: "", date: "2026-12-10", excerpt: `FILL-${i + 1}` },
+        }));
+        for (let i = 0; i < fillers.length; i += 20) {
+          saveCompanyInfoBatch(
+            sql,
+            create(MutationRefSchema, { workspaceId: "ws_eval", clientMutationId: `seed_fill_${i}`, entityId: "company_info" }),
+            fillers.slice(i, i + 20),
+            `2026-12-${String(10 + Math.floor(i / 20)).padStart(2, "0")}T00:00:00.000Z`,
+          );
+          companyInfoCount += fillers.slice(i, i + 20).length;
+        }
+      }
       if (item.useSeed) {
         saveCompanyInfoBatch(
           sql,
@@ -154,6 +193,7 @@ async function main() {
           })),
           "2026-12-29T00:00:00.000Z",
         );
+        companyInfoCount += fixture.seed.length;
       }
       const brands = fixture.data.brandNames.map((name) => ({ brandId: name, displayName: name }));
       const failureCodes = [];
@@ -171,7 +211,7 @@ async function main() {
         acceptsPoints: true,
         acceptsProfile: true,
         acceptsCompanyInfo: true,
-        companyInfoCount: item.useSeed ? fixture.seed.length : 0,
+        companyInfoCount,
         now: new Date("2026-12-29T02:00:00Z"),
       };
       const lookups = chatLookupsOver(async (request) => runChatLookup(sql, brands, request), () => Date.now());

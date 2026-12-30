@@ -6,20 +6,13 @@ import com.toptomcruise.missy.v2.ChatCompanyInfoUpdate
 import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.CompanyInfoCitation
 import com.toptomcruise.missy.v2.CompanyInfoItem
-import com.toptomcruise.missy.v2.SaveCompanyInfoBatchRequest
-import com.toptomcruise.missy.v2.SaveCompanyInfoBatchResult
-import com.toptomcruise.missy.v2.UndoCompanyInfoBatchItem
-import com.toptomcruise.missy.v2.UndoCompanyInfoBatchRequest
-import com.toptomcruise.missy.v2.UpdateCompanyInfoRequest
 import com.toptomcruise.missy.v2.data.chat.ChatCard
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
 import com.toptomcruise.missy.v2.data.chat.ChatKind
 import com.toptomcruise.missy.v2.data.chat.ChatState
-import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import java.security.MessageDigest
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import org.json.JSONArray
 import org.json.JSONObject
@@ -92,6 +85,7 @@ internal class ChatCompanyInfo(
     private val rebuild: () -> Unit,
     private val clock: () -> Long,
 ) {
+    private val writer = CompanyInfoController()
     private var editor: CompanyInfoEditorView? = null
     private var editorToken = 0
     private var citationSheet: CompanyInfoCitationView? = null
@@ -147,96 +141,75 @@ internal class ChatCompanyInfo(
     }
 
     private suspend fun runSave(data: MissyRepository, slot: String, wanted: ChatCompanyInfoSave, draftJson: String) {
-        val api = data.cloudApi ?: run {
-            put(data, slot, ChatState.COMPANY_INFO_FAILED, "這個版本還不能連上雲端記公司資料。", encode(StoredCompanyInfoBatch("save", emptyList(), draftJson)))
-            return
-        }
-        val req = SaveCompanyInfoBatchRequest.newBuilder()
-            .setClientMutationId(mutationId(slot))
-            .addAllItems(wanted.itemsList)
-            .build()
-        try {
-            val result: SaveCompanyInfoBatchResult = api.saveCompanyInfoBatch(req)
-            if (repository() !== data) return
-            val stored = StoredCompanyInfoBatch(
-                mode = "save",
-                items = result.savedList,
-                draftJson = draftJson,
-                skippedDuplicate = result.skippedDuplicate,
-                skippedEdited = result.skippedEdited,
-                originalRevisions = result.savedList.associate { it.infoId to it.revision },
-            )
-            val note = buildString {
-                if (result.savedCount == 0 && (result.skippedDuplicate > 0 || result.skippedEdited > 0)) {
-                    append("都已經記過了，沒有重複新增。")
+        when (val write = writer.saveBatch(data, mutationId(slot), wanted.itemsList)) {
+            is CompanyInfoBatchWrite.Saved -> {
+                if (repository() !== data) return
+                val result = write.result
+                val stored = StoredCompanyInfoBatch(
+                    mode = "save",
+                    items = result.savedList,
+                    draftJson = draftJson,
+                    skippedDuplicate = result.skippedDuplicate,
+                    skippedEdited = result.skippedEdited,
+                    originalRevisions = result.savedList.associate { it.infoId to it.revision },
+                )
+                val note = buildString {
+                    if (result.savedCount == 0 && (result.skippedDuplicate > 0 || result.skippedEdited > 0)) {
+                        append("都已經記過了，沒有重複新增。")
+                    }
+                    if (result.skippedEdited > 0) {
+                        if (isNotEmpty()) append(" ")
+                        append("略過 ${result.skippedEdited} 則你改過或停用的資料。")
+                    }
+                    if (result.skippedDuplicate > 0 && result.savedCount > 0) {
+                        if (isNotEmpty()) append(" ")
+                        append("略過 ${result.skippedDuplicate} 則重複內容。")
+                    }
                 }
-                if (result.skippedEdited > 0) {
-                    if (isNotEmpty()) append(" ")
-                    append("略過 ${result.skippedEdited} 則你改過或停用的資料。")
-                }
-                if (result.skippedDuplicate > 0 && result.savedCount > 0) {
-                    if (isNotEmpty()) append(" ")
-                    append("略過 ${result.skippedDuplicate} 則重複內容。")
-                }
+                put(data, slot, ChatState.COMPANY_INFO_SAVED, note, encode(stored))
             }
-            put(data, slot, ChatState.COMPANY_INFO_SAVED, note, encode(stored))
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            if (repository() !== data) return
-            val msg = (error as? ApiException)?.message?.takeIf(String::isNotBlank) ?: "沒有記成，請稍後再試。"
-            put(data, slot, ChatState.COMPANY_INFO_FAILED, "沒記成：$msg", encode(StoredCompanyInfoBatch("save", emptyList(), draftJson)))
+            is CompanyInfoBatchWrite.Failed -> {
+                if (repository() !== data) return
+                put(data, slot, ChatState.COMPANY_INFO_FAILED, "沒記成：${write.message}", encode(StoredCompanyInfoBatch("save", emptyList(), draftJson)))
+            }
         }
     }
 
     private suspend fun runUpdate(data: MissyRepository, slot: String, wanted: ChatCompanyInfoUpdate, draftJson: String) {
-        val api = data.cloudApi ?: run {
-            put(data, slot, ChatState.COMPANY_INFO_FAILED, "這個版本還不能連上雲端改公司資料。", encode(StoredCompanyInfoBatch("update", emptyList(), draftJson)))
-            return
-        }
-        val req = UpdateCompanyInfoRequest.newBuilder()
-            .setClientMutationId(mutationId(slot))
-            .setInfoId(wanted.infoId)
-            .setBaseRevision(wanted.baseRevision)
-            .setCategory(wanted.category)
-            .setContent(wanted.content)
-            .build()
-        try {
-            val result = api.updateCompanyInfo(req)
-            if (repository() !== data) return
-            val stored = StoredCompanyInfoBatch(
-                mode = "update",
-                items = listOf(result.item),
-                draftJson = draftJson,
-                previousCategory = result.previousCategory,
-                previousContent = result.previousContent,
-                originalRevisions = mapOf(result.item.infoId to result.item.revision),
-            )
-            put(data, slot, ChatState.COMPANY_INFO_SAVED, "", encode(stored))
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: ApiException) {
-            if (repository() !== data) return
-            val state = if (error.status == 409) ChatState.COMPANY_INFO_CONFLICT else ChatState.COMPANY_INFO_FAILED
-            val text = if (error.status == 409) "這則公司資料剛在別處改過，沒有改。" else "沒改好：${error.message}"
-            put(
-                data,
-                slot,
-                state,
-                text,
-                encode(
-                    StoredCompanyInfoBatch(
-                        "update",
-                        emptyList(),
-                        draftJson,
-                        previousCategory = wanted.previousCategory,
-                        previousContent = wanted.previousContent,
-                    ),
-                ),
-            )
-        } catch (error: Exception) {
-            if (repository() !== data) return
-            put(data, slot, ChatState.COMPANY_INFO_FAILED, "沒改好，請稍後再試。", encode(StoredCompanyInfoBatch("update", emptyList(), draftJson)))
+        when (val write = writer.update(data, mutationId(slot), wanted.infoId, wanted.baseRevision, wanted.category, wanted.content)) {
+            is CompanyInfoUpdateWrite.Saved -> {
+                if (repository() !== data) return
+                val result = write.result
+                val stored = StoredCompanyInfoBatch(
+                    mode = "update",
+                    items = listOf(result.item),
+                    draftJson = draftJson,
+                    previousCategory = result.previousCategory,
+                    previousContent = result.previousContent,
+                    originalRevisions = mapOf(result.item.infoId to result.item.revision),
+                )
+                put(data, slot, ChatState.COMPANY_INFO_SAVED, "", encode(stored))
+            }
+            is CompanyInfoUpdateWrite.Conflict -> {
+                if (repository() !== data) return
+                put(
+                    data,
+                    slot,
+                    ChatState.COMPANY_INFO_CONFLICT,
+                    "這則公司資料剛在別處改過，沒有改。",
+                    encode(StoredCompanyInfoBatch("update", emptyList(), draftJson, previousCategory = wanted.previousCategory, previousContent = wanted.previousContent)),
+                )
+            }
+            is CompanyInfoUpdateWrite.Failed -> {
+                if (repository() !== data) return
+                put(
+                    data,
+                    slot,
+                    ChatState.COMPANY_INFO_FAILED,
+                    "沒改好：${write.message}",
+                    encode(StoredCompanyInfoBatch("update", emptyList(), draftJson, previousCategory = wanted.previousCategory, previousContent = wanted.previousContent)),
+                )
+            }
         }
     }
 
@@ -261,56 +234,44 @@ internal class ChatCompanyInfo(
     suspend fun undo(data: MissyRepository, entry: ChatEntry): String? {
         if (entry.state != ChatState.COMPANY_INFO_SAVED) return null
         val stored = decode(entry.actions) ?: return null
-        val api = data.cloudApi ?: return "沒有復原：連不上雲端。"
         if (stored.items.isEmpty()) return null
-        return try {
-            if (stored.mode == "update") {
-                val current = stored.items.first()
-                val req = UpdateCompanyInfoRequest.newBuilder()
-                    .setClientMutationId(mutationId(entry.id) + "_undo")
-                    .setInfoId(current.infoId)
-                    .setBaseRevision(stored.originalRevisions[current.infoId] ?: current.revision)
-                    .setCategory(stored.previousCategory)
-                    .setContent(stored.previousContent)
-                    .build()
-                val restored = api.updateCompanyInfo(req)
-                if (repository() !== data) return null
-                data.chat.log.update(
-                    entry.copy(
-                        state = ChatState.COMPANY_INFO_UNDONE,
-                        text = "",
-                        actions = encode(stored.copy(items = listOf(restored.item))),
-                    ),
-                )
-            } else {
-                val req = UndoCompanyInfoBatchRequest.newBuilder()
-                    .setClientMutationId(mutationId(entry.id) + "_undo")
-                    .addAllItems(
-                        stored.items.map {
-                            UndoCompanyInfoBatchItem.newBuilder()
-                                .setInfoId(it.infoId)
-                                .setBaseRevision(stored.originalRevisions[it.infoId] ?: it.revision)
-                                .build()
-                        },
-                    )
-                    .build()
-                api.undoCompanyInfoBatch(req)
-                if (repository() !== data) return null
-                data.chat.log.update(entry.copy(state = ChatState.COMPANY_INFO_UNDONE, text = ""))
-            }
-            null
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: ApiException) {
+        return if (stored.mode == "update") {
+            val current = stored.items.first()
+            val (write, restored) = writer.undoUpdate(
+                data,
+                mutationId(entry.id) + "_undo",
+                current,
+                stored.originalRevisions[current.infoId] ?: current.revision,
+                stored.previousCategory,
+                stored.previousContent,
+            )
             if (repository() !== data) return null
-            if (error.status == 409) {
-                data.chat.log.update(entry.copy(state = ChatState.COMPANY_INFO_KEPT, text = "沒有復原：這則資料後面已經改過。"))
-                null
-            } else {
-                "沒有復原：${error.message}"
+            when (write) {
+                CompanyInfoUndoWrite.Undone -> {
+                    val items = if (restored != null) listOf(restored) else stored.items
+                    data.chat.log.update(entry.copy(state = ChatState.COMPANY_INFO_UNDONE, text = "", actions = encode(stored.copy(items = items))))
+                    null
+                }
+                CompanyInfoUndoWrite.Conflict -> {
+                    data.chat.log.update(entry.copy(state = ChatState.COMPANY_INFO_KEPT, text = "沒有復原：這則資料後面已經改過。"))
+                    null
+                }
+                is CompanyInfoUndoWrite.Failed -> write.message
             }
-        } catch (_: Exception) {
-            "沒有復原，請稍後再試。"
+        } else {
+            val write = writer.undoBatch(data, mutationId(entry.id) + "_undo", stored.items, stored.originalRevisions)
+            if (repository() !== data) return null
+            when (write) {
+                CompanyInfoUndoWrite.Undone -> {
+                    data.chat.log.update(entry.copy(state = ChatState.COMPANY_INFO_UNDONE, text = ""))
+                    null
+                }
+                CompanyInfoUndoWrite.Conflict -> {
+                    data.chat.log.update(entry.copy(state = ChatState.COMPANY_INFO_KEPT, text = "沒有復原：這則資料後面已經改過。"))
+                    null
+                }
+                is CompanyInfoUndoWrite.Failed -> write.message
+            }
         }
     }
 
@@ -348,37 +309,27 @@ internal class ChatCompanyInfo(
         if (trimmedContent.isEmpty()) return
         editor = current.copy(busy = true, error = null)
         rebuild()
-        val req = UpdateCompanyInfoRequest.newBuilder()
-            .setClientMutationId("ci_edit_${current.infoId}_r${current.baseRevision}_${current.token}")
-            .setInfoId(current.infoId)
-            .setBaseRevision(current.baseRevision)
-            .setCategory(trimmedCategory)
-            .setContent(trimmedContent)
-            .build()
         launchBound {
-            try {
-                val api = data.cloudApi ?: throw ApiException("unsupported_action", 400, "連不上雲端。")
-                val result = api.updateCompanyInfo(req)
-                if (repository() !== data) return@launchBound
-                val entry = data.chat.log.entry(current.entryId)
-                val stored = entry?.let { decode(it.actions) }
-                if (entry != null && stored != null) {
-                    val nextItems = stored.items.map { if (it.infoId == result.item.infoId) result.item else it }
-                    data.chat.log.update(entry.copy(actions = encode(stored.copy(items = nextItems))))
+            when (val write = writer.update(data, "ci_edit_${current.infoId}_r${current.baseRevision}_${current.token}", current.infoId, current.baseRevision, trimmedCategory, trimmedContent)) {
+                is CompanyInfoUpdateWrite.Saved -> {
+                    if (repository() !== data) return@launchBound
+                    val result = write.result
+                    val entry = data.chat.log.entry(current.entryId)
+                    val stored = entry?.let { decode(it.actions) }
+                    if (entry != null && stored != null) {
+                        val nextItems = stored.items.map { if (it.infoId == result.item.infoId) result.item else it }
+                        data.chat.log.update(entry.copy(actions = encode(stored.copy(items = nextItems))))
+                    }
+                    editor = null
                 }
-                editor = null
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: ApiException) {
-                if (repository() !== data) return@launchBound
-                editor = current.copy(
-                    busy = false,
-                    online = online(),
-                    error = if (error.status == 409) "這則資料剛在別處改過，請關閉後重新整理。" else error.message,
-                )
-            } catch (_: Exception) {
-                if (repository() !== data) return@launchBound
-                editor = current.copy(busy = false, online = online(), error = "沒有存成，請稍後再試。")
+                is CompanyInfoUpdateWrite.Conflict -> {
+                    if (repository() !== data) return@launchBound
+                    editor = current.copy(busy = false, online = online(), error = "這則資料剛在別處改過，請關閉後重新整理。")
+                }
+                is CompanyInfoUpdateWrite.Failed -> {
+                    if (repository() !== data) return@launchBound
+                    editor = current.copy(busy = false, online = online(), error = write.message)
+                }
             }
             rebuild()
         }

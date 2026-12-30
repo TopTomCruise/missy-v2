@@ -6,7 +6,7 @@ import { ContactState } from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { ExpectedCloseOrigin } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import { queryHistory, type ChatHistoryEntry } from "./chatHistory";
-import { searchCompanyInfo, type CompanyInfoRecord } from "./companyInfo";
+import { companyInfoByIds, searchCompanyInfo, type CompanyInfoRecord } from "./companyInfo";
 import { fold, queryTodos, taipeiDay, textOf, todoById, type Row, type TodoHit, type TodoQuery } from "./chatLookups";
 import type { ChatLookups } from "./chatTools";
 import { queryWatches, type WatchHit } from "./chatWatches";
@@ -256,7 +256,8 @@ export type ChatLookupRequest =
   | { readonly of: "records"; readonly refs: readonly ChatRecordRef[] }
   | { readonly of: "history"; readonly brandId: string }
   | { readonly of: "watches"; readonly brandId?: string; readonly nowMs: number }
-  | { readonly of: "companyInfo"; readonly query: string };
+  | { readonly of: "companyInfo"; readonly query: string }
+  | { readonly of: "companyInfoByIds"; readonly ids: readonly string[] };
 
 export type ChatLookupHits = TodoHit[] | BrandHit[] | DealHit[] | ContactHit[] | WatchHit[] | (ChatRecord | null)[] | ChatHistoryEntry[] | CompanyInfoRecord[];
 
@@ -280,6 +281,8 @@ export function runChatLookup(sql: SqlExecutor, brands: readonly BrandName[], re
       return queryWatches(sql, request.nowMs, request.brandId);
     case "companyInfo":
       return searchCompanyInfo(sql, { query: request.query, limit: 20 });
+    case "companyInfoByIds":
+      return companyInfoByIds(sql, request.ids);
   }
 }
 
@@ -294,5 +297,6 @@ export function chatLookupsOver(run: (request: ChatLookupRequest) => Promise<Cha
     history: async (brandId) => (await run({ of: "history", brandId })) as ChatHistoryEntry[],
     watches: async (brandId) => (await run({ of: "watches", ...(brandId === undefined ? {} : { brandId }), nowMs: now() })) as WatchHit[],
     companyInfo: async (query) => (await run({ of: "companyInfo", query })) as CompanyInfoRecord[],
+    companyInfoByIds: async (ids) => (await run({ of: "companyInfoByIds", ids })) as CompanyInfoRecord[],
   };
 }

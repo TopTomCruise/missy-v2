@@ -40,8 +40,7 @@ import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTo
 import { contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { buildImportUserMessage, checkImportRows, importBatches, importSystem, materializeImport } from "./brandImport";
 import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM, runOpportunitySelection } from "./importOpportunities";
-import { UpdateUserProfileRequestSchema } from "../../contract/gen/ts/missy/v2/profile_pb.js"; import { SaveCompanyInfoBatchRequestSchema, SearchCompanyInfoRequestSchema, UndoCompanyInfoBatchRequestSchema, UpdateCompanyInfoRequestSchema } from "../../contract/gen/ts/missy/v2/company_info_pb.js";
-import { profileWire } from "./userProfile";
+import { SaveCompanyInfoBatchRequestSchema, SearchCompanyInfoRequestSchema, UndoCompanyInfoBatchRequestSchema, UpdateCompanyInfoRequestSchema } from "../../contract/gen/ts/missy/v2/company_info_pb.js"; import { companyInfoForDraft, MAX_COMPANY_INFO_TOTAL_ACTIVE } from "./companyInfo"; import { UpdateUserProfileRequestSchema } from "../../contract/gen/ts/missy/v2/profile_pb.js"; import { profileWire } from "./userProfile";
 import { handleProfileAudio } from "./profileAudioRoute";
 import { handleMeetingPrep } from "./meetingPrepRoute";
 import { checkBody, openBody, parseMessage, parseObject, readText, type CheckedBody } from "./body";
@@ -1078,7 +1077,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       const providers = providersFor(c.env);
       // 品牌清單是這個帳號的全部品牌；案子清單在已指定品牌時只給那個品牌，
       // 未指定時附上品牌 id 讓模型先挑品牌再挑該品牌的案子（寫入前再由 DO 驗）。
-      const [brands, deals, contacts, profile, companyInfo] = await Promise.all([stub.brandCandidates(ctx), stub.dealCandidates(ctx, requestedBrandId), stub.contactCandidates(ctx, requestedBrandId), stub.getProfile(ctx), stub.activeCompanyInfo(ctx, 20)]);
+      const [brands, deals, contacts, profile, allCompanyInfo] = await Promise.all([stub.brandCandidates(ctx), stub.dealCandidates(ctx, requestedBrandId), stub.contactCandidates(ctx, requestedBrandId), stub.getProfile(ctx), stub.activeCompanyInfo(ctx, MAX_COMPANY_INFO_TOTAL_ACTIVE)]);
+      const companyInfo = companyInfoForDraft(allCompanyInfo, lines.map((line) => line.text).join("\n"));
       const meeting = { startedAt, timezone: request.timezone };
       // 配額預留要和實際送出的 prompt 同一份（含品牌、案子、聯絡人、自我介紹與公司資料清單），不然會少扣。
       reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms, contacts, profile, counterpartLineName, companyInfo);

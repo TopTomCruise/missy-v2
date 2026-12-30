@@ -34,6 +34,8 @@ export interface ChatLookups {
   watches?(brandId?: string): Promise<readonly WatchHit[]>;
   /** 啟用中的公司與產品資料（票 #463）。 */
   companyInfo?(query: string): Promise<readonly CompanyInfoRecord[]>;
+  /** 依 id 直接重讀啟用中的公司資料（超過 20 則仍取得到舊出處，票 #463）。 */
+  companyInfoByIds?(ids: readonly string[]): Promise<readonly CompanyInfoRecord[]>;
 }
 
 /** 看過紀錄的一家；`records` 是商機現況以外的筆數。 */
@@ -152,6 +154,10 @@ export const FINISH_TOOL: ChatToolSpec = {
         type: "array",
         items: text,
         description: "回答公司或產品問題時引用的 company_info 代號（c1、c2…），最多 2 則；查不到或不是產品問題就空陣列",
+      },
+      companyNotFound: {
+        type: "boolean",
+        description: "查過 search_company_info 後，公司資料裡確實沒有這題答案時設為 true；有查到答案（即使答案內容含「沒有」，如「沒有附安裝」）設為 false 並附 companySources",
       },
     },
     // 防資料錯：不必填時真模型會整個漏掉 actions（要新增的事就沒了）或 cards。
@@ -277,7 +283,7 @@ const SEARCH_WATCHES: ChatToolSpec = {
 const SEARCH_COMPANY_INFO: ChatToolSpec = {
   name: "search_company_info",
   description:
-    "查使用者自己存下來的公司與產品資料（報價、型號代碼、規格、交期、保固、年約、MOQ、付款、安裝等；不含客戶個案紀錄）。query 留空可列出最多 20 則全部啟用資料，讓你能判斷同義問法。回傳 total 與 items（代號 c1、c2…、category、content、sourceLabel、sourceDate）。",
+    "查使用者自己存下來的公司與產品資料（報價、型號代碼、規格、交期、保固、年約、MOQ、付款、安裝等；不含客戶商機紀錄）。query 留空可列出最多 20 則最新啟用資料，讓你能判斷同義問法。回傳 total 與 items（代號 c1、c2…、category、content、sourceLabel、sourceDate）。",
   parameters: {
     type: "object",
     properties: {
@@ -698,14 +704,25 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
     queriedCompanyInfo: () => companyQueried,
     companyInfoHits: () => companyHitTotal,
     async companyInfoEntries(codes) {
-      if (codes.length === 0 || lookups.companyInfo === undefined) return new Map();
-      const liveList = await lookups.companyInfo("");
+      if (codes.length === 0) return new Map();
+      const wanted = [...new Set(codes.map((code) => code.trim()).filter((code) => code !== ""))];
+      const wantedIds = wanted.flatMap((code) => {
+        const seen = companyMap.get(code);
+        return seen === undefined ? [] : [seen.infoId];
+      });
+      if (wantedIds.length === 0) return new Map();
+      const liveList =
+        lookups.companyInfoByIds !== undefined
+          ? await lookups.companyInfoByIds(wantedIds)
+          : lookups.companyInfo !== undefined
+            ? await lookups.companyInfo("")
+            : [];
       const byId = new Map(liveList.map((entry) => [entry.infoId, entry]));
       const result = new Map<string, CompanyInfoRecord>();
-      for (const code of codes) {
-        const seen = companyMap.get(code.trim());
+      for (const code of wanted) {
+        const seen = companyMap.get(code);
         const live = seen === undefined ? undefined : byId.get(seen.infoId);
-        if (live !== undefined) result.set(code.trim(), live);
+        if (live !== undefined) result.set(code, live);
       }
       return result;
     },

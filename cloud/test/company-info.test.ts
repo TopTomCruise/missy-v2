@@ -220,4 +220,37 @@ describe("公司資料 CRUD、搜尋與保護規則（#463）", () => {
     expect(tamperUndo.status).toBe(404);
     expect((await list(a.app, a.token)).body.items?.[0]?.content).toBe("秘密型號 X-9 單價 9,999 元。");
   });
+
+  it("存滿 200 則時，長查詢詞與最舊一筆的搜尋不會超過 DO SQL 參數上限", async () => {
+    const { app, token } = await account();
+    // 10 批 × 20 則 = 200 則（含最舊一筆 OLD-001）
+    for (let batch = 0; batch < 10; batch += 1) {
+      const items = Array.from({ length: 20 }, (_, i) => {
+        const n = batch * 20 + i + 1;
+        return {
+          category: "規格",
+          content: n === 1 ? "OLD-001 經典鋁殼崁燈單價 1,200 元，附變壓器。" : `PROD-${String(n).padStart(3, "0")} 產品規格說明項目編號 ${n}，標準交期 14 天。`,
+          source: pasteSource(),
+        };
+      });
+      const res = await saveBatch(app, token, items);
+      expect(res.status).toBe(200);
+    }
+
+    // 200 則全命中「標準交期」＋長查詢字串超過 100 個詞，不可因 SQL 變數上限 500
+    const longHit = await list(app, token, "標準交期 產品規格說明項目編號 燈具電源驅動器保固安裝付款月結出貨色溫");
+    expect(longHit.status).toBe(200);
+    expect(longHit.body.items?.length ?? 0).toBeGreaterThan(0);
+
+    const oldHit = await list(app, token, "OLD-001");
+    expect(oldHit.status).toBe(200);
+    expect(oldHit.body.items?.[0]?.content).toContain("OLD-001");
+  });
+
+  it("單則超過 600 字在 API 邊界拒絕，不默默截斷", async () => {
+    const { app, token } = await account();
+    const res = await saveBatch(app, token, [{ category: "規格", content: "字".repeat(601), source: pasteSource() }]);
+    expect(res.status).toBe(400);
+    expect((await list(app, token)).body.items ?? []).toEqual([]);
+  });
 });

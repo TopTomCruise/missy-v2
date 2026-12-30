@@ -237,7 +237,7 @@ internal fun CompanyInfoEditorSheet(editor: CompanyInfoEditorView, actions: T1Ac
         onBlockedDismiss = if (dirty) ({ asking = true }) else null,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            Meta("改過之後，之後再貼舊資料不會蓋掉你改的內容。")
+            Meta("你改過的內容，之後再貼舊資料也不會被蓋掉。")
             Meta("類別")
             T1Input(
                 value = category,
