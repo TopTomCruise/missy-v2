@@ -647,4 +647,82 @@ describe("對話裡的公司資料（#463）", () => {
     expect(r.body.reply ?? "").not.toContain("記好了");
     expect(r.body.reply ?? "").toContain("不是你貼上或打的內容");
   });
+
+  it("saveCompleteModelSuffix", async () => {
+    const model = scriptedModel(() => [
+      finishCompany({
+        reply: "",
+        actions: [{ action: "companyInfo.save", fields: { items: [{ category: "規格", content: "SL-240B 保固 3 年。" }] } }],
+      }),
+    ]);
+    const { send } = await setup(model);
+    const r = await send([user("記下 SL-240A 保固 3 年。")]);
+    expect(r.status).toBe(200);
+    expect(r.body.actions ?? []).toEqual([]);
+  });
+
+  it("updateCompleteModelSuffix", async () => {
+    const model = scriptedModel(
+      () => [callTool("search_company_info", { query: "SL-240A" })],
+      () => [
+        finishCompany({
+          reply: "",
+          actions: [{ action: "companyInfo.update", fields: { target: "c1", category: "保固", content: "SL-240B 保固 2 年。" } }],
+        }),
+      ],
+    );
+    const { send } = await setup(model, [{ category: "保固", content: "SL-240A 保固 3 年。" }]);
+    const r = await send([user("把 SL-240A 保固改成 2 年")]);
+    expect(r.status).toBe(200);
+    expect(r.body.actions ?? []).toEqual([]);
+  });
+
+  it("queriedSaveAllowsParaphrase", async () => {
+    const model = scriptedModel(
+      () => [callTool("search_company_info", { query: "SL-240" })],
+      () => [
+        finishCompany({
+          reply: "月底出貨。",
+          actions: [{ action: "companyInfo.save", fields: { items: [{ category: "規格", content: "SL-240A 崁燈保固 3 年。" }] } }],
+        }),
+      ],
+    );
+    const { send } = await setup(model);
+    const r = await send([user("記下 SL-240A 燈具保固 3 年，什麼時候出貨？")]);
+    expect(r.status).toBe(200);
+    expect(r.body.actions?.[0]?.action).toBe("companyInfo.save");
+    expect(r.body.doneReply || r.body.reply).toContain("月底出貨");
+  });
+
+  it("codeNumberIsNotStandalone", async () => {
+    const model = scriptedModel(
+      () => [callTool("search_company_info", { query: "SL-240" })],
+      () => [
+        finishCompany({
+          reply: "",
+          actions: [{ action: "companyInfo.update", fields: { target: "c1", category: "保固", content: "SL-240 保固 240 天。" } }],
+        }),
+      ],
+    );
+    const { send } = await setup(model, [{ category: "保固", content: "SL-240 保固 3 年。" }]);
+    const r = await send([user("把 SL-240 的保固改成天數")]);
+    expect(r.status).toBe(200);
+    expect(r.body.actions ?? []).toEqual([]);
+  });
+
+  it("explicitModelSuffixAccepted", async () => {
+    const model = scriptedModel(
+      () => [callTool("search_company_info", { query: "SL-240A" })],
+      () => [
+        finishCompany({
+          reply: "",
+          actions: [{ action: "companyInfo.update", fields: { target: "c1", category: "保固", content: "SL-240B 保固 2 年。" } }],
+        }),
+      ],
+    );
+    const { send } = await setup(model, [{ category: "保固", content: "SL-240A 保固 3 年。" }]);
+    const r = await send([user("把 SL-240A 型號更正為 SL-240B，保固改成 2 年")]);
+    expect(r.status).toBe(200);
+    expect(r.body.actions?.[0]?.companyInfoUpdate?.content).toBe("SL-240B 保固 2 年。");
+  });
 });

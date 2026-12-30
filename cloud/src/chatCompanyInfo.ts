@@ -64,7 +64,7 @@ const userPool = (turns: readonly { readonly role: "user" | "missy"; readonly te
     .map((turn) => turn.text)
     .join("\n");
 
-const PRODUCT_CODE_RE = /[a-z]+[-_/]?\d+(?:[-_/][a-z0-9]+)*/gi;
+const PRODUCT_CODE_RE = /[a-z]+[-_/]?\d[a-z0-9]*(?:[-_/][a-z0-9]+)*/gi;
 
 /** 抽出完整數字與完整產品代碼（「SL-240」整體算代碼 sl240，其中的 240 與 2 不算獨立數字）。 */
 function extractNumbersAndCodes(words: string): { numbers: Set<string>; codes: Set<string> } {
