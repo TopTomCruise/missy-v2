@@ -9,6 +9,7 @@
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { profileSection, type ProfileFields } from "./userProfile";
 import { DRAFT_PROGRESS_RULES, parseDraftProgress } from "./dealUpdateProgress";
+import { CARE_ITEM_PROMPT_RULE, MAX_CARE_ITEM_TEXT_CHARS, fullCareItemRef, parseCareItemMatch, type CareItemHopeChange } from "./careItemProtocol";
 
 export const MAX_SOURCE_EXCERPT_CHARS = 60;
 export const MEDDIC_FRAMEWORK_VERSION = 2;
@@ -95,6 +96,8 @@ export interface PlanProgress {
 export interface PlanCustomerHope {
   readonly text: string;
   readonly sourceRef?: PlanSourceRef;
+  readonly matchFactId?: string;
+  readonly change?: CareItemHopeChange;
 }
 
 /** 模型建議記住的詞：只建議逐字稿明顯聽錯的專有名詞；按記住才寫進手機詞表。 */
@@ -140,6 +143,7 @@ export interface PlanEvidence {
 }
 
 export interface PlanDealFact {
+  readonly factId?: string;
   readonly text: string;
   /** 已確認：有人看過；客戶希望：客戶說的期望，還沒有人確認（契約 BrandFactState 的子集）。 */
   readonly state: "confirmed" | "customer_hope";
@@ -278,7 +282,7 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
 - 聯絡人：使用者訊息會列出聯絡人（contactId｜所屬品牌｜姓名｜職稱｜Email）。聽到的對方如果就是清單裡、屬於你挑中那個品牌的某一位（依姓名、稱呼、職稱與上下文判斷），to 那一項的 contactId 填它的 id，name 照樣填聽到的稱呼。對不上任何一位、或分不出是哪一位，contactId 留空字串，不要硬挑；整場沒提到的人，不要因為清單裡有就填進去。不要自己寫 Email。
 - MEDDIC：M 量化指標、E 經濟決策者、D1 決策標準、D2 決策流程、I 痛點、C 內部推手。有原話支持的寫 evidence；會影響推進、但這場沒講清楚的寫 pending，並連到一題待查。
 - 待查：業務需要知道、但逐字稿沒有答案或說得含糊的事。只問真正影響成交或交付的，最重要的排前面；逐字稿已經有答案的不要問。每一題用 confirmable 標記：連到這題、摘要裡留給使用者確認的那一句，必須是「會議裡已經成立、按確認就能整句存成事實」的完整陳述才填 true。那句話只要是在說「尚未確認／待確認／不確定／還沒定」、是問句、占位字或只寫「待補」，都填 false（那句話本身不是事實）。例：「預算由總部核准，但沒說是誰」→ true；「預算與決策者尚未確認」→ false；「預算是誰核准的？」→ false。依語意判斷，不要只看問號。
-- 客戶希望：客戶明確表達希望、要求或期待的內容（例：「希望五店同月上線」）。只寫客戶那邊的期望，不要寫成確定發生的事實，也不要寫業務自己要做的事。一件一張，文字照客戶原意；lines 填最直接講出這件事的那一行。
+- ${CARE_ITEM_PROMPT_RULE}
 - 品牌：使用者訊息會列出這個帳號現有的品牌（id｜顯示名稱）。從裡面挑一個這場對話最相符的，brandId 填它的 id；對不上任何一個就留空字串，不要硬挑，也不要自己編 id。如果逐字稿從頭到尾沒有出現任何品牌或客戶名稱（只說「我們」、「客戶」或「公司」也算沒提到），一律把 brandId 留空字串，不要靠主題、專案名稱、商機名稱、事實內容或關鍵字反推；這時商機的 dealId 與每件待辦的 dealId 也一律留空字串。即使待辦內容或商機名稱看起來很像（例如「五家門市」對到「五店擴點」），沒有品牌名時也不要填任何 dealId，不要用關鍵字反推。若逐字稿提到的品牌可能和既有清單裡的某幾家是同一家（名稱相近、簡稱、中英文對照、公司後綴不同、語音辨識同音錯字），不要填 brandId 也不要填 brandName，把可能的既有品牌 id 放進 similarBrandIds。只有在確定是第一次見到、而且清楚聽到名稱的新品牌時，brandName 才填 12 字以內的名字（客戶自己的名字，不要日期、不要專案名稱、不要用「客戶」「新客戶」「未命名」「某公司」這類泛稱）；看不出來就留空字串。brandId、brandName、similarBrandIds 只填其中一種。
 - 商機：使用者訊息會列出商機（id｜所屬品牌｜短名稱）。從裡面挑一件這場對話最相符的，dealId 填它的 id；對不上任何一件就留空字串，不要硬挑，也不要自己編 id。最上層的 dealId 只能是清單上的 id 或空字串，"new" 只用在待辦的 dealId；是新商機時最上層 dealId 留空、只填 shortName。商機必須屬於你選的那個品牌；只有選到既有品牌或明確填入新品牌名時才判斷商機（逐字稿沒提到品牌名或填入 similarBrandIds 時，商機欄位全部留空）。若提到的商機可能和該品牌既有清單裡的某幾件是同一件（名稱相近、簡稱、中英文對照、同音錯字），不要填 dealId 也不要填 shortName，把可能的既有商機 id 放進 similarDealIds。只有在確定是新商機、而且聽得出具體案名時，shortName 才填 12 字以內的短名稱（不要公司名、不要日期、不要用「新商機」「新專案」「未命名」這類泛稱）；看不出來就留空字串。這場談到不只一件商機（清單上的和新的合起來兩件以上）時 multipleDeals 填 true，只談一件填 false。
 - 非業務／私人通話：如果整場都是私人或非業務對話（家人朋友聊天、訂餐、看診、個人購物、內部純聚餐等，沒有任何客戶或商機討論），把 isBusiness 填 false，且 brandId、brandName、similarBrandIds、dealId、shortName、similarDealIds 全部留空。
@@ -302,7 +306,7 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
   "todos": [{"text": "", "due": "YYYY-MM-DD 或 YYYY-MM-DDTHH:mm 或 null", "lines": [1], "quickReplies": ["這週五前"], "reminderTitle": "", "dealId": ""}],
   "letters": [{"channel": "email 或 line", "subject": "", "to": [{"contactId": "", "name": "王大明"}], "paragraphs": [{"text": "", "pendingKey": null}]}],
   "meddic": [{"facet": "M|E|D1|D2|I|C", "status": "evidence 或 pending", "point": "", "lines": [1], "pendingKey": null}],
-  "customerHopes": [{"text": "", "lines": [1]}],
+  "customerHopes": [{"text": "", "lines": [1], "matchFactId": "", "change": "new|same|updated"}],
   "isBusiness": true,
   "brandId": "",
   "brandName": "",
@@ -606,7 +610,10 @@ function dealFactsLines(facts: readonly PlanDealFact[]): string {
   return facts
     .filter((fact) => fact.text.trim().length > 0)
     .slice(0, MAX_DEAL_FACTS)
-    .map((fact) => `\n　・${DEAL_FACT_LABEL[fact.state]}｜${sanitizeLine(clip(fact.text, MAX_DEAL_FACT_CHARS))}`)
+    .map((fact) => {
+      const id = fact.factId === undefined || fact.factId.trim().length === 0 ? "" : `${sanitizeLine(fact.factId.trim())}｜`;
+      return `\n　・${DEAL_FACT_LABEL[fact.state]}｜${id}${sanitizeLine(clip(fact.text, MAX_DEAL_FACT_CHARS))}`;
+    })
     .join("");
 }
 
@@ -1034,8 +1041,14 @@ function parseCustomerHopes(
       dropped.push({ kind: "fact", reason: "missing_text" });
       continue;
     }
-    const sourceRef = entry === null ? undefined : firstRef(entry["lines"], lines);
-    hopes.push({ text, ...(sourceRef === undefined ? {} : { sourceRef }) });
+    const sourceRef = entry === null ? undefined : fullCareItemRef(entry["lines"], lines);
+    const match = parseCareItemMatch(entry);
+    hopes.push({
+      text: clip(text, MAX_CARE_ITEM_TEXT_CHARS),
+      ...(sourceRef === undefined ? {} : { sourceRef }),
+      ...(match.matchFactId === undefined ? {} : { matchFactId: match.matchFactId }),
+      change: match.change,
+    });
   }
   return hopes;
 }

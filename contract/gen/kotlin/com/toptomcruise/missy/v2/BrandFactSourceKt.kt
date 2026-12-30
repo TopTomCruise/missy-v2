@@ -78,7 +78,7 @@ public object BrandFactSourceKt {
 
     /**
      * ```
-     * 逐字稿摘錄，上限 60 字
+     * 逐字稿摘錄（上限 60 字）；客戶希望存完整那一句
      * ```
      *
      * `string quote = 3 [json_name = "quote"];`
@@ -92,7 +92,7 @@ public object BrandFactSourceKt {
       }
     /**
      * ```
-     * 逐字稿摘錄，上限 60 字
+     * 逐字稿摘錄（上限 60 字）；客戶希望存完整那一句
      * ```
      *
      * `string quote = 3 [json_name = "quote"];`
@@ -144,6 +144,31 @@ public object BrandFactSourceKt {
 
     public val BrandFactSourceKt.Dsl.occurredAtOrNull: com.google.protobuf.Timestamp?
       get() = _builder.occurredAtOrNull
+
+    /**
+     * ```
+     * 票 #539：原話結束時間（毫秒），跳逐字稿定位用；舊資料為 0
+     * ```
+     *
+     * `int64 end_ms = 6 [json_name = "endMs"];`
+     */
+    public var endMs: kotlin.Long
+      @kotlin.jvm.JvmName("getEndMs")
+        get() = _builder.endMs
+      @kotlin.jvm.JvmName("setEndMs")
+        set(value) {
+        _builder.endMs = value
+      }
+    /**
+     * ```
+     * 票 #539：原話結束時間（毫秒），跳逐字稿定位用；舊資料為 0
+     * ```
+     *
+     * `int64 end_ms = 6 [json_name = "endMs"];`
+     */
+    public fun clearEndMs() {
+      _builder.clearEndMs()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

@@ -1,0 +1,465 @@
+import { env, runInDurableObject } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+
+import { migrate, SCHEMA_VERSION, type SqlExecutor } from "../src/migrations";
+import { createFakeProviders } from "../src/providers/index";
+import { FIXED_DRAFT_PLAN, type DraftPlan } from "../src/providers/llm";
+import {
+  BRAND_QINGHE,
+  call,
+  createDeal,
+  makeApp,
+  tokenFor,
+  uniqueWorkspace,
+  type BrandFactMutationResultJson,
+  type DealJson,
+  type DealSnapshotJson,
+  type DraftJson,
+} from "./support";
+
+const LONG_QUOTE_A =
+  "我們希望北區五間直營門市可以在明年三月底以前同一個月份一起完成 POS 系統切換與教育訓練，不然總部對帳會很麻煩而且店長也會抱怨。";
+const LONG_QUOTE_B =
+  "我跟總部主管再確認過了，目前決定先不要一次開五間店，改成三間旗艦店先上線試營運一個月，穩定之後再把另外兩間接進去。";
+
+function appWithPlan(plan: DraftPlan): ReturnType<typeof makeApp> {
+  return makeApp({ providers: createFakeProviders({ llm: { plan } }) });
+}
+
+async function createDraftAt(
+  app: ReturnType<typeof makeApp>,
+  token: string,
+  recordingId: string,
+  startedAt: string,
+  brandId = BRAND_QINGHE,
+  text = LONG_QUOTE_A,
+): Promise<DraftJson> {
+  const res = await call<DraftJson>(app, "POST", `/v1/recordings/${recordingId}/draft`, {
+    token,
+    json: {
+      brandId,
+      startedAt,
+      timezone: "Asia/Taipei",
+      durationMs: "60000",
+      segmentCount: 1,
+      transcript: [
+        { speakerLabel: "客戶", startMs: "120000", endMs: "135000", text },
+      ],
+    },
+  });
+  expect(res.status).toBe(201);
+  return res.body;
+}
+
+async function undoCareItem(
+  app: ReturnType<typeof makeApp>,
+  token: string,
+  workspace: string,
+  draftId: string,
+  baseRevision: string,
+  factId: string,
+  clientMutationId: string,
+) {
+  return call<{
+    receipt: { status: string; currentRevision: string };
+    facts?: Array<{ brandFactId: string; text: string; state: string; source?: { quote: string; draftId: string }; sources?: Array<{ quote: string; draftId: string }> }>;
+  }>(app, "POST", `/v1/drafts/${draftId}/auto-actions/undo`, {
+    token,
+    json: {
+      mutation: { workspaceId: workspace, clientMutationId, entityId: draftId, baseRevision },
+      scope: "DRAFT_AUTO_UNDO_SCOPE_CARE_ITEM",
+      itemId: factId,
+    },
+  });
+}
+
+async function setupDeal(): Promise<{ workspace: string; token: string; deal: DealJson; app: ReturnType<typeof makeApp> }> {
+  const workspace = uniqueWorkspace();
+  const token = await tokenFor(workspace);
+  const app = appWithPlan(FIXED_DRAFT_PLAN);
+  const deal = await createDeal(app, token, workspace, "cm_care_deal", "五店擴點");
+  return { workspace, token, deal, app };
+}
+
+describe("客戶在意的事：短標題、合併、復原、刪除與完整原話（票 #539）", () => {
+  it("新會議講到同一件換說法：還是原本那張、標題不變、多一筆完整原話出處（含超過 60 字）", async () => {
+    const { token, deal } = await setupDeal();
+    const d1 = await createDraftAt(
+      appWithPlan({
+        ...FIXED_DRAFT_PLAN,
+        dealId: deal.dealId,
+        customerHopes: [{ text: "五店同月上線", change: "new", sourceRef: { startMs: 120_000, endMs: 135_000, excerpt: LONG_QUOTE_A } }],
+      }),
+      token,
+      "rec_care_same_1",
+      "2026-12-20T02:00:00.000Z",
+    );
+    const factId = d1.brandFacts?.[0]?.brandFactId ?? "";
+    expect(factId).not.toBe("");
+
+    await createDraftAt(
+      appWithPlan({
+        ...FIXED_DRAFT_PLAN,
+        dealId: deal.dealId,
+        customerHopes: [{ text: "五間門市一起開", matchFactId: factId, change: "same", sourceRef: { startMs: 120_000, endMs: 135_000, excerpt: LONG_QUOTE_B } }],
+      }),
+      token,
+      "rec_care_same_2",
+      "2026-12-21T02:00:00.000Z",
+      BRAND_QINGHE,
+      LONG_QUOTE_B,
+    );
+
+    const snap = await call<DealSnapshotJson>(appWithPlan(FIXED_DRAFT_PLAN), "GET", `/v1/deals/${deal.dealId}`, { token });
+    expect(snap.body.facts).toHaveLength(1);
+    const fact = snap.body.facts![0]!;
+    expect(fact.brandFactId).toBe(factId);
+    expect(fact.text).toBe("五店同月上線");
+    expect(fact.sources).toHaveLength(2);
+    expect(fact.sources![0]?.quote).toBe(LONG_QUOTE_B);
+    expect(fact.sources![0]?.endMs).toBe("135000");
+    expect(fact.sources![1]?.quote).toBe(LONG_QUOTE_A);
+  });
+
+  it("改變心意：換成最新短話、舊出處留著；按復原回到合併前；重送冪等", async () => {
+    const { workspace, token, deal } = await setupDeal();
+    const d1 = await createDraftAt(
+      appWithPlan({
+        ...FIXED_DRAFT_PLAN,
+        dealId: deal.dealId,
+        customerHopes: [{ text: "五店同月上線", change: "new", sourceRef: { startMs: 120_000, endMs: 135_000, excerpt: LONG_QUOTE_A } }],
+      }),
+      token,
+      "rec_care_upd_1",
+      "2026-12-20T02:00:00.000Z",
+    );
+    const factId = d1.brandFacts![0]!.brandFactId;
+
+    const d2 = await createDraftAt(
+      appWithPlan({
+        ...FIXED_DRAFT_PLAN,
+        dealId: deal.dealId,
+        customerHopes: [{ text: "改為三店先上線", matchFactId: factId, change: "updated", sourceRef: { startMs: 120_000, endMs: 135_000, excerpt: LONG_QUOTE_B } }],
+      }),
+      token,
+      "rec_care_upd_2",
+      "2026-12-21T02:00:00.000Z",
+      BRAND_QINGHE,
+      LONG_QUOTE_B,
+    );
+
+    const beforeUndo = await call<DealSnapshotJson>(appWithPlan(FIXED_DRAFT_PLAN), "GET", `/v1/deals/${deal.dealId}`, { token });
+    expect(beforeUndo.body.facts).toHaveLength(1);
+    expect(beforeUndo.body.facts![0]!.text).toBe("改為三店先上線");
+    expect(beforeUndo.body.facts![0]!.sources).toHaveLength(2);
+    expect(d2.autoActions?.some((a) => a.kind === "DRAFT_AUTO_ACTION_KIND_CARE_ITEM" && a.itemId === factId)).toBe(true);
+
+    const undone = await undoCareItem(appWithPlan(FIXED_DRAFT_PLAN), token, workspace, d2.draftId, d2.revision, factId, "cm_care_undo_1");
+    expect(undone.status).toBe(200);
+    expect(undone.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(undone.body.facts?.[0]?.text).toBe("五店同月上線");
+    expect(undone.body.facts?.[0]?.sources).toHaveLength(1);
+
+    const replay = await undoCareItem(appWithPlan(FIXED_DRAFT_PLAN), token, workspace, d2.draftId, d2.revision, factId, "cm_care_undo_1");
+    expect(replay.body).toEqual(undone.body);
+
+    const afterUndo = await call<DealSnapshotJson>(appWithPlan(FIXED_DRAFT_PLAN), "GET", `/v1/deals/${deal.dealId}`, { token });
+    expect(afterUndo.body.facts).toHaveLength(1);
+    expect(afterUndo.body.facts![0]!.brandFactId).toBe(factId);
+    expect(afterUndo.body.facts![0]!.text).toBe("五店同月上線");
+    expect(afterUndo.body.facts![0]!.state).toBe("BRAND_FACT_STATE_CUSTOMER_HOPE");
+    expect(afterUndo.body.facts![0]!.sources).toHaveLength(1);
+    expect(afterUndo.body.facts![0]!.source?.quote).toBe(LONG_QUOTE_A);
+  });
+
+  it("看起來像其實不同件、沒把握或跨商機假 id：各自一張，不合錯", async () => {
+    const { workspace, token, deal, app } = await setupDeal();
+    const otherDeal = await createDeal(app, token, workspace, "cm_care_deal_2", "官網改版");
+    const otherDraft = await createDraftAt(
+      appWithPlan({
+        ...FIXED_DRAFT_PLAN,
+        dealId: otherDeal.dealId,
+        customerHopes: [{ text: "官網含會員積點", change: "new", sourceRef: { startMs: 1000, endMs: 5000, excerpt: "官網希望含會員積點" } }],
+      }),
+      token,
+      "rec_care_other_1",
+      "2026-12-20T01:00:00.000Z",
+    );
+    const otherFactId = otherDraft.brandFacts![0]!.brandFactId;
+
+    await createDraftAt(
+      appWithPlan({
+        ...FIXED_DRAFT_PLAN,
+        dealId: deal.dealId,
+        customerHopes: [
+          { text: "希望含會員積點", matchFactId: otherFactId, change: "same", sourceRef: { startMs: 1000, endMs: 5000, excerpt: "跨案不能合" } },
+          { text: "沒把握的另一件事", change: "new", sourceRef: { startMs: 6000, endMs: 9000, excerpt: "這件看起來像但不同" } },
+        ],
+      }),
+      token,
+      "rec_care_sep_1",
+      "2026-12-21T01:00:00.000Z",
+    );
+
+    const snap = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${deal.dealId}`, { token });
+    expect(snap.body.facts).toHaveLength(2);
+    const otherSnap = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${otherDeal.dealId}`, { token });
+    expect(otherSnap.body.facts).toHaveLength(1);
+    expect(otherSnap.body.facts![0]!.sources).toHaveLength(1);
+  });
+
+  it("已稍後的卡合併後仍維持稍後；合併後使用者改狀態再按復原，不蓋掉並回衝突", async () => {
+    const { workspace, token, deal, app } = await setupDeal();
+    const d1 = await createDraftAt(
+      appWithPlan({
+        ...FIXED_DRAFT_PLAN,
+        dealId: deal.dealId,
+        customerHopes: [{ text: "五店同月上線", change: "new", sourceRef: { startMs: 1000, endMs: 5000, excerpt: LONG_QUOTE_A } }],
+      }),
+      token,
+      "rec_care_snooze_1",
+      "2026-12-20T02:00:00.000Z",
+    );
+    const factId = d1.brandFacts![0]!.brandFactId;
+    const laterUntil = "2027-01-10T01:00:00.000Z";
+    const snoozed = await call<BrandFactMutationResultJson>(app, "POST", `/v1/facts/${factId}/actions`, {
+      token,
+      json: {
+        mutation: { workspaceId: workspace, clientMutationId: "cm_sn_1", entityId: factId, baseRevision: "1" },
+        kind: "BRAND_FACT_ACTION_KIND_SNOOZE",
+        laterUntil,
+      },
+    });
+    expect(snoozed.status).toBe(200);
+
+    const d2 = await createDraftAt(
+      appWithPlan({
+        ...FIXED_DRAFT_PLAN,
+        dealId: deal.dealId,
+        customerHopes: [{ text: "改為三店先上線", matchFactId: factId, change: "updated", sourceRef: { startMs: 2000, endMs: 6000, excerpt: LONG_QUOTE_B } }],
+      }),
+      token,
+      "rec_care_snooze_2",
+      "2026-12-21T02:00:00.000Z",
+    );
+    const afterMerge = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${deal.dealId}`, { token });
+    expect(afterMerge.body.facts![0]!.laterUntil).toBe("2027-01-10T01:00:00Z");
+
+    // 合併後使用者按下改成已確認（代表人後面動過這張卡）。
+    const promoted = await call<BrandFactMutationResultJson>(app, "POST", `/v1/facts/${factId}/actions`, {
+      token,
+      json: {
+        mutation: { workspaceId: workspace, clientMutationId: "cm_pr_1", entityId: factId, baseRevision: afterMerge.body.facts![0]!.revision },
+        kind: "BRAND_FACT_ACTION_KIND_PROMOTE_TO_CONFIRMED",
+      },
+    });
+    expect(promoted.status).toBe(200);
+
+    const undoConflict = await undoCareItem(app, token, workspace, d2.draftId, d2.revision, factId, "cm_undo_after_human");
+    expect(undoConflict.body.receipt.status).toBe("RECEIPT_STATUS_CONFLICT");
+
+    const finalSnap = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${deal.dealId}`, { token });
+    expect(finalSnap.body.facts![0]!.state).toBe("BRAND_FACT_STATE_CONFIRMED");
+    expect(finalSnap.body.facts![0]!.text).toBe("改為三店先上線");
+    expect(finalSnap.body.facts![0]!.sources).toHaveLength(2);
+  });
+
+  it("兩場會議先後到達順序相反：張數、出處與最新說法完全一致", async () => {
+    const first = await setupDeal();
+    const f1 = await createDraftAt(
+      appWithPlan({ ...FIXED_DRAFT_PLAN, dealId: first.deal.dealId, customerHopes: [{ text: "五店同月上線", change: "new", sourceRef: { startMs: 1000, endMs: 5000, excerpt: LONG_QUOTE_A } }] }),
+      first.token,
+      "rec_ord_a",
+      "2026-12-20T02:00:00.000Z",
+    );
+    await createDraftAt(
+      appWithPlan({ ...FIXED_DRAFT_PLAN, dealId: first.deal.dealId, customerHopes: [{ text: "改為三店先上線", matchFactId: f1.brandFacts![0]!.brandFactId, change: "updated", sourceRef: { startMs: 1000, endMs: 5000, excerpt: LONG_QUOTE_B } }] }),
+      first.token,
+      "rec_ord_b",
+      "2026-12-21T02:00:00.000Z",
+    );
+
+    const second = await setupDeal();
+    const s2 = await createDraftAt(
+      appWithPlan({ ...FIXED_DRAFT_PLAN, dealId: second.deal.dealId, customerHopes: [{ text: "改為三店先上線", change: "new", sourceRef: { startMs: 1000, endMs: 5000, excerpt: LONG_QUOTE_B } }] }),
+      second.token,
+      "rec_ord_b",
+      "2026-12-21T02:00:00.000Z",
+    );
+    await createDraftAt(
+      appWithPlan({ ...FIXED_DRAFT_PLAN, dealId: second.deal.dealId, customerHopes: [{ text: "五店同月上線", matchFactId: s2.brandFacts![0]!.brandFactId, change: "updated", sourceRef: { startMs: 1000, endMs: 5000, excerpt: LONG_QUOTE_A } }] }),
+      second.token,
+      "rec_ord_a",
+      "2026-12-20T02:00:00.000Z",
+    );
+
+    const snap1 = await call<DealSnapshotJson>(first.app, "GET", `/v1/deals/${first.deal.dealId}`, { token: first.token });
+    const snap2 = await call<DealSnapshotJson>(second.app, "GET", `/v1/deals/${second.deal.dealId}`, { token: second.token });
+    expect(snap1.body.facts).toHaveLength(1);
+    expect(snap2.body.facts).toHaveLength(1);
+    expect(snap2.body.facts![0]!.text).toBe(snap1.body.facts![0]!.text);
+    expect(snap2.body.facts![0]!.text).toBe("改為三店先上線");
+    expect(snap2.body.facts![0]!.sources?.map((s) => s.quote)).toEqual(snap1.body.facts![0]!.sources?.map((s) => s.quote));
+  });
+
+  it("刪掉其中一場會議：那一場的出處拿掉，還有別場撐著的卡留著", async () => {
+    const { workspace, token, deal, app } = await setupDeal();
+    const d1 = await createDraftAt(
+      appWithPlan({ ...FIXED_DRAFT_PLAN, dealId: deal.dealId, customerHopes: [{ text: "五店同月上線", change: "new", sourceRef: { startMs: 1000, endMs: 5000, excerpt: LONG_QUOTE_A } }] }),
+      token,
+      "rec_care_del_1",
+      "2026-12-20T02:00:00.000Z",
+    );
+    const factId = d1.brandFacts![0]!.brandFactId;
+    await createDraftAt(
+      appWithPlan({ ...FIXED_DRAFT_PLAN, dealId: deal.dealId, customerHopes: [{ text: "改為三店先上線", matchFactId: factId, change: "updated", sourceRef: { startMs: 1000, endMs: 5000, excerpt: LONG_QUOTE_B } }] }),
+      token,
+      "rec_care_del_2",
+      "2026-12-21T02:00:00.000Z",
+    );
+
+    // 刪掉第一場（原本建立這張卡片的那一場）：第二場還撐著，卡要留著、第一場原話拿掉！
+    const del = await call(app, "POST", "/v1/recordings/rec_care_del_1/private-deletion", {
+      token,
+      json: { mutation: { workspaceId: workspace, clientMutationId: "cm_del_1", entityId: "rec_care_del_1", baseRevision: "0" } },
+    });
+    expect(del.status).toBe(200);
+
+    const afterDel = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${deal.dealId}`, { token });
+    expect(afterDel.body.facts).toHaveLength(1);
+    expect(afterDel.body.facts![0]!.brandFactId).toBe(factId);
+    expect(afterDel.body.facts![0]!.text).toBe("改為三店先上線");
+    expect(afterDel.body.facts![0]!.sources).toHaveLength(1);
+    expect(afterDel.body.facts![0]!.sources![0]!.quote).toBe(LONG_QUOTE_B);
+    expect(afterDel.body.facts![0]!.sources![0]!.quote).not.toBe(LONG_QUOTE_A);
+  });
+
+  it("重送同一場錄音不會多出一筆出處", async () => {
+    const { token, deal } = await setupDeal();
+    const app = appWithPlan({
+      ...FIXED_DRAFT_PLAN,
+      dealId: deal.dealId,
+      customerHopes: [{ text: "五店同月上線", change: "new", sourceRef: { startMs: 1000, endMs: 5000, excerpt: LONG_QUOTE_A } }],
+    });
+    await createDraftAt(app, token, "rec_care_replay", "2026-12-20T02:00:00.000Z");
+    const replay = await call<DraftJson>(app, "POST", "/v1/recordings/rec_care_replay/draft", {
+      token,
+      json: {
+        brandId: BRAND_QINGHE,
+        startedAt: "2026-12-20T02:00:00.000Z",
+        timezone: "Asia/Taipei",
+        durationMs: "60000",
+        segmentCount: 1,
+        transcript: [{ speakerLabel: "客戶", startMs: "1000", endMs: "5000", text: LONG_QUOTE_A }],
+      },
+    });
+    expect(replay.status).toBe(200);
+    const snap = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${deal.dealId}`, { token });
+    expect(snap.body.facts).toHaveLength(1);
+    expect(snap.body.facts![0]!.sources).toHaveLength(1);
+  });
+
+  it("使用者自己改過字的卡片：新會議合併只加出處、不動他寫的字，且不可復原蓋掉", async () => {
+    const { workspace, token, deal, app } = await setupDeal();
+    const d1 = await createDraftAt(
+      appWithPlan({ ...FIXED_DRAFT_PLAN, dealId: deal.dealId, customerHopes: [{ text: "五店同月上線", change: "new", sourceRef: { startMs: 1000, endMs: 5000, excerpt: LONG_QUOTE_A } }] }),
+      token,
+      "rec_care_edit_1",
+      "2026-12-20T02:00:00.000Z",
+    );
+    const factId = d1.brandFacts![0]!.brandFactId;
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      sql.exec(
+        `UPDATE brand_fact
+            SET text = ?, source_json = ?, human_edited_seq = 50, human_edited_at = ?, human_action_seq = 50, revision = revision + 1
+          WHERE brand_fact_id = ?`,
+        "林經理親口改為先上兩店",
+        JSON.stringify({ kind: "BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT", quote: "先上兩店", occurredAt: "2026-12-20T05:00:00Z" }),
+        "2026-12-20T05:00:00.000Z",
+        factId,
+      );
+    });
+
+    await createDraftAt(
+      appWithPlan({ ...FIXED_DRAFT_PLAN, dealId: deal.dealId, customerHopes: [{ text: "改為四店", matchFactId: factId, change: "updated", sourceRef: { startMs: 2000, endMs: 6000, excerpt: LONG_QUOTE_B } }] }),
+      token,
+      "rec_care_edit_2",
+      "2026-12-21T02:00:00.000Z",
+    );
+
+    const snap = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${deal.dealId}`, { token });
+    expect(snap.body.facts).toHaveLength(1);
+    expect(snap.body.facts![0]!.text).toBe("林經理親口改為先上兩店");
+    expect(snap.body.facts![0]!.sources).toHaveLength(3);
+    expect(snap.body.facts![0]!.sources!.map((s) => s.kind)).toEqual([
+      "BRAND_FACT_SOURCE_KIND_MEETING",
+      "BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT",
+      "BRAND_FACT_SOURCE_KIND_MEETING",
+    ]);
+    expect(snap.body.facts![0]!.source?.kind).toBe("BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT");
+  });
+
+  it("V42 → V45 升級：舊卡片字和張數不自動改；之後新會議合併可更新，復原回到舊卡原貌", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const legacyDealId = "deal_legacy539";
+    const legacyFactId = "bfact_legacy_539";
+    const legacyText = "這是一張升級前就已經存在而且超過二十個字的舊卡片標題不能被改";
+    const legacyQuote = "升級前的六十碼摘錄原文";
+    const migrated = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+      const v42 = migrate(sql, 42);
+      sql.exec("INSERT INTO brand (brand_id, display_name, revision, listed, created_at, updated_at) VALUES (?, '晴禾選品', 1, 1, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')", BRAND_QINGHE);
+      sql.exec(
+        "INSERT INTO deal (deal_id, brand_id, short_name, stage, revision, created_at, updated_at) VALUES (?, ?, '五店擴點', 1, 1, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')",
+        legacyDealId,
+        BRAND_QINGHE,
+      );
+      sql.exec(
+        `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id, state, source_json, revision)
+         VALUES (?, 'draft_legacy_1', ?, ?, NULL, '2026-12-01T02:00:00.000Z', ?, 2, ?, 1)`,
+        legacyFactId,
+        BRAND_QINGHE,
+        legacyText,
+        legacyDealId,
+        JSON.stringify({ kind: "BRAND_FACT_SOURCE_KIND_MEETING", draftId: "draft_legacy_1", quote: legacyQuote, startMs: "5000", occurredAt: "2026-12-01T02:00:00Z" }),
+      );
+      const v45 = migrate(sql);
+      const rerun = migrate(sql);
+      const row = sql.exec("SELECT text, revision FROM brand_fact WHERE brand_fact_id = ?", legacyFactId).one() as { text: string; revision: number };
+      const count = (sql.exec("SELECT COUNT(*) AS n FROM brand_fact").one() as { n: number }).n;
+      return { v42, v45, rerun, row, count };
+    });
+
+    expect(migrated.v42).toBe(42);
+    expect(migrated.v45).toBe(SCHEMA_VERSION);
+    expect(migrated.rerun).toBe(SCHEMA_VERSION);
+    expect(migrated.count).toBe(1);
+    expect(migrated.row).toEqual({ text: legacyText, revision: 1 });
+
+    // 新會議合併更新到舊卡上，再復原回到舊卡原貌。
+    const d2 = await createDraftAt(
+      appWithPlan({ ...FIXED_DRAFT_PLAN, dealId: legacyDealId, customerHopes: [{ text: "改為三店先上線", matchFactId: legacyFactId, change: "updated", sourceRef: { startMs: 2000, endMs: 6000, excerpt: LONG_QUOTE_B } }] }),
+      token,
+      "rec_legacy_merge",
+      "2026-12-22T02:00:00.000Z",
+    );
+    const updatedSnap = await call<DealSnapshotJson>(appWithPlan(FIXED_DRAFT_PLAN), "GET", `/v1/deals/${legacyDealId}`, { token });
+    expect(updatedSnap.body.facts).toHaveLength(1);
+    expect(updatedSnap.body.facts![0]!.text).toBe("改為三店先上線");
+    expect(updatedSnap.body.facts![0]!.sources).toHaveLength(2);
+
+    const undone = await undoCareItem(appWithPlan(FIXED_DRAFT_PLAN), token, workspace, d2.draftId, d2.revision, legacyFactId, "cm_legacy_undo");
+    expect(undone.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    const restoredSnap = await call<DealSnapshotJson>(appWithPlan(FIXED_DRAFT_PLAN), "GET", `/v1/deals/${legacyDealId}`, { token });
+    expect(restoredSnap.body.facts).toHaveLength(1);
+    expect(restoredSnap.body.facts![0]!.text).toBe(legacyText);
+    expect(restoredSnap.body.facts![0]!.source?.quote).toBe(legacyQuote);
+    expect(restoredSnap.body.facts![0]!.sources).toHaveLength(1);
+  });
+});

@@ -116,7 +116,7 @@ private static final long serialVersionUID = 0L;
   private volatile java.lang.Object quote_ = "";
   /**
    * <pre>
-   * 逐字稿摘錄，上限 60 字
+   * 逐字稿摘錄（上限 60 字）；客戶希望存完整那一句
    * </pre>
    *
    * <code>string quote = 3 [json_name = "quote"];</code>
@@ -137,7 +137,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 逐字稿摘錄，上限 60 字
+   * 逐字稿摘錄（上限 60 字）；客戶希望存完整那一句
    * </pre>
    *
    * <code>string quote = 3 [json_name = "quote"];</code>
@@ -195,6 +195,21 @@ private static final long serialVersionUID = 0L;
     return occurredAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : occurredAt_;
   }
 
+  public static final int END_MS_FIELD_NUMBER = 6;
+  private long endMs_ = 0L;
+  /**
+   * <pre>
+   * 票 #539：原話結束時間（毫秒），跳逐字稿定位用；舊資料為 0
+   * </pre>
+   *
+   * <code>int64 end_ms = 6 [json_name = "endMs"];</code>
+   * @return The endMs.
+   */
+  @java.lang.Override
+  public long getEndMs() {
+    return endMs_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -224,6 +239,9 @@ private static final long serialVersionUID = 0L;
     if (((bitField0_ & 0x00000001) != 0)) {
       output.writeMessage(5, getOccurredAt());
     }
+    if (endMs_ != 0L) {
+      output.writeInt64(6, endMs_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -250,6 +268,10 @@ private static final long serialVersionUID = 0L;
     if (((bitField0_ & 0x00000001) != 0)) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(5, getOccurredAt());
+    }
+    if (endMs_ != 0L) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeInt64Size(6, endMs_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -278,6 +300,8 @@ private static final long serialVersionUID = 0L;
       if (!getOccurredAt()
           .equals(other.getOccurredAt())) return false;
     }
+    if (getEndMs()
+        != other.getEndMs()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -302,6 +326,9 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + OCCURRED_AT_FIELD_NUMBER;
       hash = (53 * hash) + getOccurredAt().hashCode();
     }
+    hash = (37 * hash) + END_MS_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
+        getEndMs());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -455,6 +482,7 @@ private static final long serialVersionUID = 0L;
         occurredAtBuilder_.dispose();
         occurredAtBuilder_ = null;
       }
+      endMs_ = 0L;
       return this;
     }
 
@@ -507,6 +535,9 @@ private static final long serialVersionUID = 0L;
             : occurredAtBuilder_.build();
         to_bitField0_ |= 0x00000001;
       }
+      if (((from_bitField0_ & 0x00000020) != 0)) {
+        result.endMs_ = endMs_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -540,6 +571,9 @@ private static final long serialVersionUID = 0L;
       }
       if (other.hasOccurredAt()) {
         mergeOccurredAt(other.getOccurredAt());
+      }
+      if (other.getEndMs() != 0L) {
+        setEndMs(other.getEndMs());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -594,6 +628,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000010;
               break;
             } // case 42
+            case 48: {
+              endMs_ = input.readInt64();
+              bitField0_ |= 0x00000020;
+              break;
+            } // case 48
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -737,7 +776,7 @@ private static final long serialVersionUID = 0L;
     private java.lang.Object quote_ = "";
     /**
      * <pre>
-     * 逐字稿摘錄，上限 60 字
+     * 逐字稿摘錄（上限 60 字）；客戶希望存完整那一句
      * </pre>
      *
      * <code>string quote = 3 [json_name = "quote"];</code>
@@ -757,7 +796,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 逐字稿摘錄，上限 60 字
+     * 逐字稿摘錄（上限 60 字）；客戶希望存完整那一句
      * </pre>
      *
      * <code>string quote = 3 [json_name = "quote"];</code>
@@ -778,7 +817,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 逐字稿摘錄，上限 60 字
+     * 逐字稿摘錄（上限 60 字）；客戶希望存完整那一句
      * </pre>
      *
      * <code>string quote = 3 [json_name = "quote"];</code>
@@ -795,7 +834,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 逐字稿摘錄，上限 60 字
+     * 逐字稿摘錄（上限 60 字）；客戶希望存完整那一句
      * </pre>
      *
      * <code>string quote = 3 [json_name = "quote"];</code>
@@ -809,7 +848,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 逐字稿摘錄，上限 60 字
+     * 逐字稿摘錄（上限 60 字）；客戶希望存完整那一句
      * </pre>
      *
      * <code>string quote = 3 [json_name = "quote"];</code>
@@ -977,6 +1016,50 @@ private static final long serialVersionUID = 0L;
         occurredAt_ = null;
       }
       return occurredAtBuilder_;
+    }
+
+    private long endMs_ ;
+    /**
+     * <pre>
+     * 票 #539：原話結束時間（毫秒），跳逐字稿定位用；舊資料為 0
+     * </pre>
+     *
+     * <code>int64 end_ms = 6 [json_name = "endMs"];</code>
+     * @return The endMs.
+     */
+    @java.lang.Override
+    public long getEndMs() {
+      return endMs_;
+    }
+    /**
+     * <pre>
+     * 票 #539：原話結束時間（毫秒），跳逐字稿定位用；舊資料為 0
+     * </pre>
+     *
+     * <code>int64 end_ms = 6 [json_name = "endMs"];</code>
+     * @param value The endMs to set.
+     * @return This builder for chaining.
+     */
+    public Builder setEndMs(long value) {
+
+      endMs_ = value;
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：原話結束時間（毫秒），跳逐字稿定位用；舊資料為 0
+     * </pre>
+     *
+     * <code>int64 end_ms = 6 [json_name = "endMs"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearEndMs() {
+      bitField0_ = (bitField0_ & ~0x00000020);
+      endMs_ = 0L;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.BrandFactSource)

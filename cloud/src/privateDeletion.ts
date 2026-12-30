@@ -9,6 +9,7 @@ import { forgetDraftQuotes } from "./dealExpectedClose";
 import { forgetDraftProgress } from "./dealProgress";
 import { forgetDraftStage } from "./dealStageAuto";
 import { forgetBrandBrief } from "./morningBrief";
+import { detachDraftFromCareItems } from "./careItemSql";
 import { ApiError } from "./errors";
 import { isSafeIdPart } from "./ids";
 import type { SqlExecutor } from "./migrations";
@@ -26,6 +27,7 @@ export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
   letter: "delete", // 信稿（寄出紀錄不在雲端，收不回）
   evidence: "delete", // MEDDIC 依據
   brand_fact: "delete", // 案情（含人確認、改過的）：出處就是這一場
+  brand_fact_contribution: "delete", // 票 #539：這場會議對客戶在意的事的出處；卡片若還有別場出處會先留下
   draft_close_estimate: "delete", // 這場估的成交日與那句話
   draft_progress_candidate: "delete", // 這場建議勾的推進項目與那句話（你按過寫進清單的值照留）
   draft_stage_candidate: "delete", // 這場講到的階段與那句話
@@ -109,14 +111,16 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: Dele
     sql.exec("UPDATE todo SET draft_id = '' WHERE todo_id = ?", todoId);
   }
 
+  // 票 #539：刪掉這場的出處；若某張卡片還有別場出處撐著就留下並重算出處與文字。
+  const keptFactIds = detachDraftFromCareItems(sql, draftId);
   // #484：已確認案情是業務確認過的商機資料，留下並脫鉤；只清掉指回已刪草稿、待查與逐字稿出處的欄位。
-  const keptFactIds = new Set<string>();
   if (draftOnly) {
     for (const row of rows(sql, "SELECT brand_fact_id, state FROM brand_fact WHERE draft_id = ?", draftId)) {
+      const factId = String(row["brand_fact_id"]);
+      if (keptFactIds.has(factId)) continue;
       const raw = row["state"];
       const state = raw === null || raw === undefined ? BrandFactState.CONFIRMED : Number(raw);
       if (state !== BrandFactState.CONFIRMED && state !== BrandFactState.UNSPECIFIED) continue;
-      const factId = String(row["brand_fact_id"]);
       keptFactIds.add(factId);
       sql.exec("UPDATE brand_fact SET draft_id = '', pending_id = NULL, source_json = NULL WHERE brand_fact_id = ?", factId);
     }
