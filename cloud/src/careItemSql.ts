@@ -26,6 +26,7 @@ import {
 import {
   canUndoCareItemContribution,
   careItemOwner,
+  compareCareItemContributions,
   projectCareItem,
   type CareItemChangeKind,
   type CareItemContribution,
@@ -597,6 +598,43 @@ function settleCareItem(sql: SqlExecutor, factId: string, leavingDraftId: string
   return "kept";
 }
 
+/**
+ * 票 #577：這一場講的內容有沒有被人確認過、改過（只讀，不補種）。
+ * 看合併後的出處：人動手時這一場的說法若已被後一場的 updated 取代，確認的是後一場；稍後不算。
+ */
+export function draftCareItemsKeptByHuman(sql: SqlExecutor, draftId: string): boolean {
+  const cards = rows(
+    sql,
+    `SELECT * FROM brand_fact WHERE draft_id = ?1
+        OR brand_fact_id IN (SELECT brand_fact_id FROM brand_fact_contribution WHERE draft_id = ?1)`,
+    draftId,
+  );
+  return cards.some((card) => {
+    const stored = rows(
+      sql,
+      "SELECT * FROM brand_fact_contribution WHERE brand_fact_id = ? AND undone_at IS NULL",
+      text(card, "brand_fact_id"),
+    ).map((row) => ({ ...rowToContribution(row), createdAt: text(row, "created_at") }));
+    const items = stored.length > 0 ? stored : [{ ...legacySeedContribution(card), createdAt: text(card, "created_at") }];
+    const confirmedAt = maybeText(card, "confirmed_at");
+    return items.some((mine) => {
+      if (mine.draftId !== draftId) return false;
+      if (mine.sourceKind === "pending_answer") return true;
+      const replacements = items.filter(
+        (item) => item.sourceKind === "meeting" && item.draftId !== draftId && item.changeKind === "updated" &&
+          compareCareItemContributions(item, mine) > 0,
+      );
+      const edited = items.some(
+        (human) => human.sourceKind !== "meeting" && human.factSeq > mine.factSeq &&
+          !replacements.some((item) => item.factSeq < human.factSeq),
+      );
+      const confirmed = isConfirmed(card) && (confirmedAt === null ||
+        (confirmedAt >= mine.createdAt && !replacements.some((item) => item.createdAt <= confirmedAt)));
+      return edited || confirmed;
+    });
+  });
+}
+
 /** 這張卡目前的內容來自哪幾場；舊卡還沒補種時照補種規則推。 */
 export function careItemDraftIds(sql: SqlExecutor, row: unknown): string[] {
   const stored = loadCareItemContributions(sql, text(row, "brand_fact_id"));
@@ -660,9 +698,11 @@ export interface ReassignDraftCareItemsInput {
  * - 目的品牌與商機都沒變 → 什麼都不動、絕不拆卡。
  * - 卡片歸這一場、也沒有別場的內容 → 整張跟著搬（含業務補充）。
  * - 有別場的內容 → 拆成兩張。待查之後補答是用原卡片編號找回來，所以有待查填答的那一半留用原編號。
+ * 回傳留在原處、出處變了的卡片：呼叫端要一起回給手機，不然商機頁還列著搬走的那一場。
  */
-export function reassignDraftCareItems(sql: SqlExecutor, input: ReassignDraftCareItemsInput): void {
+export function reassignDraftCareItems(sql: SqlExecutor, input: ReassignDraftCareItemsInput): string[] {
   const nowIso = new Date().toISOString();
+  const stayed: string[] = [];
   for (const factId of careItemsOfDraft(sql, input.draftId)) {
     const factRow = rows(sql, "SELECT * FROM brand_fact WHERE brand_fact_id = ?", factId)[0];
     if (factRow === undefined) continue;
@@ -676,12 +716,12 @@ export function reassignDraftCareItems(sql: SqlExecutor, input: ReassignDraftCar
 
     if (wholeCard || mine.some((item) => item.sourceKind === "pending_answer")) {
       if (!wholeCard) {
-        splitCareItem(sql, rest, {
+        stayed.push(splitCareItem(sql, rest, {
           ...from,
           draftId: careItemOwner(rest) ?? "",
           state: rest.some((item) => item.draftId === "" && !item.undone) ? BrandFactState.CONFIRMED : BrandFactState.CUSTOMER_HOPE,
           createdAt: text(factRow, "created_at"),
-        });
+        }));
       }
       sql.exec(
         "UPDATE brand_fact SET brand_id = ?, deal_id = ?, draft_id = ? WHERE brand_fact_id = ?",
@@ -702,11 +742,7 @@ export function reassignDraftCareItems(sql: SqlExecutor, input: ReassignDraftCar
     }
 
     // 已復原的列不跟著搬，在新案也不顯示。
-    sql.exec(
-      "DELETE FROM brand_fact_contribution WHERE brand_fact_id = ? AND draft_id = ? AND undone_at IS NOT NULL",
-      factId,
-      input.draftId,
-    );
+    sql.exec("DELETE FROM brand_fact_contribution WHERE brand_fact_id = ? AND draft_id = ? AND undone_at IS NOT NULL", factId, input.draftId);
     if (mine.length > 0) {
       const newId = splitCareItem(sql, mine, {
         brandId: input.brandId,
@@ -718,8 +754,9 @@ export function reassignDraftCareItems(sql: SqlExecutor, input: ReassignDraftCar
       // 搬到新案後它就是那張卡的起點，不再是併進別張的一筆。
       sql.exec("UPDATE brand_fact_contribution SET change_kind = 'new' WHERE brand_fact_id = ?", newId);
     }
-    settleCareItem(sql, factId, input.draftId, nowIso);
+    if (settleCareItem(sql, factId, input.draftId, nowIso) !== "removed") stayed.push(factId);
   }
+  return stayed;
 }
 
 interface SplitCard {

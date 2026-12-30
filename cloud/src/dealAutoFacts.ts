@@ -215,6 +215,24 @@ export function projectStage(facts: StageFacts): StageProjection {
   };
 }
 
+/**
+ * 票 #577：使用者有沒有親手動過「當下正由這一場生效，或正在問這一場」的階段。
+ * 每次手改都回到改之前重放一次；沒變、被後一場取代的不算。
+ */
+export function humanActedOnStage(facts: StageFacts, draftId: string): boolean {
+  const meeting = facts.meetings.find((item) => item.draftId === draftId);
+  if (meeting === undefined) return false;
+  return facts.humanChanges.some((change) => {
+    if (change.seq < meeting.factSeq) return false;
+    const before = projectStage({
+      ...facts,
+      humanChanges: facts.humanChanges.filter((item) => item.seq < change.seq),
+      meetings: facts.meetings.filter((item) => item.factSeq < change.seq),
+    });
+    return before.ownerDraftId === draftId || (before.pendingDraftId === draftId && change.toStage === meeting.stage);
+  });
+}
+
 // ---------------------------------------------------------------- 推進
 
 export type ProgressDecision = "confirm" | "keep" | "reject" | "undone";
@@ -456,6 +474,24 @@ export function projectProgress(facts: ProgressFacts): ProgressProjection {
         },
     ),
   };
+}
+
+/** 票 #577：推進版的 `humanActedOnStage`；備註不影響「是不是同一個答案」。 */
+export function humanActedOnProgress(facts: ProgressFacts, draftId: string): boolean {
+  const meeting = facts.meetings.find((item) => item.draftId === draftId);
+  if (meeting === undefined) return false;
+  return facts.humans.some((human) => {
+    if (human.seq < meeting.factSeq) return false;
+    const before = projectProgress({
+      ...facts,
+      humans: facts.humans.filter((item) => item.seq < human.seq),
+      meetings: facts.meetings.filter((item) => item.factSeq < human.seq),
+    });
+    return (
+      before.ownerDraftId === draftId ||
+      (before.pendingDraftId === draftId && sameMeetingValue(meeting, { ...human.value, note: "" }))
+    );
+  });
 }
 
 // ---------------------------------------------------------------- 預期成交日

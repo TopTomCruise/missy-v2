@@ -632,6 +632,7 @@ data class DraftDealView(
     val shortName: String,
     val status: DealAssignmentStateUi,
     val autoAssigned: Boolean = false,
+    val brandByMissy: Boolean = false,
     val suggestedShortName: String,
     val choices: List<DealChoiceView>,
     val allChoices: List<DealChoiceView>,
