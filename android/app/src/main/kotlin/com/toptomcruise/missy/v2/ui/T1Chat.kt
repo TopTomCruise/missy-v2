@@ -127,13 +127,36 @@ private suspend fun LazyListState.scrollToNewest(index: Int, offset: Int, animat
 
 @Composable
 internal fun MissyChatSheet(chat: ChatView, actions: T1Actions, notice: @Composable () -> Unit = {}) {
+    var openAskSourceId by rememberSaveable { mutableStateOf<String?>(null) }
+    val wrapped = remember(actions) {
+        object : T1Actions by actions {
+            override fun openProgressAskSource(questionId: String) {
+                openAskSourceId = questionId
+                actions.openProgressAskSource(questionId)
+            }
+        }
+    }
     MissyChatContainer(onDismissRequest = actions::closeMissy) {
-        MissyReveal { MissyChatPanel(chat, actions, notice) }
+        MissyReveal { MissyChatPanel(chat, wrapped, notice) }
+    }
+    openAskSourceId?.let { id ->
+        chat.progressAsks.firstOrNull { it.questionId == id }?.let { ask ->
+            ProgressAskSourceSheet(
+                ask = ask,
+                onDismiss = { openAskSourceId = null },
+                onOpenDraft = { draftId ->
+                    actions.closeMissy()
+                    actions.openDraftById(draftId, DraftTab.Summary)
+                },
+            )
+        }
     }
     chat.renaming?.let { BrandNameSheet(it, actions) }
     chat.renamingDeal?.let { DealNameSheet(it, actions) }
     chat.profileEditor?.let { ProfileEditorSheet(it, actions) }
     chat.profileRecorder?.let { ProfileRecordingScreen(it, actions) }
+    chat.companyInfoEditor?.let { CompanyInfoEditorSheet(it, actions) }
+    chat.companyInfoCitation?.let { CompanyInfoCitationSheet(it, actions) }
 }
 
 @Composable
@@ -234,6 +257,12 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions, notice: @Composab
                     }
                 }
             }
+            // 票 #543：推進提問照時間往下排，打開自動停在最新一題（reverseLayout=true，先放最新的）。
+            if (chat.progressAsks.isNotEmpty()) {
+                items(chat.progressAsks.asReversed(), key = { "ask:${it.questionId}" }) { ask ->
+                    ChatProgressAskCard(ask = ask, canAct = chat.online && !chat.busy, actions = actions)
+                }
+            }
             // 同時只做一件：做著的時候其他會動到資料的鈕一起反灰，不能按了沒反應。
             items(units, key = { it.key }) { unit ->
                 if (unit.items.size == 1) {
@@ -244,7 +273,7 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions, notice: @Composab
                     }
                 }
             }
-            if (chat.items.isEmpty()) item(key = "empty") { MissySaid { MissySentence(MISSY_IDLE_LINE) } }
+            if (chat.items.isEmpty() && chat.progressAsks.isEmpty()) item(key = "empty") { MissySaid { MissySentence(MISSY_IDLE_LINE) } }
         }
         // 完成、移除、改字的「復原」。
         Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { notice() }
@@ -280,6 +309,7 @@ private fun ChatItem(item: ChatItemView, canAct: Boolean, online: Boolean, actio
         MissySaid {
             if (item.text.isNotBlank()) MissySentence(item.text)
             if (item.points.isNotEmpty()) ChatPoints(item.id, item.points, actions)
+            if (item.companyCitations.isNotEmpty()) ChatCompanyCitations(item.id, item.companyCitations, actions)
             ChatCards(item, canAct, online, actions)
             if (item.choices.isNotEmpty()) ChatChoiceList(item.choices, canAct, online, actions)
             retry?.invoke()
@@ -294,6 +324,7 @@ private fun ChatCards(item: ChatItemView, canAct: Boolean, online: Boolean, acti
     item.deal?.let { ChatDealCard(item.id, it, canAct, actions, pick) }
     item.todo?.let { ChatTodoCard(item.id, it, canAct, online, actions, pick) }
     item.profile?.let { ChatProfileCard(item.id, it, canAct, online, actions) }
+    item.companyInfo?.let { ChatCompanyInfoCard(item.id, it, canAct, online, actions) }
     item.watch?.let { watch ->
         androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WatchCard(

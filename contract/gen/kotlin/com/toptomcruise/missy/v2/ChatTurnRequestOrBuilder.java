@@ -176,4 +176,14 @@ public interface ChatTurnRequestOrBuilder extends
    * @return The acceptsProfile.
    */
   boolean getAcceptsProfile();
+
+  /**
+   * <pre>
+   * 手機畫得出公司資料記憶卡片與產品問答出處（票 #463）。沒帶（舊手機）時雲端把出處寫進 reply、不回寫入公司資料的動作。
+   * </pre>
+   *
+   * <code>bool accepts_company_info = 8 [json_name = "acceptsCompanyInfo"];</code>
+   * @return The acceptsCompanyInfo.
+   */
+  boolean getAcceptsCompanyInfo();
 }

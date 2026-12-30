@@ -4,7 +4,7 @@ import type { MigrationStep } from "./migrations";
  * 票 #539：客戶在意的事（brand_fact）以出處列（brand_fact_contribution）為唯一真相。
  * 每一份內容來源（會議、業務補充、待查填答）都是一列；brand_fact.text 與 source_json 只是快取。
  * 升級時不動任何舊資料；舊卡第一次被寫入時才補成一列出處。
- * （編號先用 45；41～44 已分給別張。）
+ * （版號 45：43 為 #463、44 為 #543。）
  */
 export const V45: readonly MigrationStep[] = [
   `CREATE TABLE IF NOT EXISTS brand_fact_contribution (

@@ -216,6 +216,11 @@ class CapabilityMatrixTest {
             "android:T1Actions.discardProfileRecording",
             "android:ChatController.startProfileRecording",
             "android:ChatController.profileMicDenied",
+            // 票 #463：開關公司資料修改面板與出處預覽面板
+            "android:T1Actions.openCompanyInfoEditor",
+            "android:T1Actions.closeCompanyInfoEditor",
+            "android:T1Actions.openCompanyCitation",
+            "android:T1Actions.closeCompanyCitation",
             // 票 #495：面板與收音的畫面狀態、讀手機快取、刪掉還沒送出的錄音；真正的寫入是 saveEditor
             "android:ProfileController.editorView",
             "android:ProfileController.recorderView",
@@ -478,6 +483,14 @@ class CapabilityMatrixTest {
             "android:BrandNoteController.close",
             // WatchController：讀取單筆追蹤（票 #434）
             "android:WatchController.find",
+            // ProgressAskController：對話提問面板的來源檢視、讀取與畫面投影（票 #543）
+            "android:T1Actions.openProgressAskSource",
+            "android:ProgressAskController.reset",
+            "android:ProgressAskController.views",
+            "android:ProgressAskController.isBusy",
+            "android:ProgressAskController.currentNotice",
+            "android:ProgressAskController.mergeInto",
+            "android:ProgressAskController.refresh",
         )
     }
 }

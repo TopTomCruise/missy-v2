@@ -54,6 +54,11 @@ interface T1Actions {
     fun openMissy() = Unit
     fun closeMissy() = Unit
     fun openChatSource(sourceId: String) = Unit
+    /** 票 #543：對話框裡的推進提問。 */
+    fun answerProgressAsk(questionId: String, intent: com.toptomcruise.missy.v2.ProgressAskIntent, text: String) = Unit
+    fun undoProgressAsk(questionId: String) = Unit
+    fun openProgressAskSource(questionId: String) = Unit
+    fun confirmDealWonFromAsk(dealId: String) = Unit
     fun missyRecord() = Unit
     fun missyUpdateStatus() = Unit
     fun missyPickDeal(brandId: String, dealId: String) = Unit
@@ -70,6 +75,12 @@ interface T1Actions {
     fun finishProfileRecording() = Unit
     fun cancelProfileRecording() = Unit
     fun discardProfileRecording(entryId: String) = Unit
+    /** 票 #463：公司與產品資料卡片點列修改與出處預覽。 */
+    fun openCompanyInfoEditor(entryId: String, infoId: String) = Unit
+    fun closeCompanyInfoEditor() = Unit
+    fun saveCompanyInfoEdit(category: String, content: String) = Unit
+    fun openCompanyCitation(citationId: String) = Unit
+    fun closeCompanyCitation() = Unit
     /** 票 #375：聯絡人卡點字就改；對話和聯絡人頁同一份。 */
     val contactCards: ContactCardActions get() = ContactCardActions.None
     fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = Unit; fun retryBrief(clientMutationId: String) = Unit; fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String = "", brandName: String = "") = Unit; fun ackGmailExpiryNotice() = Unit; fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = Unit; fun retryImportOpportunity(clientMutationId: String) = Unit; fun updateWatch(watchId: String, request: com.toptomcruise.missy.v2.UpdateWatchRequest) = Unit; fun stopWatch(watchId: String) = Unit; fun resumeWatch(watchId: String) = Unit

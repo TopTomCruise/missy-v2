@@ -951,9 +951,8 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                     return@Column
                 }
                 ExpectedCloseRow(deal, ui.sync.online, ui.expectedCloseBusy, actions)
-                // 票 #538：推進清單收在最後；等他決定的放在上面，不用展開也看得到。展開後回到各項旁邊。
-                var progressExpanded by rememberSaveable(deal.dealId) { mutableStateOf(false) }
-                if (!progressExpanded) DealProgressDecisions(deal, ui.sync.online, ui.dealProgressBusy, actions)
+                // 票 #543：推進清單從商機頁拿掉，舊內容改在點階段後「階段紀錄」裡看；待決定的更新仍留在這裡。
+                DealProgressDecisions(deal, ui.sync.online, ui.dealProgressBusy, actions)
                 ui.statusProcessing?.takeIf { it.dealId == deal.dealId }?.let { processing ->
                     DealUpdateProcessingCard(processing)
                 }
@@ -1038,9 +1037,6 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                         modifier = Modifier.padding(top = MissySpacing.x16),
                     )
                 }
-                DealProgressSection(deal, ui.sync.online, ui.dealProgressBusy, actions, progressExpanded) {
-                    progressExpanded = !progressExpanded
-                }
             }
         }
     }
@@ -1051,6 +1047,9 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
             deal.stageHistory,
             actions,
             autoAction = latestAutoAction(deal.autoActions, DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_STAGE),
+            progress = deal.progress,
+            autoActions = deal.autoActions,
+            busyProgress = ui.dealProgressBusy,
         )
     }
     ui.expectedClosePanel?.let { ExpectedCloseSheet(it, actions) }
