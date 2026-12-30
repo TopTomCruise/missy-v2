@@ -447,6 +447,8 @@ data class DealTodoView(
     val closedByUpdate: Boolean = false,
     /** 這一次套用第一次出現：先蓋 800ms 「已收掉」章再收成收據。 */
     val justClosedByUpdate: Boolean = false,
+    /** 票 #543：Missy 依會議收掉時的依據；空白＝不是 Missy 收的。 */
+    val missyEvidence: String = "",
     /** 這件待辦現在的已確認版號；點開編輯時記住，送出才不會拿沒看過的新版號蓋掉雲端。 */
     val revision: Long = 0,
     /** 這件待辦現在能做哪些動作：跟首頁、草稿頁同一個答案。 */

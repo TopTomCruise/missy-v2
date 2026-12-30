@@ -82,7 +82,7 @@ data class UploadDraftContext(
     val counterpartLineName: String = "",
 )
 
-interface CloudApi : ProgressAskApi, ProfileApi, CompanyInfoApi, DealPlanningApi, MorningBriefApi, WaitingMailApi, PendingMailApi, WatchApi, DealNoteApi, MeetingPrepApi, com.toptomcruise.missy.v2.data.brandimport.BrandImportApi {
+interface CloudApi : TodoAskApi, ProfileApi, CompanyInfoApi, DealPlanningApi, MorningBriefApi, WaitingMailApi, PendingMailApi, WatchApi, DealNoteApi, MeetingPrepApi, com.toptomcruise.missy.v2.data.brandimport.BrandImportApi {
     suspend fun devSession(workspaceId: String): String
     suspend fun googleSession(idToken: String): GoogleSession
     /** `POST /v1/session/logout-all`：撤銷這個帳號先前發出的所有登入（含這台）；沒有回應本文。 */

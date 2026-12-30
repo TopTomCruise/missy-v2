@@ -1,0 +1,398 @@
+package com.toptomcruise.missy.v2.ui
+
+import android.app.Application
+import android.os.Looper
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.Brand
+import com.toptomcruise.missy.v2.Deal
+import com.toptomcruise.missy.v2.DealStage
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.TodoAsk
+import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoCloseSource
+import com.toptomcruise.missy.v2.TodoDue
+import com.toptomcruise.missy.v2.TodoDueState
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.TodoAskFakeCloud
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
+import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.auth.SessionAccess
+import com.toptomcruise.missy.v2.data.auth.SessionPair
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.deal.DealCoordinator
+import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
+import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
+import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
+import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.testVault
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import java.time.Duration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * 票 #543：Missy 要拿出來問的事就是一件待辦。從畫面走：對話框看到、三顆鈕走既有待辦動作、
+ * 首頁與商機頁是同一份、過很久也能復原、Missy 自己收掉的看得到依據。
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi", application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(ExperimentalTestApi::class)
+class TodoAskJourneyTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<T1TestHostActivity>()
+
+    private val context: Application = ApplicationProvider.getApplicationContext()
+    /** 2026-12-30 10:00（台北）。 */
+    private val clock = FixedClock(1_798_596_000_000L)
+    private val api = TodoAskFakeCloud()
+    private val network = FakeOnlineNetwork()
+    private val dir = TestDatabaseDirs.newDir("todo-ask-")
+    private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var vault: Vault
+    private lateinit var repository: MissyRepository
+    private lateinit var presenter: androidx.compose.runtime.MutableState<T1Presenter>
+
+    @Before
+    fun setUp() {
+        RecordingRuntime.reset()
+        vault = testVault(clock)
+        api.base.base.brands[BRAND] = Brand.newBuilder().setBrandId(BRAND).setDisplayName("晴禾選品").setRevision(1).build()
+        api.base.deals[DEAL] = Deal.newBuilder().setWorkspaceId(WORKSPACE).setDealId(DEAL).setBrandId(BRAND)
+            .setBrandDisplayName("晴禾選品").setShortName("五店擴點").setStage(DealStage.DEAL_STAGE_PROPOSAL).setRevision(1).build()
+        vault.saveDeal(api.base.deals[DEAL]!!, pending = false)
+        repository = buildRepository()
+    }
+
+    @After
+    fun tearDown() {
+        presenterScope.cancel()
+        repositoryScope.cancel()
+        dir.deleteRecursively()
+    }
+
+    private fun ask(quote: String = "下週一預算要送審", over: TodoAsk.Builder.() -> Unit = {}): TodoAsk =
+        TodoAsk.newBuilder()
+            .setReason("下週一預算送審，報價還沒確認送出。")
+            .setDoneLabel("送了").setNotYetLabel("還沒").setSkipLabel("不用送")
+            .setSurfacedDate("2026-12-30")
+            .setQuote(quote).setQuoteDraftId(DRAFT)
+            .apply(over)
+            .build()
+
+    private fun todo(id: String = TODO, text: String = "寄報價給林經理", dueDate: String = "2026-12-30", ask: TodoAsk? = ask()): TodoCard =
+        TodoCard.newBuilder()
+            .setTodoId(id).setDraftId(DRAFT).setDealId(DEAL).setDealShortName("五店擴點")
+            .setText(text).setState(TodoState.TODO_STATE_ADDED).setRevision(1)
+            .apply {
+                if (dueDate.isNotEmpty()) setDue(TodoDue.newBuilder().setState(TodoDueState.TODO_DUE_STATE_FIXED).setDueDate(dueDate))
+                if (ask != null) setAsk(ask)
+            }
+            .build()
+
+    /** 這場會議整理好的草稿（帶那件待辦）已經在手機上，逐字稿有客戶那句話。 */
+    private fun arrive(vararg todos: TodoCard) {
+        val draft = Draft.newBuilder().setWorkspaceId(WORKSPACE).setDraftId(DRAFT).setRecordingId("rec_1")
+            .setBrandId(BRAND).setDealId(DEAL).setRevision(1).addAllTodos(todos.toList()).build()
+        api.base.base.draft = draft
+        vault.saveDraft(draft)
+        vault.appendTranscriptLine("rec_1", 0, 0, "A", 0, 900L, "下週一預算要送審，")
+    }
+
+    @Test
+    fun 對話框看到那件待辦_原話只有本機逐字稿找得到才標() {
+        arrive(todo(), todo("todo_other", "寄導入時程", ask = ask(quote = "客戶沒有講過這句")))
+        show()
+        openChat()
+        settle { exists("todo-ask:$TODO") && exists("todo-ask:todo_other") && label(TODO).endsWith("原話") }
+        assertEquals("看會議", label("todo_other"))
+        listOf("晴禾選品・五店擴點", "寄報價給林經理", "下週一預算送審", "送了", "還沒", "不用送").forEach {
+            assertTrue("畫面沒有：$it", count(it) > 0)
+        }
+    }
+
+    @Test
+    fun 送了_首頁立刻收掉_窗內復原什麼都不送_送出後過很久仍可復原() {
+        arrive(todo())
+        show()
+        settle { homeDue() == listOf(TODO) }
+        openChat()
+        settle { exists("todo-ask-done:$TODO") }
+
+        click("todo-ask-done:$TODO")
+        settle { exists("todo-ask-undo:$TODO") && homeDue().isEmpty() }
+        click("todo-ask-undo:$TODO")
+        settle { exists("todo-ask-done:$TODO") && homeDue() == listOf(TODO) }
+        flush()
+        assertEquals("窗內復原什麼都不該送", 0, api.base.base.sentMutations.size)
+
+        click("todo-ask-done:$TODO")
+        flush()
+        settle { count("階段從「提案／報價」改為「議價」") > 0 }
+        assertEquals(TodoState.TODO_STATE_DONE, api.todo(TODO).state)
+
+        clock.now += 3_600_000L
+        click("todo-ask-undo:$TODO")
+        flush()
+        settle { exists("todo-ask-done:$TODO") && count("已復原") > 0 }
+        assertEquals(TodoState.TODO_STATE_ADDED, api.todo(TODO).state)
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO)!!.state)
+    }
+
+    @Test
+    fun 還沒_說好改天就直接改日期_復原把日期改回去() {
+        arrive(todo(ask = ask { notYetDueDate = "2027-01-03" }))
+        show()
+        openChat()
+        settle { exists("todo-ask-not_yet:$TODO") }
+
+        click("todo-ask-not_yet:$TODO")
+        settle { vault.todo(TODO)!!.due.dueDate == "2027-01-03" && exists("todo-ask-result:$TODO") && count("改天再拿出來") > 0 }
+        assertTrue(homeDue().isEmpty())
+
+        click("todo-ask-undo:$TODO")
+        flush()
+        settle { exists("todo-ask-not_yet:$TODO") }
+        assertEquals("2026-12-30", api.todo(TODO).due.dueDate)
+        assertEquals(listOf(TODO), homeDue())
+    }
+
+    @Test
+    fun 還沒_沒有說哪天就稍後到明天() {
+        arrive(todo())
+        show()
+        openChat()
+        settle { exists("todo-ask-not_yet:$TODO") }
+        click("todo-ask-not_yet:$TODO")
+        flush()
+        settle { exists("todo-ask-result:$TODO") && count("再拿出來") > 0 }
+        // 2026-12-31 09:00（台北）。
+        assertEquals(1_798_678_800L, api.todo(TODO).snoozedUntil.seconds)
+        assertTrue(homeDue().isEmpty())
+    }
+
+    @Test
+    fun 不用送_移除_復原回到待辦() {
+        arrive(todo())
+        show()
+        openChat()
+        settle { exists("todo-ask-skip:$TODO") }
+        click("todo-ask-skip:$TODO")
+        flush()
+        settle { count("以後不再拿出這件事") > 0 }
+        assertEquals(TodoState.TODO_STATE_DISMISSED, api.todo(TODO).state)
+        click("todo-ask-undo:$TODO")
+        flush()
+        settle { exists("todo-ask-skip:$TODO") }
+        assertEquals(TodoState.TODO_STATE_ADDED, api.todo(TODO).state)
+    }
+
+    @Test
+    fun 會到成交時先問_按了才改階段() {
+        api.completeResult = "要標成成交嗎？我還沒幫你改。"
+        api.completeNeedsWon = true
+        arrive(todo())
+        show()
+        openChat()
+        settle { exists("todo-ask-done:$TODO") }
+        click("todo-ask-done:$TODO")
+        flush()
+        settle { exists("todo-ask-won:$TODO") }
+        assertEquals(DealStage.DEAL_STAGE_PROPOSAL, api.base.deals[DEAL]!!.stage)
+        click("todo-ask-won:$TODO")
+        settle { api.base.deals[DEAL]!!.stage == DealStage.DEAL_STAGE_WON }
+    }
+
+    @Test
+    fun 還沒到期的不上首頁也不問() {
+        arrive(todo(dueDate = "2027-01-05", ask = ask { surfacedDate = "" }))
+        show()
+        openChat()
+        settle { api.listCalls > 0 }
+        assertFalse(exists("todo-ask:$TODO"))
+        assertTrue(homeDue().isEmpty())
+    }
+
+    @Test
+    fun Missy收掉舊會議那件_回到前景首頁不再列_商機頁帶依據可復原() {
+        arrive(todo(ask = null))
+        show()
+        settle { homeDue() == listOf(TODO) }
+        api.put(
+            todo(ask = null).toBuilder().setState(TodoState.TODO_STATE_DONE).setRevision(2)
+                .setCloseSource(TodoCloseSource.newBuilder().setSuggestionId("missy:draft_new").setQuote("報價昨天寄了"))
+                .build(),
+        )
+        compose.runOnUiThread { presenter.value.setForeground(true) }
+        settle { homeDue().isEmpty() }
+
+        compose.runOnUiThread { presenter.value.openBrand(BRAND) }
+        settle { presenter.value.ui.value.brandPage?.brandId == BRAND }
+        compose.runOnUiThread { presenter.value.openDeal(DEAL) }
+        settle { exists("todo-reopen:$TODO") && count("依據：報價昨天寄了") > 0 }
+        click("todo-reopen:$TODO")
+        flush()
+        settle { !exists("todo-receipt:$TODO") }
+        assertEquals(TodoState.TODO_STATE_ADDED, api.todo(TODO).state)
+        settle { homeDue() == listOf(TODO) }
+    }
+
+    @Test
+    fun 舊版雲端沒有這個端點_對話照常() {
+        api.oldCloud = true
+        arrive(todo(ask = null))
+        show()
+        openChat()
+        settle { api.listCalls > 0 }
+        assertFalse(exists("todo-ask:$TODO"))
+    }
+
+    private fun show() {
+        presenter = mutableStateOf(newPresenter())
+        compose.setContent { MissyTheme { T1App(presenter.value) } }
+        compose.waitForIdle()
+    }
+
+    private fun openChat() {
+        compose.runOnUiThread { presenter.value.openMissy() }
+        settle { exists("chat-panel") }
+    }
+
+    private fun click(tag: String) {
+        settle { exists(tag) }
+        compose.onNodeWithTag(tag).performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    /** 4 秒窗過了才送。 */
+    private fun flush() {
+        clock.now += 5_000L
+        runBlocking { repository.flushOnlineTodoActions() }
+        compose.waitForIdle()
+    }
+
+    private fun settle(predicate: () -> Boolean) {
+        runCatching {
+            compose.waitUntil(10_000) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                compose.waitForIdle()
+                predicate()
+            }
+        }
+        compose.waitForIdle()
+        assertTrue(
+            "沒等到：asks=${presenter.value.ui.value.missy?.chat?.todoAsks} home=${homeDue()} " +
+                "notice=${presenter.value.ui.value.missy?.chat?.notice}",
+            predicate(),
+        )
+    }
+
+    private fun homeDue(): List<String> = presenter.value.ui.value.home.dueTodos.map { it.todoId }
+
+    private fun exists(tag: String) = compose
+        .onAllNodes(SemanticsMatcher(tag) { it.config.getOrNull(SemanticsProperties.TestTag) == tag })
+        .fetchSemanticsNodes().isNotEmpty()
+
+    private fun label(todoId: String): String = compose
+        .onAllNodes(SemanticsMatcher("source") { it.config.getOrNull(SemanticsProperties.TestTag) == "todo-ask-source:$todoId" })
+        .fetchSemanticsNodes().firstOrNull()
+        ?.config?.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString().removePrefix("查看來源：")
+
+    private fun count(text: String): Int = compose.onAllNodes(
+        SemanticsMatcher("含 $text") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty()
+                .any { it.text.replace("\u2060", "").replace("\u00A0", " ").contains(text) }
+        },
+        useUnmergedTree = true,
+    ).fetchSemanticsNodes().size
+
+    private fun buildRepository() = MissyRepository(
+        vault = vault,
+        editor = DraftEditor(vault, api, clock, schedule = {}),
+        processor = ProcessingCoordinator(
+            vault = vault,
+            api = api,
+            uploader = SegmentUploader(api) { emptyList() },
+            clock = clock,
+            timezone = { "Asia/Taipei" },
+            onDraftReady = {},
+        ),
+        clock = clock,
+        appContext = context,
+        connectivity = network,
+        workspaceId = WORKSPACE,
+        deviceId = { "dev_test" },
+        auth = AuthRepository(api, FakeAuthSession(), { _, _ -> "id-token" }, "client-id"),
+        recovery = RecordingRecovery(dir, vault),
+        scope = repositoryScope,
+        zone = { java.time.ZoneId.of("Asia/Taipei") },
+        storageAvailableBytes = { Long.MAX_VALUE / 4 },
+        cloudApi = api,
+        deals = DealCoordinator(vault = vault, api = api, clock = clock),
+    )
+
+    private fun newPresenter(): T1Presenter {
+        presenterScope.cancel()
+        presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        return T1Presenter(
+            repository,
+            AuthRepository(api, FakeAuthSession(), { _, _ -> "id-token" }, "client-id"),
+            context,
+            presenterScope,
+            clock = clock,
+        )
+    }
+
+    private class FakeOnlineNetwork : NetworkMonitor {
+        private val flow = MutableStateFlow(true)
+        override val online: Flow<Boolean> = flow
+        override fun isOnlineNow(): Boolean = flow.value
+    }
+
+    private class FakeAuthSession : SessionAccess {
+        private var current: SessionPair? = SessionPair("tok", WORKSPACE)
+        override fun session(): SessionPair? = current
+        override fun deviceId(): String = "dev_test"
+        override fun save(pair: SessionPair) { current = pair }
+        override fun clear() { current = null }
+    }
+
+    private companion object {
+        const val WORKSPACE = "ws_test"
+        const val BRAND = "brand_qinghe"
+        const val DEAL = "deal_wudian"
+        const val DRAFT = "draft_rec_1"
+        const val TODO = "todo_quote"
+    }
+}

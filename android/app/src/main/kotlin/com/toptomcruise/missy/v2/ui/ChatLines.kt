@@ -205,7 +205,7 @@ data class ChatView(
     val renaming: BrandNamePanelView? = null,
     val renamingDeal: DealNamePanelView? = null,
     /** 票 #543：對話框裡待回答或已回答的推進提問（照時間排列）。 */
-    val progressAsks: List<ProgressAskView> = emptyList(),
+    val todoAsks: List<TodoAskView> = emptyList(),
     val profileEditor: ProfileEditorView? = null,
     val profileRecorder: ProfileRecorderView? = null,
     val companyInfoEditor: CompanyInfoEditorView? = null,

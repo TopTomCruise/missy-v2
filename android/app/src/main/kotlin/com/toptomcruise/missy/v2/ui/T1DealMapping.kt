@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.data.draft.MISSY_CLOSE_PREFIX
 import com.toptomcruise.missy.v2.data.draft.LetterBody
 import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind
@@ -122,6 +123,7 @@ internal fun dealTodoView(todo: DealTodoUi, toSync: (MutationSyncUi) -> Mutation
     dueDate = todo.dueDate,
     done = todo.done,
     closedByUpdate = todo.closeSource != null,
+    missyEvidence = todo.closeSource?.takeIf { it.suggestionId.startsWith(MISSY_CLOSE_PREFIX) }?.quote.orEmpty(),
     justClosedByUpdate = todo.justClosedByUpdate,
     revision = todo.revision,
     actions = todo.actions,

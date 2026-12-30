@@ -995,6 +995,19 @@
       "sources": [
         "cloud:DELETE /v1/push/devices"
       ]
+    },
+    {
+      "action": "todoAsk.answer",
+      "ai": "human-only",
+      "reason": "使用者在對話框那張待辦卡按送了／還沒／不用送或復原，走既有的待辦完成、改期限、稍後、移除與加入；標成交一律先問（#543）。",
+      "sources": [
+        "android:T1Actions.answerTodoAsk",
+        "android:T1Actions.undoTodoAsk",
+        "android:T1Actions.confirmDealWonFromAsk",
+        "android:TodoAskController.answer",
+        "android:TodoAskController.undo",
+        "android:TodoAskController.confirmWon"
+      ]
     }
   ]
 }
