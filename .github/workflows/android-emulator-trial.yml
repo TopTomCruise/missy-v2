@@ -87,6 +87,8 @@ jobs:
           set -euo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           CMDLINE="$SDK/cmdline-tools/latest/bin"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           t0="$(date +%s)"
           yes | "$CMDLINE/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$CMDLINE/sdkmanager" \
@@ -98,19 +100,23 @@ jobs:
             --force \
             --name missy_trial \
             --package "system-images;android-35;google_apis;x86_64" \
-            --device "pixel_6"
+            --device "pixel_6" \
+            --path "$ANDROID_AVD_HOME/missy_trial.avd"
           t1="$(date +%s)"
           sdk_sec=$((t1 - t0))
           echo "sdk_sec=${sdk_sec}" >> "$GITHUB_OUTPUT"
           echo "SDK + AVD setup finished in ${sdk_sec}s"
           "$SDK/emulator/emulator" -version | head -n 5 | tee -a "$RUNNER_TEMP/trial/device-info.txt"
           "$SDK/emulator/emulator" -accel-check | tee -a "$RUNNER_TEMP/trial/device-info.txt" || true
+          "$SDK/emulator/emulator" -list-avds | tee -a "$RUNNER_TEMP/trial/device-info.txt"
+          "$SDK/emulator/emulator" -list-avds | grep -qx "missy_trial"
 
       - name: 啟動模擬器並等待開機完成
         id: boot
         run: |
           set -euo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
           export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
           t0="$(date +%s)"
           nohup emulator \
@@ -122,12 +128,18 @@ jobs:
             -memory 3072 \
             -wipe-data \
             > "$RUNNER_TEMP/trial/emulator.log" 2>&1 &
-          echo $! > "$RUNNER_TEMP/trial/emulator.pid"
+          emu_pid=$!
+          echo "$emu_pid" > "$RUNNER_TEMP/trial/emulator.pid"
 
-          timeout 300 adb wait-for-device
           booted=0
           for _ in $(seq 1 150); do
-            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] &&
+            if ! kill -0 "$emu_pid" 2>/dev/null; then
+              echo "::error::Emulator process exited early"
+              tail -n 100 "$RUNNER_TEMP/trial/emulator.log" || true
+              exit 1
+            fi
+            if [ "$(adb get-state 2>/dev/null || true)" = "device" ] &&
+               [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] &&
                adb shell pm path android >/dev/null 2>&1; then
               booted=1
               break
