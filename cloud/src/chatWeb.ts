@@ -212,7 +212,8 @@ const DANGLING_LABEL = /(^|[\s，,。；;！!？?])[^\s，,。；;！!？?：:\d
 
 const linkKey = (link: string): string => {
   const url = parseWebUrl(link);
-  return url === null ? link.toLowerCase() : sameTarget(url).replace(/^www\./, "");
+  // 中文路徑的編碼大小寫不分（WordPress 的連結是小寫「%e7」）。
+  return url === null ? link.toLowerCase() : sameTarget(url).replace(/^www\./, "").replace(/%[0-9a-f]{2}/gi, (code) => code.toUpperCase());
 };
 
 /** 整條網址，和去掉後面接著說的話之後的網址。 */

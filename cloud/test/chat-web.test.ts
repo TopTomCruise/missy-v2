@@ -899,9 +899,13 @@ describe("讀的頁是中文路徑（票 #530）", () => {
     expect(body.reply).toBe("做常溫禮盒。\n出處：www.qinghe.example");
   });
 
-  it("產品頁有中文路徑的型錄連結，回答要留下完整網址", async () => {
+  it.each([
+    ["原字", "/產品型錄"],
+    ["編碼大寫", encodeURI("/產品型錄")],
+    ["編碼小寫（WordPress）", encodeURI("/產品型錄").toLowerCase()],
+  ])("產品頁有中文路徑的型錄連結，回答要留下完整網址（連結寫成%s）", async (_name, href) => {
     const world = await setup({
-      pages: { [PRODUCTS]: html('<p>晴禾食品常溫禮盒，完整規格請下載型錄。</p><a href="/產品型錄">型錄</a>') },
+      pages: { [PRODUCTS]: html(`<p>晴禾食品常溫禮盒，完整規格請下載型錄。</p><a href="${href}">型錄</a>`) },
       model: [wantsWeb(PRODUCTS, "answer")],
       reader: [answers(`型錄在 ${HOME}產品型錄`)],
     });
