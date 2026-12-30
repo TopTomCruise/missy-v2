@@ -36,7 +36,7 @@ class ChatFiles(private val filesDir: File, private val cacheDir: File, workspac
     /** [declaredBytes]＝來源說的大小（沒說就邊收邊數）。會讀檔與解圖，別在主執行緒叫。 */
     fun import(name: String, declaredBytes: Long?, open: () -> InputStream?): ChatFileImport {
         if (declaredBytes != null && declaredBytes > MAX_BYTES) return ChatFileImport.TooLarge(name, declaredBytes)
-        val temp = File(File(cacheDir, "chat-import").apply { mkdirs() }, UUID.randomUUID().toString())
+        val temp = File(File(cacheDir, IMPORT_TEMP).apply { mkdirs() }, UUID.randomUUID().toString())
         try {
             var total = 0L
             val source = runCatching(open).getOrNull() ?: return ChatFileImport.Unreadable(name, declaredBytes ?: 0)
@@ -72,7 +72,7 @@ class ChatFiles(private val filesDir: File, private val cacheDir: File, workspac
     }
 
     /** 「用說的」那一段錄音放哪；轉成字就刪。 */
-    fun voiceFile(): File = File(File(cacheDir, "chat-voice"), UUID.randomUUID().toString() + ".wav")
+    fun voiceFile(): File = File(File(cacheDir, VOICE_TEMP), UUID.randomUUID().toString() + ".wav")
 
     /** 還在的那一份；過了一天就當場刪掉。 */
     fun meta(id: String): ChatFileMeta? = stored(id)?.first
@@ -165,11 +165,30 @@ class ChatFiles(private val filesDir: File, private val cacheDir: File, workspac
         private const val MIN_PAGE_WIDTH = 480
         private const val MIN_STRIP = 56
         private const val DIRECTORY = "chat-files"
+        private const val CAMERA_TEMP = "chat-camera"
+        private const val VOICE_TEMP = "chat-voice"
+        private const val IMPORT_TEMP = "chat-import"
         private const val ATTACHED = "attached"
         private const val PAGE = "page.jpg"
         private const val META = "meta.json"
 
         private fun read(directory: File): JSONObject? = runCatching { JSONObject(File(directory, META).readText()) }.getOrNull()
+
+        /** 相機寫原圖的資料夾（快取）。 */
+        fun cameraDirectory(cacheDir: File): File = File(cacheDir, CAMERA_TEMP)
+
+        /**
+         * 相機拍回來的那張。相機開著時程序可能被系統關掉，記著的路徑就沒了；
+         * 開相機前會清空資料夾，所以裡面剩的那一張就是它。
+         */
+        fun cameraPhoto(cacheDir: File, pending: File?): File? = pending ?: cameraDirectory(cacheDir).listFiles()?.singleOrNull()
+
+        /** 拍照、收音、匯入到一半被關掉留下的暫存，一樣一天就清。 */
+        fun sweepTemp(cacheDir: File, nowMs: Long) {
+            listOf(CAMERA_TEMP, VOICE_TEMP, IMPORT_TEMP).forEach { name ->
+                File(cacheDir, name).listFiles().orEmpty().filter { nowMs >= it.lastModified() + KEEP_MS }.forEach { it.delete() }
+            }
+        }
 
         /** 所有帳號裡滿一天的（和寫到一半留下的舊資料夾）一起刪。 */
         fun sweep(filesDir: File, nowMs: Long) {

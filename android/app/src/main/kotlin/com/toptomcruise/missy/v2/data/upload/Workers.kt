@@ -171,6 +171,7 @@ class CleanupWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val container = (applicationContext as MissyApp).container
         // 保留期限跟登入無關：走過這支手機每一個帳號的資料庫，沒登入、登入的是別人時也照清。
         container.accounts.cleanupExpired(container.clock.nowMs())
+        ChatFiles.sweepTemp(applicationContext.cacheDir, container.clock.nowMs())
         return Result.success()
     }
 }

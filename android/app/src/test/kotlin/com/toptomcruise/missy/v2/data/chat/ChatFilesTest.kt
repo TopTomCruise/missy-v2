@@ -126,6 +126,25 @@ class ChatFilesTest {
         assertNull(files.page(ready.meta.id))
     }
 
+    @Test
+    fun 拍照收音匯入到一半被關掉留下的暫存_滿一天清掉_剛拍的不碰() {
+        val left = listOf("chat-camera/a.jpg", "chat-voice/b.wav", "chat-import/c").map { name ->
+            File(cacheDir, name).apply { parentFile!!.mkdirs(); writeText("x"); setLastModified(now) }
+        }
+        ChatFiles.sweepTemp(cacheDir, now + ChatFiles.KEEP_MS - 1)
+        assertTrue(left.all { it.exists() })
+
+        ChatFiles.sweepTemp(cacheDir, now + ChatFiles.KEEP_MS)
+        assertTrue(left.none { it.exists() })
+    }
+
+    @Test
+    fun 相機開著時App被系統關掉_回來仍拿得到那張照片() {
+        val photo = File(cacheDir, "chat-camera/shot.jpg").apply { parentFile!!.mkdirs(); writeText("x") }
+        assertEquals(photo, ChatFiles.cameraPhoto(cacheDir, pending = null))
+        assertEquals(photo, ChatFiles.cameraPhoto(cacheDir, pending = photo))
+    }
+
     private class Endless(private var left: Long) : InputStream() {
         override fun read(): Int = if (left-- > 0) 0 else -1
 

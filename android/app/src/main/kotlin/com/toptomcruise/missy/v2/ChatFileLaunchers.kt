@@ -7,6 +7,7 @@ import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import com.toptomcruise.missy.v2.data.chat.ChatFiles
 import com.toptomcruise.missy.v2.ocr.CardOcrFiles
 import com.toptomcruise.missy.v2.ui.ChatFileController
 import java.io.File
@@ -24,7 +25,7 @@ internal class ChatFileLaunchers(
         if (granted) openCamera() else files().cameraDenied()
     }
     private val camera = activity.registerForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        val photo = files().pendingPhoto
+        val photo = ChatFiles.cameraPhoto(activity.cacheDir, files().pendingPhoto)
         files().pendingPhoto = null
         if (taken && photo != null && photo.length() > 0) {
             files().take("照片.jpg", photo.length(), { photo.inputStream() }) { photo.delete() }
@@ -52,7 +53,7 @@ internal class ChatFileLaunchers(
     }
 
     private fun openCamera() {
-        val directory = File(activity.cacheDir, "chat-camera").apply { mkdirs() }
+        val directory = ChatFiles.cameraDirectory(activity.cacheDir).apply { mkdirs() }
         // 上次相機開著時 App 被關掉留下的。
         directory.listFiles()?.forEach { it.delete() }
         val photo = File(directory, "${UUID.randomUUID()}.jpg")

@@ -27,6 +27,7 @@ class MissyApp : Application(), ContainerOwner {
         startup.launch {
             // 票 #527：上次留下、已滿一天的對話檔案，開起來就清。
             ChatFiles.sweep(filesDir, container.clock.nowMs())
+            ChatFiles.sweepTemp(cacheDir, container.clock.nowMs())
             // 上次回執成功但補拉失敗的草稿，先自己補一次；沒登入就沒有那一組。
             runCatching { container.account?.draftEditor?.refreshPendingDrafts() }
             container.requestReminderReschedule()
