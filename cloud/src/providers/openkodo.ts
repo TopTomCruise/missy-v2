@@ -3,6 +3,7 @@ import { buildDealUpdateUserMessage, dealUpdateSystemPrompt, materializeDealUpda
 import { BRIEF_SYSTEM, buildBriefUserMessage, readBriefPicks } from "../briefPlan";
 import { buildImportUserMessage, importSystem, readImportPlan } from "../brandImport";
 import { buildOpportunityUserMessage, OPPORTUNITY_SYSTEM, readOpportunityPicks } from "../importOpportunities";
+import { TERM_JUDGE_SYSTEM, buildTermJudgeUserMessage, readTermJudgement } from "../termJudge";
 import { buildMeetingPrepUserMessage, MEETING_PREP_SYSTEM, readMeetingPrepOutput } from "../meetingPrepPlan";
 import {
   buildProgressAskDecisionUser,
@@ -766,6 +767,13 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
     async importOpportunities(request) {
       return single(OPPORTUNITY_SYSTEM, buildOpportunityUserMessage(request.today, request.candidates), readOpportunityPicks, {
         purpose: "import_opportunities",
+        workspaceId: request.workspaceId,
+        traceId: request.traceId ?? mintTraceId(),
+      });
+    },
+    async judgeTerms(request) {
+      return single(TERM_JUDGE_SYSTEM, buildTermJudgeUserMessage(request), readTermJudgement, {
+        purpose: "term_judge",
         workspaceId: request.workspaceId,
         traceId: request.traceId ?? mintTraceId(),
       });

@@ -284,6 +284,9 @@ class DraftEditor(
     /** App 內的到期試送（[InAppFlush]）；系統排程 [schedule] 照舊一起排。 */
     var onScheduled: (Long) -> Unit = {}
 
+    /** 票 #578：改待辦文字生效了。 */
+    var onTodoTextApplied: (draftId: String, todoId: String, before: String, after: String) -> Unit = { _, _, _, _ -> }
+
     private fun scheduleSend(delayMs: Long) {
         schedule(delayMs)
         onScheduled(delayMs)
@@ -652,6 +655,7 @@ class DraftEditor(
         val receipt = sent.receipt ?: return sent
         // 改期限的回覆也算自己的動作：收到回執就記下，不管後面的補拉成不成功。
         advanceTodoDraftAfterOwnSuccess(action, base, receipt.revision)
+        if (action.kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) onTodoTextApplied(action.draftId, action.todoId, confirmed.text, action.text)
         // 雲端回的新版就是這一個動作造成的：內容與版號一起前進，提醒重算在同一筆寫入後發生。
         // 補拉若先拿到更新的版本（別台也改了），就不拿舊版回寫。
         if (isReply) {

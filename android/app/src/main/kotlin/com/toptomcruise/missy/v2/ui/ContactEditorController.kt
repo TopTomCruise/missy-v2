@@ -20,6 +20,7 @@ import com.toptomcruise.missy.v2.data.contact.maskPhone
 import com.toptomcruise.missy.v2.data.brand.BrandCreateResult
 import com.toptomcruise.missy.v2.data.deal.BrandNameResult
 import com.toptomcruise.missy.v2.data.deal.BrandNameRules
+import com.toptomcruise.missy.v2.data.state.saveContactEdit
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
@@ -646,7 +647,7 @@ internal class ContactEditorController(
                             ContactCreateOutcome.Abandoned -> ContactSaveOutcome.Failed("")
                         }
                     } else {
-                        when (val edit = repo.contactCloud.edits.save(ed.contactId!!, ed.cloudBase, draft, currentStore::updateContact)) {
+                        when (val edit = repo.saveContactEdit(ed.contactId!!, ed.cloudBase, draft, currentStore::updateContact)) {
                             is ContactEditResult.Written -> ContactSaveOutcome.Store(edit.result)
                             is ContactEditResult.Stale -> ContactSaveOutcome.Stale(edit.cloud)
                             ContactEditResult.Gone -> ContactSaveOutcome.Gone

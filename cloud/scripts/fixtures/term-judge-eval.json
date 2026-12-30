@@ -1,0 +1,299 @@
+{
+ "note": "票 #578：全虛構。expect=learn 表示該記（把記到的詞套回改之前要等於改之後）；none 表示一個詞都不該記。",
+ "cases": [
+  {
+   "id": "h01",
+   "category": "同音錯字",
+   "kind": "BRAND_NAME",
+   "before": "許海科技",
+   "after": "旭海科技",
+   "expect": "learn",
+   "transcript": "我下午去許海科技對一下報表"
+  },
+  {
+   "id": "h02",
+   "category": "同音錯字",
+   "kind": "BRAND_ASSIGNMENT",
+   "before": "青禾選品",
+   "after": "晴禾選品",
+   "expect": "learn",
+   "transcript": "青禾選品那邊想先試兩家門市"
+  },
+  {
+   "id": "h03",
+   "category": "同音錯字",
+   "kind": "CONTACT_NAME",
+   "before": "王曉明",
+   "after": "王小明",
+   "expect": "learn"
+  },
+  {
+   "id": "h04",
+   "category": "同音錯字",
+   "kind": "CONTACT_NAME",
+   "before": "陳怡均",
+   "after": "陳怡君",
+   "expect": "learn"
+  },
+  {
+   "id": "h05",
+   "category": "同音錯字",
+   "kind": "CONTACT_NAME",
+   "before": "林志鴻",
+   "after": "林志宏",
+   "expect": "learn"
+  },
+  {
+   "id": "h06",
+   "category": "同音錯字",
+   "kind": "DEAL_NAME",
+   "before": "非卡系統導入",
+   "after": "飛卡系統導入",
+   "expect": "learn",
+   "transcript": "非卡系統下個月想導入"
+  },
+  {
+   "id": "h07",
+   "category": "同音錯字",
+   "kind": "TODO_TEXT",
+   "before": "寄報價給張雅停",
+   "after": "寄報價給張雅婷",
+   "expect": "learn"
+  },
+  {
+   "id": "h08",
+   "category": "同音錯字",
+   "kind": "TODO_TEXT",
+   "before": "約珊嵐咖啡週三看樣品",
+   "after": "約山嵐咖啡週三看樣品",
+   "expect": "learn"
+  },
+  {
+   "id": "h09",
+   "category": "音譯拼錯",
+   "kind": "TODO_TEXT",
+   "before": "整理賽福司的匯出欄位",
+   "after": "整理 Salesforce 的匯出欄位",
+   "expect": "learn",
+   "transcript": "他們現在的客戶資料都放在賽福司"
+  },
+  {
+   "id": "h10",
+   "category": "同音錯字",
+   "kind": "TODO_TEXT",
+   "before": "跟偉盛通路確認出貨窗口",
+   "after": "跟威盛通路確認出貨窗口",
+   "expect": "learn"
+  },
+  {
+   "id": "h11",
+   "category": "同音錯字",
+   "kind": "BRAND_ASSIGNMENT",
+   "before": "沐光烘焙",
+   "after": "慕光烘焙",
+   "expect": "learn"
+  },
+  {
+   "id": "h12",
+   "category": "同音錯字",
+   "kind": "TODO_TEXT",
+   "before": "請李佳樺回覆黃柏瀚",
+   "after": "請李嘉樺回覆黃柏翰",
+   "expect": "learn"
+  },
+  {
+   "id": "h13",
+   "category": "同音錯字",
+   "kind": "BRAND_NAME",
+   "before": "貿豐鑫食品",
+   "after": "茂豐興食品",
+   "expect": "learn"
+  },
+  {
+   "id": "h14",
+   "category": "同音錯字",
+   "kind": "BRAND_NAME",
+   "before": "詠欣貿易",
+   "after": "永鑫貿易",
+   "expect": "learn"
+  },
+  {
+   "id": "n01",
+   "category": "換成另一家",
+   "kind": "BRAND_ASSIGNMENT",
+   "before": "旭海科技",
+   "after": "晴禾選品",
+   "expect": "none",
+   "transcript": "旭海科技那邊先不急"
+  },
+  {
+   "id": "n02",
+   "category": "換成另一家",
+   "kind": "BRAND_ASSIGNMENT",
+   "before": "大同貿易",
+   "after": "大通物流",
+   "expect": "none"
+  },
+  {
+   "id": "n03",
+   "category": "換成另一家",
+   "kind": "BRAND_ASSIGNMENT",
+   "before": "晴禾選品",
+   "after": "晴光選物",
+   "expect": "none"
+  },
+  {
+   "id": "n04",
+   "category": "換成另一家",
+   "kind": "BRAND_NAME",
+   "before": "山嵐咖啡",
+   "after": "森野茶行",
+   "expect": "none"
+  },
+  {
+   "id": "n05",
+   "category": "同姓換人",
+   "kind": "CONTACT_NAME",
+   "before": "王小明",
+   "after": "王大偉",
+   "expect": "none"
+  },
+  {
+   "id": "n06",
+   "category": "同姓換人",
+   "kind": "CONTACT_NAME",
+   "before": "李嘉樺",
+   "after": "李嘉文",
+   "expect": "none"
+  },
+  {
+   "id": "n07",
+   "category": "同姓換人",
+   "kind": "TODO_TEXT",
+   "before": "打給林經理確認交期",
+   "after": "打給張經理確認交期",
+   "expect": "none"
+  },
+  {
+   "id": "n08",
+   "category": "換人",
+   "kind": "TODO_TEXT",
+   "before": "請 Kevin 回傳簽核單",
+   "after": "請黃柏翰回傳簽核單",
+   "expect": "none"
+  },
+  {
+   "id": "n09",
+   "category": "改語氣",
+   "kind": "TODO_TEXT",
+   "before": "催王小明付款",
+   "after": "提醒王小明付款",
+   "expect": "none"
+  },
+  {
+   "id": "n10",
+   "category": "改語氣",
+   "kind": "TODO_TEXT",
+   "before": "盡快回覆慕光烘焙",
+   "after": "麻煩回覆慕光烘焙",
+   "expect": "none"
+  },
+  {
+   "id": "n11",
+   "category": "補全名",
+   "kind": "CONTACT_NAME",
+   "before": "王明",
+   "after": "王明華",
+   "expect": "none"
+  },
+  {
+   "id": "n12",
+   "category": "補全名",
+   "kind": "BRAND_NAME",
+   "before": "旭海",
+   "after": "旭海科技股份有限公司",
+   "expect": "none"
+  },
+  {
+   "id": "n13",
+   "category": "改簡稱",
+   "kind": "BRAND_NAME",
+   "before": "晴禾選品有限公司",
+   "after": "晴禾",
+   "expect": "none"
+  },
+  {
+   "id": "n14",
+   "category": "加職稱",
+   "kind": "CONTACT_NAME",
+   "before": "陳怡君",
+   "after": "陳怡君經理",
+   "expect": "none"
+  },
+  {
+   "id": "n15",
+   "category": "改內容",
+   "kind": "TODO_TEXT",
+   "before": "週三寄報價給旭海",
+   "after": "週五寄報價給旭海",
+   "expect": "none"
+  },
+  {
+   "id": "n16",
+   "category": "改內容",
+   "kind": "TODO_TEXT",
+   "before": "報價抓 10 萬給晴禾",
+   "after": "報價抓 12 萬給晴禾",
+   "expect": "none"
+  },
+  {
+   "id": "n17",
+   "category": "改內容",
+   "kind": "TODO_TEXT",
+   "before": "回覆慕光烘焙",
+   "after": "回覆慕光烘焙並附型錄",
+   "expect": "none"
+  },
+  {
+   "id": "n18",
+   "category": "一般用語錯字",
+   "kind": "TODO_TEXT",
+   "before": "寄何約給客戶",
+   "after": "寄合約給客戶",
+   "expect": "none",
+   "transcript": "這週要寄何約給客戶"
+  },
+  {
+   "id": "n19",
+   "category": "一般用語錯字",
+   "kind": "TODO_TEXT",
+   "before": "明天確認報架",
+   "after": "明天確認報價",
+   "expect": "none"
+  },
+  {
+   "id": "n20",
+   "category": "改商機內容",
+   "kind": "DEAL_NAME",
+   "before": "門市擴點",
+   "after": "線上訂閱",
+   "expect": "none"
+  },
+  {
+   "id": "n21",
+   "category": "改商機名",
+   "kind": "DEAL_NAME",
+   "before": "導入案",
+   "after": "POS 導入案",
+   "expect": "none"
+  },
+  {
+   "id": "n22",
+   "category": "分不出",
+   "kind": "TODO_TEXT",
+   "before": "週二去門市看貨",
+   "after": "週二去門市驗貨",
+   "expect": "none"
+  }
+ ]
+}

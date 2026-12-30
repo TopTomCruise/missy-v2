@@ -22,6 +22,7 @@ import com.toptomcruise.missy.v2.RenameBrand
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.SuggestionDecisionKind
+import com.toptomcruise.missy.v2.TermEditKind
 import com.toptomcruise.missy.v2.TimeRange
 import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
@@ -58,6 +59,7 @@ import com.toptomcruise.missy.v2.data.contact.CallSource
 import com.toptomcruise.missy.v2.data.contact.LocalCallMatchRecord
 import com.toptomcruise.missy.v2.data.contact.ContactStore
 import com.toptomcruise.missy.v2.data.contact.ContactCloud
+import com.toptomcruise.missy.v2.data.terms.TermLearning
 import com.toptomcruise.missy.v2.data.contact.ContactEditResult
 import com.toptomcruise.missy.v2.data.contact.ContactCreateOutcome
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
@@ -174,39 +176,6 @@ internal fun todoNudgeSettingKey(key: String): String = "$TODO_NUDGE_SETTING_PRE
 internal const val PRIVATE_CALL_UNDO_PREFIX = "private-call:"
 
 /**
- * 重試的結果：成功了（新的一筆 [Retried.clientMutationId]，[Retried.baseRevision] 是它的 base）、
- * 那一筆已經不是被拒絕（id 沒有換）、或補拉／重排失敗。
- * 畫面只留舊 id 的「正在送出」到快照真的換掉為止；失敗與沒換 id 才需要解鎖。
- */
-sealed interface RetryOutcome {
-    data class Retried(val clientMutationId: String, val baseRevision: Long?) : RetryOutcome
-    data object NotRejected : RetryOutcome
-    data object Failed : RetryOutcome
-}
-
-/**
- * 改期限區要顯示什麼：只從佇列上那一筆回覆與卡片版號推出來，畫面快照不參與判斷。
- * 使用者打的字是新的一筆之前，狀態都照這裡走；離線、重試、重開看到的是同一個來源。
- */
-sealed interface DueReplyState {
-    /** 佇列上沒有回覆，這一頁也沒有送出過（或已經收掉）。 */
-    data object None : DueReplyState
-
-    /** 佇列上有一筆回覆在等：顯示等待，字以佇列為準。 */
-    data class Waiting(val text: String) : DueReplyState
-
-    /** 佇列上那一筆被拒絕：可以改字再送或按叉放棄；版本衝突只能重送原本那句。 */
-    data class Rejected(
-        val text: String,
-        val rejection: MutationRejection?,
-        val clientMutationId: String,
-    ) : DueReplyState
-
-    /** 佇列已經沒有這一筆：confirmed 代表卡片版號正好是這一筆的下一版（真的讀懂並改好了）。 */
-    data class Settled(val text: String, val confirmed: Boolean) : DueReplyState
-}
-
-/**
  * 畫面唯一的資料入口：每個示意稿狀態讀一個 Flow，動作只呼叫這裡的函式。
  * 這裡不直接碰 OkHttp 或 SQL；所有寫入都經過 Vault／DraftEditor（單一資料來源）。
  */
@@ -254,6 +223,8 @@ class MissyRepository(
     /** 背景 Pull 額外要讓開的已上雲聯絡人（測試用）；等復原／送出中的刪除由 [ContactCloud] 自己讓開。 */
     private val contactHeldByRefresh: () -> Set<String> = { emptySet() },
 ) : ContactStore {
+    /** 票 #578：改掉聽錯的字就自動記住。 */
+    val termLearning = TermLearning(vault, cloudApi, scope, connectivity::isOnlineNow, MAX_TERMS)
     init { runCatching { vault.finalizeOrphanSilentRecordings() } }
     private val gmail = gmailApi?.let { GmailConnectionCoordinator(it) }
     internal var onMeetingMappingChanged: (() -> Unit)? = null
@@ -1003,7 +974,7 @@ class MissyRepository(
         if (draft.brandId == chosen && draft.brandAssignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED) return
         val coordinator = deals ?: return
         if (coordinator.crossBrandAction(draftId) != null || coordinator.onlineAssignment(draftId) != null) return
-        coordinator.startCrossBrand(draftId, chosen, "", allowSameBrand = true)
+        coordinator.startCrossBrand(draftId, chosen, "", allowSameBrand = true, learnTerms = false)
     }
 
     private fun confirmedBrandOf(draft: com.toptomcruise.missy.v2.Draft): String? = draft.brandId.takeIf {
@@ -1111,7 +1082,7 @@ class MissyRepository(
         val updated = ContactDraft(name, contact.brandIds, contact.phone, contact.companyPhone, contact.phoneExtension,
             contact.lineName, contact.email, contact.company, contact.title, contact.taxId, contact.origin)
         val uploadAutoContact = match.prefillState == CallPrefillState.AUTO_CREATED || match.prefillState == CallPrefillState.USER_CONFIRMED
-        val result = contactCloud.edits.save(contact.id, null, updated, vault::updateContact, uploadIfLocal = uploadAutoContact)
+        val result = saveContactEdit(contact.id, null, updated, vault::updateContact, uploadIfLocal = uploadAutoContact, draftId = draftId)
         if (result is ContactEditResult.Written && result.result is ContactWriteResult.Saved) {
             if (match.prefillState == CallPrefillState.AUTO_CREATED) {
                 vault.updateLocalCallMatch(match.copy(prefillState = CallPrefillState.USER_OVERRIDDEN))
@@ -1974,6 +1945,7 @@ class MissyRepository(
         )
         editor.onScheduled = inApp::schedule
         deals?.onScheduled = inApp::schedule
+        wireTermLearning()
         calendarCoordinator.onCalendarApplied = { armedRecording.reschedule(clock.nowMs()) }; calendarCoordinator.onCalendarChanged = { prev, curr -> scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { watches.onCalendarChanged(prev, curr) } } }
         // 重試換了新 id 就在排進佇列時記下（送出之前）：之後的回執一定對得到這一筆。
         editor.onReplyQueued = { entityId, clientMutationId, text ->
@@ -2053,11 +2025,15 @@ class MissyRepository(
         val terms = vault.rememberedTerms()
         if (terms.size >= MAX_TERMS) return null
         val before = terms.firstOrNull { it.original == key }?.replacement
+        termLearning.release(key)
         vault.rememberTerm(key, replacement)
         return { if (before == null) vault.forgetTerm(key) else vault.rememberTerm(key, before) }
     }
 
-    fun forgetTerm(original: String) = vault.forgetTerm(original)
+    fun forgetTerm(original: String) {
+        termLearning.release(original)
+        vault.forgetTerm(original)
+    }
 
     fun rememberedWords(): Flow<Set<String>> =
         vault.termsFlow().map { rows -> rows.mapTo(HashSet()) { it.replacement.trim() } }
@@ -2795,9 +2771,13 @@ class MissyRepository(
         deals?.takeIf { connectivity.isOnlineNow() }?.createDeal(workspaceId, brandId, name, clientMutationId, reuseUnnamed)
             ?: DealWriteResult.Failed(DealWriteResult.OFFLINE)
 
-    suspend fun renameDeal(dealId: String, name: String, baseRevision: Long, clientMutationId: String): DealWriteResult =
-        deals?.takeIf { connectivity.isOnlineNow() }?.renameDeal(workspaceId, dealId, name, baseRevision, clientMutationId)
+    suspend fun renameDeal(dealId: String, name: String, baseRevision: Long, clientMutationId: String, learnTerms: Boolean = true, draftId: String? = null): DealWriteResult {
+        val oldName = vault.deal(dealId)?.shortName.orEmpty()
+        val result = deals?.takeIf { connectivity.isOnlineNow() }?.renameDeal(workspaceId, dealId, name, baseRevision, clientMutationId)
             ?: DealWriteResult.Failed(DealWriteResult.OFFLINE)
+        if (result is DealWriteResult.Saved) learnRename(TermEditKind.TERM_EDIT_KIND_DEAL_NAME, "deal:$dealId", oldName, result.deal.shortName, draftId, learnTerms)
+        return result
+    }
 
     fun expectedCloseWrites() = deals?.takeIf { connectivity.isOnlineNow() }?.expectedCloseWrites(workspaceId) // 票 #412：只走連網
 
@@ -2811,8 +2791,8 @@ class MissyRepository(
     /** 改名要帶的版本；目錄裡沒有這個品牌回 null。 */
     fun brandRevision(brandId: String): Long? = brandCatalog.cached().firstOrNull { it.brandId == brandId }?.revision
 
-    /** 改品牌名稱：只走連網；同一個 [clientMutationId] 重送拿回同一張回執。 */
-    suspend fun renameBrand(brandId: String, rawName: String, baseRevision: Long, clientMutationId: String): BrandRenameResult {
+    /** 改品牌名稱：只走連網；同一個 [clientMutationId] 重送拿回同一張回執。[learnTerms] 為 false 是對話裡請 Missy 改的（票 #578）。 */
+    suspend fun renameBrand(brandId: String, rawName: String, baseRevision: Long, clientMutationId: String, learnTerms: Boolean = true, draftId: String? = null): BrandRenameResult {
         val name = when (val checked = BrandNameRules.normalize(rawName)) {
             is BrandNameResult.Ok -> checked.name
             is BrandNameResult.Invalid -> return BrandRenameResult.Failed(BrandNameRules.errorMessage(checked.problem))
@@ -2828,12 +2808,14 @@ class MissyRepository(
             )
             .setDisplayName(name)
             .build()
+        val oldName = brandCatalog.cached().firstOrNull { it.brandId == brandId }?.displayName.orEmpty()
         return try {
             val result = brandCatalog.rename(brandId, ProtoJson.write(body))
             when {
                 result.brand.brandId != brandId || result.brand.displayName.isBlank() ->
                     BrandRenameResult.Failed(BrandRenameResult.UNAVAILABLE)
                 result.receipt.status == ReceiptStatus.RECEIPT_STATUS_APPLIED -> BrandRenameResult.Renamed
+                    .also { learnRename(TermEditKind.TERM_EDIT_KIND_BRAND_NAME, "brand:$brandId", oldName, result.brand.displayName, draftId, learnTerms) }
                 result.receipt.status == ReceiptStatus.RECEIPT_STATUS_CONFLICT -> BrandRenameResult.Conflict(result.brand)
                 else -> BrandRenameResult.Failed(BrandRenameResult.UNAVAILABLE)
             }
