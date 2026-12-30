@@ -2,7 +2,12 @@
 // 執行：node --test scripts/check-pr.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { budgetApproval, checkOfflineKinds, checkPr, guardSources, offlineKindsTouched } from './check-pr.mjs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { budgetApproval, checkNewTables, checkOfflineKinds, checkPr, guardSources, newTables, offlineKindsTouched } from './check-pr.mjs';
 
 const KOTLIN = 'android/app/src/main/kotlin/com/toptomcruise/missy/v2/ui/HomeScreen.kt';
 const TS = 'cloud/src/app.ts';
@@ -333,4 +338,104 @@ test('第一次加入 code-budget.json 的大檔預算不算調高', () => {
     read: budgetRead(null, workspaceBudget(3679)),
   });
   assert.deepEqual(failures, []);
+});
+
+// ── 新增資料表要交代「為什麼現有的表不能用」 ───────────────────────────
+
+const TODO_TABLE = 'CREATE TABLE IF NOT EXISTS todo (todo_id TEXT PRIMARY KEY)';
+const ASK_TABLE = 'CREATE TABLE IF NOT EXISTS progress_ask (ask_id TEXT PRIMARY KEY)';
+const ASKED = { before: TODO_TABLE, after: `${TODO_TABLE}\n${ASK_TABLE}` };
+
+test('只認這次才出現的資料表', () => {
+  assert.deepEqual(newTables(ASKED), ['progress_ask']);
+  assert.deepEqual(newTables({ before: TODO_TABLE, after: TODO_TABLE }), []);
+  // 換行、引號、虛擬表照樣認得。
+  assert.deepEqual(newTables({ before: '', after: 'create virtual table\n  "note_fts" using fts5(text)' }), ['note_fts']);
+});
+
+test('重建既有的表、暫存表、註解裡提到的不算新表', () => {
+  const rebuild = 'CREATE TABLE contact_v13 (id TEXT);\nDROP TABLE contact;\nALTER TABLE contact_v13 RENAME TO contact;';
+  assert.deepEqual(newTables({ before: 'CREATE TABLE contact (id TEXT)', after: `CREATE TABLE contact (id TEXT)\n${rebuild}` }), []);
+  assert.deepEqual(newTables({ before: '', after: 'CREATE TEMP TABLE scratch (id TEXT)' }), []);
+  // 舊表改名（手機的 schema 檔會直接寫新名字）不是多一張表。
+  const renamed = { before: 'CREATE TABLE mutation (id TEXT)', after: 'CREATE TABLE legacy_write (id TEXT)\nALTER TABLE mutation RENAME TO legacy_write;' };
+  assert.deepEqual(newTables(renamed), []);
+  assert.deepEqual(newTables({ before: '', after: '// CREATE TABLE later (id TEXT)\n -- create table old_idea\n * CREATE TABLE doc_only' }), []);
+});
+
+test('新表沒寫為什麼現有的表不能用：擋，並點名是哪張', () => {
+  for (const body of [
+    '',
+    '票：#543',
+    '為什麼現有的表不能用：',
+    '## 為什麼現有的表不能用\n\n## 驗證\n跑過了',
+    '## 為什麼現有的表不能用\n<!-- 這裡寫原因 -->\n',
+    '為什麼現有的表不能用\n\n票：#543',
+    '這次沒有交代為什麼現有的表不能用的問題',
+  ]) {
+    const failures = checkNewTables({ tables: ['progress_ask'], body });
+    assert.equal(failures.length, 1, JSON.stringify({ body, failures }));
+    assert.ok(failures[0].includes('progress_ask') && failures[0].includes('為什麼現有的表不能用'), failures[0]);
+  }
+});
+
+test('寫了原因就過；沒有新表不要求', () => {
+  for (const body of [
+    '為什麼現有的表不能用：一筆待辦對多次提問，todo 表放不下。',
+    '**為什麼現有的表不能用？** 一筆待辦對多次提問。',
+    '## 為什麼現有的表不能用\r\n\r\n一筆待辦對多次提問，todo 表放不下。',
+    '- 為什麼現有的表不能用:\n  - 一筆待辦對多次提問。',
+  ]) {
+    assert.deepEqual(checkNewTables({ tables: ['progress_ask'], body }), [], body);
+  }
+  assert.deepEqual(checkNewTables({ tables: [], body: '' }), []);
+});
+
+/** 在暫存 repo 裡照 CI 的方式跑一次腳本。 */
+function runOnRepo(changes, body, existing = `${TODO_TABLE}\n`) {
+  const repo = mkdtempSync(join(tmpdir(), 'check-pr-'));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo, encoding: 'utf8' }).trim();
+  const write = (file, content) => {
+    mkdirSync(dirname(join(repo, file)), { recursive: true });
+    writeFileSync(join(repo, file), content);
+  };
+  try {
+    git('init', '-q');
+    mkdirSync(join(repo, 'scripts'));
+    for (const name of ['check-pr.mjs', 'check-code-budget.mjs']) {
+      copyFileSync(join(dirname(fileURLToPath(import.meta.url)), name), join(repo, 'scripts', name));
+    }
+    write('cloud/src/migrations.ts', existing);
+    git('add', '-A');
+    git('commit', '-qm', 'base');
+    const base = git('rev-parse', 'HEAD');
+    for (const [file, content] of Object.entries(changes)) write(file, content);
+    git('add', '-A');
+    git('commit', '-qm', 'head');
+    return spawnSync(process.execPath, ['scripts/check-pr.mjs'], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: { ...process.env, PR_BODY: body, PR_LABELS: '[]', BASE_SHA: base, HEAD_SHA: git('rev-parse', 'HEAD') },
+    });
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+}
+
+test('CI 跑法：雲端或手機加了資料表沒交代就紅，寫了就綠', () => {
+  const cloud = { 'cloud/src/migrationV99.ts': `export const SQL = \`${ASK_TABLE}\`;\n` };
+  const phone = { 'android/app/src/main/sqldelight/x/Vault.sq': 'CREATE TABLE ask_log (id TEXT);\n' };
+  for (const [changes, table] of [[cloud, 'progress_ask'], [phone, 'ask_log']]) {
+    const red = runOnRepo(changes, '票：#543');
+    assert.equal(red.status, 1, red.stdout);
+    assert.ok(red.stdout.includes(`::error::`) && red.stdout.includes(table), red.stdout);
+    const green = runOnRepo(changes, '票：#543\n為什麼現有的表不能用：欄位放不下。');
+    assert.equal(green.status, 0, green.stdout);
+  }
+  // 測試裡建表、或只改既有表的檔案不算。
+  const untouched = runOnRepo({ 'cloud/test/x.test.ts': ASK_TABLE, 'cloud/src/migrations.ts': `${TODO_TABLE}\n// more\n` }, '');
+  assert.equal(untouched.status, 0, untouched.stdout);
+  // 原本一張表都沒有的 repo 不能因此被擋。
+  const empty = runOnRepo({ 'cloud/src/x.ts': 'export {};\n' }, '', 'export const none = 1;\n');
+  assert.equal(empty.status, 0, empty.stdout);
 });

@@ -5,6 +5,7 @@
 // 只改文件、設定或生成碼的 PR 直接通過。
 // 離線寫入佇列已刪（票 #112）：正式程式再出現入列入口或離線動作清單就擋合併，除非貼 offline-approved。
 // 程式檔行數預算調高也要核准（票 #283）：code-budget.json 任何數字變大都要貼 code-budget-approved。
+// 新增資料表要在說明寫「為什麼現有的表不能用」（票 #543：提問做成兩套就是少了這一步），沒寫就擋合併。
 import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +29,11 @@ const OFFLINE_REFUSAL =
   '離線寫入佇列已刪（票 #112）：正式程式不能再有 INSERT INTO legacy_write 或 `enum class MutationKind`；動作一律連網送出。確定要恢復離線，要在 PR 貼 `offline-approved` 標籤。';
 // 這一條會擋合併，所以檢查自己壞掉時要 fail closed：讀不到 diff 就不知道清單有沒有被動。
 const OFFLINE_UNREADABLE = '讀不到改動清單（git diff）：無法確認離線動作清單有沒有被改，這一條不放行；先讓 check-pr 讀得到 git 事件資料（BASE_SHA／HEAD_SHA）再合併。';
+
+// 雲端與手機正式程式裡建表的地方；測試裡建的表不算。
+const SCHEMA_ROOTS = ['cloud/src', 'android/app/src/main'];
+const TABLE_REASON = '為什麼現有的表不能用';
+const TABLE_REASON_LINE = new RegExp(`^[\\s#>*-]*${TABLE_REASON}[\\s*]*[？?]?[\\s*]*[：:]?[\\s*]*(.*)$`);
 
 const TICKET_LINE = /^[ \t]*票[：:][ \t]*(#\d+\b|無[，,][ \t]*\S.*)$/gm;
 const SKILL_LINE = /^[ \t]*技能[：:][ \t]*(.+)$/gm;
@@ -144,6 +150,77 @@ export function checkOfflineKinds({ files = [], labels = [], sourceBefore = null
   // 有標籤就是 Tom／Andrj 核准了：不再看動到哪裡。
   if (labels.some((label) => String(label).trim() === OFFLINE_LABEL)) return [];
   return offlineKindsTouched({ files, sourceBefore, sourceAtHead, sources }) ? [OFFLINE_REFUSAL] : [];
+}
+
+/** 原始碼裡建了哪些表（註解與 TEMP 表不算）。 */
+function tableNames(source) {
+  const code = String(source).split('\n').filter((line) => !/^\s*(\/\/|--|\*|\/\*)/.test(line)).join('\n');
+  const created = /\bCREATE\s+(?:VIRTUAL\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`[]?([A-Za-z_]\w*)/gi;
+  return new Set([...code.matchAll(created)].map(([, name]) => name.toLowerCase()));
+}
+
+/**
+ * 純函式：改完才出現的資料表。建暫存名稱再改回舊表名的重建不算。
+ * @param {{ before: string, after: string }} schema 改動前後建表與改名的程式內容
+ */
+export function newTables({ before = '', after = '' } = {}) {
+  const old = tableNames(before);
+  const renames = /\bALTER\s+TABLE\s+["`[]?(\w+)["`\]]?\s+RENAME\s+TO\s+["`[]?(\w+)/gi;
+  const known = new Set(old);
+  for (const [, from, to] of String(after).matchAll(renames)) {
+    // 兩邊有一邊本來就在：是重建或改名，不是多一張表。
+    const pair = [from.toLowerCase(), to.toLowerCase()];
+    if (pair.some((name) => old.has(name))) for (const name of pair) known.add(name);
+  }
+  return [...tableNames(after)].filter((name) => !known.has(name)).sort();
+}
+
+/** 「為什麼現有的表不能用」後面（同一行，或下一段）真的有寫字。 */
+function explainsNewTable(body) {
+  const lines = String(body).replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '').split('\n');
+  return lines.some((line, index) => {
+    const match = TABLE_REASON_LINE.exec(line);
+    if (!match) return false;
+    if (match[1].trim() !== '') return true;
+    const next = lines.slice(index + 1).find((candidate) => candidate.trim() !== '');
+    return next !== undefined && !/^\s*(#|(票|技能)[：:])/.test(next);
+  });
+}
+
+/**
+ * 純函式：新增了資料表卻沒交代原因。
+ * @param {{ tables?: string[], body?: string }} input
+ * @returns {string[]} 擋下來的理由；空陣列代表通過
+ */
+export function checkNewTables({ tables = [], body = '' } = {}) {
+  if (tables.length === 0 || explainsNewTable(body)) return [];
+  return [`這次新增資料表（${tables.join('、')}）：PR 說明要寫「${TABLE_REASON}：原因」。`];
+}
+
+/** 某個 commit 裡建表與改名的那幾行（多帶下一行：表名可能換行寫）。 */
+function schemaAt(commit) {
+  const pattern = 'CREATE[[:space:]]+(VIRTUAL[[:space:]]+)?TABLE|RENAME[[:space:]]+TO';
+  try {
+    return execFileSync('git', ['grep', '-h', '-I', '-i', '-A1', '-E', pattern, commit, '--', ...SCHEMA_ROOTS], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      maxBuffer: 8 * 1024 * 1024,
+    });
+  } catch (error) {
+    if (error.status === 1) return ''; // git grep：一行都沒有
+    throw error;
+  }
+}
+
+/** 這張 PR 有沒有漏交代新資料表。會擋合併，所以讀不到就不放行。 */
+function newTableFailures({ files, base, head, body }) {
+  if (!files.map(pathOf).some((path) => SCHEMA_ROOTS.some((root) => path.startsWith(`${root}/`)))) return [];
+  try {
+    const from = execFileSync('git', ['merge-base', base, head], { cwd: ROOT, encoding: 'utf8' }).trim();
+    return checkNewTables({ tables: newTables({ before: schemaAt(from), after: schemaAt(head) }), body });
+  } catch (error) {
+    return [`讀不到資料表定義（git）：無法確認有沒有新增資料表，這一條不放行。${error.message.replace(/\s+/g, ' ').trim()}`];
+  }
 }
 
 /** 讀基准與 HEAD 的 code-budget.json，統一交给純函式判斷有沒有調高預算。 */
@@ -323,12 +400,13 @@ if (isMain) {
   // 行數預算：PR 調高 code-budget.json 任何一個數字都要 code-budget-approved。
   const budgetTouched = !readFailed && files.map(pathOf).includes(BUDGET_FILE);
   const budgetFailures = budgetTouched ? budgetApproval({ base, head, labels }) : [];
-  const blockingFailures = [...offlineFailures, ...budgetFailures];
+  const tableFailures = readFailed ? [] : newTableFailures({ files, base, head, body: process.env.PR_BODY ?? '' });
+  const blockingFailures = [...offlineFailures, ...budgetFailures, ...tableFailures];
   if (blockingFailures.length) {
     for (const failure of blockingFailures) console.log(`::error::${failure}`);
     console.log(readFailed
       ? '這個檢查會擋合併：git 讀得到改動清單之前，check-pr 都算失敗。'
-      : '這個檢查會擋合併：貼上或拿掉 offline-approved／code-budget-approved 標籤、或推新的 commit 都會重跑。');
+      : '這個檢查會擋合併：補上 PR 說明、貼上或拿掉 offline-approved／code-budget-approved 標籤、或推新的 commit 都會重跑。');
     process.exitCode = 1;
   } else if (!readFailed && warnings.length === 0) {
     console.log(`check-pr：改動 ${files.length} 個檔案，票與技能都寫了。`);
