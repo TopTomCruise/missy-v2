@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -41,6 +42,7 @@ import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import java.io.File
 import java.time.Duration
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -263,6 +265,55 @@ class ProgressAskJourneyTest {
         clickTag("progress-ask-opt:$qId:${ProgressAskIntent.PROGRESS_ASK_INTENT_DONE.name}")
         settle { count("剛在別處改過，先顯示最新的") > 0 && count("好，以後不再問這件事") > 0 }
         assertEquals(ProgressAskStatus.PROGRESS_ASK_STATUS_SUPPRESSED, api.asks[qId]?.status)
+    }
+
+    @Test
+    fun 送出中不能重複送出_逾時重試沿用同一編號() {
+        val draft = runBlocking {
+            api.createDraft(
+                recordingId = "rec_e2e_retry",
+                brandId = BRAND_ID,
+                transcript = emptyList(),
+                startedAtMs = 1_766_000_000_000L,
+                timezone = "Asia/Taipei",
+                durationMs = 60_000L,
+                segmentCount = 1,
+                missingRanges = emptyList(),
+                dealId = DEAL_ID,
+            )
+        }
+        val qId = "ask_${draft.draftId}"
+        val doneTag = "progress-ask-opt:$qId:${ProgressAskIntent.PROGRESS_ASK_INTENT_DONE.name}"
+        show()
+        openChat()
+        settle { exists(doneTag) }
+
+        // 1. 擋住第一次回答回應：送出中選項停用，直接再呼叫 controller 也不得發出第二筆請求。
+        val gate = CompletableDeferred<Unit>()
+        api.answerGate = gate
+        clickTag(doneTag)
+        settle { api.answerCalls == 1 && ui().missy?.chat?.busy == true }
+        compose.onNodeWithTag(doneTag).assertIsNotEnabled()
+        compose.runOnUiThread {
+            presenter.value.answerProgressAsk(qId, ProgressAskIntent.PROGRESS_ASK_INTENT_DONE, "送了")
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+        compose.waitForIdle()
+        assertEquals("送出中不得送出第二筆回答請求", 1, api.answerCalls)
+
+        // 2. 模擬逾時失敗 → 按鈕恢復可按，重送沿用完全相同的 clientMutationId 並成功套用。
+        api.failNextAnswerTimeout = true
+        gate.complete(Unit)
+        settle { count("回應逾時") > 0 && ui().missy?.chat?.busy == false }
+        api.answerGate = null
+
+        clickTag(doneTag)
+        settle { exists("progress-ask-result:$qId") && count("提案／報價 → 議價") > 0 }
+        assertEquals(2, api.answerCalls)
+        assertEquals(2, api.answerMutationIds.size)
+        assertTrue(api.answerMutationIds[0].isNotBlank())
+        assertEquals("逾時重試必須沿用同一個 clientMutationId", api.answerMutationIds[0], api.answerMutationIds[1])
+        assertEquals(DealStage.DEAL_STAGE_NEGOTIATION, api.dealStages[DEAL_ID])
     }
 
     private fun show() {

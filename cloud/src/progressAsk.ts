@@ -4,6 +4,7 @@ import { create, toJson } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { parseJson, parseMessage } from "./body";
 import { scrubReceiptQuotesForDrafts } from "./receiptQuotes";
+import { receiptEntityId } from "./receiptEntity";
 
 import catalog from "../../contract/deal-progress-catalog.json";
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
@@ -108,6 +109,9 @@ const rowToProgressAsk = (sql: SqlExecutor, row: unknown, nowIso: string): Progr
   const dealRow = sql.exec("SELECT short_name, stage FROM deal WHERE deal_id = ?", dealId).toArray()[0];
   const dealStage = dealRow === undefined ? 0 : num(dealRow, "stage");
   const brandRow = sql.exec("SELECT display_name FROM brand WHERE brand_id = ?", brandId).toArray()[0];
+  const rawSummary = maybeText(row, "result_summary") ?? "";
+  const wonAlready = num(row, "needs_won_confirm") === 1 && dealStage === DealStage.WON;
+  const resultSummary = wonAlready ? (rawSummary.replace("要標成成交嗎？", "").trim() || "已記下完成，已標成成交。") : rawSummary;
   const quote = quoteAlive(maybeText(row, "source_quote") ?? "", maybeText(row, "source_expires_at"), nowIso);
   const occurredAt = maybeText(row, "source_occurred_at");
   const askedAt = maybeText(row, "asked_at") ?? nowIso;
@@ -154,7 +158,7 @@ const rowToProgressAsk = (sql: SqlExecutor, row: unknown, nowIso: string): Progr
     brandName: brandRow === undefined ? "" : (maybeText(brandRow, "display_name") ?? ""),
     suggestedTodoText: maybeText(row, "suggested_todo_text") ?? "",
     suggestedTodoDue: maybeText(row, "suggested_todo_due") ?? "",
-    resultSummary: maybeText(row, "result_summary") ?? "",
+    resultSummary,
   });
 };
 
@@ -571,18 +575,26 @@ export function undoProgressAsk(
       );
     }
     sql.exec("DELETE FROM progress_ask_undo WHERE question_id = ?", questionIdRaw);
+    const draftId = maybeText(row, "draft_id") ?? "";
+    const draftRow = draftId === "" ? undefined : sql.exec("SELECT deal_id FROM draft WHERE draft_id = ?", draftId).toArray()[0];
+    const draftMovedAway = draftId !== "" && (draftRow === undefined || maybeText(draftRow, "deal_id") !== dealId);
     const nextRevision = currentRevision + 1;
-    const summary = stageReverted
-      ? `已復原，可以重新回答。階段回到「${STAGE_LABELS[previousStage] ?? ""}」，剛剛記下的也移除了。`
-      : "已復原，可以重新回答。";
+    const nextStatus = draftMovedAway ? ProgressAskStatus.UNDONE : (num(undoRow, "previous_status") as ProgressAskStatus);
+    const summary = draftMovedAway
+      ? (stageReverted
+          ? `已復原。階段回到「${STAGE_LABELS[previousStage] ?? ""}」。這場會議已改歸別的商機，不會再重新提問。`
+          : "已復原。這場會議已改歸別的商機，不會再重新提問。")
+      : (stageReverted
+          ? `已復原，可以重新回答。階段回到「${STAGE_LABELS[previousStage] ?? ""}」，剛剛記下的也移除了。`
+          : "已復原，可以重新回答。");
     sql.exec(
       `UPDATE progress_ask
           SET status = ?, answer_intent = ?, answer_text = '', todo_id = '',
               needs_won_confirm = 0, applied_stage = 0, answered_at = NULL,
               result_summary = ?, revision = ?
         WHERE question_id = ?`,
-      num(undoRow, "previous_status"),
-      num(undoRow, "previous_answer_intent"),
+      nextStatus,
+      draftMovedAway ? ProgressAskIntent.UNSPECIFIED : num(undoRow, "previous_answer_intent"),
       summary,
       nextRevision,
       questionIdRaw,
@@ -622,11 +634,27 @@ export function retireDraftProgressAsksForMove(sql: SqlExecutor, draftId: string
   );
 }
 
-/** 查同一個 clientMutationId 的既有回執，避免重送時重複呼叫模型。 */
-export function lookupProgressAskReceipt(sql: SqlExecutor, clientMutationId: string): string | null {
+/** 查同一個 clientMutationId 的既有回執並核對操作與實體（對齊 replayReceipt），避免錯配回執或重送重複呼叫模型。 */
+export function lookupProgressAskReceipt(
+  sql: SqlExecutor,
+  operation: ProgressAskOperation | "draft_assign",
+  entityId: string,
+  clientMutationId: string,
+): string | null {
   if (clientMutationId === "") return null;
-  const row = sql.exec("SELECT receipt_json FROM receipt WHERE client_mutation_id = ?", clientMutationId).toArray()[0];
-  return row === undefined ? null : maybeText(row, "receipt_json");
+  const row = sql
+    .exec("SELECT operation, receipt_json FROM receipt WHERE client_mutation_id = ?", clientMutationId)
+    .toArray()[0];
+  if (row === undefined) return null;
+  const receiptJson = maybeText(row, "receipt_json") ?? "";
+  const bound = maybeText(row, "operation");
+  if (bound === null || bound !== operation) {
+    throw ApiError.conflict("這個 client_mutation_id 已用於其他操作，請換一個新的");
+  }
+  if (entityId !== "" && receiptEntityId(receiptJson) !== entityId) {
+    throw ApiError.conflict("這個 client_mutation_id 已用於其他實體，請換一個新的");
+  }
+  return receiptJson;
 }
 
 /** 這場草稿在這個商機是否已經建過提問（避免重複評估耗額度）。 */

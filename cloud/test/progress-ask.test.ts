@@ -735,4 +735,54 @@ describe("progress_ask (ticket #543)", () => {
     });
     expect(events).toEqual(["spend", "spend", "judge", "settle:150"]);
   });
+
+  it("old answer cannot mutate the replacement deal", async () => {
+    const r = await reviewSetup();
+    expect((await r.assign("deal_b", 2n)).body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    const reply = await r.answer();
+    const deal = await call<{ deal: { stage: string } }>(r.app, "GET", "/v1/deals/deal_b", { token: r.token });
+    expect(deal.body.deal.stage).toBe("DEAL_STAGE_PROPOSAL");
+    expect(reply.body).not.toMatchObject({ receipt: { status: "RECEIPT_STATUS_APPLIED" } });
+  });
+
+  it("confirmed deal result no longer asks to mark won", async () => {
+    const r = await reviewSetup(DealStage.WON);
+    expect((await r.answer()).status).toBe(200);
+    const changed = await call<{ deal: { stage: string } }>(r.app, "POST", "/v1/deals/deal_a/stage", {
+      token: r.token,
+      json: { mutation: { workspaceId: r.ws, entityId: "deal_a", clientMutationId: "confirm_win", baseRevision: "1" }, stage: "DEAL_STAGE_WON" },
+    });
+    expect(changed.body.deal.stage).toBe("DEAL_STAGE_WON");
+    const [q] = await r.list();
+    expect(q?.needsWonConfirm ?? false).toBe(false);
+    expect(JSON.stringify(q)).not.toContain("要標成成交嗎");
+  });
+
+  it("assignment receipt cannot acknowledge an answer", async () => {
+    const r = await reviewSetup();
+    const [q] = await r.list();
+    const res = await call(r.app, "POST", "/v1/progress-asks/" + q!.questionId + "/answer", {
+      token: r.token,
+      json: {
+        mutation: { workspaceId: r.ws, clientMutationId: "assign_1", entityId: q!.questionId, baseRevision: "1" },
+        chosenIntent: "PROGRESS_ASK_INTENT_DONE",
+      },
+    });
+    expect(res.status).toBe(409);
+  });
+
+  it("undo after moving draft cannot resurrect an unanswerable old question", async () => {
+    const r = await reviewSetup();
+    const [q] = await r.list();
+    expect((await r.answer()).status).toBe(200);
+    expect((await r.assign("deal_b", 2n)).body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    await call(r.app, "POST", "/v1/progress-asks/" + q!.questionId + "/undo", {
+      token: r.token,
+      json: { mutation: { workspaceId: r.ws, clientMutationId: "undo_old", entityId: q!.questionId, baseRevision: "2" } },
+    });
+    expect(await r.list()).not.toContainEqual(expect.objectContaining({
+      dealId: "deal_a",
+      status: "PROGRESS_ASK_STATUS_ASKED",
+    }));
+  });
 });

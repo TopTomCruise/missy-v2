@@ -20,8 +20,10 @@ import com.toptomcruise.missy.v2.UndoProgressAskRequest
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ProtoJson
+import java.io.IOException
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import kotlinx.coroutines.CompletableDeferred
 
 /**
  * 票 #543 端到端測試用的雲端替身：
@@ -41,6 +43,9 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
     var listCalls = 0
     var answerCalls = 0
     var undoCalls = 0
+    var answerGate: CompletableDeferred<Unit>? = null
+    var failNextAnswerTimeout = false
+    val answerMutationIds = mutableListOf<String>()
     var onAutoEvaluate: (Draft) -> ProgressAsk? = { draft -> defaultAskFor(draft) }
 
     override suspend fun createDraft(
@@ -122,6 +127,12 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
         return if (action == "answer") {
             answerCalls++
             val req = AnswerProgressAskRequest.newBuilder().also { ProtoJson.parseInto(bodyJson.orEmpty(), it) }.build()
+            answerMutationIds += req.mutation.clientMutationId
+            answerGate?.await()
+            if (failNextAnswerTimeout) {
+                failNextAnswerTimeout = false
+                throw ApiException.timeout(IOException("回應逾時"))
+            }
             handleAnswer(questionId, req)
         } else {
             undoCalls++

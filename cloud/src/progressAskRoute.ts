@@ -37,7 +37,7 @@ export interface ProgressAskDoHandle {
   undoProgressAsk(ctx: WorkspaceCtx, questionId: string, raw: CheckedBody<typeof UndoProgressAskRequestSchema>): Promise<string>;
   progressAskEvalContext(ctx: WorkspaceCtx, draftId: string): Promise<ProgressAskEvalContext | null>;
   saveProgressAsk(ctx: WorkspaceCtx, input: SaveProgressAskInput): Promise<string>;
-  progressAskReceipt(ctx: WorkspaceCtx, clientMutationId: string): Promise<string | null>;
+  progressAskReceipt(ctx: WorkspaceCtx, operation: "progress_ask_answer" | "draft_assign", entityId: string, clientMutationId: string): Promise<string | null>;
   hasProgressAskForDraft(ctx: WorkspaceCtx, draftId: string, dealId: string): Promise<boolean>;
 }
 
@@ -108,7 +108,7 @@ export async function handleAnswerProgressAsk(c: AnyCtx, deps: ProgressAskRouteD
   };
   const mutId = typeof parsed.mutation?.clientMutationId === "string" ? parsed.mutation.clientMutationId : "";
   if (mutId !== "") {
-    const replayed = await deps.durableObject(c).progressAskReceipt(ctx, mutId);
+    const replayed = await deps.durableObject(c).progressAskReceipt(ctx, "progress_ask_answer", questionId, mutId);
     if (replayed !== null) return deps.jsonResponse(parseJson(replayed), 200);
   }
   const chosen = parsed.chosenIntent;
@@ -258,7 +258,7 @@ function toSaveProgressAskInput(
   askedAt: string,
 ): SaveProgressAskInput {
   return {
-    questionId: `ask_${draftId}`,
+    questionId: `ask_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`,
     dealId: evalCtx.dealId,
     brandId: evalCtx.brandId,
     draftId,
@@ -334,7 +334,7 @@ export async function runAssignAndAutoEvaluate(
   const ctx = deps.workspace(c as AnyCtx);
   const parsed = parseObject(raw as string) as { mutation?: { clientMutationId?: string } };
   const mutId = typeof parsed.mutation?.clientMutationId === "string" ? parsed.mutation.clientMutationId : "";
-  const isNew = mutId === "" || (await deps.durableObject(c as AnyCtx).progressAskReceipt(ctx, mutId)) === null;
+  const isNew = mutId === "" || (await deps.durableObject(c as AnyCtx).progressAskReceipt(ctx, "draft_assign", draftId, mutId)) === null;
   const result = await assign();
   if (isNew) {
     const body = parseJson(result) as { receipt?: { status?: string } };
