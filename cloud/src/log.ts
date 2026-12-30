@@ -253,6 +253,7 @@ export type ModelCallPurpose =
   | "profile_audio"
   | "call_judgement"
   | "event_judgement"
+  | "web_read"
   | "progress_ask_judge"
   | "progress_ask_interpret";
 

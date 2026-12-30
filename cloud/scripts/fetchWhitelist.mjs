@@ -11,6 +11,8 @@ export const FETCH_ALLOWED = new Set([
   "src/providers/openkodo.ts",
   "src/providers/fcm.ts",
   "src/google.ts",
+  // 票 #530：抓使用者給的公開網頁與公開 DNS；位址、轉址、大小與時間限制在同一個檔。
+  "src/providers/webPage.ts",
 ]);
 
 const DIRECT_FETCH = /\bfetch(?:Impl)?\s*\(/;
@@ -18,6 +20,6 @@ const DIRECT_FETCH = /\bfetch(?:Impl)?\s*\(/;
 export function fetchWhitelistProblems(rel, source) {
   if (!DIRECT_FETCH.test(source) || FETCH_ALLOWED.has(rel)) return [];
   return [
-    `${rel}: 出現對外 fetch；外呼只能走 ZDR 白名單 client（providers/http.ts、stt.ts、soniox-cleanup.ts、openkodo.ts、fcm.ts、google.ts）`,
+    `${rel}: 出現對外 fetch；外呼只能走 ZDR 白名單 client（providers/http.ts、stt.ts、soniox-cleanup.ts、openkodo.ts、fcm.ts、google.ts、webPage.ts）`,
   ];
 }

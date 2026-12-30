@@ -1,3 +1,4 @@
+import { readingOf, WEB_READ_SYSTEM, webReadUser } from "../webReading";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { buildDealUpdateUserMessage, dealUpdateSystemPrompt, materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import { BRIEF_SYSTEM, buildBriefUserMessage, readBriefPicks } from "../briefPlan";
@@ -28,7 +29,7 @@ import { mintTraceId, type TraceId, type WorkspaceId } from "../ids";
 import { logModelCall, type ModelCallEndReason, type ModelCallFinishReason, type ModelCallPurpose } from "../log";
 import { finishReasonOf, usageDetailsOf } from "../providerUsage";
 import { extractWrappedJsonObject } from "./jsonExtract";
-import type { ChatStep, ChatStepMessage, ChatToolCall, DraftCallFailure, DraftRun, BriefClient,
+import type { ChatStep, ChatStepMessage, ChatToolCall, DraftCallFailure, DraftRun, BriefClient, WebReaderClient,
   MailJudgeClient, MeetingPrepClient, LlmClient, LlmFailure, LlmResult } from "./llm";
 import { llmApiKeyName, llmProviderOf, type ZdrEndpoint } from "./zdr";
 
@@ -81,7 +82,7 @@ const TODO_REPLY_SYSTEM = `你是 Missy 的待辦期限解析器。使用者訊�
  * 每次嘗試在使用者訊息最後一行放一次性核對碼，抄不回來的回應一律不收。
  * 這一句固定不變，指示快取才留得住。
  */
-const ACK_INSTRUCTION = `另外，輸出的 JSON 物件要多一個欄位 "ack"：照抄使用者訊息最後一行的核對碼。`;
+const ACK_INSTRUCTION = `另外，輸出的 JSON 物件要多一個欄位 "ack"：照抄使用者訊息最後一行的核對碼，只填代碼本身，不要連「核對碼：」一起抄。`;
 
 /** 工具呼叫沒有整份 JSON 可放 `ack`：每個工具的參數多一欄（票 #419）。 */
 const TOOL_ACK_INSTRUCTION = `另外，每次呼叫工具，引數都要多一個欄位 "ack"：照抄使用者訊息最後一行的核對碼。`;
@@ -249,8 +250,8 @@ async function commandCodeSessionId(workspaceId: WorkspaceId | null, traceId: Tr
   return `missy-${hex}`;
 }
 
-export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: OpenkodoOptions): LlmClient & BriefClient & MailJudgeClient {
-  if (endpoint.kind !== "llm") throw new Error("LLM client 只能用 kind=llm 的 ZDR endpoint 建構");
+export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: OpenkodoOptions): LlmClient & BriefClient & MailJudgeClient & WebReaderClient {
+  if (endpoint.kind !== "llm" && endpoint.kind !== "web_reader") throw new Error("LLM client 只能用 kind=llm 或 web_reader 的 ZDR endpoint 建構");
   const provider = llmProviderOf(endpoint);
   const keyName = llmApiKeyName(provider);
   if (options.apiKey.length === 0) throw new Error(`${provider} client 缺少 ${keyName}`);
@@ -646,6 +647,10 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
   ): Promise<LlmResult<T>> => (await complete(jsonCall(system, user, accept), meta)).result;
 
   return {
+    async readWeb(request) {
+      const meta = { purpose: "web_read" as const, workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() };
+      return (await complete(jsonCall(WEB_READ_SYSTEM, webReadUser(request), readingOf), meta, 1, Math.min(request.deadlineAt, Date.now() + totalTimeoutMs))).result;
+    },
     async chat(request) {
       const tools = request.tools.map((tool) => ({
         type: "function",

@@ -79,7 +79,7 @@ function extractNumbersAndCodes(words: string): { numbers: Set<string>; codes: S
 }
 
 /** 檢查 value 中的每一個完整數字與完整產品代碼都出現在 allowedText 的完整集合裡。 */
-function tokensGrounded(value: string, allowedText: string): boolean {
+export function tokensGrounded(value: string, allowedText: string): boolean {
   const wanted = extractNumbersAndCodes(value);
   const allowed = extractNumbersAndCodes(allowedText);
   for (const num of wanted.numbers) if (!allowed.numbers.has(num)) return false;
@@ -97,7 +97,7 @@ const cjkBigrams = (text: string): string[] => {
 };
 
 /** 挑最符合該則內容的使用者訊息當來源原文，避免「先貼資料、下一句說幫我記下來」存錯原文。 */
-function bestExcerptTurn(content: string, turns: readonly { readonly role: "user" | "missy"; readonly text: string }[]): string {
+export function bestExcerptTurn(content: string, turns: readonly { readonly role: "user" | "missy"; readonly text: string }[]): string {
   const userTurns = turns.filter((turn) => turn.role === "user" && turn.text.trim() !== "");
   if (userTurns.length === 0) return "";
   if (userTurns.length === 1) return userTurns[0]!.text;
@@ -125,7 +125,11 @@ function bestExcerptTurn(content: string, turns: readonly { readonly role: "user
  * 規則一（#463）：只擋憑空多出來的完整數字與產品代碼，加上原本的七成字元；不因這輪查過資料就改成逐字或雙字詞全對。
  */
 export function groundedInUserTurns(value: string, context: Grounding, _seen?: { readonly queried: boolean }): boolean {
-  const sourceText = userPool(context.turns);
+  return groundedIn(value, userPool(context.turns));
+}
+
+/** 同一把尺量「出自他打的字」與「出自讀到的網頁」（票 #530）；要拿什麼當來源由呼叫端決定，兩邊不混。 */
+export function groundedIn(value: string, sourceText: string): boolean {
   const pool = bare(toTaiwanTraditional(sourceText));
   const wanted = bare(toTaiwanTraditional(value));
   if (wanted.length === 0) return false;

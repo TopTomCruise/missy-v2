@@ -99,5 +99,5 @@ export function scriptedModel(...turns: Turn[]) {
     retryDelayMs: 1,
     attempts: 1,
   });
-  return { app: makeApp({ providers: { ...createFakeProviders(), llm } }), requests: upstream.requests, seen };
+  return { app: makeApp({ providers: { ...createFakeProviders(), llm } }), llm, requests: upstream.requests, seen };
 }

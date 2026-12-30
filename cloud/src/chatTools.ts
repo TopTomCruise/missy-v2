@@ -157,6 +157,15 @@ export const FINISH_TOOL: ChatToolSpec = {
         items: text,
         description: "回答公司或產品問題時引用的 company_info 代號（c1、c2…），最多 2 則；查不到或不是產品問題就空陣列",
       },
+      web: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "使用者自己打過的那個網址，照抄" },
+          use: { type: "string", description: "save（他明說要記成公司資料）或 answer（問這個網頁、要重點）" },
+        },
+        required: ["url", "use"],
+        description: "要讀他貼的網頁時才給；網頁由程式讀，你看不到內容。不用讀就不要放",
+      },
       companyNotFound: {
         type: "boolean",
         description: "查過 search_company_info 後，公司資料裡確實沒有這題答案時設為 true；有查到答案（即使答案內容含「沒有」，如「沒有附安裝」）設為 false 並附 companySources",

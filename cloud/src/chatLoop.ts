@@ -10,6 +10,7 @@ import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_p
 import { followedBy } from "./chatClaims";
 import { companyCitationFooter, companyInfoObjection, onlyCompanyInfo, pickCompanyCitations } from "./chatCompanyInfo";
 import type { CompanyInfoRecord } from "./companyInfo";
+import { answerFromWeb, webAskOf, type ChatWeb } from "./chatWeb";
 import { askObjection, isQuestion, MAX_CHAT_OPTIONS, offered, rawOptions, YES_NO_LABELS, type ChatAsk, type RawOption } from "./chatOptions";
 import { MAX_CHAT_POINTS, MAX_PROGRESS_POINTS, rawPoints, sourceLabel, sourcedPoints, type ChatAnswerPoint } from "./chatPoints";
 import { chatSystemPrompt } from "./chatPrompt";
@@ -61,6 +62,8 @@ export interface ChatLoopOptions {
   readonly traceId?: TraceId;
   readonly context: ChatContext;
   readonly lookups: ChatLookups;
+  /** 票 #530：抓網頁與讀網頁模型；沒給就回「現在讀不了」。 */
+  readonly web?: ChatWeb | undefined;
   /** 開始查某一樣時叫一次。 */
   readonly onProgress?: (label: string) => void;
   /** 評測診斷用：沒有回答時回報固定原因，不含內容。 */
@@ -362,6 +365,31 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
   }
   const { ask, program = "", after = "", ...plan } = materialized;
+  const webAsk = webAskOf(final);
+  if (webAsk !== null) {
+    const read = await answerFromWeb({ ask: webAsk, context, web: options.web, workspaceId, traceId, deadlineAt, onProgress: options.onProgress });
+    if (read.usage !== undefined) {
+      reported = true;
+      spent.promptTokens += read.usage.promptTokens;
+      spent.completionTokens += read.usage.completionTokens;
+      spent.totalTokens += read.usage.totalTokens;
+    }
+    // 同一句還叫它做別的：那幾件照做，讀網頁的結果接在後面（寫入成功與失敗兩種畫面都看得到）。
+    const others = Array.isArray(final["actions"]) && final["actions"].length > 0;
+    const joined = (line: string): string => [others ? line : "", read.said].filter((part) => part !== "").join("\n");
+    const value = {
+      ...plan,
+      reply: joined(plan.reply),
+      doneReply: others ? joined(plan.doneReply) : read.said,
+      notes: others || read.action !== undefined ? joined(plan.notes) : "",
+      actions: read.action === undefined ? plan.actions : [...plan.actions, read.action],
+      ...picks,
+      options: [],
+      points: [],
+      companyCitations: [],
+    };
+    return { ok: true, value, ...usage() };
+  }
   const readable = (words: string): string => words.replaceAll(MASKED_PHONE, "電話");
   const wanted = rawPoints(final["points"]);
   const maxPoints = final["progress"] === true ? MAX_PROGRESS_POINTS : MAX_CHAT_POINTS;
