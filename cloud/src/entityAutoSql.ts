@@ -19,11 +19,13 @@ import {
 } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { BrandFactState } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { ContactState } from "../../contract/gen/ts/missy/v2/contact_pb.js";
+import { ExpectedCloseOrigin } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import { UNNAMED_BRAND_DISPLAY_NAME } from "./brands";
-import { projectProgress } from "./dealAutoFacts";
+import { humanActedOnProgress, humanActedOnStage } from "./dealAutoFacts";
+import { loadStored } from "./dealCloseView";
 import { PROGRESS_DECISION_CONFIRM, PROGRESS_DECISION_KEEP, loadProgressItems } from "./dealProgressCandidates";
-import { draftStageActionState } from "./dealStageAuto";
+import { stageFactsOfDeal } from "./dealStageAuto";
 import {
   planAutoEntityCreation,
   projectEntityAuto,
@@ -512,8 +514,11 @@ export interface EntityAutoUndoOutcome {
 
 const NO_REVERT = { reverted: false, revertedToBrandId: "", revertedFromDealId: "" } as const;
 
-/** 判斷這份草稿在 `dealId` 上是否還有已確認／已保留／仍生效的階段、推進或成交日。 */
-function hasKeptDraftDealFields(sql: SqlExecutor, draftId: string, dealId: string | null): boolean {
+/**
+ * 票 #577：這一場的階段、推進或成交日有沒有被人確認過、改過。
+ * Missy 自己填的、沒變的、被後一場取代的都不算；那些不能擋住解除歸屬。
+ */
+function hasHumanKeptDealFields(sql: SqlExecutor, draftId: string, dealId: string | null): boolean {
   if (
     anyCheck([
       () =>
@@ -525,29 +530,19 @@ function hasKeptDraftDealFields(sql: SqlExecutor, draftId: string, dealId: strin
           PROGRESS_DECISION_KEEP,
         ),
       () =>
-        hasAny(
-          sql,
-          "SELECT 1 FROM draft_close_estimate WHERE draft_id = ? AND auto_state IN (?, ?) LIMIT 1",
-          draftId,
-          DraftAutoState.APPLIED,
-          DraftAutoState.KEPT,
-        ),
+        hasAny(sql, "SELECT 1 FROM draft_close_estimate WHERE draft_id = ? AND auto_state = ? LIMIT 1", draftId, DraftAutoState.KEPT),
     ])
   ) {
     return true;
   }
   if (dealId === null) return false;
-  const stageState = draftStageActionState(sql, draftId, dealId)?.state;
-  if (stageState === DraftAutoState.APPLIED || stageState === DraftAutoState.KEPT || stageState === DraftAutoState.SUPERSEDED) {
-    return true;
-  }
-  for (const data of loadProgressItems(sql, dealId).values()) {
-    const meeting = projectProgress(data.facts).meetings.find((item) => item.draftId === draftId);
-    if (meeting && (meeting.autoState === "applied" || meeting.autoState === "kept" || meeting.autoState === "superseded")) {
-      return true;
-    }
-  }
-  return false;
+  if (humanActedOnStage(stageFactsOfDeal(sql, dealId), draftId)) return true;
+  if ([...loadProgressItems(sql, dealId).values()].some((data) => humanActedOnProgress(data.facts, draftId))) return true;
+  // 成交日：按過「改用」或「就用這天」，依據會掛著這一場；之後再改一次時它在上一版。
+  const stored = loadStored(sql, dealId);
+  return [stored, stored.previous].some(
+    (value) => value?.origin === ExpectedCloseOrigin.HUMAN && value.basis?.draftId === draftId,
+  );
 }
 
 /**
@@ -593,7 +588,7 @@ function revertModelAssignedExistingBrand(
     draftId,
     BrandFactState.CONFIRMED,
   );
-  if (hasKeptTodo || hasKeptFact || hasKeptDraftDealFields(sql, draftId, oldDealId)) return NO_REVERT;
+  if (hasKeptTodo || hasKeptFact || hasHumanKeptDealFields(sql, draftId, oldDealId)) return NO_REVERT;
 
   sql.exec(
     `INSERT OR IGNORE INTO brand (brand_id, display_name, revision, created_at, updated_at, listed)
@@ -726,9 +721,11 @@ export function applyEntityAutoUndo(
     sql.exec("UPDATE draft_auto_brand SET undone_at = ? WHERE draft_id = ? AND undone_at IS NULL", nowIso, draftId);
   }
 
-  const dealKept = deal !== null && deal.currentExists && !decision.deleteDeal;
+  // 新建的商機因為別場也在用而留下時，這一場照樣解除歸屬；改過名才算使用者認了它。
+  const renamedDealKept =
+    deal !== null && deal.currentExists && !decision.deleteDeal && deal.currentRevision !== deal.initialRevision;
   const revertedExistingBrand =
-    brand === null && !dealKept
+    brand === null && !renamedDealKept
       ? revertModelAssignedExistingBrand(sql, draftId, nowIso, keptDealContent)
       : NO_REVERT;
 

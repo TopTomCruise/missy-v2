@@ -22,9 +22,9 @@ import type { Deal } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import type { DealProgress } from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
 import type { ExpectedClose } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import type { DraftAutoAction } from "../../contract/gen/ts/missy/v2/auto_action_pb.js";
-import { undoDraftProgressAuto } from "./dealProgress";
-import { undoDraftCloseAuto } from "./dealExpectedClose";
-import { undoDraftStageAuto } from "./dealStageAuto";
+import { moveDraftProgress, undoDraftProgressAuto } from "./dealProgress";
+import { moveDraftEstimate, undoDraftCloseAuto } from "./dealExpectedClose";
+import { moveDraftStage, undoDraftStageAuto } from "./dealStageAuto";
 import { NEW_DEAL_REF } from "./entityAutoFacts";
 import { applyEntityAutoUndo, hasActiveAutoEntity } from "./entityAutoSql";
 import { dismissedTodosByDeal } from "./dismissedTodos";
@@ -413,6 +413,13 @@ export function undoDraftAutoActions(
     scope === DraftAutoUndoScope.ALL || scope === DraftAutoUndoScope.ASSIGNMENT
       ? applyEntityAutoUndo(sql, draftId, new Date().toISOString(), field.kept > 0)
       : { changed: false, keptCount: 0, ...NO_UNDO_IDS };
+  // 解除歸屬的那一場不再算進原商機：照剩下的會議與手改重算，歷程不留它那一筆。
+  const detachedFrom = entityUndo.revertedFromDealId;
+  if (detachedFrom !== "") {
+    moveDraftEstimate(sql, draftId, detachedFrom, null);
+    moveDraftProgress(sql, draftId, detachedFrom, null);
+    moveDraftStage(sql, draftId, detachedFrom, null);
+  }
   return {
     applied: true,
     changed: plan.changed || field.changed || entityUndo.changed,

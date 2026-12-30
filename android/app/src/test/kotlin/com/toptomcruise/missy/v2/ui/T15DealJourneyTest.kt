@@ -330,6 +330,69 @@ class T15DealJourneyTest {
         assertEquals("我改過的待辦", kept.text)
     }
 
+    /** 票 #577：Missy 聽音歸到既有品牌（模型填的），手機要能按復原解除。 */
+    private fun Draft.filledByMissy(): Draft = toBuilder()
+        .setBrandAssignmentStatus(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED)
+        .setBrandAssignmentSource(com.toptomcruise.missy.v2.DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_MODEL)
+        .setAutoActionsEnabled(true)
+        .build()
+
+    @Test
+    fun 只歸了既有品牌沒有商機和待辦_草稿頁有復原入口_按了就解除() {
+        seedTwoDeals()
+        seedDraft(draftLabel("draft_a", "", "", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED).filledByMissy())
+        show()
+        openDraft("draft_a")
+
+        waitForTag("draft-auto-summary")
+        assertTrue(normalizedTexts("draft-auto-summary").contains("Missy 直接歸到這裡"))
+        assertTrue(normalizedTexts("draft-auto-summary").contains("晴禾選品"))
+        clickTag("draft-auto-expand")
+        clickTag("draft-auto-undo-all")
+
+        awaitPresenter {
+            vault.draft("draft_a").brandAssignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED
+        }
+        waitForText("已全部復原")
+        assertEquals(listOf(DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ALL), api.undoAutoCalls.map { it.scope })
+        assertTrue(compose.onAllNodes(tagMatcher("draft-auto-summary")).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun 開過商機頁再全部復原_快取裡那一場的待辦不留在商機頁() {
+        seedTwoDeals()
+        val todoText = "寄會員集點報價"
+        seedDraft(
+            autoAssignedDraft().filledByMissy().toBuilder()
+                .clearTodos()
+                .addTodos(
+                    dealTodo("todo_detach", "draft_a", todoText).toBuilder()
+                        .setDealId(dealA).setDealShortName("五店擴點")
+                        .setState(TodoState.TODO_STATE_ADDED)
+                        .setAutoState(com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_APPLIED),
+                )
+                .build(),
+        )
+        openDealPage(dealA)
+        waitForText(todoText)
+        awaitPresenter { vault.dealSnapshot(dealA)?.todosList.orEmpty().any { it.todoId == "todo_detach" } }
+
+        openDraft("draft_a")
+        waitForTag("draft-auto-todos")
+        clickTag("draft-auto-expand")
+        clickTag("draft-auto-undo-all")
+        awaitPresenter { vault.draft("draft_a").dealId.isEmpty() }
+
+        // 斷網再開商機頁：只剩手機上的快取可看。
+        api.offline = true
+        network.setOnline(false)
+        presenter.openBrand(brandId)
+        clickTag("deal-open-card:$dealA")
+        waitForTag("stage-ladder")
+        waitForText("整理 POS 欄位對照表")
+        assertTrue(compose.onAllNodes(hasText(todoText)).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test
     fun 自動歸案_離線不能復原_改選後待辦跟著走且不覆蓋改過的內容() {
         seedTwoDeals()

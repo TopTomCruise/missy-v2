@@ -498,4 +498,218 @@ describe("票 #577 第 2、3 點：同音錯字唯一既有品牌直接歸，兩
     expect(secondUndo.body.draft.brandId).toBe(BRAND_QINGHE);
     expect(secondUndo.body.draft.dealId).toBe(deal.dealId);
   });
+
+  it.each(["階段沒變", "後一場更新階段", "後一場更新推進"])("%s，復原仍要解除誤歸", async (mode) => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const deal = await createDeal(makeApp(), token, workspace, "cm_r2_deal", "門市POS導入");
+    await seedExistingBrand(workspace);
+    const makeSession = (later: boolean) => {
+      const date = later ? "2030-02-15" : "2030-01-15";
+      const stage = mode === "階段沒變" ? DealStage.PROSPECT : later ? DealStage.NEGOTIATION : DealStage.PROPOSAL;
+      const excerpt = mode === "後一場更新推進" ? date + " 簽約" :
+        mode === "階段沒變" ? "還在初步接洽" : later ? "進入議價階段" : "進入提案階段";
+      const sourceRef = { startMs: 0, endMs: 1000, excerpt };
+      const app = appWithPlan({
+        brandId: BRAND_QINGHE, dealId: deal.dealId, todos: [],
+        ...(mode === "後一場更新推進"
+          ? { progress: [{ itemId: "signing_date", valueJson: JSON.stringify({ date }), sourceRef }] }
+          : { stage: { stage, sourceRef } }),
+      });
+      return { app, excerpt };
+    };
+    const first = makeSession(false);
+    const draft = await createHomophoneDraft(first.app, token, "rec_first", "青禾選品" + first.excerpt);
+    expect(draft.dealId).toBe(deal.dealId);
+    const remaining: string[] = [];
+    if (mode !== "階段沒變") {
+      const second = makeSession(true);
+      const next = await call<DraftJson>(second.app, "POST", "/v1/recordings/rec_second/draft", {
+        token, json: draftRequestJson("晴禾選品" + second.excerpt, undefined, { startedAt: "2026-12-12T06:00:00.000Z" }),
+      });
+      expect(next.body.dealId).toBe(deal.dealId);
+      remaining.push(next.body.draftId);
+    }
+    const undo = await undoAuto(first.app, token, workspace, draft.draftId, draft.revision, "cm_r2_all");
+    expect(undo.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    const view = await call<DealSnapshotJson>(first.app, "GET", `/v1/deals/${deal.dealId}`, { token });
+    if (mode === "後一場更新推進") expect(view.body.progress?.entries?.[0]?.value?.date).toBe("2030-02-15");
+    else expect(view.body.deal.stage).toBe(mode === "階段沒變" ? "DEAL_STAGE_PROSPECT" : "DEAL_STAGE_NEGOTIATION");
+    expect.soft(view.body.draftIds ?? []).toEqual(remaining);
+    expect.soft(undo.body.draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
+    expect.soft(undo.body.draft.dealId ?? "").toBe("");
+  });
+
+  /** 同一個工作區裡的兩場會議：都歸到晴禾選品，後一場晚一個月。 */
+  async function twoMeetings(first: Partial<DraftPlan>, second: (firstDraft: DraftJson) => Partial<DraftPlan>) {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    await seedExistingBrand(workspace);
+    const firstApp = appWithPlan({ brandId: BRAND_QINGHE, todos: [], ...first });
+    const firstDraft = await createHomophoneDraft(firstApp, token, "rec_two_first");
+    const secondApp = appWithPlan({ brandId: BRAND_QINGHE, todos: [], ...second(firstDraft) });
+    const next = await call<DraftJson>(secondApp, "POST", "/v1/recordings/rec_two_second/draft", {
+      token,
+      json: draftRequestJson("晴禾選品下一次的進度", undefined, { startedAt: "2026-12-12T06:00:00.000Z" }),
+    });
+    return { workspace, token, app: firstApp, first: firstDraft, second: next.body };
+  }
+
+  const stageOf = (stage: DealStage, excerpt: string) => ({
+    stage: { stage, sourceRef: { startMs: 0, endMs: 1000, excerpt } },
+  });
+
+  it("前一場新建的商機後一場也在用：復原前一場仍解除歸屬，商機與後一場留著", async () => {
+    const w = await twoMeetings({ suggestedDealShortName: "會員集點" }, (first) => ({ dealId: first.dealId! }));
+    expect(w.second.dealId).toBe(w.first.dealId);
+
+    const undone = await undoAuto(w.app, w.token, w.workspace, w.first.draftId, w.first.revision, "cm_two_newdeal");
+    expect(undone.body.draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
+    expect(undone.body.draft.dealId ?? "").toBe("");
+    expect(undone.body.removedDealId ?? "").toBe("");
+    const view = await call<DealSnapshotJson>(w.app, "GET", `/v1/deals/${w.first.dealId}`, { token: w.token });
+    expect(view.body.draftIds).toEqual([w.second.draftId]);
+  });
+
+  it("解除歸屬後，原商機的階段紀錄不再有那一場推進的那一筆", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const deal = await createDeal(makeApp(), token, workspace, "cm_history_deal", "門市POS導入");
+    await seedExistingBrand(workspace);
+    const first = appWithPlan({ brandId: BRAND_QINGHE, dealId: deal.dealId, todos: [], ...stageOf(DealStage.PROPOSAL, "進入提案") });
+    const draft = await createHomophoneDraft(first, token, "rec_history_first");
+    const second = appWithPlan({ brandId: BRAND_QINGHE, dealId: deal.dealId, todos: [], ...stageOf(DealStage.NEGOTIATION, "進入議價") });
+    await call<DraftJson>(second, "POST", "/v1/recordings/rec_history_second/draft", {
+      token,
+      json: draftRequestJson("晴禾選品進入議價", undefined, { startedAt: "2026-12-12T06:00:00.000Z" }),
+    });
+
+    await undoAuto(first, token, workspace, draft.draftId, draft.revision, "cm_history_undo");
+    const view = await call<{ deal: { stageHistory?: { fromStage: string; toStage: string }[] } }>(first, "GET", `/v1/deals/${deal.dealId}`, { token });
+    expect(view.body.deal.stageHistory?.map((change) => [change.fromStage, change.toStage])).toEqual([
+      ["DEAL_STAGE_PROSPECT", "DEAL_STAGE_NEGOTIATION"],
+    ]);
+  });
+
+  it("使用者照 Missy 問的把商機改成成交 → 這一場算確認過，復原不解除", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const deal = await createDeal(makeApp(), token, workspace, "cm_won_deal", "門市POS導入");
+    await seedExistingBrand(workspace);
+    const app = appWithPlan({ brandId: BRAND_QINGHE, dealId: deal.dealId, todos: [], ...stageOf(DealStage.WON, "成交了") });
+    const draft = await createHomophoneDraft(app, token, "rec_won");
+    const before = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${deal.dealId}`, { token });
+    await call(app, "POST", `/v1/deals/${deal.dealId}/stage`, {
+      token,
+      json: {
+        mutation: { workspace_id: workspace, client_mutation_id: "cm_won_confirm", entity_id: deal.dealId, base_revision: before.body.deal.revision },
+        stage: "DEAL_STAGE_WON",
+      },
+    });
+
+    const undone = await undoAuto(app, token, workspace, draft.draftId, draft.revision, "cm_won_undo");
+    expect(undone.body.draft.brandId).toBe(BRAND_QINGHE);
+    expect(undone.body.draft.dealId).toBe(deal.dealId);
+  });
+
+  it("使用者改過 Missy 新建商機的名稱 → 復原不把那一場拆出去", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    await seedExistingBrand(workspace);
+    const app = appWithPlan({ brandId: BRAND_QINGHE, suggestedDealShortName: "會員集點", todos: [] });
+    const draft = await createHomophoneDraft(app, token, "rec_renamed_deal");
+    const before = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${draft.dealId}`, { token });
+    await call(app, "POST", `/v1/deals/${draft.dealId}/renames`, {
+      token,
+      json: {
+        mutation: { workspace_id: workspace, client_mutation_id: "cm_rename_deal", entity_id: draft.dealId, base_revision: before.body.deal.revision },
+        short_name: "會員點數",
+      },
+    });
+
+    const undone = await undoAuto(app, token, workspace, draft.draftId, draft.revision, "cm_renamed_undo");
+    expect(undone.body.draft.brandId).toBe(BRAND_QINGHE);
+    expect(undone.body.draft.dealId).toBe(draft.dealId);
+  });
+
+  /** 商機上先有手填的值，之後那場會議講了不一樣的：Missy 只能問。回傳改這個商機的工具。 */
+  async function askedDeal() {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const setup = makeApp();
+    const deal = await createDeal(setup, token, workspace, "cm_asked_deal", "門市POS導入");
+    await seedExistingBrand(workspace);
+    let counter = 0;
+    const post = async (path: string, base: string | number, body: Record<string, unknown>) => {
+      const res = await call<{ receipt: { status: string } }>(setup, "POST", `/v1/deals/${deal.dealId}${path}`, {
+        token,
+        json: {
+          mutation: { workspace_id: workspace, client_mutation_id: `cm_asked_${(counter += 1)}`, entity_id: deal.dealId, base_revision: String(base) },
+          ...body,
+        },
+      });
+      expect(res.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    };
+    const view = async () => (await call<DealSnapshotJson>(setup, "GET", `/v1/deals/${deal.dealId}`, { token })).body;
+    const meeting = async (patch: Partial<DraftPlan>) => {
+      const app = appWithPlan({ brandId: BRAND_QINGHE, dealId: deal.dealId, todos: [], ...patch });
+      const draft = await createHomophoneDraft(app, token, "rec_asked");
+      const undo = () => undoAuto(app, token, workspace, draft.draftId, draft.revision, "cm_asked_undo");
+      return { draft, undo };
+    };
+    return { deal, post, view, meeting };
+  }
+
+  const signing = (date: string) => ({
+    progress: [
+      { itemId: "signing_date", valueJson: JSON.stringify({ date }), sourceRef: { startMs: 0, endMs: 1000, excerpt: "講定簽約日" } },
+    ],
+  });
+
+  it("簽約日：使用者照那一場講的填上去 → 算確認過，復原不解除", async () => {
+    const w = await askedDeal();
+    await w.post("/progress", 0, { item_id: "signing_date", term: { date: "2030-03-01" } });
+    const m = await w.meeting(signing("2030-03-02"));
+    await w.post("/progress", (await w.view()).progress!.entries![0]!.revision!, { item_id: "signing_date", term: { date: "2030-03-02" } });
+
+    expect((await m.undo()).body.draft.dealId).toBe(w.deal.dealId);
+  });
+
+  it("簽約日：使用者改掉 Missy 記的又改回來 → 動過就是動過，復原不解除", async () => {
+    const w = await askedDeal();
+    const m = await w.meeting(signing("2030-03-01"));
+    for (const date of ["2030-03-02", "2030-03-01"]) {
+      await w.post("/progress", (await w.view()).progress!.entries![0]!.revision!, { item_id: "signing_date", term: { date } });
+    }
+
+    expect((await m.undo()).body.draft.dealId).toBe(w.deal.dealId);
+  });
+
+  it("預期成交日：按過「改用」，之後又改一次日期 → 復原仍不解除", async () => {
+    const w = await askedDeal();
+    await w.post("/expected-close", 0, { date: "2030-05-01" });
+    const m = await w.meeting({
+      expectedClose: { date: "2030-05-02", sourceRef: { startMs: 0, endMs: 1000, excerpt: "五月二號簽" } },
+    });
+    await w.post("/expected-close/suggestion", (await w.view()).expectedClose!.revision!, { draft_id: m.draft.draftId, adopt: true });
+    await w.post("/expected-close", (await w.view()).expectedClose!.revision!, { date: "2030-06-30" });
+
+    expect((await m.undo()).body.draft.dealId).toBe(w.deal.dealId);
+    expect((await w.view()).expectedClose?.date).toBe("2030-06-30");
+  });
+
+  it("預期成交日：建議沒理它 → 不算確認，復原照樣解除，手填的日期留著", async () => {
+    const w = await askedDeal();
+    await w.post("/expected-close", 0, { date: "2030-05-01" });
+    const m = await w.meeting({
+      expectedClose: { date: "2030-05-02", sourceRef: { startMs: 0, endMs: 1000, excerpt: "五月二號簽" } },
+    });
+
+    const undone = await m.undo();
+    expect(undone.body.draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
+    expect(undone.body.draft.dealId ?? "").toBe("");
+    const view = await w.view();
+    expect(view.expectedClose?.date).toBe("2030-05-01");
+    expect(view.expectedClose?.suggestion).toBeUndefined();
+  });
 });
