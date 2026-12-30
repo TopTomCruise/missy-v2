@@ -355,6 +355,19 @@ describe("Missy 要拿出來問的事就是待辦（票 #543）", () => {
     expect(onDay).toContain(card.todoId);
   });
 
+  it("舊版 App 讀到還沒到期的這種待辦：除了多一個它不認得的 ask，就是一件一般的已加入待辦", async () => {
+    const { token } = await workspaceWithDeals(["擴點"]);
+    const { app } = harness((input) => askFor(input.deal.dealName, { trigger: "agreed_date", todoDueDate: "2027-01-05" }));
+    const draftId = await meeting(app, token, "rec_1", "擴點");
+    // 舊版 App 從草稿拿這件待辦；它只認得下面這些欄位，其他的略過。
+    const draft = await call<{ todos: Record<string, unknown>[] }>(app, "GET", `/v1/drafts/${draftId}`, { token });
+    const card = draft.body.todos.find((todo) => todo["ask"] !== undefined) as Record<string, unknown>;
+    const known = ["workspaceId", "todoId", "draftId", "text", "due", "sourceRef", "state", "snoozedUntil", "acceptsInput",
+      "quickReplies", "revision", "reminderTitle", "dealId", "closeSource", "autoState", "dealShortName"];
+    expect(Object.keys(card).filter((key) => !known.includes(key))).toEqual(["ask"]);
+    expect(card).toMatchObject({ state: "TODO_STATE_ADDED", text: "寄擴點報價給林經理", due: { dueDate: "2027-01-05" } });
+  });
+
   it("同一件事已經有待辦就掛在那件上，不另外開一件", async () => {
     const { token, workspace } = await workspaceWithDeals(["擴點"]);
     await inDb(workspace, (sql) => {
