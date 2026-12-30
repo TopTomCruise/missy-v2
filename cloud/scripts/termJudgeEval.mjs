@@ -41,6 +41,7 @@ async function main(argv) {
     const { llmSpecOf, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
     const { verifyTerms } = await server.ssrLoadModule("/src/termJudge.ts");
     const { TermEditKind } = await server.ssrLoadModule("/../contract/gen/ts/missy/v2/terminology_pb.ts");
+    const { Ephemeral } = await server.ssrLoadModule("/src/ephemeral.ts");
     const spec = llmSpecOf(provider);
     const budget = makeStopOnLimitFetch({ provider, maxRequests });
     const client = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), { apiKey, fetch: budget.fetch });
@@ -48,7 +49,7 @@ async function main(argv) {
     const results = [];
     for (const item of cases) {
       if (budget.atLimit()) break;
-      const edit = { kind: TermEditKind[item.kind], before: item.before, after: item.after, transcript: item.transcript ?? "" };
+      const edit = { kind: TermEditKind[item.kind], before: item.before, after: item.after, transcript: Ephemeral.seal(item.transcript ?? "") };
       const judged = await client.judgeTerms({ ...edit, workspaceId: "ws_term_judge_eval" });
       if (!judged.ok) {
         results.push({ id: item.id, category: item.category, failed: budget.status().stopReason ?? String(judged.failure) });

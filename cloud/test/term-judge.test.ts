@@ -4,6 +4,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
+import { EphemeralLeakError } from "../src/ephemeral";
 import { createFakeProviders } from "../src/providers/index";
 import { buildTermJudgeUserMessage } from "../src/termJudge";
 import { call, makeApp, quotaUsage, resetGlobalUsage, tokenFor, uniqueWorkspace, workspaceRows } from "./support";
@@ -87,6 +88,15 @@ describe("POST /v1/terms/judge (票 #578)", () => {
       expect(stored).not.toContain(text);
     }
     expect(logs.join("\n")).toContain("term_judge");
+  });
+
+  it("逐字稿原話包在 Ephemeral 裡：整包請求序列化就拋錯", async () => {
+    let sent: unknown;
+    const app = makeApp({
+      providers: createFakeProviders({ llm: { judgeTerms: (request) => ((sent = request), { terms: [] }) } }),
+    });
+    expect((await judge(app, { ...RENAME, transcript: "逐字稿裡的秘密句子" })).status).toBe(200);
+    expect(() => JSON.stringify(sent)).toThrow(EphemeralLeakError);
   });
 
   it("電話號碼不送給模型", async () => {

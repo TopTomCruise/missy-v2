@@ -12,6 +12,7 @@ import {
 import type { WorkspaceContext } from "./auth";
 import { parseMessage, readText } from "./body";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
+import { Ephemeral } from "./ephemeral";
 import { estimateTextTokens } from "./draftProtocol";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
 import { ApiError } from "./errors";
@@ -59,7 +60,7 @@ export async function handleTermJudge(input: {
 
   const llm = input.llm();
   if (llm.judgeTerms === undefined) throw new ApiError("upstream_unavailable", "判斷服務暫時不可用");
-  const edit = { kind, before, after, transcript };
+  const edit = { kind, before, after, transcript: Ephemeral.seal(transcript) };
 
   const directory = input.env.DIRECTORY.get(input.env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
   const reserved = estimateTextTokens(`${TERM_JUDGE_SYSTEM}${buildTermJudgeUserMessage(edit)}`);

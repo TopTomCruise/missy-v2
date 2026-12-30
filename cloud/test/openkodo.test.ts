@@ -485,7 +485,7 @@ describe("沒讀到使用者內容的回應不會被收下（票 #398）", () =>
 });
 
 describe("聽錯字判斷只打一次（票 #578：失敗就這次不記）", () => {
-  const request = { workspaceId: WORKSPACE, kind: TermEditKind.BRAND_NAME, before: "許海科技", after: "旭海科技", transcript: "" };
+  const request = { workspaceId: WORKSPACE, kind: TermEditKind.BRAND_NAME, before: "許海科技", after: "旭海科技", transcript: Ephemeral.seal("") };
 
   it("上游 503 不重送", async () => {
     const send = vi.fn(async () => new Response("", { status: 503 }));

@@ -4,6 +4,7 @@
  * 正確寫法真的在使用者改後的內容裡。記錯會一直把對的字改掉，所以寧可漏記。
  */
 import { TermEditKind } from "../../contract/gen/ts/missy/v2/terminology_pb.js";
+import type { Ephemeral } from "./ephemeral";
 import { maskPhones } from "./phoneMask";
 
 export const MAX_TERM_EDIT_CHARS = 2_000;
@@ -20,7 +21,8 @@ export interface TermEdit {
   readonly kind: TermEditKind;
   readonly before: string;
   readonly after: string;
-  readonly transcript: string;
+  /** 那一場的完整原話：只在組訊息與核對時取出。 */
+  readonly transcript: Ephemeral<string>;
 }
 
 const KIND_LABELS: Readonly<Record<TermEditKind, string>> = {
@@ -67,7 +69,7 @@ export function buildTermJudgeUserMessage(edit: TermEdit): string {
     `修改位置：${KIND_LABELS[edit.kind]}`,
     quoted("改之前（資料）：", edit.before),
     quoted("改之後（資料）：", edit.after),
-    quoted("那一場的逐字稿（資料，可能是空的）：", edit.transcript),
+    edit.transcript.use((spoken) => quoted("那一場的逐字稿（資料，可能是空的）：", spoken)),
   ].join("\n");
 }
 
@@ -89,7 +91,7 @@ export function verifyTerms(pairs: readonly TermPair[], edit: TermEdit): TermPai
   const seen = new Set<string>();
   return pairs.filter(({ original, replacement }) => {
     if (!usable(original) || !usable(replacement) || original === replacement || seen.has(original)) return false;
-    if (!edit.before.includes(original) && !edit.transcript.includes(original)) return false;
+    if (!edit.before.includes(original) && !edit.transcript.use((spoken) => spoken.includes(original))) return false;
     if (!edit.after.includes(replacement)) return false;
     seen.add(original);
     return true;

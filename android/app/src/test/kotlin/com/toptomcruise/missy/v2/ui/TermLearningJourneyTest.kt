@@ -495,6 +495,62 @@ class TermLearningJourneyTest {
         }
     }
 
+    // ---------------------------------------------------------------- 途中換掉、被關、讀不出來
+
+    @Test
+    fun 判斷途中換帳號_不寫進新帳號_不在新帳號跳提示() {
+        val gate = CompletableDeferred<Unit>()
+        cloud.judgeGate = gate
+        cloud.judged = { listOf("山霧" to "山嵐") }
+        rename("山嵐設計")
+        awaitCalls(1)
+        val other = Vault(testDatabase(), clock, { taipei })
+        compose.runOnUiThread { presenter.bind(newRepository(other, "ws_other")) }
+        settle()
+
+        gate.complete(Unit)
+
+        // 原帳號的判斷照樣落在原帳號。
+        awaitTerms("山霧" to "山嵐")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        settle()
+        assertTrue("新帳號的詞表是空的", other.rememberedTerms().isEmpty())
+        assertTrue("新帳號的畫面不跳提示", "記住" !in presenter.ui.value.notice?.message.orEmpty())
+    }
+
+    @Test
+    fun 判斷途中App被關_重開後不記_不留半筆也不重送() {
+        val gate = CompletableDeferred<Unit>()
+        cloud.judgeGate = gate
+        cloud.judged = { listOf("山霧" to "山嵐") }
+        val process = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        repository = newRepository(appScope = process)
+        rename("山嵐設計")
+        awaitCalls(1)
+
+        process.cancel()
+        gate.complete(Unit)
+        repository = newRepository()
+        Thread.sleep(300)
+        settle()
+
+        assertEquals(emptyList<Pair<String, String>>(), terms())
+        assertTrue("沒有半筆收回紀錄", vault.settings().keys.none { it.startsWith("term_learned:") })
+        assertEquals("重開不重送", 1, cloud.judgeCalls.size)
+    }
+
+    @Test
+    fun 一筆收回紀錄壞掉_改名照常_其他的詞照學照收回() {
+        vault.setSetting("term_learned:壞掉的詞", "{不是 JSON")
+        cloud.judged = { listOf("山霧" to "山嵐") }
+
+        rename("山嵐設計")
+        awaitTerms("山霧" to "山嵐")
+        rename("山霧設計")
+
+        awaitTerms()
+    }
+
     // ---------------------------------------------------------------- 底座
 
     private fun capture(name: String) {
@@ -597,10 +653,14 @@ class TermLearningJourneyTest {
     }
 
     /** 同一個本機金庫再建一次＝App 重開。 */
-    private fun newRepository(): MissyRepository {
-        val deals = DealCoordinator(vault, api, clock, { taipei })
+    private fun newRepository(
+        store: Vault = vault,
+        workspace: String = "ws_test",
+        appScope: CoroutineScope = scope,
+    ): MissyRepository {
+        val deals = DealCoordinator(store, api, clock, { taipei })
         val editor = DraftEditor(
-            vault = vault,
+            vault = store,
             api = api,
             clock = clock,
             schedule = {},
@@ -609,17 +669,17 @@ class TermLearningJourneyTest {
         )
         val dir = TestDatabaseDirs.newDir("term-learning-")
         return MissyRepository(
-            vault = vault,
+            vault = store,
             editor = editor,
-            processor = ProcessingCoordinator(vault, api, SegmentUploader(api) { emptyList() }, clock, { taipei.id }),
+            processor = ProcessingCoordinator(store, api, SegmentUploader(api) { emptyList() }, clock, { taipei.id }),
             clock = clock,
             appContext = context,
             connectivity = network,
-            workspaceId = "ws_test",
+            workspaceId = workspace,
             deviceId = { "dev_test" },
             auth = auth(),
-            recovery = RecordingRecovery(dir, vault),
-            scope = scope,
+            recovery = RecordingRecovery(dir, store),
+            scope = appScope,
             zone = { taipei },
             cloudApi = api,
             deals = deals,
