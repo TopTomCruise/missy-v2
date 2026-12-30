@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.upload
 
+import com.toptomcruise.missy.v2.data.chat.ChatFiles
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -157,6 +158,12 @@ object CleanupScheduler {
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, request)
     }
+
+    /** 票 #527：傳進對話的檔案滿一天就要清，不能等到隔天的例行清理。 */
+    fun sweepLater(context: Context, fileId: String) {
+        val request = OneTimeWorkRequestBuilder<CleanupWorker>().setInitialDelay(ChatFiles.KEEP_MS, TimeUnit.MILLISECONDS).build()
+        WorkManager.getInstance(context).enqueueUniqueWork("chat-file-$fileId", ExistingWorkPolicy.REPLACE, request)
+    }
 }
 
 class CleanupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -191,6 +198,8 @@ object RetentionCleanup {
             // 結構化筆記（草稿）依契約保留；只清逐字稿本體。
         }
         vault.clearExpiredLocalCallMatchPending(nowMs)
+        // 傳進對話的檔案一天就清（票 #527）。
+        ChatFiles.sweep(filesDir, nowMs)
         // 和 Missy 的對話跟逐字稿同一個 30 天（票 #374）。
         vault.deleteExpiredChatEntries(nowMs)
         // 沒送成功的自我介紹錄音和其他原音同一個保留期（票 #495）。

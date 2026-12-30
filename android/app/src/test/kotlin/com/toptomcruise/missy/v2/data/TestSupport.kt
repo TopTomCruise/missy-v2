@@ -800,6 +800,32 @@ class FakeCloudApi : CloudApi {
         chatProgress.forEach(onProgress)
         return chatTurn(request)
     }
+    // ---------------------------------------------------------------- 票 #527 傳檔案
+    /** 帶檔案的那一次先回報的狀態、卡住的閘。 */
+    var fileStates: List<com.toptomcruise.missy.v2.ChatFileState> = emptyList()
+    var fileGate: CompletableDeferred<Unit>? = null
+    var voiceText: String = ""
+    var voiceFailure: ApiException? = null
+    val voiceCalls = mutableListOf<ByteArray>()
+
+    override suspend fun chatTurn(
+        request: com.toptomcruise.missy.v2.ChatTurnRequest,
+        onProgress: (String) -> Unit,
+        onFileState: (com.toptomcruise.missy.v2.ChatFileState) -> Unit,
+    ): com.toptomcruise.missy.v2.ChatTurnResponse {
+        if (request.hasFile()) {
+            fileStates.forEach(onFileState)
+            fileGate?.await()
+        }
+        return chatTurn(request, onProgress)
+    }
+
+    override suspend fun chatVoice(wav: ByteArray): com.toptomcruise.missy.v2.ChatVoiceResult {
+        failIfExpired()
+        voiceCalls += wav
+        voiceFailure?.let { throw it }
+        return com.toptomcruise.missy.v2.ChatVoiceResult.newBuilder().setText(voiceText).build()
+    }
     val undoBrandCalls = mutableListOf<String>()
     var undoBrandFailure: ApiException? = null
     var undoBrandGate: CompletableDeferred<Unit>? = null

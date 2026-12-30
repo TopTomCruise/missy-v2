@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2
 
 import android.app.Application
 import com.toptomcruise.missy.v2.data.AppContainer
+import com.toptomcruise.missy.v2.data.chat.ChatFiles
 import com.toptomcruise.missy.v2.data.push.FirebasePushClient
 import com.toptomcruise.missy.v2.data.upload.CleanupScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +25,8 @@ class MissyApp : Application(), ContainerOwner {
         CleanupScheduler.enqueue(this)
         // App 每次啟動都重算提醒：程序被殺、鬧鐘被系統清掉，都以 Vault 現況補回。
         startup.launch {
+            // 票 #527：上次留下、已滿一天的對話檔案，開起來就清。
+            ChatFiles.sweep(filesDir, container.clock.nowMs())
             // 上次回執成功但補拉失敗的草稿，先自己補一次；沒登入就沒有那一組。
             runCatching { container.account?.draftEditor?.refreshPendingDrafts() }
             container.requestReminderReschedule()

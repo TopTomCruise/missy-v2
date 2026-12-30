@@ -361,7 +361,7 @@ private fun sourceButton(kind: CompanyInfoSourceKind) = when (kind) {
 @Composable
 private fun ReviewBanner(view: CompanyInfoPageView, item: CompanyInfoItem, actions: T1Actions) {
     // 定不出要改哪一段就不給按，免得按了沒反應或改錯地方。
-    val choices = item.reviewChoicesList.takeIf { companyInfoSpans(item.content, it) != null }.orEmpty()
+    val choices = item.reviewChoicesList.takeIf { companyInfoPickable(item.content, it) }.orEmpty()
     val hint = if (choices.isEmpty()) "請按下面的「修改」，核對後儲存。" else "哪個數字才對？都不對就按下面的「修改」。"
     Banner("來源讀不清楚，待確認", hint, warning = true) {
         choices.forEachIndexed { group, choice ->

@@ -2355,7 +2355,7 @@ class T1Presenter(
             notice("先登入才能和 Missy 說話")
             return
         }
-        missyStep = MissyStep.CHAT; progressAsks.refresh()
+        missyStep = MissyStep.CHAT; progressAsks.refresh(); chat.opened()
         rebuild(); loadAllDeals(); refreshBrandsInBackground(data)
     }
 
@@ -2369,6 +2369,7 @@ class T1Presenter(
     override fun answerProgressAsk(questionId: String, intent: com.toptomcruise.missy.v2.ProgressAskIntent, text: String) = progressAsks.answer(questionId, intent, text); override fun undoProgressAsk(questionId: String) = progressAsks.undo(questionId); override fun confirmDealWonFromAsk(dealId: String) = progressAsks.confirmWon(dealId)
     override fun setChatDraft(text: String) = chat.setDraft(text)
     override fun sendChat(text: String) = chat.send(text)
+    override val chatFiles: ChatFileActions get() = chat.files; internal val chatFilePlatform get() = chat.files
     override fun retryChat(entryId: String) = chat.retry(entryId)
     override fun undoChatCard(entryId: String) = chat.undo(entryId)
     override fun openProfileEditor() = profile.form.openEditor()

@@ -177,6 +177,17 @@ interface CloudApi : ProgressAskApi, ProfileApi, CompanyInfoApi, DealPlanningApi
     /** 票 #419：同一件事，雲端查資料時先回報正在查什麼。 */
     suspend fun chatTurn(request: ChatTurnRequest, onProgress: (String) -> Unit): ChatTurnResponse = chatTurn(request)
 
+    /** 票 #527：[onFileState]＝雲端說這份檔案正在排隊或正在讀。 */
+    suspend fun chatTurn(
+        request: ChatTurnRequest,
+        onProgress: (String) -> Unit,
+        onFileState: (com.toptomcruise.missy.v2.ChatFileState) -> Unit,
+    ): ChatTurnResponse = chatTurn(request, onProgress)
+
+    /** `POST /v1/chat/voice`：對話裡用說的那一段轉成字；雲端不保存錄音。 */
+    suspend fun chatVoice(wav: ByteArray): com.toptomcruise.missy.v2.ChatVoiceResult =
+        throw ApiException("unsupported_action", 400, "現在聽不了")
+
     /** `POST /v1/brands/:brandId/renames`：只改顯示名稱；版本對不上回 CONFLICT 與目前的品牌。 */
     suspend fun renameBrand(brandId: String, bodyJson: String): BrandMutationResult =
         throw ApiException("unsupported_action", 400, "這個版本還不能改品牌名稱")
