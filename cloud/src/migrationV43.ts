@@ -2,9 +2,9 @@ import type { MigrationStep } from "./migrations";
 
 /**
  * 票 #463：公司與產品資料（#530 網址、#527 檔案、#526 管理畫面都接這一張表）。
- * 資料庫版本保留 44：#541 用 42、#543 用 43，這張最後合併。
+ * 資料庫版本 43：#541 用 42、這張先進 main 用 43（#543 後改 44）。
  */
-export const V44: readonly MigrationStep[] = [
+export const V43: readonly MigrationStep[] = [
   `CREATE TABLE IF NOT EXISTS company_info (
      info_id TEXT PRIMARY KEY,
      category TEXT NOT NULL,
