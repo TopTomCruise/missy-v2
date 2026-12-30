@@ -237,6 +237,15 @@ export interface EvidenceJson {
   sourceRefs: { excerpt: string; deviceId: string }[];
 }
 
+export interface BrandFactSourceJson {
+  kind: string;
+  draftId?: string;
+  quote?: string;
+  startMs?: string;
+  endMs?: string;
+  occurredAt?: string;
+}
+
 export interface BrandFactJson {
   brandFactId: string;
   brandId: string;
@@ -245,13 +254,8 @@ export interface BrandFactJson {
   dealId?: string;
   /** 確認層級（票 #58）；proto3 JSON 不輸出 UNSPECIFIED。 */
   state?: string;
-  source?: {
-    kind: string;
-    draftId?: string;
-    quote?: string;
-    startMs?: string;
-    occurredAt?: string;
-  };
+  source?: BrandFactSourceJson;
+  sources?: BrandFactSourceJson[];
   confirmedAt?: string;
   laterUntil?: string;
   revision?: string;

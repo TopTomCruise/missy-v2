@@ -67,6 +67,14 @@ public enum DraftAutoUndoScope
    * <code>DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE = 6;</code>
    */
   DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE(6),
+  /**
+   * <pre>
+   * 票 #539：復原這份草稿合併／更新的客戶在意的事（可帶 item_id 指定 brand_fact_id）
+   * </pre>
+   *
+   * <code>DRAFT_AUTO_UNDO_SCOPE_CARE_ITEM = 7;</code>
+   */
+  DRAFT_AUTO_UNDO_SCOPE_CARE_ITEM(7),
   UNRECOGNIZED(-1),
   ;
 
@@ -131,6 +139,14 @@ public enum DraftAutoUndoScope
    * <code>DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE = 6;</code>
    */
   public static final int DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE_VALUE = 6;
+  /**
+   * <pre>
+   * 票 #539：復原這份草稿合併／更新的客戶在意的事（可帶 item_id 指定 brand_fact_id）
+   * </pre>
+   *
+   * <code>DRAFT_AUTO_UNDO_SCOPE_CARE_ITEM = 7;</code>
+   */
+  public static final int DRAFT_AUTO_UNDO_SCOPE_CARE_ITEM_VALUE = 7;
 
 
   public final int getNumber() {
@@ -164,6 +180,7 @@ public enum DraftAutoUndoScope
       case 4: return DRAFT_AUTO_UNDO_SCOPE_PROGRESS;
       case 5: return DRAFT_AUTO_UNDO_SCOPE_STAGE;
       case 6: return DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE;
+      case 7: return DRAFT_AUTO_UNDO_SCOPE_CARE_ITEM;
       default: return null;
     }
   }
