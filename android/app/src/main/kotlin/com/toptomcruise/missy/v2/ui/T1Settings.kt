@@ -82,6 +82,8 @@ fun SettingsScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(start = MissySpacing.pageGutter, end = MissySpacing.pageGutter, bottom = 112.dp),
             ) {
+                Spacer(Modifier.height(MissySpacing.x12))
+                CompanyInfoSettingsRow(ui.companyInfo, actions)
                 T1Text(
                     "錄音",
                     MissyType.label,

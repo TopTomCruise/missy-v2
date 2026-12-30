@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 
-/** 票 #463：公司資料對話卡、出處膠囊、修改面板在 360dp、100%／130% 字級各拍一張。 */
+/** 票 #463：公司資料對話卡、出處膠囊在 360dp、100%／130% 字級各拍一張。 */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi", application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -60,6 +60,7 @@ class ChatCompanyInfoScreenshotTest {
                 rows = sampleRows,
                 hint = "點任一列可查看或修改",
                 canUndo = true,
+                canManage = true,
             ),
         ),
     )
@@ -81,20 +82,6 @@ class ChatCompanyInfoScreenshotTest {
                 ChatItemView("u2:reply", mine = false, text = "SL-240 崁燈單價 1,450 元。", companyCitations = sampleCitations.take(1)),
             ),
             companyInfoCitation = sampleCitations.first(),
-        ),
-    )
-
-    private val editSheetState = catalogUi(T1StateId.K3) to MissyView(
-        chat = ChatView(
-            companyInfoEditor = CompanyInfoEditorView(
-                token = 1,
-                entryId = "u1:0",
-                infoId = "cinfo_1",
-                baseRevision = 1L,
-                category = "價格",
-                content = "SL-240 崁燈單價 1,450 元；SL-510 軌道燈單價 2,800 元，附電源驅動器，安裝費另計。",
-                online = true,
-            ),
         ),
     )
 
@@ -154,7 +141,6 @@ class ChatCompanyInfoScreenshotTest {
             "01-saved" to savedState,
             "02-answer-cited" to citedAnswerState,
             "03-citation-sheet" to citationSheetState,
-            "04-edit-sheet" to editSheetState,
             "05-undone" to undoneState,
             "06-conflict" to conflictState,
         )) {

@@ -134,7 +134,6 @@ internal fun MissyChatSheet(chat: ChatView, actions: T1Actions, notice: @Composa
     chat.renamingDeal?.let { DealNameSheet(it, actions) }
     chat.profileEditor?.let { ProfileEditorSheet(it, actions) }
     chat.profileRecorder?.let { ProfileRecordingScreen(it, actions) }
-    chat.companyInfoEditor?.let { CompanyInfoEditorSheet(it, actions) }
     chat.companyInfoCitation?.let { CompanyInfoCitationSheet(it, actions) }
 }
 

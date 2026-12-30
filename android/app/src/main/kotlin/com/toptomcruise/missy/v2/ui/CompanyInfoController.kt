@@ -1,9 +1,13 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.ChangeCompanyInfoStateRequest
+import com.toptomcruise.missy.v2.CompanyInfoAction
 import com.toptomcruise.missy.v2.CompanyInfoDraft
 import com.toptomcruise.missy.v2.CompanyInfoItem
+import com.toptomcruise.missy.v2.ListCompanyInfoResponse
 import com.toptomcruise.missy.v2.SaveCompanyInfoBatchRequest
 import com.toptomcruise.missy.v2.SaveCompanyInfoBatchResult
+import com.toptomcruise.missy.v2.SearchCompanyInfoRequest
 import com.toptomcruise.missy.v2.UndoCompanyInfoBatchItem
 import com.toptomcruise.missy.v2.UndoCompanyInfoBatchRequest
 import com.toptomcruise.missy.v2.UpdateCompanyInfoRequest
@@ -29,8 +33,14 @@ internal sealed interface CompanyInfoUndoWrite {
     data class Failed(val message: String) : CompanyInfoUndoWrite
 }
 
+internal sealed interface CompanyInfoStateWrite {
+    data class Saved(val item: CompanyInfoItem) : CompanyInfoStateWrite
+    data class Conflict(val message: String) : CompanyInfoStateWrite
+    data class Failed(val message: String) : CompanyInfoStateWrite
+}
+
 /**
- * 票 #463：公司資料的唯一雲端寫入入口（batch save、update、undo）。
+ * 票 #463／#526：公司資料的唯一雲端寫入入口（batch save、update、undo、停用／刪除／救回）。
  * 讓對話檔案只寫對話紀錄、不直接碰雲端寫入 API（對齊 ProfileController 與 MissyChatBoundary）。
  */
 internal class CompanyInfoController {
@@ -140,5 +150,45 @@ internal class CompanyInfoController {
         } catch (_: Exception) {
             CompanyInfoUndoWrite.Failed("沒有復原，請稍後再試。")
         }
+    }
+
+    /** 讀整份清單；讀不到回 null，畫面照手機副本顯示。 */
+    suspend fun load(data: MissyRepository): ListCompanyInfoResponse? = quietly { data.cloudApi?.companyInfoLibrary() }
+
+    /** 雲端搜尋（含停用與待確認）；讀不到回 null，畫面照手機裡的字面比對。 */
+    suspend fun search(data: MissyRepository, query: String): List<String>? = quietly {
+        data.cloudApi
+            ?.searchCompanyInfo(SearchCompanyInfoRequest.newBuilder().setQuery(query).setIncludeDisabled(true).build())
+            ?.itemsList
+            ?.map { it.infoId }
+    }
+
+    /** 編號由「哪一則、哪一版、做什麼」決定：回覆掉了再按一次，雲端回同一份收據，只生效一次。 */
+    suspend fun changeState(data: MissyRepository, item: CompanyInfoItem, action: CompanyInfoAction): CompanyInfoStateWrite {
+        val api = data.cloudApi ?: return CompanyInfoStateWrite.Failed("這個版本還不能連上雲端改公司資料。")
+        val request = ChangeCompanyInfoStateRequest.newBuilder()
+            .setClientMutationId("ci_state_${item.infoId}_r${item.revision}_${action.number}")
+            .setInfoId(item.infoId)
+            .setBaseRevision(item.revision)
+            .setAction(action)
+            .build()
+        return try {
+            CompanyInfoStateWrite.Saved(api.changeCompanyInfoState(request).item)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: ApiException) {
+            if (error.status == 409 || error.status == 404) CompanyInfoStateWrite.Conflict("這則公司資料剛在別處改過，沒有改。")
+            else CompanyInfoStateWrite.Failed("沒有改成，請稍後再試。")
+        } catch (_: Exception) {
+            CompanyInfoStateWrite.Failed("沒有改成，請稍後再試。")
+        }
+    }
+
+    private suspend fun <T> quietly(read: suspend () -> T): T? = try {
+        read()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
     }
 }

@@ -1,8 +1,11 @@
 package com.toptomcruise.missy.v2.data.net
 
+import com.toptomcruise.missy.v2.ChangeCompanyInfoStateRequest
+import com.toptomcruise.missy.v2.ChangeCompanyInfoStateResult
 import com.toptomcruise.missy.v2.ListCompanyInfoResponse
 import com.toptomcruise.missy.v2.SaveCompanyInfoBatchRequest
 import com.toptomcruise.missy.v2.SaveCompanyInfoBatchResult
+import com.toptomcruise.missy.v2.SearchCompanyInfoRequest
 import com.toptomcruise.missy.v2.UndoCompanyInfoBatchRequest
 import com.toptomcruise.missy.v2.UndoCompanyInfoBatchResult
 import com.toptomcruise.missy.v2.UpdateCompanyInfoRequest
@@ -37,5 +40,26 @@ interface CompanyInfoApi : CloudCallApi {
         val json = cloudCall("/v1/company-info/undo", ProtoJson.write(request))
             ?: throw ApiException("unsupported_action", 400, TOO_OLD_COMPANY_INFO)
         return UndoCompanyInfoBatchResult.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
+    }
+
+    /** `GET /v1/company-info/library`：管理頁要的全部（使用中、待確認、已停用，加最近刪除）。 */
+    suspend fun companyInfoLibrary(): ListCompanyInfoResponse {
+        val json = cloudCall("/v1/company-info/library", null)
+            ?: throw ApiException("unsupported_action", 400, TOO_OLD_COMPANY_INFO)
+        return ListCompanyInfoResponse.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
+    }
+
+    /** `POST /v1/company-info/search`：查詢詞放本文。 */
+    suspend fun searchCompanyInfo(request: SearchCompanyInfoRequest): ListCompanyInfoResponse {
+        val json = cloudCall("/v1/company-info/search", ProtoJson.write(request))
+            ?: throw ApiException("unsupported_action", 400, TOO_OLD_COMPANY_INFO)
+        return ListCompanyInfoResponse.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
+    }
+
+    /** `POST /v1/company-info/state`：停用、開回、刪除、救回，revision 不符回 409。 */
+    suspend fun changeCompanyInfoState(request: ChangeCompanyInfoStateRequest): ChangeCompanyInfoStateResult {
+        val json = cloudCall("/v1/company-info/state", ProtoJson.write(request))
+            ?: throw ApiException("unsupported_action", 400, TOO_OLD_COMPANY_INFO)
+        return ChangeCompanyInfoStateResult.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
     }
 }
