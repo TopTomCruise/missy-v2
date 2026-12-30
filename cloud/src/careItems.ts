@@ -164,10 +164,8 @@ export function projectCareItem(
     ),
   );
 
-  const primarySource: CareItemSource | null =
-    base.humanEdited && base.source?.kind === "business_supplement"
-      ? base.source
-      : (sourcesDesc[0] ?? base.source);
+  const ownerDraftId = active.at(-1)?.draftId ?? (base.source?.kind === "meeting" && base.source.draftId !== "" ? base.source.draftId : null);
+  const alive = active.length > 0 || base.isLegacy || base.humanEdited;
 
   const latestActive = active.at(-1);
   const contributionStates: Record<string, CareItemContributionState> = {};
@@ -183,8 +181,12 @@ export function projectCareItem(
     }
   }
 
-  const ownerDraftId = active.at(-1)?.draftId ?? (base.source?.kind === "meeting" && base.source.draftId !== "" ? base.source.draftId : null);
-  const alive = active.length > 0 || base.isLegacy || base.humanEdited;
+  const primarySource: CareItemSource | null =
+    base.humanEdited && base.source?.kind === "business_supplement"
+      ? base.source
+      : !alive
+        ? null
+        : (sourcesDesc[0] ?? (base.isLegacy ? base.source : null));
 
-  return { text, primarySource, sources: sourcesDesc, alive, ownerDraftId, contributionStates };
+  return { text, primarySource, sources: alive ? sourcesDesc : [], alive, ownerDraftId, contributionStates };
 }

@@ -435,7 +435,17 @@ export function undoDraftCareItems(
       DraftAutoState.UNDONE,
       contrib.contributionId,
     );
-    reprojectBrandFactRow(sql, factId, nowIso, true);
+    const projected = reprojectBrandFactRow(sql, factId, nowIso, true);
+    if (projected !== null && !projected.alive) {
+      const rawState = (factRow as Record<string, unknown>)["state"];
+      const state = rawState === null || rawState === undefined ? BrandFactState.CONFIRMED : Number(rawState);
+      if (state === BrandFactState.CONFIRMED || base.humanEdited) {
+        sql.exec("UPDATE brand_fact SET draft_id = '', source_json = NULL WHERE brand_fact_id = ?", factId);
+      } else {
+        // 原場已刪、唯一撐著這張卡的更新也被復原：不留幽靈卡與失效出處。
+        sql.exec("DELETE FROM brand_fact WHERE brand_fact_id = ?", factId);
+      }
+    }
     changed = true;
   }
   return { changed, kept, conflict, factIds };
@@ -465,7 +475,10 @@ export function detachDraftFromCareItems(sql: SqlExecutor, draftId: string): Set
       sql.exec("UPDATE brand_fact SET base_source_json = NULL WHERE brand_fact_id = ?", factId);
     }
     const remaining = loadCareItemContributions(sql, factId).filter((c) => !c.undone);
-    if (remaining.length > 0) {
+    const isLegacyBaseAlive =
+      maybeText(factRow, "base_text") !== null &&
+      text(factRow, "draft_id") !== draftId;
+    if (remaining.length > 0 || isLegacyBaseAlive) {
       kept.add(factId);
       const projected = reprojectBrandFactRow(sql, factId, nowIso, true);
       if (text(factRow, "draft_id") === draftId) {
@@ -478,4 +491,112 @@ export function detachDraftFromCareItems(sql: SqlExecutor, draftId: string): Set
     }
   }
   return kept;
+}
+
+export interface ReassignDraftCareItemsInput {
+  readonly draftId: string;
+  readonly brandId: string;
+  readonly dealId: string | null;
+}
+
+/**
+ * 改歸某一份草稿（換商機或換品牌）時（票 #539）：
+ * - 只有這一場撐著的卡片：整張跟著搬，保留 id、狀態與版本。
+ * - 與其他場次共用的卡片：拆出這一場的出處搬到目標，原卡留在原案並重算標題與出處。
+ */
+export function reassignDraftCareItems(sql: SqlExecutor, input: ReassignDraftCareItemsInput): void {
+  const affected = new Set<string>();
+  for (const row of rows(sql, "SELECT brand_fact_id FROM brand_fact_contribution WHERE draft_id = ?", input.draftId)) {
+    affected.add(text(row, "brand_fact_id"));
+  }
+  for (const row of rows(sql, "SELECT brand_fact_id FROM brand_fact WHERE draft_id = ?", input.draftId)) {
+    affected.add(text(row, "brand_fact_id"));
+  }
+  const nowIso = new Date().toISOString();
+  for (const factId of affected) {
+    const factRow = rows(sql, "SELECT * FROM brand_fact WHERE brand_fact_id = ?", factId)[0];
+    if (factRow === undefined) continue;
+    const allContribs = rows(sql, "SELECT * FROM brand_fact_contribution WHERE brand_fact_id = ?", factId);
+    const mine = allContribs.filter((row) => text(row, "draft_id") === input.draftId);
+    const others = allContribs.filter((row) => text(row, "draft_id") !== input.draftId && maybeText(row, "undone_at") === null);
+    const baseSource = parseBrandFactSourceJson(maybeText(factRow, "base_source_json"));
+    const otherBaseAlive =
+      maybeText(factRow, "base_text") !== null &&
+      text(factRow, "draft_id") !== input.draftId &&
+      baseSource?.draftId !== input.draftId;
+    const isShared = others.length > 0 || otherBaseAlive;
+
+    if (!isShared) {
+      sql.exec(
+        "UPDATE brand_fact SET brand_id = ?, deal_id = ? WHERE brand_fact_id = ?",
+        input.brandId,
+        input.dealId,
+        factId,
+      );
+      sql.exec(
+        "UPDATE brand_fact_contribution SET deal_id = ? WHERE brand_fact_id = ? AND draft_id = ?",
+        input.dealId,
+        factId,
+        input.draftId,
+      );
+      continue;
+    }
+
+    // 共用卡片：只拆出這一場的出處到目標商機／品牌，原卡留在原案。
+    mine.forEach((row, index) => {
+      const contribId = text(row, "contribution_id");
+      const undone = maybeText(row, "undone_at") !== null;
+      if (undone) {
+        sql.exec("DELETE FROM brand_fact_contribution WHERE contribution_id = ?", contribId);
+        return;
+      }
+      const newFactId = `bfact_split_${input.draftId}_${index}_${contribId.replace(/[^A-Za-z0-9_]/g, "_")}`;
+      const quote = text(row, "quote");
+      const startMs = num(row, "start_ms");
+      const endMs = num(row, "end_ms");
+      const occurredAt = text(row, "occurred_at");
+      const source = create(BrandFactSourceSchema, {
+        kind: BrandFactSourceKind.MEETING,
+        draftId: input.draftId,
+        quote,
+        startMs: BigInt(Math.max(0, startMs)),
+        endMs: BigInt(Math.max(0, endMs)),
+        occurredAt: timestampFromDate(new Date(occurredAt)),
+      });
+      sql.exec(
+        `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
+                                 state, source_json, confirmed_at, later_until, revision)
+         VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL, 1)
+         ON CONFLICT (brand_fact_id) DO UPDATE SET brand_id = excluded.brand_id, deal_id = excluded.deal_id`,
+        newFactId,
+        input.draftId,
+        input.brandId,
+        text(row, "text"),
+        text(row, "created_at"),
+        input.dealId,
+        BrandFactState.CUSTOMER_HOPE,
+        JSON.stringify(toJson(BrandFactSourceSchema, source)),
+      );
+      sql.exec(
+        `UPDATE brand_fact_contribution
+            SET brand_fact_id = ?, deal_id = ?, change_kind = 'new'
+          WHERE contribution_id = ?`,
+        newFactId,
+        input.dealId,
+        contribId,
+      );
+    });
+
+    if (baseSource?.draftId === input.draftId) {
+      sql.exec("UPDATE brand_fact SET base_source_json = NULL WHERE brand_fact_id = ?", factId);
+    }
+    const projected = reprojectBrandFactRow(sql, factId, nowIso, true);
+    if (text(factRow, "draft_id") === input.draftId) {
+      sql.exec(
+        "UPDATE brand_fact SET draft_id = ?, pending_id = NULL WHERE brand_fact_id = ?",
+        projected?.ownerDraftId ?? "",
+        factId,
+      );
+    }
+  }
 }

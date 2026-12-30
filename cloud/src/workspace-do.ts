@@ -25,7 +25,7 @@ import {
   type SuggestedCounterpart,
 } from "../../contract/gen/ts/missy/v2/draft_pb.js";
 import { assignDraftTodoDealResult, AssignDraftTodoDealSchema, autoAddTodosOnAssign, createTodoAutoPlan, draftAutoAssignmentStateMessage, undoDraftAutoActionsResult, UndoDraftAutoActionsSchema } from "./draftAutoActions";
-import { applyCustomerHopes, buildBrandFactMessage, nextCareItemSeq } from "./careItemSql";
+import { applyCustomerHopes, buildBrandFactMessage, nextCareItemSeq, reassignDraftCareItems } from "./careItemSql";
 import { insertTodoRow, todoCardMessage, type InsertTodoInput } from "./workspaceTodos";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import {
@@ -2229,13 +2229,17 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 新事實跟著這一場的案子走；未歸案的草稿留空，之後歸案時一起搬。
     const dealId = maybeText(draftRow, "deal_id");
     const factId = brandFactIdFor(pendingId);
+    const answerSeq = nextCareItemSeq(this.sql());
     this.sql().exec(
       `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
-                                 state, source_json, confirmed_at, later_until, revision, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1, ?)
+                                 state, source_json, confirmed_at, later_until, revision, updated_at,
+                                 human_edited_seq, human_edited_at, human_action_seq)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1, ?, ?, ?, ?)
        ON CONFLICT (brand_fact_id) DO UPDATE SET text = excluded.text,
          state = excluded.state, source_json = NULL, confirmed_at = excluded.confirmed_at,
-         later_until = NULL, revision = brand_fact.revision + 1, updated_at = excluded.updated_at`,
+         later_until = NULL, revision = brand_fact.revision + 1, updated_at = excluded.updated_at,
+         human_edited_seq = excluded.human_edited_seq, human_edited_at = excluded.human_edited_at,
+         human_action_seq = excluded.human_action_seq`,
       factId,
       text(row, "draft_id"),
       brandId,
@@ -2246,6 +2250,9 @@ export class WorkspaceDO extends DurableObject<Env> {
       BrandFactState.CONFIRMED,
       createdAt,
       createdAt,
+      answerSeq,
+      createdAt,
+      answerSeq,
     );
     this.sql().exec(
       "UPDATE pending SET status = ?, brand_fact_id = ?, answered_with = ?, revision = ? WHERE pending_id = ?",
@@ -3177,12 +3184,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           draftId,
         );
         this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ? AND deal_follows_draft = 1", restoreDeal.dealId, draftId);
-        this.sql().exec(
-          "UPDATE brand_fact SET brand_id = ?, deal_id = ? WHERE draft_id = ?",
-          brand.brandId,
-          restoreDeal.dealId,
-          draftId,
-        );
+        reassignDraftCareItems(this.sql(), { draftId, brandId: brand.brandId, dealId: restoreDeal.dealId });
       } else if (brandChanged) {
         // 案子不屬於新品牌：一起退回未歸；只搬草稿會在原案留下殘影。
         this.sql().exec(
@@ -3193,7 +3195,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           draftId,
         );
         this.sql().exec("UPDATE todo SET deal_id = NULL WHERE draft_id = ? AND deal_follows_draft = 1", draftId);
-        this.sql().exec("UPDATE brand_fact SET brand_id = ?, deal_id = NULL WHERE draft_id = ?", brand.brandId, draftId);
+        reassignDraftCareItems(this.sql(), { draftId, brandId: brand.brandId, dealId: null });
       }
       // 自動填的收件人跟著品牌走（票 #314）：同一個交易，不會只換品牌、信還寄給原品牌的人。
       // 確認原品牌也重算：聯絡人在這之間刪掉或改了 Email，舊地址不能留著。
@@ -3770,7 +3772,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       moveDraftProgress(this.sql(), draftId, currentDeal, deal.dealId);
       moveDraftStage(this.sql(), draftId, currentDeal, deal.dealId);
       this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ? AND deal_follows_draft = 1", deal.dealId, draftId);
-      this.sql().exec("UPDATE brand_fact SET deal_id = ? WHERE draft_id = ?", deal.dealId, draftId);
+      reassignDraftCareItems(this.sql(), { draftId, brandId: deal.brandId, dealId: deal.dealId });
       if (num(draftRow, "auto_assignment_state") === 1) this.sql().exec("UPDATE draft SET auto_assignment_state = 3 WHERE draft_id = ?", draftId);
       if (num(draftRow, "auto_actions_enabled") === 1 && num(draftRow, "assignment_status") === DraftAssignmentStatus.UNASSIGNED) autoAddTodosOnAssign(this.sql(), draftId, deal.dealId);
       return this.saveReceipt("draft_assign", mutation, this.dealMutationResult(this.appliedReceipt(mutation, nextRevision), deal));

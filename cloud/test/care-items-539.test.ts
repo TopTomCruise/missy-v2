@@ -463,3 +463,123 @@ describe("客戶在意的事：短標題、合併、復原、刪除與完整原�
     expect(restoredSnap.body.facts![0]!.sources).toHaveLength(1);
   });
 });
+
+async function reviewPair(legacy = false) {
+  const ctx = await setupDeal();
+  const { deal, token, workspace, app } = ctx;
+  async function meeting(n: number, text: string, matchFactId?: string) {
+    return createDraftAt(appWithPlan({
+      ...FIXED_DRAFT_PLAN, dealId: deal.dealId,
+      customerHopes: [{ text, ...(matchFactId ? { matchFactId } : {}), change: matchFactId ? "updated" : "new",
+        sourceRef: { startMs: 120000, endMs: 135000, excerpt: text } }],
+    }), token, "rec_review_" + n, n === 3 ? new Date().toISOString() : "2026-12-2" + n + "T02:00:00.000Z", BRAND_QINGHE, text);
+  }
+  const read = async (id = deal.dealId) =>
+    (await call<DealSnapshotJson>(app, "GET", "/v1/deals/" + id, { token })).body.facts ?? [];
+  const remove = async (n: number) => {
+    const entityId = "rec_review_" + n;
+    const res = await call(app, "POST", "/v1/recordings/" + entityId + "/private-deletion", {
+      token, json: { mutation: { workspaceId: workspace, clientMutationId: "cm_del_review", entityId, baseRevision: "0" } },
+    });
+    expect(res.status).toBe(200);
+  };
+  const a = await meeting(1, "五店上線");
+  const id = a.brandFacts[0]!.brandFactId;
+  if (legacy) {
+    // 模擬 V42 卡片，保留原草稿與卡片、沒有 V45 出處列。
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    await runInDurableObject(stub, (_, state) => {
+      state.storage.sql.exec("DELETE FROM brand_fact_contribution WHERE brand_fact_id = ?", id);
+    });
+  }
+  const b = await meeting(2, "三店上線", id);
+  expect((await read())[0]?.sources).toHaveLength(2);
+  return { ...ctx, a, b, read, remove, meeting, id };
+}
+
+describe("PR #572 高風險退修案例（票 #539）", () => {
+  it("舊卡刪除更新場後顯示原標題", async () => {
+    const { remove, read } = await reviewPair(true);
+    await remove(2);
+    const facts = await read();
+    expect(facts[0]?.sources?.map((s) => s.quote)).toEqual(["五店上線"]);
+    expect(facts[0]?.text).toBe("五店上線");
+  });
+
+  it("刪掉原場再復原不能重現已刪原話或已復原的出處", async () => {
+    const { app, token, workspace, remove, read, b, id } = await reviewPair();
+    await remove(1);
+    const result = await undoCareItem(app, token, workspace, b.draftId, b.revision, id, "cm_review_undo");
+    if (result.body.receipt.status === "RECEIPT_STATUS_APPLIED") {
+      expect((await read()).flatMap((f) => (f.source ? [f.source.quote] : []))).toEqual([]);
+    } else expect(result.body.receipt.status).toBe("RECEIPT_STATUS_CONFLICT");
+  });
+
+  it.each([1, 2])("改歸第 %i 場只搬該場出處", async (n) => {
+    const { app, token, workspace, read, a, b } = await reviewPair();
+    const other = await createDeal(app, token, workspace, "cm_review_other", "第二案");
+    const d = n === 1 ? a : b;
+    const moved = await call(app, "POST", "/v1/drafts/" + d.draftId + "/assignments", {
+      token, json: { mutation: { workspaceId: workspace, clientMutationId: "cm_review_move",
+        entityId: d.draftId, baseRevision: d.revision }, target: "DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL", dealId: other.dealId },
+    });
+    expect(moved.status).toBe(200);
+    const ids = async (dealId?: string) => (await read(dealId)).flatMap((f) => f.sources?.map((s) => s.draftId) ?? []);
+    expect([await ids(), await ids(other.dealId)]).toEqual([[(n === 1 ? b : a).draftId], [d.draftId]]);
+  });
+
+  it("手填待查轉已確認後再合併保留手填文字", async () => {
+    const { app, token, workspace, read, a, meeting } = await reviewPair();
+    const p = a.pending.find((x) => x.questionKey === "quant_target")!;
+    const answer = await call(app, "POST", "/v1/pending/" + p.pendingId + "/answers", {
+      token, json: { mutation: { workspaceId: workspace, clientMutationId: "cm_review_answer",
+        entityId: p.pendingId, baseRevision: p.revision }, pendingId: p.pendingId,
+        kind: "PENDING_ANSWER_KIND_TEXT", text: "去化目標兩成" },
+    });
+    expect(answer.status).toBe(200);
+    const target = (await read()).find((f) => f.text === "去化目標兩成")!;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await meeting(3, "去化目標三成", target.brandFactId);
+    expect((await read()).find((f) => f.brandFactId === target.brandFactId)?.text).toBe("去化目標兩成");
+  });
+
+  it("合併後重新補答，復原不得覆蓋新答案", async () => {
+    const { app, token, workspace, read, a, meeting } = await reviewPair();
+    const p = a.pending.find((x) => x.questionKey === "quant_target")!;
+    async function answer(text: string, baseRevision: string) {
+      const res = await call<{ status: string }>(app, "POST", "/v1/pending/" + p.pendingId + "/answers", {
+        token, json: { mutation: { workspaceId: workspace, clientMutationId: "cm_ans_" + baseRevision,
+          entityId: p.pendingId, baseRevision }, pendingId: p.pendingId, kind: "PENDING_ANSWER_KIND_TEXT", text },
+      });
+      expect(res.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    }
+    await answer("去化目標兩成", p.revision);
+    const id = (await read()).find((f) => f.text === "去化目標兩成")!.brandFactId;
+    const c = await meeting(3, "去化目標三成", id);
+    await answer("去化目標四成", "2");
+    const title = async () => (await read()).find((f) => f.brandFactId === id)?.text;
+    expect(await title()).toBe("去化目標四成");
+    const undo = await undoCareItem(app, token, workspace, c.draftId, c.revision, id, "cm_reanswer_undo");
+    expect([undo.body.receipt.status, await title()]).toEqual(["RECEIPT_STATUS_CONFLICT", "去化目標四成"]);
+  });
+
+  it("外帳號提供的卡號不會改到原帳號", async () => {
+    const { id, read } = await reviewPair();
+    const other = await setupDeal();
+    const d = await createDraftAt(appWithPlan({ ...FIXED_DRAFT_PLAN, dealId: other.deal.dealId,
+      customerHopes: [{ text: "新案", matchFactId: id, change: "updated" }] }),
+      other.token, "rec_foreign", "2026-12-25T02:00:00.000Z");
+    expect(d.brandFacts).toHaveLength(1);
+    expect(d.brandFacts[0]!.brandFactId).not.toBe(id);
+    expect((await read())[0]?.sources).toHaveLength(2);
+  });
+
+  it("同時送兩場到同一卡，晚場標題和四筆出處都在", async () => {
+    const { meeting, read, id } = await reviewPair();
+    await Promise.all([meeting(4, "四店上線", id), meeting(5, "六店上線", id)]);
+    const facts = await read();
+    expect(facts).toHaveLength(1);
+    expect(facts[0]?.text).toBe("六店上線");
+    expect(facts[0]?.sources?.map((s) => s.quote)).toEqual(["六店上線", "四店上線", "三店上線", "五店上線"]);
+  });
+});

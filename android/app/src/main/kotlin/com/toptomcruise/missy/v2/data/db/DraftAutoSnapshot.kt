@@ -44,14 +44,14 @@ internal fun Vault.applyDraftAutoUndoResult(
                 val incoming = byId[existing.brandFactId]
                 if (incoming != null) {
                     replacedIds += incoming.brandFactId
-                    incoming
+                    if (incoming.revision >= existing.revision) incoming else existing
                 } else {
                     existing
                 }
             } + result.factsList.filter { it.brandFactId !in replacedIds }
             builder.clearFacts().addAllFacts(merged)
             result.factsList.forEach { fact ->
-                if (fact.brandFactId.isNotBlank()) saveBrandFact(fact)
+                if (fact.brandFactId.isNotBlank()) saveBrandFactEverywhere(fact)
             }
         }
         val actionDraftId = if (result.hasDraft()) result.draft.draftId else ""
