@@ -2,10 +2,14 @@ import { DatabaseSync } from "node:sqlite";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { BrandFactState } from "../../contract/gen/ts/missy/v2/pending_pb.js";
+import { projectCareItem } from "../src/careItems";
 import {
   applyCustomerHopes,
   buildBrandFactMessage,
-  detachDraftFromCareItems,
+  careItemSourceToJson,
+  loadCareItemContributions,
+  nextCareItemSeq,
   reassignDraftCareItems,
   recordHumanAddedFact,
   recordHumanPendingAnswer,
@@ -14,47 +18,29 @@ import {
 } from "../src/careItemSql";
 import { BrandId, DealId, DraftId } from "../src/ids";
 import { migrate, type SqlExecutor } from "../src/migrations";
+import { applyPrivateDeletion } from "../src/privateDeletion";
 
 /**
- * 票 #539 獨立屬性測試（對照模型 ＋ node:sqlite 真實執行 careItemSql.ts）：
- * 隨機排列：新會議（new／same／updated）、手填待查、業務補充改字、復原、刪會議、改歸、確認原商機、重送；
- * 舊卡（V42 無出處列）與新卡（V45）都當起點。每一步比對：張數、標題、出處、未動到卡片不變。
+ * 票 #539 屬性測試：node:sqlite 真的跑 careItemSql.ts 與刪除入口 applyPrivateDeletion。
  *
- * 紅燈紀錄：
- * - Law 1（刪掉或復原的場次，原話不再出現；沒動到的卡不變）：
- *   把 `detachDraftFromCareItems` 的 `ensureSeededContribution` 拿掉 → 舊卡刪更新場即紅。
- * - Law 2（使用者寫的字不被後續會議改掉；合併後再補答不可復原覆蓋）：
- *   把 `careItems.ts` 的 `if (latestHuman !== undefined)` 拿掉 → 紅燈。
- * - Law 3（確認原品牌與商機不拆卡；改歸只搬該場列）：
- *   把 `reassignDraftCareItems` 的 `currentBrand === input.brandId && currentDeal === input.dealId` 拿掉 → 確認原商機即紅。
- * - Law 4（兩場會議正逆順序收斂一致：張數、標題、出處相同）：
- *   把 `projectCareItem` 排序改成寫入順序 → 逆序即紅。
+ * 每個動作後檢查兩層：
+ * 1. 只從「每段內容原本是哪一場講的、那一場現在在哪個商機」就能推出的定律，不管卡片怎麼合併或拆：
+ *    - 每個商機看得到的會議原話，剛好是現在歸在那裡、沒復原也沒刪掉的那幾場講的，一句不多一句不少。
+ *    - 標成私人的那一場，卡片與出處兩張表都找不到它的任何字（含手填的待查答案）。
+ *    - 待查的答案跟著它那一場走；沒有空白卡；快取等於投影。
+ * 2. 對照模型（下面的 Topic）：每張卡的標題與出處。
+ *    所有字都不重複，用標題就能對到卡片，所以模型不需要知道正式程式怎麼取卡片編號。
+ *
+ * 紅燈紀錄（careItemSql.ts、careItems.ts 各改壞一處，皆變紅）：填答或舊填答不記哪一場、離開後不換歸屬、
+ * 只剩業務補充仍留卡、同商機也拆卡、填答不留原編號、有別場也整張搬、已確認不留字、私人也留字、
+ * 不鎖使用者的字、照到達順序排、快取不更新。
  */
 
-interface RefContrib {
-  readonly id: string;
-  readonly draftId: string;
-  readonly text: string;
-  readonly quote: string;
-  readonly changeKind: "new" | "same" | "updated" | "human_edit";
-  readonly sourceKind: "meeting" | "business_supplement" | "pending_answer";
-  readonly occurredAt: string;
-  readonly seq: number;
-  undone: boolean;
-}
-
-interface RefCard {
-  readonly factId: string;
-  dealId: string | null;
-  brandId: string;
-  ownerDraftId: string;
-  humanActionSeq: number | null;
-  contribs: RefContrib[];
-}
-
-interface CardView {
-  readonly text: string;
-  readonly quotes: readonly string[];
+/** 升級過的空資料庫；每一輪在交易裡跑完就回滾，不必每輪重跑升級。 */
+function migratedDb(): ReturnType<typeof makeSqliteExecutor> {
+  const made = makeSqliteExecutor();
+  migrate(made.sql);
+  return made;
 }
 
 function makeSqliteExecutor(): { db: DatabaseSync; sql: SqlExecutor } {
@@ -88,447 +74,409 @@ function makeSqliteExecutor(): { db: DatabaseSync; sql: SqlExecutor } {
   return { db, sql };
 }
 
-function projectRef(card: RefCard): CardView | null {
-  const active = card.contribs.filter((c) => !c.undone);
-  if (active.length === 0) return null;
-  const cmp = (a: RefContrib, b: RefContrib) =>
-    Date.parse(a.occurredAt) - Date.parse(b.occurredAt) ||
-    a.draftId.localeCompare(b.draftId) ||
-    a.id.localeCompare(b.id);
-  const human = active
-    .filter((c) => c.sourceKind === "pending_answer" || c.sourceKind === "business_supplement")
-    .sort((a, b) => a.seq - b.seq || cmp(a, b));
-  const latestHuman = human.at(-1);
-  const meetings = active.filter((c) => c.sourceKind === "meeting").sort(cmp);
-  let text: string;
-  if (latestHuman !== undefined) {
-    text = latestHuman.text;
-  } else {
-    text = meetings[0]!.text;
-    let sawUpdated = meetings[0]!.changeKind === "updated";
-    for (const m of meetings.slice(1)) {
-      if (m.changeKind === "updated") {
-        text = m.text;
-        sawUpdated = true;
-      } else if (sawUpdated && m.changeKind === "new") {
-        text = m.text;
-      }
-    }
-  }
-  const seenSources = new Set<string>();
-  const quotes: string[] = [];
-  for (const c of active) {
-    if (c.sourceKind === "pending_answer") continue;
-    if (latestHuman?.sourceKind === "pending_answer" && c.sourceKind === "business_supplement" && c.seq < latestHuman.seq) {
-      continue;
-    }
-    const key = `${c.sourceKind}:${c.sourceKind === "business_supplement" ? "" : c.draftId}:${c.quote}`;
-    if (seenSources.has(key)) continue;
-    seenSources.add(key);
-    quotes.push(c.quote);
-  }
-  quotes.sort();
-  return { text, quotes };
+// ------------------------------------------------------------------ 對照模型
+
+interface Said {
+  /** 哪一場講的；null = 業務補充，或草稿刪掉後只留下文字的確認內容。 */
+  by: number | null;
+  readonly kind: "meeting" | "answer" | "supplement";
+  readonly text: string;
+  quote: string | null;
+  readonly at: string;
+  order: number;
+  change: "new" | "same" | "updated";
+  undone: boolean;
 }
 
-function readDealView(sql: SqlExecutor, dealId: string): Map<string, CardView> {
-  const out = new Map<string, CardView>();
-  const factRows = sql.exec("SELECT * FROM brand_fact WHERE deal_id = ?", dealId).toArray() as Record<string, unknown>[];
-  for (const row of factRows) {
-    const msg = buildBrandFactMessage(sql, "ws_oracle", row);
-    out.set(msg.brandFactId, {
-      text: msg.text,
-      quotes: msg.sources.map((s) => s.quote).sort(),
+interface Topic {
+  deal: string;
+  /** 這張卡是哪一場帶出來的；null = 業務自己加的，或已和草稿脫鉤。 */
+  home: number | null;
+  confirmed: boolean;
+  touchedAt: number;
+  said: Said[];
+}
+
+const live = (topic: Topic) => topic.said.filter((item) => !item.undone);
+const roots = (topic: Topic) => live(topic).filter((item) => item.kind !== "supplement");
+const byTime = (items: readonly Said[]) => [...items].sort((a, b) => a.at.localeCompare(b.at));
+const lastWritten = (topic: Topic) =>
+  live(topic).filter((item) => item.kind !== "meeting").sort((a, b) => b.order - a.order)[0];
+
+/** 使用者寫過就用他最後寫的；否則用最早那次的說法，有人改過之後就用最後一次改的。 */
+function titleOf(topic: Topic): string {
+  const written = lastWritten(topic);
+  if (written !== undefined) return written.text;
+  const said = byTime(roots(topic));
+  const firstChange = said.findIndex((item) => item.change === "updated");
+  if (firstChange < 0) return said[0]?.text ?? "";
+  return said.slice(firstChange).filter((item) => item.change !== "same").at(-1)!.text;
+}
+
+function quotesOf(topic: Topic): string[] {
+  const written = lastWritten(topic);
+  return live(topic)
+    .filter((item) => item.quote !== null)
+    .filter((item) => !(item.kind === "supplement" && written?.kind === "answer" && item.order < written.order))
+    .map((item) => item.quote!)
+    .sort();
+}
+
+/** 第 n 場離開後，這張卡還在不在、算誰的。 */
+function survives(topic: Topic, n: number): boolean {
+  if (live(topic).length === 0) return false;
+  if (topic.home !== n || live(topic).some((item) => item.by === n)) return true;
+  const left = byTime(roots(topic));
+  if (left.length === 0) return false;
+  const meeting = left.filter((item) => item.kind === "meeting").at(-1);
+  topic.home = left.some((item) => item.by === null) ? null : (meeting ?? left.at(-1)!).by;
+  return true;
+}
+
+// ------------------------------------------------------------------ 動作
+
+const DEALS = ["deal_a", "deal_b", "deal_c", ""] as const; // c 屬於另一個品牌，"" 是還沒歸案
+const brandOf = (deal: string) => BrandId.trust(deal === "deal_c" ? "brand_other" : "brand_main");
+const dealIdOf = (deal: string) => (deal === "" ? null : DealId.trust(deal));
+const draftOf = (n: number) => DraftId.trust(`draft_${n}`);
+
+const nth = fc.nat({ max: 20 });
+const meetingNo = fc.integer({ min: 1, max: 6 });
+const dealArb = fc.constantFrom("deal_a", "deal_a", "deal_a", ...DEALS);
+const hopeArb = fc.record({ target: fc.option(nth, { nil: null, freq: 5 }), change: fc.constantFrom("same" as const, "updated" as const) });
+const START = ["會議", "舊會議", "舊的已確認", "舊的手填答案", "舊的業務改字", "業務自己加的"] as const;
+
+const opArb = fc.oneof(
+  { weight: 5, arbitrary: fc.record({ kind: fc.constant("meeting" as const), n: meetingNo, deal: dealArb, day: fc.integer({ min: 1, max: 28 }), hopes: fc.array(hopeArb, { minLength: 1, maxLength: 2 }) }) },
+  { weight: 2, arbitrary: fc.record({ kind: fc.constant("answer" as const), n: fc.integer({ min: 1, max: 2 }) }) },
+  { weight: 1, arbitrary: fc.record({ kind: fc.constant("supplement" as const), target: nth }) },
+  { weight: 1, arbitrary: fc.record({ kind: fc.constant("add" as const), deal: fc.constantFrom("deal_a", "deal_b") }) },
+  { weight: 1, arbitrary: fc.record({ kind: fc.constant("confirm" as const), target: nth }) },
+  { weight: 2, arbitrary: fc.record({ kind: fc.constant("undo" as const), n: meetingNo }) },
+  { weight: 2, arbitrary: fc.record({ kind: fc.constant("delete" as const), n: meetingNo, scope: fc.constantFrom("private_call" as const, "draft_only" as const) }) },
+  { weight: 3, arbitrary: fc.record({ kind: fc.constant("reassign" as const), n: meetingNo, deal: fc.constantFrom(...DEALS) }) },
+  { weight: 1, arbitrary: fc.record({ kind: fc.constant("same_deal" as const), n: meetingNo }) },
+);
+
+class World {
+  readonly db: DatabaseSync;
+  readonly sql: SqlExecutor;
+  topics: Topic[] = [];
+  readonly dealOfDraft = new Map<number, string>();
+  readonly gone = new Set<number>();
+  readonly privateOnes = new Set<number>();
+  readonly answered = new Set<number>();
+  private tick = 0;
+
+  constructor({ db, sql }: ReturnType<typeof makeSqliteExecutor>) {
+    this.db = db;
+    this.sql = sql;
+    db.exec("BEGIN");
+    const at = "2026-11-01T00:00:00.000Z";
+    for (const brand of ["brand_main", "brand_other"]) {
+      sql.exec("INSERT INTO brand (brand_id, display_name, revision, listed, created_at, updated_at) VALUES (?, ?, 1, 1, ?, ?)", brand, brand, at, at);
+    }
+    for (const deal of DEALS.filter((id) => id !== "")) {
+      sql.exec("INSERT INTO deal (deal_id, brand_id, short_name, stage, revision, created_at, updated_at) VALUES (?, ?, ?, 1, 1, ?, ?)", deal, brandOf(deal), deal, at, at);
+    }
+  }
+
+  /** 每次都不同的時間與序號，順便當作不重複的字尾。 */
+  private stamp(day = 28): { at: string; id: number } {
+    this.tick += 1;
+    return { at: `2026-12-${String(day).padStart(2, "0")}T02:${String(this.tick).padStart(2, "0")}:00.000Z`, id: this.tick };
+  }
+
+  private get order(): number {
+    return nextCareItemSeq(this.sql);
+  }
+
+  private rowsIn(deal: string): Record<string, unknown>[] {
+    return this.sql.exec("SELECT * FROM brand_fact WHERE COALESCE(deal_id, '') = ? ORDER BY rowid", deal).toArray() as Record<string, unknown>[];
+  }
+
+  private factIdOf(topic: Topic): string {
+    const found = this.rowsIn(topic.deal).filter((row) => buildBrandFactMessage(this.sql, "ws", row).text === titleOf(topic));
+    expect(found).toHaveLength(1);
+    return String(found[0]!["brand_fact_id"]);
+  }
+
+  meeting(n: number, deal: string, day: number, hopes: readonly { target: number | null; change: "same" | "updated" }[]): void {
+    if (this.dealOfDraft.has(n)) return;
+    const { at, id } = this.stamp(day);
+    this.dealOfDraft.set(n, deal);
+    this.sql.exec(
+      "INSERT INTO draft (draft_id, recording_id, brand_id, deal_id, revision, state, created_at, framework_json) VALUES (?, ?, ?, ?, 1, 1, ?, '{}')",
+      draftOf(n), `rec_${n}`, brandOf(deal), dealIdOf(deal), at,
+    );
+    const here = deal === "" ? [] : this.topics.filter((topic) => topic.deal === deal);
+    const used = new Set<Topic>();
+    let order = this.order;
+    const added: Topic[] = [];
+    const plan = hopes.map((hope, index) => {
+      const text = `第${n}場說法${id}-${index}`;
+      const quote = `第${n}場原話${id}-${index}`;
+      const target = hope.target === null || here.length === 0 ? undefined : here[hope.target % here.length]!;
+      const matchFactId = target === undefined ? undefined : this.factIdOf(target);
+      const merged = target !== undefined && !used.has(target);
+      if (merged) used.add(target);
+      const said: Said = { by: n, kind: "meeting", text, quote, at, order: order++, change: merged ? hope.change : "new", undone: false };
+      return { hope: { text, ...(matchFactId === undefined ? { change: "new" as const } : { change: hope.change, matchFactId }), sourceRef: { startMs: 1000, endMs: 2000, excerpt: quote } }, merged, target, said };
+    });
+    for (const item of plan) {
+      if (item.merged) item.target!.said.push(item.said);
+      else added.push({ deal, home: n, confirmed: false, touchedAt: 0, said: [item.said] });
+    }
+    this.topics.push(...added);
+    const apply = () =>
+      applyCustomerHopes(this.sql, {
+        draftId: draftOf(n), brandId: brandOf(deal), dealId: dealIdOf(deal), startedAt: at, createdAt: at,
+        hopes: plan.map((item) => item.hope), newFactIdFor: (_draft, index) => `bfact_${n}_hope_${index}`,
+      });
+    apply();
+    apply(); // 重送同一場不能多一筆
+  }
+
+  answer(n: number): void {
+    const deal = this.dealOfDraft.get(n);
+    if (deal === undefined || this.gone.has(n)) return;
+    const { at, id } = this.stamp();
+    const text = `第${n}場手填${id}`;
+    const said: Said = { by: n, kind: "answer", text, quote: null, at, order: this.order, change: "new", undone: false };
+    const own = this.topics.find((topic) => topic.said.some((item) => item.kind === "answer" && item.by === n));
+    const topic = own ?? { deal, home: n, confirmed: true, touchedAt: 0, said: [] };
+    if (own === undefined) this.topics.push(topic);
+    topic.said.push(said);
+    topic.touchedAt = said.order;
+    this.answered.add(n);
+    recordHumanPendingAnswer(this.sql, {
+      factId: `bfact_answer_${n}`, draftId: draftOf(n), brandId: brandOf(deal), dealId: dealIdOf(deal), pendingId: `pending_${n}`, text, createdAt: at,
     });
   }
-  return out;
+
+  supplement(topic: Topic): void {
+    if (topic.deal === "") return;
+    const factId = this.factIdOf(topic);
+    const { at, id } = this.stamp();
+    const said: Said = { by: null, kind: "supplement", text: `補充${id}`, quote: `補充原話${id}`, at, order: this.order, change: "new", undone: false };
+    topic.said.push(said);
+    topic.touchedAt = said.order;
+    expect(recordHumanSupplementEdit(this.sql, { factId, dealId: DealId.trust(topic.deal), text: said.text, quote: said.quote!, occurredAt: at })).toBe(true);
+  }
+
+  add(deal: string): void {
+    const { at, id } = this.stamp();
+    const said: Said = { by: null, kind: "supplement", text: `補充${id}`, quote: `補充原話${id}`, at, order: this.order, change: "new", undone: false };
+    this.topics.push({ deal, home: null, confirmed: true, touchedAt: said.order, said: [said] });
+    recordHumanAddedFact(this.sql, { factId: `bfact_add_${id}`, brandId: brandOf(deal), dealId: DealId.trust(deal), text: said.text, quote: said.quote!, occurredAt: at });
+  }
+
+  /** 與 WorkspaceDO 的「確認」同樣寫法：已確認就什麼都不做。 */
+  confirm(topic: Topic): void {
+    if (topic.confirmed) return;
+    const factId = this.factIdOf(topic);
+    topic.confirmed = true;
+    topic.touchedAt = this.order;
+    this.sql.exec("UPDATE brand_fact SET state = ?, human_action_seq = ? WHERE brand_fact_id = ?", BrandFactState.CONFIRMED, topic.touchedAt, factId);
+  }
+
+  undo(n: number): void {
+    if (this.gone.has(n)) return;
+    this.topics = this.topics.filter((topic) => {
+      let changed = false;
+      for (const item of topic.said) {
+        const mergedIn = item.by === n && item.kind === "meeting" && item.change !== "new";
+        if (!mergedIn || item.undone || topic.touchedAt > item.order || (lastWritten(topic)?.order ?? 0) > item.order) continue;
+        item.undone = true;
+        changed = true;
+      }
+      return !changed || survives(topic, n);
+    });
+    undoDraftCareItems(this.sql, draftOf(n), "");
+  }
+
+  delete(n: number, scope: "private_call" | "draft_only"): void {
+    if (!this.dealOfDraft.has(n) || this.gone.has(n)) return;
+    this.gone.add(n);
+    this.answered.delete(n);
+    if (scope === "private_call") this.privateOnes.add(n);
+    this.topics = this.topics.filter((topic) => {
+      const rest = { ...topic, said: topic.said.filter((item) => item.by !== n) };
+      if (scope === "draft_only" && topic.confirmed) {
+        if (titleOf(rest) !== titleOf(topic)) {
+          for (const item of live(topic)) if (item.by === n) Object.assign(item, { by: null, quote: null });
+        }
+        if (topic.home === n) topic.home = null;
+      }
+      topic.said = topic.said.filter((item) => item.by !== n);
+      return survives(topic, n);
+    });
+    applyPrivateDeletion(this.sql, `rec_${n}`, { entityId: `rec_${n}`, clientMutationId: `del_${n}` }, scope);
+  }
+
+  reassign(n: number, deal: string): void {
+    const from = this.dealOfDraft.get(n);
+    if (from === undefined || this.gone.has(n)) return;
+    this.dealOfDraft.set(n, deal);
+    this.sql.exec("UPDATE draft SET brand_id = ?, deal_id = ? WHERE draft_id = ?", brandOf(deal), dealIdOf(deal), draftOf(n));
+    reassignDraftCareItems(this.sql, { draftId: draftOf(n), brandId: brandOf(deal), dealId: dealIdOf(deal) });
+    if (from === deal) return;
+    const next: Topic[] = [];
+    for (const topic of this.topics) {
+      const mine = live(topic).filter((item) => item.by === n);
+      const others = roots(topic).filter((item) => item.by !== n);
+      if (topic.home === n && others.length === 0) {
+        topic.deal = deal; // 只有這一場的卡整張搬
+      } else if (mine.length > 0) {
+        const answered = mine.some((item) => item.kind === "answer");
+        next.push({ deal, home: n, confirmed: answered, touchedAt: answered ? topic.touchedAt : 0, said: mine.map((item) => (answered ? item : { ...item, change: "new" as const })) });
+        topic.said = topic.said.filter((item) => item.by !== n);
+        if (answered) {
+          topic.confirmed = live(topic).some((item) => item.by === null);
+          topic.touchedAt = 0;
+        }
+        if (!survives(topic, n)) continue;
+      } else {
+        topic.said = topic.said.filter((item) => item.by !== n);
+        if (!survives(topic, n)) continue;
+      }
+      next.push(topic);
+    }
+    this.topics = next;
+  }
+
+  /** 把目前的卡片變回升級前的樣子：沒有出處列，只剩 brand_fact 那一列。 */
+  downgrade(kind: (typeof START)[number]): void {
+    const topic = this.topics[0]!;
+    if (kind === "舊的業務改字") {
+      // 舊版「更新狀況」直接蓋掉原字與出處，卡片仍歸原本那一場。
+      const said: Said = { by: null, kind: "supplement", text: "舊改字", quote: "舊改字原話", at: "2026-12-02T00:00:00.000Z", order: 0, change: "new", undone: false };
+      topic.said = [said];
+      const source = { kind: "business_supplement" as const, draftId: "", quote: said.quote!, startMs: 0, endMs: 0, occurredAt: said.at };
+      this.sql.exec("UPDATE brand_fact SET text = ?, source_json = ?", said.text, careItemSourceToJson(source));
+    }
+    if (kind === "舊的已確認") {
+      topic.confirmed = true;
+      this.sql.exec("UPDATE brand_fact SET state = ?", BrandFactState.CONFIRMED);
+    }
+    topic.touchedAt = 0;
+    for (const item of topic.said) item.order = 0;
+    this.sql.exec("DELETE FROM brand_fact_contribution");
+    this.sql.exec("UPDATE brand_fact SET human_action_seq = NULL");
+  }
+
+  check(): void {
+    const seen: string[] = [];
+    for (const deal of DEALS) {
+      const cards = this.rowsIn(deal).map((row) => {
+        const message = buildBrandFactMessage(this.sql, "ws", row);
+        const rowsOfCard = loadCareItemContributions(this.sql, message.brandFactId);
+        if (rowsOfCard.length > 0) {
+          const projected = projectCareItem(rowsOfCard);
+          const source = projected.primarySource === null ? null : careItemSourceToJson(projected.primarySource);
+          expect([row["text"], row["source_json"]]).toEqual([projected.text, source]); // 快取等於投影
+        }
+        return { title: message.text, quotes: message.sources.map((source) => source.quote).sort() };
+      });
+      const byTitle = (list: { title: string; quotes: string[] }[]) => [...list].sort((a, b) => a.title.localeCompare(b.title));
+
+      expect(cards.map((card) => card.title)).not.toContain("");
+      // 定律：看得到的會議原話＝現在歸在這裡的那幾場講的。
+      const meetingQuotes = cards.flatMap((card) => card.quotes).filter((quote) => quote.startsWith("第")).sort();
+      const expected = this.topics
+        .flatMap((topic) => live(topic))
+        .filter((item) => item.kind === "meeting" && item.by !== null && this.dealOfDraft.get(item.by) === deal)
+        .map((item) => item.quote!)
+        .sort();
+      expect(meetingQuotes).toEqual(expected);
+      seen.push(...meetingQuotes);
+
+      expect(byTitle(cards)).toEqual(byTitle(this.topics.filter((topic) => topic.deal === deal).map((topic) => ({ title: titleOf(topic), quotes: quotesOf(topic) }))));
+    }
+    for (const n of this.gone) expect(seen.some((quote) => quote.startsWith(`第${n}場`))).toBe(false);
+    const stored = JSON.stringify([
+      this.sql.exec("SELECT * FROM brand_fact").toArray(),
+      this.sql.exec("SELECT * FROM brand_fact_contribution").toArray(),
+    ]);
+    for (const n of this.privateOnes) expect(stored).not.toContain(`第${n}場`);
+    for (const n of this.answered) {
+      const at = this.sql.exec("SELECT COALESCE(deal_id, '') AS deal FROM brand_fact WHERE brand_fact_id = ?", `bfact_answer_${n}`).toArray();
+      expect(at).toEqual([{ deal: this.dealOfDraft.get(n) }]);
+    }
+  }
 }
 
-const BRAND = BrandId.trust("brand_oracle");
-const DEAL_A = DealId.trust("deal_oracle_a");
-const DEAL_B = DealId.trust("deal_oracle_b");
-const UNTOUCHED_DEAL = DealId.trust("deal_oracle_keep");
-
-type Op =
-  | { readonly kind: "merge"; readonly draftNo: number; readonly change: "same" | "updated"; readonly day: number; readonly text: string }
-  | { readonly kind: "replay"; readonly draftNo: number; readonly change: "same" | "updated"; readonly day: number; readonly text: string }
-  | { readonly kind: "pending_answer"; readonly text: string }
-  | { readonly kind: "supplement"; readonly text: string }
-  | { readonly kind: "undo"; readonly draftNo: number }
-  | { readonly kind: "delete"; readonly draftNo: number }
-  | { readonly kind: "reassign"; readonly draftNo: number; readonly toDeal: "a" | "b" }
-  | { readonly kind: "confirm_same"; readonly draftNo: number };
-
-const opArb: fc.Arbitrary<Op> = fc.oneof(
-  fc.record({
-    kind: fc.constant("merge" as const),
-    draftNo: fc.integer({ min: 2, max: 6 }),
-    change: fc.constantFrom("same" as const, "updated" as const),
-    day: fc.integer({ min: 10, max: 28 }),
-    text: fc.constantFrom("五店上線", "三店先上", "兩店試營運", "北區先開"),
-  }),
-  fc.record({
-    kind: fc.constant("replay" as const),
-    draftNo: fc.integer({ min: 2, max: 4 }),
-    change: fc.constantFrom("same" as const, "updated" as const),
-    day: fc.integer({ min: 10, max: 28 }),
-    text: fc.constantFrom("五店上線", "三店先上"),
-  }),
-  fc.record({
-    kind: fc.constant("pending_answer" as const),
-    text: fc.constantFrom("手填兩成", "手填四成"),
-  }),
-  fc.record({
-    kind: fc.constant("supplement" as const),
-    text: fc.constantFrom("補充兩店", "補充一店"),
-  }),
-  fc.record({ kind: fc.constant("undo" as const), draftNo: fc.integer({ min: 2, max: 6 }) }),
-  fc.record({ kind: fc.constant("delete" as const), draftNo: fc.integer({ min: 1, max: 6 }) }),
-  fc.record({
-    kind: fc.constant("reassign" as const),
-    draftNo: fc.integer({ min: 1, max: 6 }),
-    toDeal: fc.constantFrom("a" as const, "b" as const),
-  }),
-  fc.record({ kind: fc.constant("confirm_same" as const), draftNo: fc.integer({ min: 1, max: 6 }) }),
-);
-
-const startArb = fc.constantFrom<"new_meeting" | "legacy_meeting" | "legacy_answer" | "new_supplement">(
-  "new_meeting",
-  "legacy_meeting",
-  "legacy_answer",
-  "new_supplement",
-);
-
 describe("票 #539 客戶在意的事屬性定律（oracle）", () => {
-  it("隨機操作序列：張數、標題、出處與對照模型一致，不遺留刪掉／復原的原話、不覆蓋人寫字、未動到卡不變", () => {
-    const seed = 20261230;
+  it.each([20261230, 5390004, 77, 991])("隨機操作：每段內容都在它那一場所在的商機，標題與出處符合對照模型（種子 %i）", (seed) => {
+    const base = migratedDb();
     fc.assert(
-      fc.property(startArb, fc.array(opArb, { minLength: 1, maxLength: 15 }), (start, ops) => {
-        const { db, sql } = makeSqliteExecutor();
+      fc.property(fc.constantFrom(...START), fc.array(opArb, { minLength: 1, maxLength: 14 }), (start, ops) => {
+        const world = new World(base);
         try {
-          migrate(sql);
-          sql.exec("INSERT INTO brand (brand_id, display_name, revision, listed, created_at, updated_at) VALUES (?, '晴禾', 1, 1, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')", BRAND);
-          sql.exec("INSERT INTO deal (deal_id, brand_id, short_name, stage, revision, created_at, updated_at) VALUES (?, ?, 'A案', 1, 1, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')", DEAL_A, BRAND);
-          sql.exec("INSERT INTO deal (deal_id, brand_id, short_name, stage, revision, created_at, updated_at) VALUES (?, ?, 'B案', 1, 1, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')", DEAL_B, BRAND);
-          sql.exec("INSERT INTO deal (deal_id, brand_id, short_name, stage, revision, created_at, updated_at) VALUES (?, ?, '別案', 1, 1, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')", UNTOUCHED_DEAL, BRAND);
+          if (start === "業務自己加的") world.add("deal_a");
+          else if (start === "舊的手填答案") {
+            world.dealOfDraft.set(1, "deal_a");
+            world.sql.exec("INSERT INTO draft (draft_id, recording_id, brand_id, deal_id, revision, state, created_at, framework_json) VALUES ('draft_1', 'rec_1', 'brand_main', 'deal_a', 1, 1, '2026-12-01T00:00:00.000Z', '{}')");
+            world.answer(1);
+          } else world.meeting(1, "deal_a", 15, [{ target: null, change: "same" }]);
+          if (start.startsWith("舊")) world.downgrade(start);
+          world.check();
 
-          // 沒動到的卡片哨兵
-          recordHumanAddedFact(sql, {
-            factId: "bfact_untouched",
-            brandId: BRAND,
-            dealId: UNTOUCHED_DEAL,
-            text: "不動的卡",
-            quote: "不動的原話",
-            occurredAt: "2026-12-01T00:00:00.000Z",
-          });
-
-          const cards = new Map<string, RefCard>();
-          const mainId = "bfact_main";
-          const usedDrafts = new Set<string>(["draft_1"]);
-          const draftDeals = new Map<string, DealId>([["draft_1", DEAL_A]]);
-          const deletedDrafts = new Set<string>();
-          const undoneDrafts = new Set<string>();
-          let seq = 2; // bfact_untouched 佔用 fact_seq = 1
-          let lockedHumanText: string | null = null;
-          const draftIdOf = (n: number) => DraftId.trust(`draft_${n}`);
-
-          if (start === "new_meeting") {
-            applyCustomerHopes(sql, {
-              draftId: draftIdOf(1),
-              brandId: BRAND,
-              dealId: DEAL_A,
-              startedAt: "2026-12-15T02:00:00.000Z",
-              createdAt: "2026-12-15T02:00:00.000Z",
-              hopes: [{ text: "起始五店", change: "new", sourceRef: { startMs: 1000, endMs: 2000, excerpt: "Q_draft_1" } }],
-              newFactIdFor: () => mainId,
-            });
-            cards.set(mainId, {
-              factId: mainId,
-              dealId: DEAL_A,
-              brandId: BRAND,
-              ownerDraftId: "draft_1",
-              humanActionSeq: null,
-              contribs: [{ id: "draft_1:hope:0", draftId: "draft_1", text: "起始五店", quote: "Q_draft_1", changeKind: "new", sourceKind: "meeting", occurredAt: "2026-12-15T02:00:00.000Z", seq: seq++, undone: false }],
-            });
-          } else if (start === "legacy_meeting") {
-            sql.exec(
-              `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id, state, source_json, revision)
-               VALUES (?, 'draft_1', ?, '舊五店', NULL, '2026-12-15T02:00:00.000Z', ?, 2, ?, 1)`,
-              mainId, BRAND, DEAL_A,
-              JSON.stringify({ kind: "BRAND_FACT_SOURCE_KIND_MEETING", draftId: "draft_1", quote: "Q_draft_1", startMs: "1000", occurredAt: "2026-12-15T02:00:00Z" }),
-            );
-            cards.set(mainId, {
-              factId: mainId,
-              dealId: DEAL_A,
-              brandId: BRAND,
-              ownerDraftId: "draft_1",
-              humanActionSeq: null,
-              contribs: [{ id: `seed:${mainId}`, draftId: "draft_1", text: "舊五店", quote: "Q_draft_1", changeKind: "new", sourceKind: "meeting", occurredAt: "2026-12-15T02:00:00.000Z", seq: 0, undone: false }],
-            });
-          } else if (start === "legacy_answer") {
-            sql.exec(
-              `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id, state, source_json, revision)
-               VALUES (?, 'draft_1', ?, '舊手填', 'pend_1', '2026-12-15T02:00:00.000Z', ?, 1, NULL, 1)`,
-              mainId, BRAND, DEAL_A,
-            );
-            lockedHumanText = "舊手填";
-            cards.set(mainId, {
-              factId: mainId,
-              dealId: DEAL_A,
-              brandId: BRAND,
-              ownerDraftId: "draft_1",
-              humanActionSeq: null,
-              contribs: [{ id: `seed:${mainId}`, draftId: "", text: "舊手填", quote: "", changeKind: "human_edit", sourceKind: "pending_answer", occurredAt: "2026-12-15T02:00:00.000Z", seq: 0, undone: false }],
-            });
-          } else {
-            recordHumanAddedFact(sql, {
-              factId: mainId,
-              brandId: BRAND,
-              dealId: DEAL_A,
-              text: "補充初始",
-              quote: "Q_supp_init",
-              occurredAt: "2026-12-15T02:00:00.000Z",
-            });
-            lockedHumanText = "補充初始";
-            const initSeq = seq++;
-            cards.set(mainId, {
-              factId: mainId,
-              dealId: DEAL_A,
-              brandId: BRAND,
-              ownerDraftId: "",
-              humanActionSeq: initSeq,
-              contribs: [{ id: `supp:${mainId}:${initSeq}`, draftId: "", text: "補充初始", quote: "Q_supp_init", changeKind: "human_edit", sourceKind: "business_supplement", occurredAt: "2026-12-15T02:00:00.000Z", seq: initSeq, undone: false }],
-            });
-          }
-
-          for (let stepIdx = 0; stepIdx < ops.length; stepIdx++) {
-            const op = ops[stepIdx]!;
-            const mainCard = cards.get(mainId);
-            const ts = `2026-12-${String(op.kind === "merge" || op.kind === "replay" ? op.day : 20).padStart(2, "0")}T02:00:${String(stepIdx).padStart(2, "0")}.000Z`;
-
-            if (op.kind === "merge" || op.kind === "replay") {
-              const dId = draftIdOf(op.draftNo);
-              if (deletedDrafts.has(dId)) continue;
-              const alreadyUsed = usedDrafts.has(dId);
-              if (op.kind === "merge" && alreadyUsed) continue;
-              if (op.kind === "replay" && !alreadyUsed) continue;
-              const quote = `Q_${dId}`;
-              const targetExistsOnA = mainCard !== undefined && mainCard.dealId === DEAL_A;
-              applyCustomerHopes(sql, {
-                draftId: dId,
-                brandId: BRAND,
-                dealId: DEAL_A,
-                startedAt: ts,
-                createdAt: ts,
-                hopes: [{ text: op.text, ...(targetExistsOnA ? { matchFactId: mainId, change: op.change } : { change: "new" }), sourceRef: { startMs: 1000, endMs: 2000, excerpt: quote } }],
-                newFactIdFor: () => `bfact_new_${dId}`,
-              });
-              if (!alreadyUsed) {
-                usedDrafts.add(dId);
-                draftDeals.set(dId, DEAL_A);
-                if (targetExistsOnA) {
-                  mainCard.contribs.push({ id: `${dId}:hope:0`, draftId: dId, text: op.text, quote, changeKind: op.change, sourceKind: "meeting", occurredAt: ts, seq: seq++, undone: false });
-                } else {
-                  const newId = `bfact_new_${dId}`;
-                  cards.set(newId, {
-                    factId: newId,
-                    dealId: DEAL_A,
-                    brandId: BRAND,
-                    ownerDraftId: dId,
-                    humanActionSeq: null,
-                    contribs: [{ id: `${dId}:hope:0`, draftId: dId, text: op.text, quote, changeKind: "new", sourceKind: "meeting", occurredAt: ts, seq: seq++, undone: false }],
-                  });
-                }
-              }
-            } else if (op.kind === "pending_answer" && mainCard !== undefined && mainCard.dealId === DEAL_A) {
-              const s = seq++;
-              recordHumanPendingAnswer(sql, {
-                factId: mainId,
-                draftId: draftIdOf(1),
-                brandId: BRAND,
-                dealId: DEAL_A,
-                pendingId: "pend_1",
-                text: op.text,
-                createdAt: ts,
-              });
-              mainCard.contribs.push({ id: `ans:${s}`, draftId: "", text: op.text, quote: "", changeKind: "human_edit", sourceKind: "pending_answer", occurredAt: ts, seq: s, undone: false });
-              mainCard.humanActionSeq = s;
-              lockedHumanText = op.text;
-            } else if (op.kind === "supplement" && mainCard !== undefined && mainCard.dealId === DEAL_A) {
-              const suppQuote = `Q_supp_${stepIdx + 1}`;
-              const ok = recordHumanSupplementEdit(sql, {
-                factId: mainId,
-                dealId: DEAL_A,
-                text: op.text,
-                quote: suppQuote,
-                occurredAt: ts,
-              });
-              if (ok) {
-                const s = seq++;
-                mainCard.contribs.push({ id: `supp:${s}`, draftId: "", text: op.text, quote: suppQuote, changeKind: "human_edit", sourceKind: "business_supplement", occurredAt: ts, seq: s, undone: false });
-                mainCard.humanActionSeq = s;
-                lockedHumanText = op.text;
-              }
-            } else if (op.kind === "undo") {
-              const dId = draftIdOf(op.draftNo);
-              if (deletedDrafts.has(dId)) continue;
-              const target = cards.get(mainId)?.contribs.find((c) => c.sourceKind === "meeting" && c.draftId === dId && c.changeKind !== "new");
-              undoDraftCareItems(sql, dId, mainId, ts);
-              if (target && !target.undone) {
-                const mc = cards.get(mainId)!;
-                const blocked = mc.humanActionSeq !== null && mc.humanActionSeq > target.seq;
-                if (!blocked) {
-                  target.undone = true;
-                  undoneDrafts.add(dId);
-                  if (projectRef(mc) === null) cards.delete(mainId);
-                }
-              }
-            } else if (op.kind === "delete") {
-              const dId = draftIdOf(op.draftNo);
-              const kept = detachDraftFromCareItems(sql, dId);
-              for (const [id, c] of [...cards.entries()]) {
-                const hadOwn = c.ownerDraftId === dId;
-                c.contribs = c.contribs.filter((x) => !(x.sourceKind === "meeting" && x.draftId === dId));
-                if (!kept.has(id) && hadOwn) {
-                  sql.exec("DELETE FROM brand_fact WHERE brand_fact_id = ?", id);
-                  sql.exec("DELETE FROM brand_fact_contribution WHERE brand_fact_id = ?", id);
-                  cards.delete(id);
-                } else if (hadOwn) {
-                  const nextOwner = c.contribs.filter((x) => !x.undone && x.sourceKind === "meeting").at(-1)?.draftId ?? "";
-                  c.ownerDraftId = nextOwner;
-                }
-              }
-              deletedDrafts.add(dId);
-            } else if (op.kind === "confirm_same") {
-              // 規則 5：目的品牌與商機沒變時絕不拆卡。
-              const beforeA = readDealView(sql, DEAL_A);
-              const beforeB = readDealView(sql, DEAL_B);
-              const dId = draftIdOf(op.draftNo);
-              const currentDeal = draftDeals.get(dId) ?? DEAL_A;
-              reassignDraftCareItems(sql, { draftId: dId, brandId: BRAND, dealId: currentDeal });
-              expect(readDealView(sql, DEAL_A)).toEqual(beforeA);
-              expect(readDealView(sql, DEAL_B)).toEqual(beforeB);
-            } else if (op.kind === "reassign") {
-              const dId = draftIdOf(op.draftNo);
-              const targetDeal = op.toDeal === "a" ? DEAL_A : DEAL_B;
-              draftDeals.set(dId, targetDeal);
-              reassignDraftCareItems(sql, { draftId: dId, brandId: BRAND, dealId: targetDeal });
-              // 重建對照模型中該場搬移後的樣子
-              for (const [id, c] of [...cards.entries()]) {
-                if (c.dealId === targetDeal) continue;
-                const mine = c.contribs.filter((x) => x.sourceKind === "meeting" && x.draftId === dId);
-                if (mine.length === 0) {
-                  if (c.ownerDraftId === dId) c.dealId = targetDeal;
-                  continue;
-                }
-                const others = c.contribs.filter((x) => !x.undone && !(x.sourceKind === "meeting" && x.draftId === dId));
-                if (others.length === 0) {
-                  c.dealId = targetDeal;
-                } else {
-                  c.contribs = c.contribs.filter((x) => !(x.sourceKind === "meeting" && x.draftId === dId));
-                  mine.forEach((m, idx) => {
-                    if (m.undone) return;
-                    const newId = `bfact_split_${dId}_${idx}_${m.id.replace(/[^A-Za-z0-9_]/g, "_")}`;
-                    cards.set(newId, {
-                      factId: newId,
-                      dealId: targetDeal,
-                      brandId: BRAND,
-                      ownerDraftId: dId,
-                      humanActionSeq: null,
-                      contribs: [{ ...m, changeKind: "new" }],
-                    });
-                  });
-                  if (c.ownerDraftId === dId) {
-                    c.ownerDraftId = c.contribs.filter((x) => !x.undone && x.sourceKind === "meeting").at(-1)?.draftId ?? "";
-                  }
-                }
-              }
+          for (const op of ops) {
+            const pick = (index: number) => (world.topics.length === 0 ? undefined : world.topics[index % world.topics.length]);
+            if (op.kind === "meeting") world.meeting(op.n, op.deal, op.day, op.hopes);
+            else if (op.kind === "answer") world.answer(op.n);
+            else if (op.kind === "add") world.add(op.deal);
+            else if (op.kind === "undo") world.undo(op.n);
+            else if (op.kind === "delete") world.delete(op.n, op.scope);
+            else if (op.kind === "reassign") world.reassign(op.n, op.deal);
+            else if (op.kind === "same_deal") world.reassign(op.n, world.dealOfDraft.get(op.n) ?? "");
+            else {
+              const topic = pick(op.target);
+              if (topic !== undefined) world[op.kind](topic);
             }
-
-            // 不變量 1：沒動到的卡片一字不變
-            const untouched = readDealView(sql, UNTOUCHED_DEAL);
-            expect(untouched.get("bfact_untouched")).toEqual({ text: "不動的卡", quotes: ["不動的原話"] });
-
-            // 不變量 2：删掉的場次原話不得再出現在任何案子
-            const viewA = readDealView(sql, DEAL_A);
-            const viewB = readDealView(sql, DEAL_B);
-            const allQuotes = [...viewA.values(), ...viewB.values()].flatMap((v) => v.quotes);
-            for (const d of deletedDrafts) expect(allQuotes).not.toContain(`Q_${d}`);
-            for (const u of undoneDrafts) expect(allQuotes).not.toContain(`Q_${u}`);
-
-            // 不變量 3：使用者寫過字的卡片文字不得被後續會議改掉
-            const mainView = viewA.get(mainId) ?? viewB.get(mainId);
-            if (lockedHumanText !== null && mainView !== undefined) {
-              expect(mainView.text).toBe(lockedHumanText);
-            }
-
-            // 不變量 4：逐案比對張數、標題、出處與對照模型完全一致
-            for (const dealId of [DEAL_A, DEAL_B]) {
-              const expected = new Map<string, CardView>();
-              for (const c of cards.values()) {
-                if (c.dealId !== dealId) continue;
-                const v = projectRef(c);
-                if (v !== null) expected.set(c.factId, v);
-              }
-              const actual = dealId === DEAL_A ? viewA : viewB;
-              expect(actual).toEqual(expected);
-            }
+            world.check();
           }
         } finally {
-          db.close();
+          world.db.exec("ROLLBACK");
         }
       }),
-      { seed, numRuns: 80 },
+      { seed, numRuns: 400 },
     );
   });
 
-  it("任意兩場會議正逆順序到達：張數、標題、出處一致", () => {
-    const seed = 5392026;
+  it("同一件事的二到四場會議，不管哪一場先整理好，標題與出處都一樣", () => {
+    const { db, sql } = migratedDb();
     fc.assert(
       fc.property(
         fc.constantFrom("same" as const, "updated" as const),
-        fc.constantFrom("五店上線", "北區五店三月開"),
-        fc.constantFrom("三店先上", "改三店旗艦先開"),
-        (change, textA, textB) => {
-          const runOrder = (firstIsA: boolean): CardView[] => {
-            const { db, sql } = makeSqliteExecutor();
+        fc.uniqueArray(fc.integer({ min: 1, max: 28 }), { minLength: 2, maxLength: 4 }).chain((days) =>
+          fc.tuple(fc.shuffledSubarray(days, { minLength: days.length }), fc.shuffledSubarray(days, { minLength: days.length }))),
+        (change, [first, second]) => {
+          const run = (days: readonly number[]) => {
+            db.exec("BEGIN");
             try {
-              migrate(sql);
-              sql.exec("INSERT INTO brand (brand_id, display_name, revision, listed, created_at, updated_at) VALUES (?, '晴禾', 1, 1, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')", BRAND);
-              sql.exec("INSERT INTO deal (deal_id, brand_id, short_name, stage, revision, created_at, updated_at) VALUES (?, ?, 'A案', 1, 1, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')", DEAL_A, BRAND);
-              const first = firstIsA
-                ? { id: DraftId.trust("draft_a"), at: "2026-12-10T02:00:00.000Z", text: textA, quote: "QA" }
-                : { id: DraftId.trust("draft_b"), at: "2026-12-20T02:00:00.000Z", text: textB, quote: "QB" };
-              const second = firstIsA
-                ? { id: DraftId.trust("draft_b"), at: "2026-12-20T02:00:00.000Z", text: textB, quote: "QB" }
-                : { id: DraftId.trust("draft_a"), at: "2026-12-10T02:00:00.000Z", text: textA, quote: "QA" };
-              applyCustomerHopes(sql, {
-                draftId: first.id,
-                brandId: BRAND,
-                dealId: DEAL_A,
-                startedAt: first.at,
-                createdAt: first.at,
-                hopes: [{ text: first.text, change: "new", sourceRef: { startMs: 1000, endMs: 2000, excerpt: first.quote } }],
-                newFactIdFor: () => "bfact_card",
+              days.forEach((day, index) => {
+                const at = `2026-12-${String(day).padStart(2, "0")}T02:00:00.000Z`;
+                applyCustomerHopes(sql, {
+                  draftId: DraftId.trust(`draft_${day}`), brandId: brandOf("deal_a"), dealId: DealId.trust("deal_a"), startedAt: at, createdAt: at,
+                  hopes: [{ text: `說法${day}`, ...(index === 0 ? { change: "new" as const } : { change, matchFactId: "bfact_card" }), sourceRef: { startMs: 1000, endMs: 2000, excerpt: `原話${day}` } }],
+                  newFactIdFor: () => "bfact_card",
+                });
               });
-              applyCustomerHopes(sql, {
-                draftId: second.id,
-                brandId: BRAND,
-                dealId: DEAL_A,
-                startedAt: second.at,
-                createdAt: second.at,
-                hopes: [{ text: second.text, matchFactId: "bfact_card", change, sourceRef: { startMs: 1000, endMs: 2000, excerpt: second.quote } }],
-                newFactIdFor: () => "bfact_card_2",
-              });
-              return [...readDealView(sql, DEAL_A).values()];
+              const facts = sql.exec("SELECT * FROM brand_fact").toArray().map((row) => buildBrandFactMessage(sql, "ws", row));
+              return facts.map((fact) => ({ title: fact.text, quotes: fact.sources.map((source) => source.quote) }));
             } finally {
-              db.close();
+              db.exec("ROLLBACK");
             }
           };
-          expect(runOrder(false)).toEqual(runOrder(true));
+          const byDay = [...first].sort((a, b) => a - b);
+          const expected = [{ title: `說法${change === "same" ? byDay[0] : byDay.at(-1)}`, quotes: [...byDay].reverse().map((day) => `原話${day}`) }];
+          expect(run(first)).toEqual(expected);
+          expect(run(second)).toEqual(expected);
         },
       ),
-      { seed, numRuns: 40 },
+      { seed: 5392026, numRuns: 100 },
     );
   });
 });

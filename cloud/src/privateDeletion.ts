@@ -1,6 +1,6 @@
 import { DealUpdateStatus } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { DeletePrivateDraftSchema, DraftDeletionScope } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
-import { BrandFactState, PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
+import { PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import { checkBody, parseObject, readText, type CheckedBody } from "./body";
 import { parseStoredApplyOutcomes } from "./dealUpdateApply";
@@ -111,26 +111,14 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: Dele
     sql.exec("UPDATE todo SET draft_id = '' WHERE todo_id = ?", todoId);
   }
 
-  // 票 #539：刪掉這場的出處；若某張卡片還有別場出處撐著就留下並重算出處與文字。
-  const keptFactIds = detachDraftFromCareItems(sql, draftId);
-  // #484：已確認案情是業務確認過的商機資料，留下並脫鉤；只清掉指回已刪草稿、待查與逐字稿出處的欄位。
-  if (draftOnly) {
-    for (const row of rows(sql, "SELECT brand_fact_id, state FROM brand_fact WHERE draft_id = ?", draftId)) {
-      const factId = String(row["brand_fact_id"]);
-      if (keptFactIds.has(factId)) continue;
-      const raw = row["state"];
-      const state = raw === null || raw === undefined ? BrandFactState.CONFIRMED : Number(raw);
-      if (state !== BrandFactState.CONFIRMED && state !== BrandFactState.UNSPECIFIED) continue;
-      keptFactIds.add(factId);
-      sql.exec("UPDATE brand_fact SET draft_id = '', pending_id = NULL, source_json = NULL WHERE brand_fact_id = ?", factId);
-    }
-  }
+  // 票 #539：拿掉這場在每張案情卡的內容，別場撐著的卡片留下重算。
+  // #484：一般刪草稿時，業務確認過的案情留下文字並脫鉤；私人刪除一律不留。
+  const factIds = detachDraftFromCareItems(sql, draftId, draftOnly);
 
   const column = (table: string, name: string): string[] =>
     rows(sql, `SELECT ${name} AS id FROM ${table} WHERE draft_id = ?`, draftId).map((row) => String(row["id"]));
   const letterIds = column("letter", "letter_id");
   const todoIds = column("todo", "todo_id").filter((id) => !keptTodoIds.has(id));
-  const factIds = column("brand_fact", "brand_fact_id").filter((id) => !keptFactIds.has(id));
   const pendingIds = column("pending", "pending_id");
   const deletedIds = new Set([draftId, ...letterIds, ...todoIds, ...factIds, ...pendingIds, ...column("evidence", "evidence_id")]);
   const dealIds = new Set(
@@ -164,9 +152,6 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: Dele
 
   for (const [table, decision] of Object.entries(DRAFT_ID_TABLES)) {
     if (decision === "delete") sql.exec(`DELETE FROM ${table} WHERE draft_id = ?`, draftId);
-  }
-  for (const factId of factIds) {
-    sql.exec("DELETE FROM brand_fact_contribution WHERE brand_fact_id = ?", factId);
   }
 
   pruneDealUpdates(sql, deletedIds);

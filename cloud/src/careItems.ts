@@ -38,9 +38,24 @@ export interface CareItemProjection {
   readonly primarySource: CareItemSource | null;
   readonly sources: readonly CareItemSource[];
   readonly alive: boolean;
-  readonly ownerDraftId: string | null;
-  readonly hasHumanEdit: boolean;
   readonly contributionStates: Readonly<Record<string, CareItemContributionState>>;
+}
+
+/** 草稿刪掉、但已確認而留下文字的列：不再屬於任何一場，也沒有原話。 */
+function isDetached(item: CareItemContribution): boolean {
+  return item.draftId === "" && item.sourceKind !== "business_supplement";
+}
+
+/**
+ * 卡片歸哪一場：有已脫鉤的確認內容就歸商機（空字串），否則歸還有效的最新一場。
+ * 只剩業務補充時回 null：補充是跟著卡片走的，撐不起一張原本由會議產生的卡。
+ */
+export function careItemOwner(contributions: readonly CareItemContribution[]): string | null {
+  const roots = contributions
+    .filter((item) => !item.undone && item.sourceKind !== "business_supplement")
+    .sort(compareCareItemContributions);
+  if (roots.some(isDetached)) return "";
+  return (roots.filter((item) => item.sourceKind === "meeting").at(-1) ?? roots.at(-1))?.draftId ?? null;
 }
 
 function isHumanEdit(item: CareItemContribution): boolean {
@@ -68,7 +83,7 @@ export function compareCareItemContributions(left: CareItemContribution, right: 
 }
 
 function contributionToSource(item: CareItemContribution): CareItemSource | null {
-  if (item.sourceKind === "pending_answer") return null;
+  if (item.sourceKind === "pending_answer" || isDetached(item)) return null;
   return {
     kind: item.sourceKind,
     draftId: item.sourceKind === "business_supplement" ? "" : item.draftId,
@@ -135,8 +150,6 @@ export function projectCareItem(
       primarySource: null,
       sources: [],
       alive: false,
-      ownerDraftId: null,
-      hasHumanEdit: false,
       contributionStates,
     };
   }
@@ -145,7 +158,6 @@ export function projectCareItem(
     (left.factSeq - right.factSeq) || compareCareItemContributions(left, right),
   );
   const meetings = active.filter((item) => item.sourceKind === "meeting");
-  const hasHumanEdit = humanEdits.length > 0;
   const latestHuman = humanEdits.at(-1);
 
   let text: string;
@@ -210,6 +222,5 @@ export function projectCareItem(
     }
   }
 
-  const ownerDraftId = latestMeeting !== undefined && latestMeeting.draftId !== "" ? latestMeeting.draftId : null;
-  return { text, primarySource, sources: sourcesDesc, alive: true, ownerDraftId, hasHumanEdit, contributionStates };
+  return { text, primarySource, sources: sourcesDesc, alive: true, contributionStates };
 }

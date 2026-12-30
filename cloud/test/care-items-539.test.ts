@@ -662,3 +662,45 @@ describe("PR #572 高風險退修案例（票 #539）", () => {
     expect([fact.source?.quote, fact.sources ?? []]).toEqual([undefined, []]);
   });
 });
+
+it.each(["改歸", "私人刪除"])("待查原場%s時另一場原話仍留在原案", async mode => {
+  const ctx = await reviewPair();
+  const { app, token, workspace, a, meeting, read } = ctx;
+  const p = a.pending.find(x => x.questionKey === "quant_target")!;
+  const answer = await call<{status:string}>(app, "POST", "/v1/pending/" + p.pendingId + "/answers", {
+    token, json: { mutation: { workspaceId: workspace, clientMutationId: "cm_review_ans",
+      entityId: p.pendingId, baseRevision: p.revision }, pendingId: p.pendingId,
+      kind: "PENDING_ANSWER_KIND_TEXT", text: "去化目標兩成" },
+  });
+  expect(answer.body.status).toBe("RECEIPT_STATUS_APPLIED");
+  const id = (await read()).find(f => f.text === "去化目標兩成")!.brandFactId;
+  const c = await meeting(3, "去化目標三成", id);
+  const titles = async () => (await read()).filter(f => f.sources?.some(s => s.draftId === c.draftId)).map(f => f.text);
+  expect(await titles()).toEqual(["去化目標兩成"]);
+  if (mode === "改歸") {
+    const other = await createDeal(app, token, workspace, "cm_review_new", "另一案");
+    const d = (await call<DraftJson>(app, "GET", "/v1/drafts/" + a.draftId, {token})).body;
+    const moved = await call<{receipt:{status:string}}>(app, "POST", "/v1/drafts/" + d.draftId + "/assignments", {
+      token, json: { mutation: { workspaceId: workspace, clientMutationId: "cm_review_shift",
+        entityId: d.draftId, baseRevision: d.revision }, target: "DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL", dealId: other.dealId },
+    });
+    expect(moved.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect((await read(other.dealId)).flatMap(f => f.sources?.map(s => s.draftId) ?? [])).not.toContain(c.draftId);
+  } else await ctx.remove(1);
+  expect(await titles()).toEqual(["去化目標三成"]);
+});
+
+it("刪原場、復原最新場、刪剩餘場後不留空卡", async () => {
+  const { app, token, workspace, id, meeting, remove, read } = await reviewPair();
+  const c = await meeting(4, "兩店上線", id);
+  await remove(1);
+  const undo = await undoCareItem(app, token, workspace, c.draftId, c.revision, id, "cm_review_last");
+  expect(undo.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+  expect((await read()).map(f => f.text)).toEqual(["三店上線"]);
+  const entityId = "rec_review_2";
+  const res = await call(app, "POST", "/v1/recordings/" + entityId + "/private-deletion", {
+    token, json: { mutation: { workspaceId: workspace, clientMutationId: "cm_del_second", entityId, baseRevision: "0" } },
+  });
+  expect(res.status).toBe(200);
+  expect((await read()).map(f => f.text)).toEqual([]);
+});
