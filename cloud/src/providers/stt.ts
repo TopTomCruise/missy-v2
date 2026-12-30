@@ -5,7 +5,6 @@ import { TranscriptionFailure } from "../../../contract/gen/ts/missy/v2/transcri
 import { logUpstreamCleanup } from "../log";
 import { readJson, record, stringField, upstreamFetch, type RetryPolicy } from "./http";
 import { createSonioxCleanupClient, type CleanupResource, type CleanupState } from "./soniox-cleanup";
-import { MAX_STT_CONTEXT_TERMS, MAX_STT_TERM_LENGTH } from "../sttHints";
 import { toTaiwanTraditional } from "./opencc";
 import type { ZdrEndpoint } from "./zdr";
 
@@ -212,7 +211,7 @@ export interface SonioxOptions {
 }
 
 /** Soniox context 提示只帶前 200 個正確寫法；超過的留在手機，不影響逐字稿主流程。 */
-const MAX_CONTEXT_TERMS = MAX_STT_CONTEXT_TERMS;
+const MAX_CONTEXT_TERMS = 200;
 /** Soniox 對「這份音檔聽不懂」的狀態碼；其他一律算上游暫時不可用。 */
 const AUDIO_STATUS: ReadonlySet<number> = new Set([400, 413, 415, 422]);
 
@@ -228,7 +227,7 @@ export function contextTerms(hints: readonly string[]): string[] {
   const terms: string[] = [];
   for (const hint of hints) {
     const term = hint.trim();
-    if (term.length === 0 || term.length > MAX_STT_TERM_LENGTH || seen.has(term)) continue;
+    if (term.length === 0 || term.length > 40 || seen.has(term)) continue;
     seen.add(term);
     terms.push(term);
     if (terms.length >= MAX_CONTEXT_TERMS) break;
