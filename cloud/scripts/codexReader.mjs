@@ -10,12 +10,13 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { Buffer } from "node:buffer";
 
 const DISABLED = ["shell_tool", "unified_exec", "apps", "plugins", "browser_use", "browser_use_external", "computer_use", "image_generation", "hooks", "tool_suggest"];
 const PLAIN_ITEMS = new Set(["agent_message", "reasoning", "error"]);
 const LIMIT = /usage limit|rate.?limit|quota|too many requests|\b429\b|\b402\b/i;
 
-export function codexArgs(model, instructionsFile, workDir) {
+export function codexArgs(model, instructionsFile, workDir, images = []) {
   return [
     "exec",
     "--model", model,
@@ -33,8 +34,20 @@ export function codexArgs(model, instructionsFile, workDir) {
     "-c", `model_instructions_file=${JSON.stringify(instructionsFile)}`,
     "-c", "project_doc_max_bytes=0",
     "--cd", workDir,
+    ...images.map((path) => `--image=${path}`),
     "-",
   ];
+}
+
+/** 訊息裡的字照順序接起來；附圖（票 #527）解成位元組，另外交給 `--image`。 */
+export function splitContent(content) {
+  if (typeof content === "string") return { words: content, images: [] };
+  return {
+    words: content.filter((part) => part.type === "text").map((part) => part.text).join("\n"),
+    images: content
+      .filter((part) => part.type === "image_url")
+      .map((part) => Buffer.from(part.image_url.url.slice(part.image_url.url.indexOf(",") + 1), "base64")),
+  };
 }
 
 /** `codex exec --json` 的事件：最後那一則回話、動過的工具、錯誤訊息、用量。 */
@@ -86,7 +99,14 @@ export function codexFetch({ model, bin = process.env.CODEX_BIN ?? "codex", log 
       await mkdir(workDir);
       const instructions = join(home, "instructions.md");
       await writeFile(instructions, system, "utf8");
-      const { code, stdout, stderr } = await run(bin, codexArgs(model, instructions, workDir), user, init.signal);
+      const { words, images } = splitContent(user);
+      const paths = [];
+      for (const [index, bytes] of images.entries()) {
+        const path = join(home, `page-${index + 1}.${bytes[0] === 0x89 ? "png" : "jpg"}`);
+        await writeFile(path, bytes);
+        paths.push(path);
+      }
+      const { code, stdout, stderr } = await run(bin, codexArgs(model, instructions, workDir, paths), words, init.signal);
       const events = readEvents(stdout);
       if (events.tools.length > 0) {
         log(`讀網頁模型動了工具：${events.tools.join("、")}`);

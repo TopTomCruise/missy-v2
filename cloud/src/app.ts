@@ -41,7 +41,7 @@ import { contextFrom, preSessionContextFrom, renewSessionToken, requireBearerTok
 import { buildImportUserMessage, checkImportRows, importBatches, importSystem, materializeImport } from "./brandImport";
 import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM, runOpportunitySelection } from "./importOpportunities";
 import { ChangeCompanyInfoStateRequestSchema, SaveCompanyInfoBatchRequestSchema, SearchCompanyInfoRequestSchema, UndoCompanyInfoBatchRequestSchema, UpdateCompanyInfoRequestSchema } from "../../contract/gen/ts/missy/v2/company_info_pb.js"; import { companyInfoForDraft, MAX_COMPANY_INFO_TOTAL_ACTIVE } from "./companyInfo"; import { UpdateUserProfileRequestSchema } from "../../contract/gen/ts/missy/v2/profile_pb.js"; import { profileWire } from "./userProfile";
-import { handleProfileAudio } from "./profileAudioRoute";
+import { handleProfileAudio } from "./profileAudioRoute"; import { handleChatVoice } from "./chatVoiceRoute";
 import { handleMeetingPrep } from "./meetingPrepRoute"; import { handleTermJudge } from "./termJudgeRoute"; import { draftIdFromJson, handleListTodoAsks, runAssignAndAutoEvaluate, tryAutoEvaluateTodoAsk, type TodoAskRouteDeps } from "./todoAskRoute";
 import { checkBody, openBody, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
@@ -53,6 +53,7 @@ import { chatSystemPrompt } from "./chatPrompt";
 import { buildChatUserMessage, chatTurns, type ChatContext } from "./chatProtocol";
 import { CreateWatchRequestSchema, TriggerMeetingWatchRequestSchema, UpdateWatchRequestSchema, WatchMutationRequestSchema } from "../../contract/gen/ts/missy/v2/watch_pb.js";
 import { chatResponse, shownCard, shownCards } from "./chatWire";
+import { chatFileContext, estimateFileTokens, type ChatFileHooks } from "./chatFile";
 import { checkedDeletionBody } from "./privateDeletion";
 import {
   MAX_EVENT_JUDGEMENT_EVENTS,
@@ -1196,25 +1197,24 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     }
     if (!isSafeIdPart(request.requestId)) throw ApiError.badRequest("request_id 格式不正確");
     const checked = chatTurns(await durableObject(c).withoutRetiredCompanyInfo(ctx,
-      request.messages.map((message) => ({ role: message.role === ChatRole.MISSY ? "missy" as const : "user" as const, text: message.text, companyInfoIds: message.companyInfoIds })),
+      request.messages.map((message) => ({ role: message.role === ChatRole.MISSY ? "missy" as const : "user" as const, text: message.text, companyInfoIds: message.companyInfoIds, fromFile: message.fromFile })),
     ));
     if (!checked.ok) throw ApiError.badRequest(checked.reason);
     // 品牌清單雲端自己讀：不收手機傳來的清單。
     const [brands, gmail, profile, companyItems, askedTodos] = await Promise.all([durableObject(c).brandCandidates(ctx), durableObject(c).gmailConnection(ctx), durableObject(c).getProfile(ctx), durableObject(c).activeCompanyInfo(ctx, 20), durableObject(c).askedTodos(ctx)]);
     const context: ChatContext = {
-      profile, acceptsProfile: request.acceptsProfile,
+      profile, acceptsProfile: request.acceptsProfile, ...chatFileContext(request),
       acceptsCompanyInfo: request.acceptsCompanyInfo, companyInfoCount: companyItems.length,
       turns: checked.turns, brands, currentBrandId: request.currentBrandId,
       recentCards: shownCards(request.recentCards), acceptsPoints: request.acceptsPoints,
       gmailConnected: gmail?.state === GmailConnectionState.CONNECTED, acceptsDraftBrand: request.acceptsDraftBrand, draftAsks: request.draftAsks, askedTodos, acceptsTodoAnswers: request.acceptsTodoAnswers,
       ...(request.picked === undefined ? {} : (() => { const p = shownCard(request.picked); return p === null ? {} : { picked: p }; })()),
     };
-
     const providers = providersFor(c.env);
-    const reservedTokens = estimateTextTokens(chatSystemPrompt() + buildChatUserMessage(context));
+    const reservedTokens = estimateTextTokens(chatSystemPrompt() + buildChatUserMessage(context)) + estimateFileTokens(context.file);
     // 額度在開串流之前扣：用完仍是 HTTP 429。
     const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
-    const answer = async (onProgress?: (label: string) => void): Promise<ChatTurnResponse> => {
+    const answer = async (onProgress?: (label: string) => void, hooks?: ChatFileHooks): Promise<ChatTurnResponse> => {
       let actualTokens: number | null = null;
       let outcome: "ok" | "failed" = "failed";
       try {
@@ -1222,7 +1222,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
           llm: providers.llm,
           workspaceId: ctx.workspaceId,
           traceId: c.get("traceId"),
-          context, web: providers.web,
+          context, web: providers.web, files: providers.files, ...hooks,
           lookups: chatLookupsOver((lookup) => durableObject(c).chatLookup(ctx, lookup), deps.now),
           ...(onProgress === undefined ? {} : { onProgress }),
         });
@@ -1764,7 +1764,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
   registerRoute(app, { method: "GET", path: "/v1/profile", name: "profile_get" }, async (c) => jsonResponse(profileWire(await durableObject(c).getProfile(workspace(c))), 200));
   registerRoute(app, { method: "POST", path: "/v1/profile", name: "profile_update" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).setProfile(workspace(c), await checkedBody(c, UpdateUserProfileRequestSchema))), 200));
-  registerRoute(app, { method: "POST", path: "/v1/profile/audio", name: "profile_audio" }, (c) => handleProfileAudio({ env: c.env, ctx: workspace(c), traceId: c.get("traceId"), stub: durableObject(c), req: c.req.raw, providers: () => providersFor(c.env), now: deps.now }));
+  registerRoute(app, { method: "POST", path: "/v1/profile/audio", name: "profile_audio" }, (c) => handleProfileAudio({ env: c.env, ctx: workspace(c), traceId: c.get("traceId"), stub: durableObject(c), req: c.req.raw, providers: () => providersFor(c.env), now: deps.now })); registerRoute(app, { method: "POST", path: "/v1/chat/voice", name: "chat_voice" }, (c) => handleChatVoice({ env: c.env, ctx: workspace(c), traceId: c.get("traceId"), stub: durableObject(c), req: c.req.raw, providers: () => providersFor(c.env), now: deps.now }));
   registerRoute(app, { method: "GET", path: "/v1/company-info", name: "company_info_list" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).listCompanyInfo(workspace(c))), 200));
   registerRoute(app, { method: "GET", path: "/v1/company-info/library", name: "company_info_library" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).companyInfoLibrary(workspace(c), deps.now())), 200)); registerRoute(app, { method: "POST", path: "/v1/company-info/state", name: "company_info_state" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).changeCompanyInfoState(workspace(c), await checkedBody(c, ChangeCompanyInfoStateRequestSchema), new Date(deps.now()).toISOString())), 200)); registerRoute(app, { method: "POST", path: "/v1/company-info/search", name: "company_info_search" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).searchCompanyInfoWire(workspace(c), await checkedBody(c, SearchCompanyInfoRequestSchema))), 200));
   registerRoute(app, { method: "POST", path: "/v1/company-info/batch", name: "company_info_batch" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).saveCompanyInfoBatch(workspace(c), await checkedBody(c, SaveCompanyInfoBatchRequestSchema), new Date(deps.now()).toISOString())), 200));

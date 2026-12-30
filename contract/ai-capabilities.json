@@ -901,6 +901,8 @@
         "android:T1Actions.sendChat",
         "android:ChatController.send",
         "android:ChatController.undo",
+        "android:ChatFileController.sendAttached",
+        "android:ChatFileController.retry",
         "cloud:POST /v1/company-info/batch",
         "cloud:POST /v1/company-info/undo"
       ]

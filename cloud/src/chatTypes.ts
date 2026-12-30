@@ -3,10 +3,13 @@ import type { ChatRecordKind } from "./chatDirectory";
 import type { ProfileContext } from "./chatProfile";
 import type { CompanyInfoContext } from "./chatCompanyInfo";
 import type { MeetingContext } from "./chatMeetings";
+import type { ChatFileContext } from "./chatFile";
 
 export interface ChatTurn {
   readonly role: "user" | "missy";
   readonly text: string;
+  /** 票 #527：Missy 這則話出自他傳的檔案。 */
+  readonly fromFile?: boolean;
 }
 
 export interface ChatContext extends ProfileContext, CompanyInfoContext, MeetingContext {
@@ -29,6 +32,8 @@ export interface ChatContext extends ProfileContext, CompanyInfoContext, Meeting
   readonly askedTodos?: readonly AskedTodo[];
   /** 手機能照打字回答它們。 */
   readonly acceptsTodoAnswers?: boolean;
+  /** 票 #527：他這次附的檔案，或這段對話傳過的檔案。 */
+  readonly file?: ChatFileContext;
 }
 
 export interface AskedTodo {

@@ -136,7 +136,7 @@ const numbersAndCodes = (words: string): string[] =>
       .match(NUMBER_OR_CODE) ?? []
   ).filter((token) => /\d/.test(token));
 
-function wholeOnPage(value: string, source: string): boolean {
+export function wholeOnPage(value: string, source: string): boolean {
   const written = new Set(numbersAndCodes(source));
   return numbersAndCodes(value).every((token) => written.has(token));
 }

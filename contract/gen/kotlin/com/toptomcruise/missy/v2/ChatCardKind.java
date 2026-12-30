@@ -133,7 +133,7 @@ public enum ChatCardKind
   }
   public static com.google.protobuf.Descriptors.EnumDescriptor
       getDescriptor() {
-    return com.toptomcruise.missy.v2.ChatProto.getDescriptor().getEnumTypes().get(2);
+    return com.toptomcruise.missy.v2.ChatProto.getDescriptor().getEnumTypes().get(3);
   }
 
   private static final ChatCardKind[] VALUES = values();

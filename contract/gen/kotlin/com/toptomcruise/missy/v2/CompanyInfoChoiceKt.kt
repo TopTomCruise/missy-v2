@@ -119,6 +119,104 @@ public object CompanyInfoChoiceKt {
 @kotlin.jvm.JvmName("setOptions")
     public fun com.google.protobuf.kotlin.DslList<kotlin.String, OptionsProxy>.clear() {
       _builder.clearOptions()
+    }
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class ContentsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * ```
+     *
+     * `repeated string contents = 3 [json_name = "contents"];`
+     * @return A list containing the contents.
+     */
+    public val contents: com.google.protobuf.kotlin.DslList<kotlin.String, ContentsProxy>
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+      get() = com.google.protobuf.kotlin.DslList(
+        _builder.contentsList
+      )
+    /**
+     * ```
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * ```
+     *
+     * `repeated string contents = 3 [json_name = "contents"];`
+     * @param value The contents to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addContents")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.String, ContentsProxy>.add(value: kotlin.String) {
+      _builder.addContents(value)
+    }
+    /**
+     * ```
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * ```
+     *
+     * `repeated string contents = 3 [json_name = "contents"];`
+     * @param value The contents to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignContents")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<kotlin.String, ContentsProxy>.plusAssign(value: kotlin.String) {
+      add(value)
+    }
+    /**
+     * ```
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * ```
+     *
+     * `repeated string contents = 3 [json_name = "contents"];`
+     * @param values The contents to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllContents")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.String, ContentsProxy>.addAll(values: kotlin.collections.Iterable<kotlin.String>) {
+      _builder.addAllContents(values)
+    }
+    /**
+     * ```
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * ```
+     *
+     * `repeated string contents = 3 [json_name = "contents"];`
+     * @param values The contents to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllContents")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<kotlin.String, ContentsProxy>.plusAssign(values: kotlin.collections.Iterable<kotlin.String>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * ```
+     *
+     * `repeated string contents = 3 [json_name = "contents"];`
+     * @param index The index to set the value at.
+     * @param value The contents to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setContents")
+    public operator fun com.google.protobuf.kotlin.DslList<kotlin.String, ContentsProxy>.set(index: kotlin.Int, value: kotlin.String) {
+      _builder.setContents(index, value)
+    }/**
+     * ```
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * ```
+     *
+     * `repeated string contents = 3 [json_name = "contents"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setContents")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.String, ContentsProxy>.clear() {
+      _builder.clearContents()
     }}
 }
 @kotlin.jvm.JvmSynthetic

@@ -1,5 +1,9 @@
 package com.toptomcruise.missy.v2.data.net
 
+import com.google.protobuf.ByteString
+import com.toptomcruise.missy.v2.ChatFile
+import com.toptomcruise.missy.v2.ChatFilePage
+import com.toptomcruise.missy.v2.ChatTurnRequest
 import com.toptomcruise.missy.v2.JudgeTermsRequest
 import com.toptomcruise.missy.v2.TermEditKind
 import kotlinx.coroutines.runBlocking
@@ -26,6 +30,21 @@ class TermJudgeTransportTest {
                 val leaked = if (other.requestCount == 0) false else "虛構逐字稿" in other.takeRequest().body.readUtf8()
                 assertEquals("另一個來源收到逐字稿", false, leaked)
                 assertEquals(0, other.requestCount)
+            }
+        }
+    }
+
+    @Test fun 對話帶圖片遇轉址不送到另一站() {
+        MockWebServer().use { first ->
+            MockWebServer().use { other ->
+                other.enqueue(MockResponse().setBody("{}"))
+                first.enqueue(MockResponse().setResponseCode(307).setHeader("Location", other.url("/elsewhere")))
+                val api = ApiClient(first.url("/").toString(), { "fake" }, { "dev_test" })
+                val page = ChatFilePage.newBuilder().setJpeg(ByteString.copyFromUtf8("synthetic-page")).setCheckCode("485216")
+                val request = ChatTurnRequest.newBuilder().setFile(ChatFile.newBuilder().setName("虛構報價.jpg").addPages(page)).build()
+                runBlocking { runCatching { api.chatTurn(request) } }
+                assertEquals("/v1/chat/turns", first.takeRequest().path)
+                assertEquals("另一個來源收到整份圖片", 0, other.requestCount)
             }
         }
     }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createFakeProviders } from "../src/providers/index";
 import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
+import { scriptedFileReader, testPage } from "./file-reader-model";
 import { call, draftRequestJson, makeApp, tokenFor, uniqueWorkspace, type BrandJson, type DraftJson } from "./support";
 import { callTool, scriptedModel, type ModelCall, type Seen } from "./chat-model";
 import vector from "../../contract/vectors/chat-draft-ask.json";
@@ -77,6 +78,7 @@ interface Ask {
   readonly before?: readonly { role: string; text: string }[];
   readonly oldApp?: boolean;
   readonly picked?: Record<string, unknown>;
+  readonly file?: Record<string, unknown>;
 }
 
 const ask = (app: ReturnType<typeof makeApp>, who: Account, text: string, options: Ask = {}) =>
@@ -89,6 +91,7 @@ const ask = (app: ReturnType<typeof makeApp>, who: Account, text: string, option
       ...(options.oldApp === true ? {} : { accepts_draft_brand: true }),
       ...(options.asks === undefined ? {} : { draft_asks: options.asks }),
       ...(options.picked === undefined ? {} : { picked: options.picked }),
+      ...(options.file === undefined ? {} : { file: options.file }),
     },
   });
 
@@ -775,5 +778,20 @@ describe("歸進去之後復原", () => {
     expect((await draftNow(who, draft.draftId)).brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
     const listed = await call<{ brands: BrandJson[] }>(setup, "GET", "/v1/brands", { token: who.token });
     expect(listed.body.brands.map((brand) => brand.brandId)).toEqual([brandId]);
+  });
+});
+
+describe("附了檔案又有未歸的會議（票 #527）", () => {
+  it("那一句只談檔案：不讓模型看未歸的會議，沒確認的內容混不進答案", async () => {
+    const who = await account();
+    await unassigned(who);
+    const model = scriptedModel(() => [done({ file: { use: "answer" } })]);
+    const muse = scriptedFileReader({}, () => ({ status: "ok", reply: "保固 3 年。" }));
+    const app = makeApp({ providers: { ...createFakeProviders(), llm: model.llm, files: muse.reader } });
+
+    const { body } = await ask(app, who, "保固幾年？", { file: { name: "型錄.png", pages: [testPage("482913")] } });
+
+    expect(model.seen[0]!.tools).not.toContain("search_unassigned_meetings");
+    expect(body.reply).toBe("保固 3 年。");
   });
 });

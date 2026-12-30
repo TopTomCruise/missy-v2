@@ -36,6 +36,8 @@ private static final long serialVersionUID = 0L;
     label_ = "";
     options_ =
         com.google.protobuf.LazyStringArrayList.emptyList();
+    contents_ =
+        com.google.protobuf.LazyStringArrayList.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -127,6 +129,59 @@ private static final long serialVersionUID = 0L;
     return options_.getByteString(index);
   }
 
+  public static final int CONTENTS_FIELD_NUMBER = 3;
+  @SuppressWarnings("serial")
+  private com.google.protobuf.LazyStringArrayList contents_ =
+      com.google.protobuf.LazyStringArrayList.emptyList();
+  /**
+   * <pre>
+   * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+   * </pre>
+   *
+   * <code>repeated string contents = 3 [json_name = "contents"];</code>
+   * @return A list containing the contents.
+   */
+  public com.google.protobuf.ProtocolStringList
+      getContentsList() {
+    return contents_;
+  }
+  /**
+   * <pre>
+   * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+   * </pre>
+   *
+   * <code>repeated string contents = 3 [json_name = "contents"];</code>
+   * @return The count of contents.
+   */
+  public int getContentsCount() {
+    return contents_.size();
+  }
+  /**
+   * <pre>
+   * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+   * </pre>
+   *
+   * <code>repeated string contents = 3 [json_name = "contents"];</code>
+   * @param index The index of the element to return.
+   * @return The contents at the given index.
+   */
+  public java.lang.String getContents(int index) {
+    return contents_.get(index);
+  }
+  /**
+   * <pre>
+   * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+   * </pre>
+   *
+   * <code>repeated string contents = 3 [json_name = "contents"];</code>
+   * @param index The index of the value to return.
+   * @return The bytes of the contents at the given index.
+   */
+  public com.google.protobuf.ByteString
+      getContentsBytes(int index) {
+    return contents_.getByteString(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -146,6 +201,9 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < options_.size(); i++) {
       com.google.protobuf.GeneratedMessage.writeString(output, 2, options_.getRaw(i));
+    }
+    for (int i = 0; i < contents_.size(); i++) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 3, contents_.getRaw(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -167,6 +225,14 @@ private static final long serialVersionUID = 0L;
       size += dataSize;
       size += 1 * getOptionsList().size();
     }
+    {
+      int dataSize = 0;
+      for (int i = 0; i < contents_.size(); i++) {
+        dataSize += computeStringSizeNoTag(contents_.getRaw(i));
+      }
+      size += dataSize;
+      size += 1 * getContentsList().size();
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -186,6 +252,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getLabel())) return false;
     if (!getOptionsList()
         .equals(other.getOptionsList())) return false;
+    if (!getContentsList()
+        .equals(other.getContentsList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -202,6 +270,10 @@ private static final long serialVersionUID = 0L;
     if (getOptionsCount() > 0) {
       hash = (37 * hash) + OPTIONS_FIELD_NUMBER;
       hash = (53 * hash) + getOptionsList().hashCode();
+    }
+    if (getContentsCount() > 0) {
+      hash = (37 * hash) + CONTENTS_FIELD_NUMBER;
+      hash = (53 * hash) + getContentsList().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -342,6 +414,8 @@ private static final long serialVersionUID = 0L;
       label_ = "";
       options_ =
           com.google.protobuf.LazyStringArrayList.emptyList();
+      contents_ =
+          com.google.protobuf.LazyStringArrayList.emptyList();
       return this;
     }
 
@@ -382,6 +456,10 @@ private static final long serialVersionUID = 0L;
         options_.makeImmutable();
         result.options_ = options_;
       }
+      if (((from_bitField0_ & 0x00000004) != 0)) {
+        contents_.makeImmutable();
+        result.contents_ = contents_;
+      }
     }
 
     @java.lang.Override
@@ -408,6 +486,16 @@ private static final long serialVersionUID = 0L;
         } else {
           ensureOptionsIsMutable();
           options_.addAll(other.options_);
+        }
+        onChanged();
+      }
+      if (!other.contents_.isEmpty()) {
+        if (contents_.isEmpty()) {
+          contents_ = other.contents_;
+          bitField0_ |= 0x00000004;
+        } else {
+          ensureContentsIsMutable();
+          contents_.addAll(other.contents_);
         }
         onChanged();
       }
@@ -448,6 +536,12 @@ private static final long serialVersionUID = 0L;
               options_.add(s);
               break;
             } // case 18
+            case 26: {
+              java.lang.String s = input.readStringRequireUtf8();
+              ensureContentsIsMutable();
+              contents_.add(s);
+              break;
+            } // case 26
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -644,6 +738,153 @@ private static final long serialVersionUID = 0L;
       ensureOptionsIsMutable();
       options_.add(value);
       bitField0_ |= 0x00000002;
+      onChanged();
+      return this;
+    }
+
+    private com.google.protobuf.LazyStringArrayList contents_ =
+        com.google.protobuf.LazyStringArrayList.emptyList();
+    private void ensureContentsIsMutable() {
+      if (!contents_.isModifiable()) {
+        contents_ = new com.google.protobuf.LazyStringArrayList(contents_);
+      }
+      bitField0_ |= 0x00000004;
+    }
+    /**
+     * <pre>
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * </pre>
+     *
+     * <code>repeated string contents = 3 [json_name = "contents"];</code>
+     * @return A list containing the contents.
+     */
+    public com.google.protobuf.ProtocolStringList
+        getContentsList() {
+      contents_.makeImmutable();
+      return contents_;
+    }
+    /**
+     * <pre>
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * </pre>
+     *
+     * <code>repeated string contents = 3 [json_name = "contents"];</code>
+     * @return The count of contents.
+     */
+    public int getContentsCount() {
+      return contents_.size();
+    }
+    /**
+     * <pre>
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * </pre>
+     *
+     * <code>repeated string contents = 3 [json_name = "contents"];</code>
+     * @param index The index of the element to return.
+     * @return The contents at the given index.
+     */
+    public java.lang.String getContents(int index) {
+      return contents_.get(index);
+    }
+    /**
+     * <pre>
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * </pre>
+     *
+     * <code>repeated string contents = 3 [json_name = "contents"];</code>
+     * @param index The index of the value to return.
+     * @return The bytes of the contents at the given index.
+     */
+    public com.google.protobuf.ByteString
+        getContentsBytes(int index) {
+      return contents_.getByteString(index);
+    }
+    /**
+     * <pre>
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * </pre>
+     *
+     * <code>repeated string contents = 3 [json_name = "contents"];</code>
+     * @param index The index to set the value at.
+     * @param value The contents to set.
+     * @return This builder for chaining.
+     */
+    public Builder setContents(
+        int index, java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      ensureContentsIsMutable();
+      contents_.set(index, value);
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * </pre>
+     *
+     * <code>repeated string contents = 3 [json_name = "contents"];</code>
+     * @param value The contents to add.
+     * @return This builder for chaining.
+     */
+    public Builder addContents(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      ensureContentsIsMutable();
+      contents_.add(value);
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * </pre>
+     *
+     * <code>repeated string contents = 3 [json_name = "contents"];</code>
+     * @param values The contents to add.
+     * @return This builder for chaining.
+     */
+    public Builder addAllContents(
+        java.lang.Iterable<java.lang.String> values) {
+      ensureContentsIsMutable();
+      com.google.protobuf.AbstractMessageLite.Builder.addAll(
+          values, contents_);
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * </pre>
+     *
+     * <code>repeated string contents = 3 [json_name = "contents"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearContents() {
+      contents_ =
+        com.google.protobuf.LazyStringArrayList.emptyList();
+      bitField0_ = (bitField0_ & ~0x00000004);;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+     * </pre>
+     *
+     * <code>repeated string contents = 3 [json_name = "contents"];</code>
+     * @param value The bytes of the contents to add.
+     * @return This builder for chaining.
+     */
+    public Builder addContentsBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      ensureContentsIsMutable();
+      contents_.add(value);
+      bitField0_ |= 0x00000004;
       onChanged();
       return this;
     }

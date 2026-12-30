@@ -21,6 +21,9 @@ import type { ChatRecordKind } from "./chatDirectory";
 import type { ChatDraftAssignPlanned, MeetingContext } from "./chatMeetings";
 import { parseWatchCreate, type DraftedWatch, type WatchPlanned } from "./chatWatches";
 import { conversationTurns, webAnswerLines } from "./webReading";
+import { fileLine } from "./chatFile";
+
+export { chatTurns, MAX_CHAT_MESSAGE_CHARS, MAX_CHAT_MESSAGES, type ChatTurnsCheck } from "./chatTurns";
 
 export interface ChatCatalogEntry {
   readonly action: string;
@@ -40,29 +43,6 @@ export const CHAT_CATALOG: readonly ChatCatalogEntry[] = capabilities.actions.fl
 import type { AskedTodo, ChatAskedEntry, ChatContext, ChatRecordText, ChatShownEntry, ChatTarget, ChatTurn, ShownCard } from "./chatTypes";
 
 export type { AskedTodo, ChatAskedEntry, ChatContext, ChatRecordText, ChatShownEntry, ChatTarget, ChatTurn, ShownCard } from "./chatTypes";
-
-/** 一次帶幾則對話、每則幾個字；超過丟最舊的。手機用同一組數字（ChatLimits）。 */
-export const MAX_CHAT_MESSAGES = 12;
-export const MAX_CHAT_MESSAGE_CHARS = 2000;
-
-export type ChatTurnsCheck =
-  | { readonly ok: true; readonly turns: readonly ChatTurn[] }
-  | { readonly ok: false; readonly reason: string };
-
-/** 最後一則是使用者這次打的話：太長就擋下請他縮短；更早的只是背景，太長就截掉後面。 */
-export function chatTurns(messages: readonly ChatTurn[]): ChatTurnsCheck {
-  const last = messages.at(-1);
-  if (last === undefined || last.role !== "user" || last.text.trim().length === 0) {
-    return { ok: false, reason: "最後一則必須是你打的話" };
-  }
-  if ([...last.text].length > MAX_CHAT_MESSAGE_CHARS) {
-    return { ok: false, reason: `一次最多 ${MAX_CHAT_MESSAGE_CHARS} 字，請縮短後再送` };
-  }
-  const turns = messages
-    .slice(-MAX_CHAT_MESSAGES)
-    .map((turn) => ({ role: turn.role, text: [...turn.text].slice(0, MAX_CHAT_MESSAGE_CHARS).join("") }));
-  return { ok: true, turns };
-}
 
 export const MAX_CHAT_ACTIONS = 5;
 
@@ -96,6 +76,8 @@ export type ChatPlannedAction =
       readonly dealId: string;
       /** 這一則同時要開、這件要掛上去的那一個商機。 */
       readonly dealActionIndex?: number;
+      /** 照上一則讀檔回覆的第幾點建（0＝整則）：[text] 是空的，字由手機照抄（票 #527）。 */
+      readonly fileItem?: number;
     }
   | {
       readonly action: "todo.changeDue";
@@ -159,6 +141,7 @@ export function buildChatUserMessage(context: ChatContext, shown: readonly ChatS
     ...(picked === undefined ? {} : { picked }),
     ...meLine(context),
     ...companyInfoCountLine(context), ...extra,
+    ...fileLine(context.file),
     conversation: conversationTurns(context.turns),
   });
 }
@@ -435,15 +418,27 @@ function todoWords(text: string, context: ChatContext, data: readonly string[], 
   return chars.length > 0 && (chars.length - unsaid.length) * 2 >= chars.length;
 }
 
+/**
+ * 「第二點建成待辦」（票 #527）：模型只指出第幾點，檔案的字它看不到、也不由它寫。
+ * 對話裡要真的有讀檔回覆；這句附了新檔案時不算，免得指到上一份。
+ */
+const pointsAtFile = (item: unknown, context: ChatContext): item is number =>
+  typeof item === "number" && Number.isInteger(item) && item >= 0 && item <= MAX_FILE_ITEM &&
+  context.file?.attached === undefined && (context.file?.earlier === true || context.turns.some((turn) => turn.fromFile === true));
+const MAX_FILE_ITEM = 20;
+
 function todoAdd(fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[], { target, records }: Pointed): Materialized {
-  const raw = fields?.["text"];
+  const item = fields?.["fileItem"] ?? undefined;
+  const fileItem = pointsAtFile(item, context) ? item : undefined;
+  const raw = item === undefined ? fields?.["text"] : "";
   const text = typeof raw === "string" ? toTaiwanTraditional(raw.trim()).replaceAll(MASKED_PHONE, "電話") : "";
-  if (fields === null || text === "" || [...text].length > MAX_TODO_TEXT_CHARS) return { ok: false, reply: ASK_TODO_REPLY };
-  const where = namedBrand(fields, text, "記", context, creating, target);
+  const missing = item === undefined ? text === "" || [...text].length > MAX_TODO_TEXT_CHARS : fileItem === undefined;
+  if (fields === null || missing) return { ok: false, reply: ASK_TODO_REPLY };
+  const where = namedBrand(fields, text === "" ? "這一件" : text, "記", context, creating, target);
   const brandId = where.ok && "brandId" in where.brand ? where.brand.brandId : "";
   const data = records.flatMap((record) => (record.brandIds.includes(brandId) ? [record.text] : []));
-  if (!todoWords(text, context, data, brandId)) return { ok: false, reply: ASK_TODO_REPLY };
-  if (onlyNamed(text, context.turns)) return confirm(`你是要新增待辦「${text}」嗎？`);
+  if (fileItem === undefined && !todoWords(text, context, data, brandId)) return { ok: false, reply: ASK_TODO_REPLY };
+  if (fileItem === undefined && onlyNamed(text, context.turns)) return confirm(`你是要新增待辦「${text}」嗎？`);
   if (!where.ok) return where;
   // 他講時間用的那幾個字：有講但換不成日期表裡的某一天，或模型給了日期卻沒附原話，就說明沒填。
   const words = typeof fields["dueWords"] === "string" ? (typedByUser(fields["dueWords"], context.turns)?.trim() ?? "") : "";
@@ -451,7 +446,7 @@ function todoAdd(fields: Record<string, unknown> | null, context: ChatContext, c
   const dealName = typedField(fields["dealName"], context, MAX_DEAL_SHORT_NAME_CHARS);
   // 指到的那一筆掛在某個商機：沒有另外指名別的商機就掛同一個。
   const same = target !== undefined && target.brandIds.includes(brandId) && (dealName === "" || bare(dealName) === bare(target.dealName));
-  const action: DraftedAction = { action: "todo.add", brand: where.brand, text, dueDate, dealName, dealId: same ? target.dealId : "" };
+  const action: DraftedAction = { action: "todo.add", brand: where.brand, text, dueDate, dealName, dealId: same ? target.dealId : "", ...(fileItem === undefined ? {} : { fileItem }) };
   const dropped = dueDate === "" && (words !== "" || (typeof fields["dueDate"] === "string" && fields["dueDate"] !== ""));
   return dropped ? { ok: true, action, note: dueDroppedReply(words) } : { ok: true, action };
 }
@@ -549,7 +544,7 @@ function actionKey(action: DraftedAction, pointed: string): string {
     case "deal.create":
     case "todo.add": {
       const where = "brandId" in action.brand ? action.brand.brandId : fold(action.brand.newName).folded;
-      const what = action.action === "deal.create" ? action.shortName : action.action === "todo.add" ? action.text : action.name;
+      const what = action.action === "deal.create" ? action.shortName : action.action === "todo.add" ? (action.fileItem === undefined ? action.text : `檔案第 ${action.fileItem} 點`) : action.name;
       // 同一家不同商機、或指著不同的兩筆（兩位聯絡人）的同一句話是兩件事。
       const deal = action.action === "todo.add" ? `${action.dealId}:${pointed}` : "";
       return `${action.action}:${where}:${deal}:${fold(what).folded}`;

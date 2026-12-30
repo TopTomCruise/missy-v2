@@ -639,6 +639,44 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int FILE_FIELD_NUMBER = 13;
+  private com.toptomcruise.missy.v2.ChatFileReply file_;
+  /**
+   * <pre>
+   * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+   * @return Whether the file field is set.
+   */
+  @java.lang.Override
+  public boolean hasFile() {
+    return ((bitField0_ & 0x00000002) != 0);
+  }
+  /**
+   * <pre>
+   * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+   * @return The file.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatFileReply getFile() {
+    return file_ == null ? com.toptomcruise.missy.v2.ChatFileReply.getDefaultInstance() : file_;
+  }
+  /**
+   * <pre>
+   * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatFileReplyOrBuilder getFileOrBuilder() {
+    return file_ == null ? com.toptomcruise.missy.v2.ChatFileReply.getDefaultInstance() : file_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -688,6 +726,9 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(skippedDraftId_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 12, skippedDraftId_);
+    }
+    if (((bitField0_ & 0x00000002) != 0)) {
+      output.writeMessage(13, getFile());
     }
     getUnknownFields().writeTo(output);
   }
@@ -741,6 +782,10 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(skippedDraftId_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(12, skippedDraftId_);
     }
+    if (((bitField0_ & 0x00000002) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(13, getFile());
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -783,6 +828,11 @@ private static final long serialVersionUID = 0L;
     }
     if (!getSkippedDraftId()
         .equals(other.getSkippedDraftId())) return false;
+    if (hasFile() != other.hasFile()) return false;
+    if (hasFile()) {
+      if (!getFile()
+          .equals(other.getFile())) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -830,6 +880,10 @@ private static final long serialVersionUID = 0L;
     }
     hash = (37 * hash) + SKIPPED_DRAFT_ID_FIELD_NUMBER;
     hash = (53 * hash) + getSkippedDraftId().hashCode();
+    if (hasFile()) {
+      hash = (37 * hash) + FILE_FIELD_NUMBER;
+      hash = (53 * hash) + getFile().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -966,6 +1020,7 @@ private static final long serialVersionUID = 0L;
         internalGetPointsFieldBuilder();
         internalGetCompanyCitationsFieldBuilder();
         internalGetDraftAskFieldBuilder();
+        internalGetFileFieldBuilder();
       }
     }
     @java.lang.Override
@@ -1018,6 +1073,11 @@ private static final long serialVersionUID = 0L;
         draftAskBuilder_ = null;
       }
       skippedDraftId_ = "";
+      file_ = null;
+      if (fileBuilder_ != null) {
+        fileBuilder_.dispose();
+        fileBuilder_ = null;
+      }
       return this;
     }
 
@@ -1124,6 +1184,12 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000800) != 0)) {
         result.skippedDraftId_ = skippedDraftId_;
+      }
+      if (((from_bitField0_ & 0x00001000) != 0)) {
+        result.file_ = fileBuilder_ == null
+            ? file_
+            : fileBuilder_.build();
+        to_bitField0_ |= 0x00000002;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -1301,6 +1367,9 @@ private static final long serialVersionUID = 0L;
         bitField0_ |= 0x00000800;
         onChanged();
       }
+      if (other.hasFile()) {
+        mergeFile(other.getFile());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -1429,6 +1498,13 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000800;
               break;
             } // case 98
+            case 106: {
+              input.readMessage(
+                  internalGetFileFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00001000;
+              break;
+            } // case 106
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -3645,6 +3721,163 @@ private static final long serialVersionUID = 0L;
       bitField0_ |= 0x00000800;
       onChanged();
       return this;
+    }
+
+    private com.toptomcruise.missy.v2.ChatFileReply file_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatFileReply, com.toptomcruise.missy.v2.ChatFileReply.Builder, com.toptomcruise.missy.v2.ChatFileReplyOrBuilder> fileBuilder_;
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     * @return Whether the file field is set.
+     */
+    public boolean hasFile() {
+      return ((bitField0_ & 0x00001000) != 0);
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     * @return The file.
+     */
+    public com.toptomcruise.missy.v2.ChatFileReply getFile() {
+      if (fileBuilder_ == null) {
+        return file_ == null ? com.toptomcruise.missy.v2.ChatFileReply.getDefaultInstance() : file_;
+      } else {
+        return fileBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     */
+    public Builder setFile(com.toptomcruise.missy.v2.ChatFileReply value) {
+      if (fileBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        file_ = value;
+      } else {
+        fileBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00001000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     */
+    public Builder setFile(
+        com.toptomcruise.missy.v2.ChatFileReply.Builder builderForValue) {
+      if (fileBuilder_ == null) {
+        file_ = builderForValue.build();
+      } else {
+        fileBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00001000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     */
+    public Builder mergeFile(com.toptomcruise.missy.v2.ChatFileReply value) {
+      if (fileBuilder_ == null) {
+        if (((bitField0_ & 0x00001000) != 0) &&
+          file_ != null &&
+          file_ != com.toptomcruise.missy.v2.ChatFileReply.getDefaultInstance()) {
+          getFileBuilder().mergeFrom(value);
+        } else {
+          file_ = value;
+        }
+      } else {
+        fileBuilder_.mergeFrom(value);
+      }
+      if (file_ != null) {
+        bitField0_ |= 0x00001000;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     */
+    public Builder clearFile() {
+      bitField0_ = (bitField0_ & ~0x00001000);
+      file_ = null;
+      if (fileBuilder_ != null) {
+        fileBuilder_.dispose();
+        fileBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatFileReply.Builder getFileBuilder() {
+      bitField0_ |= 0x00001000;
+      onChanged();
+      return internalGetFileFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatFileReplyOrBuilder getFileOrBuilder() {
+      if (fileBuilder_ != null) {
+        return fileBuilder_.getMessageOrBuilder();
+      } else {
+        return file_ == null ?
+            com.toptomcruise.missy.v2.ChatFileReply.getDefaultInstance() : file_;
+      }
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatFileReply, com.toptomcruise.missy.v2.ChatFileReply.Builder, com.toptomcruise.missy.v2.ChatFileReplyOrBuilder> 
+        internalGetFileFieldBuilder() {
+      if (fileBuilder_ == null) {
+        fileBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ChatFileReply, com.toptomcruise.missy.v2.ChatFileReply.Builder, com.toptomcruise.missy.v2.ChatFileReplyOrBuilder>(
+                getFile(),
+                getParentForChildren(),
+                isClean());
+        file_ = null;
+      }
+      return fileBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatTurnResponse)

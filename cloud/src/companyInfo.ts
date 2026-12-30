@@ -63,6 +63,8 @@ export interface CompanyInfoChoiceRecord {
   readonly label: string;
   /** `options[0]` 是目前寫在內容裡的值。 */
   readonly options: string[];
+  /** 票 #527：與 `options` 一一對應的「選了以後的完整內容」。 */
+  readonly contents?: string[];
 }
 
 export interface CompanyInfoRecord {
@@ -413,13 +415,23 @@ function normalizeSource(raw: { kind?: number; label?: string; ref?: string; dat
 }
 
 /** 只留「標籤有字、至少兩個不同選項、第一個選項真的寫在內容裡」的組；壞掉的丟掉那一組。 */
-function reviewChoicesOf(raw: readonly { label: string; options: readonly string[] }[], content: string): CompanyInfoChoiceRecord[] {
+function reviewChoicesOf(
+  raw: readonly { label: string; options: readonly string[]; contents?: readonly string[] }[],
+  content: string,
+): CompanyInfoChoiceRecord[] {
   const choices: CompanyInfoChoiceRecord[] = [];
   for (const choice of raw) {
     const label = clip(toTaiwanTraditional(choice.label), MAX_COMPANY_INFO_CATEGORY_CHARS);
     const options = [...new Set(choice.options.map((option) => clip(toTaiwanTraditional(option), MAX_REVIEW_OPTION_CHARS)).filter((option) => option !== ""))];
     if (label === "" || options.length < 2 || !content.includes(options[0]!)) continue;
-    choices.push({ label, options: options.slice(0, MAX_REVIEW_CHOICES) });
+    // 票 #527：整段內容要與選項一一對應、第一段就是目前內容，否則不帶（手機照舊規則處理）。
+    const contents = (choice.contents ?? []).map((whole) => toTaiwanTraditional(whole).trim());
+    const whole =
+      contents.length === options.length &&
+      options.length === choice.options.length &&
+      contents[0] === content &&
+      contents.every((value) => value !== "" && [...value].length <= MAX_COMPANY_INFO_CONTENT_CHARS);
+    choices.push({ label, options: options.slice(0, MAX_REVIEW_CHOICES), ...(whole ? { contents: contents.slice(0, MAX_REVIEW_CHOICES) } : {}) });
   }
   return choices.slice(0, MAX_REVIEW_CHOICES);
 }

@@ -46,4 +46,45 @@ public interface CompanyInfoChoiceOrBuilder extends
    */
   com.google.protobuf.ByteString
       getOptionsBytes(int index);
+
+  /**
+   * <pre>
+   * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+   * </pre>
+   *
+   * <code>repeated string contents = 3 [json_name = "contents"];</code>
+   * @return A list containing the contents.
+   */
+  java.util.List<java.lang.String>
+      getContentsList();
+  /**
+   * <pre>
+   * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+   * </pre>
+   *
+   * <code>repeated string contents = 3 [json_name = "contents"];</code>
+   * @return The count of contents.
+   */
+  int getContentsCount();
+  /**
+   * <pre>
+   * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+   * </pre>
+   *
+   * <code>repeated string contents = 3 [json_name = "contents"];</code>
+   * @param index The index of the element to return.
+   * @return The contents at the given index.
+   */
+  java.lang.String getContents(int index);
+  /**
+   * <pre>
+   * 與 options 一一對應的「選了以後的完整內容」（票 #527）：有帶就整段換上，手機不在文字裡找要改哪個數字。
+   * </pre>
+   *
+   * <code>repeated string contents = 3 [json_name = "contents"];</code>
+   * @param index The index of the value to return.
+   * @return The bytes of the contents at the given index.
+   */
+  com.google.protobuf.ByteString
+      getContentsBytes(int index);
 }

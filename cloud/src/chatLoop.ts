@@ -11,6 +11,7 @@ import { followedBy } from "./chatClaims";
 import { companyCitationFooter, companyInfoObjection, onlyCompanyInfo, pickCompanyCitations } from "./chatCompanyInfo";
 import type { CompanyInfoRecord } from "./companyInfo";
 import { answerFromWeb, webAskOf, type ChatWeb } from "./chatWeb";
+import { answerFromFile, FILE_ASK_REPLY, FILE_SAVED_REPLY, fileAskOf, type ChatFileOutcomeKind, type ChatFileUse } from "./chatFile";
 import { askObjection, isQuestion, MAX_CHAT_OPTIONS, offered, rawOptions, YES_NO_LABELS, type ChatAsk, type RawOption } from "./chatOptions";
 import { assignAction, meetingActions, meetingSession } from "./chatMeetings";
 import { MAX_CHAT_POINTS, MAX_PROGRESS_POINTS, rawPoints, sourceLabel, sourcedPoints, type ChatAnswerPoint } from "./chatPoints";
@@ -37,7 +38,7 @@ import {
 import type { TokenUsage } from "./draftProtocol";
 import { mintTraceId, type TraceId, type WorkspaceId } from "./ids";
 import { MASKED_PHONE } from "./phoneMask";
-import type { ChatStepMessage, LlmClient, LlmFailure, LlmResult } from "./providers/llm";
+import type { ChatStepMessage, FileReaderClient, LlmClient, LlmFailure, LlmResult } from "./providers/llm";
 import { toTaiwanTraditional } from "./providers/opencc";
 
 /** 查詢最多幾輪；用完下一次只給收尾工具。 */
@@ -61,6 +62,8 @@ export type ChatAnswer = Omit<ChatPlan, "ask"> &
     readonly points: readonly ChatAnswerPoint[];
     /** 回答產品問題附的公司資料出處（票 #463）；舊手機收不到，寫在 reply 裡。 */
     readonly companyCitations?: readonly CompanyInfoRecord[];
+    /** 票 #527：這一則跟檔案有關的結果。 */
+    readonly file?: ChatFileOutcomeKind;
     /** 這一句在問哪一場會議是哪一家（票 #577）。 */
     readonly draftAsk?: { readonly draftId: string; readonly brandId: string; readonly preview: string };
     /** 他剛說先不用的那一場（票 #577）。 */
@@ -78,6 +81,11 @@ export interface ChatLoopOptions {
   readonly lookups: ChatLookups;
   /** 票 #530：抓網頁與讀網頁模型；沒給就回「現在讀不了」。 */
   readonly web?: ChatWeb | undefined;
+  /** 票 #527：讀他傳的檔案；沒給就當讀不到（報失敗）。 */
+  readonly files?: FileReaderClient | undefined;
+  readonly onFileState?: ((state: "reading" | "queued") => void) | undefined;
+  /** 手機不等了：排隊中的讀檔停下來。 */
+  readonly signal?: AbortSignal | undefined;
   /** 開始查某一樣時叫一次。 */
   readonly onProgress?: (label: string) => void;
   /** 評測診斷用：沒有回答時回報固定原因，不含內容。 */
@@ -248,7 +256,10 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
 }
 
 async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise<ChatPass> {
-  const { llm, workspaceId, context } = options;
+  const { llm, workspaceId } = options;
+  const attached = options.context.file?.attached;
+  // 附了檔案的那一句只談檔案（票 #527）：不順便歸會議（#577），也不當成回答正在問的待辦（#543）。
+  const context = attached === undefined ? options.context : { ...options.context, acceptsDraftBrand: false, askedTodos: [] };
   const traceId = options.traceId ?? mintTraceId();
   const session = chatLookupSession(context, options.lookups);
   const meetings = await meetingSession(context, options.lookups.unassigned?.bind(options.lookups));
@@ -267,6 +278,45 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
   let objected: Record<string, unknown> | null = null;
   /** 退回的那一份連一筆可按的都沒有。 */
   let blind = false;
+  const usage = (): { readonly usage?: TokenUsage } => (reported ? { usage: { ...spent } } : {});
+  /** 讀他傳的檔案（票 #527）。 */
+  const readFile = (use: ChatFileUse) =>
+    answerFromFile({
+      file: attached!,
+      use,
+      question: context.turns.at(-1)?.text ?? "",
+      reader: options.files,
+      workspaceId,
+      traceId,
+      deadlineAt,
+      now: context.now ?? new Date(),
+      onState: options.onFileState,
+      signal: options.signal,
+    });
+  const count = (usage: TokenUsage | undefined): void => {
+    if (usage === undefined) return;
+    reported = true;
+    spent.promptTokens += usage.promptTokens;
+    spent.completionTokens += usage.completionTokens;
+    spent.totalTokens += usage.totalTokens;
+  };
+  const empty = { reply: "", doneReply: "", notes: "", actions: [], cards: [], total: 0, options: [], points: [] };
+  // 他按了快捷鈕：用途已定，不問對話模型。
+  if (attached !== undefined && context.file?.use !== undefined) {
+    const read = await readFile(context.file.use);
+    count(read.usage);
+    if (!read.ok) return { result: { ok: false, failure: read.failure, ...usage() } };
+    const saved = read.action !== undefined;
+    const value = {
+      ...empty,
+      reply: read.said,
+      doneReply: saved ? `${FILE_SAVED_REPLY}${read.said}` : "",
+      notes: saved ? read.said : "",
+      actions: read.action === undefined ? [] : [read.action],
+      file: read.file,
+    };
+    return { result: { ok: true, value, ...usage() } };
+  }
   const shown = await session.shown(context.recentCards ?? []);
   const asked = await session.asked(context.askedTodos ?? []);
   const picked = context.picked === undefined ? undefined : await session.picked(context.picked);
@@ -277,7 +327,6 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
   }
 
   const isQuery = (name: string): boolean => lookupTools.some((tool) => tool.spec.name === name);
-  const usage = (): { readonly usage?: TokenUsage } => (reported ? { usage: { ...spent } } : {});
 
   const toolResult = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }], details: {} });
   const queryTools: AgentTool[] = lookupTools.map((tool) => ({
@@ -433,6 +482,46 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
   const confirmed = assigning === null || meeting?.kind !== "assign" ? null : { brandId: "brandId" in meeting.brand ? meeting.brand.brandId : "", meeting };
   const skip = meeting?.kind === "skip" ? { skippedDraftId: meeting.draftId } : {};
   const webAsk = webAskOf(final);
+  if (webAsk === null && context.file !== undefined) {
+    const asked = fileAskOf(final);
+    const others = plan.actions.length > 0;
+    if (attached === undefined) {
+      // 手機上的檔案要讀：先請手機帶上來。同一句還有別的事就整句重跑一次。
+      // 照上一則讀檔回覆建待辦，字在手機上，不用為它重讀。
+      const fromReply = plan.actions.some((action) => action.action === "todo.add" && action.fileItem !== undefined);
+      if (asked !== null && context.file.earlier === true && !fromReply) {
+        const use = !others && asked !== "ask" ? asked : undefined;
+        return { result: { ok: true, value: { ...empty, ...skip, file: { outcome: "needed", ...(use === undefined ? {} : { use }) } }, ...usage() } };
+      }
+    } else if (asked === "ask") {
+      return { result: { ok: true, value: { ...empty, reply: FILE_ASK_REPLY, file: { outcome: "ask" } }, ...usage() } };
+    } else {
+      // 附了檔案卻沒說要怎麼用、也沒叫它做別的：照回答處理，絕不沒讀檔案就回話。
+      const use = asked ?? (others ? null : "answer");
+      if (use !== null) {
+        const read = await readFile(use);
+        count(read.usage);
+        if (!read.ok) return { result: { ok: false, failure: read.failure, ...usage() } };
+        const joined = (line: string, said: string): string => [others ? line : "", said].filter((part) => part !== "").join("\n");
+        // 出自檔案的回答不併進一般回覆（那些會留 30 天、也會帶進下一句的歷史）。
+        const apart = others && use === "answer" && read.file.outcome === "read";
+        const said = apart ? "" : read.said;
+        const value = {
+          ...plan,
+          reply: joined(plan.reply, said),
+          doneReply: joined(plan.doneReply, read.action === undefined ? said : `${FILE_SAVED_REPLY}${said}`),
+          notes: others || read.action !== undefined ? joined(plan.notes, said) : "",
+          actions: read.action === undefined ? plan.actions : [...plan.actions, read.action],
+          ...picks,
+          options: [],
+          points: [],
+          companyCitations: [],
+          file: apart ? { ...read.file, reply: read.said } : read.file,
+        };
+        return { result: { ok: true, value, ...usage() } };
+      }
+    }
+  }
   if (webAsk !== null && asksMeeting === null && confirmed === null) {
     // 看過未歸內容的這一版整份不用，也就不替它抓網頁；重答的那一次自己抓。
     if (meetings.exposed()) return { result: { ok: true, value: { ...plan, ...PROGRAM_ONLY, reply: "", ...skip }, ...usage() }, unconfirmed: true };

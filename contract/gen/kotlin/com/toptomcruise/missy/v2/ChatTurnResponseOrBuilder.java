@@ -358,4 +358,31 @@ public interface ChatTurnResponseOrBuilder extends
    */
   com.google.protobuf.ByteString
       getSkippedDraftIdBytes();
+
+  /**
+   * <pre>
+   * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+   * @return Whether the file field is set.
+   */
+  boolean hasFile();
+  /**
+   * <pre>
+   * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+   * @return The file.
+   */
+  com.toptomcruise.missy.v2.ChatFileReply getFile();
+  /**
+   * <pre>
+   * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatFileReplyOrBuilder getFileOrBuilder();
 }

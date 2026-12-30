@@ -7,6 +7,8 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import {
   ChatActionSchema,
   ChatCardKind,
+  ChatFileOutcome,
+  ChatFileUse,
   ChatSourceBasis,
   ChatSourceKind,
   ChatTodoAskAnswerKind,
@@ -59,6 +61,8 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
         category: item.category,
         content: item.content,
         source: item.source,
+        // 讀不清楚的（票 #527）：非 null 就是待確認。
+        ...(item.reviewChoices == null ? {} : { needsReview: true, reviewChoices: item.reviewChoices }),
       }));
       return create(ChatActionSchema, { action, fields: { case: "companyInfoSave", value: { items } } });
     }
@@ -78,7 +82,7 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
         },
       });
     case "todo.add": {
-      const { brand, text, dueDate, dealName, dealId, dealActionIndex } = planned;
+      const { brand, text, dueDate, dealName, dealId, dealActionIndex, fileItem } = planned;
       return create(ChatActionSchema, {
         action,
         fields: {
@@ -89,6 +93,7 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
             dealName,
             dealId,
             ...(dealActionIndex === undefined ? {} : { dealActionIndex }),
+            ...(fileItem === undefined ? {} : { fileItem }),
             brand:
               "brandId" in brand
                 ? { case: "brandId", value: brand.brandId }
@@ -254,6 +259,26 @@ const chatSource = ({ kind, basis, text: _text, dealName: _dealName, facetLabel:
   ...source,
 });
 
+const FILE_USES = { answer: ChatFileUse.ANSWER, save: ChatFileUse.SAVE } as const;
+
+function fileReply(file: NonNullable<ChatAnswer["file"]>) {
+  switch (file.outcome) {
+    case "needed":
+      return { outcome: ChatFileOutcome.NEEDED, ...(file.use === undefined ? {} : { use: FILE_USES[file.use] }) };
+    case "ask":
+      return { outcome: ChatFileOutcome.ASK };
+    case "read":
+      return {
+        outcome: ChatFileOutcome.READ,
+        use: FILE_USES[file.use],
+        points: file.points.map((text) => ({ text })),
+        unclear: file.unclear.map((entry) => ({ ...entry })),
+        ...(file.reply === undefined ? {} : { reply: file.reply }),
+        ...(file.hasAnswer === undefined ? {} : { hasAnswer: true }),
+      };
+  }
+}
+
 export function chatResponse(requestId: string, answer: ChatAnswer): ChatTurnResponse {
   return create(ChatTurnResponseSchema, {
     requestId,
@@ -271,5 +296,6 @@ export function chatResponse(requestId: string, answer: ChatAnswer): ChatTurnRes
       choice: "label" in option ? { case: "label" as const, value: option.label } : { case: "card" as const, value: cardRef(option.card) },
       ...("label" in option && option.picks !== undefined ? { picks: cardRef(option.picks) } : {}),
     })),
+    ...(answer.file === undefined ? {} : { file: fileReply(answer.file) }),
   });
 }

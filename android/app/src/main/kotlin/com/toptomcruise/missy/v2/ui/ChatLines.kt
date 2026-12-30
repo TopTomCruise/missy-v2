@@ -29,6 +29,7 @@ internal class ChatLines(
     private val companyInfo: ChatCompanyInfo,
     private val draftBrand: ChatDraftBrand,
     private val working: Set<String>,
+    private val files: ChatFileController,
 ) {
     /** 要畫的那幾筆紀錄和它們的畫面。 */
     fun build(data: MissyRepository, brands: BrandListView): Pair<List<ChatEntry>, List<ChatItemView>> {
@@ -37,16 +38,30 @@ internal class ChatLines(
         val hidden = sources.hidden(data)
         // 送出中的記號、收掉之後沒字沒卡沒重點的那幾筆不畫。
         val entries = all.filterNot {
-            val bare = it.text.isEmpty() && sources.visible(it, hidden).isEmpty() && companyInfo.citations(it).isEmpty()
+            val bare = it.card == null && it.text.isEmpty() && sources.visible(it, hidden).isEmpty() && companyInfo.citations(it).isEmpty()
             it.state in MARKS || it.kind == ChatKind.MISSY && bare && (it.state == ChatState.DONE || it.state in OLD_PICKS)
         }
-        val items = entries.map { entry ->
-            if (entry.state == ChatState.ASKED) return@map asked(data, entry, all, rows, brands.ready)
+        val shownFiles = mutableSetOf<String>()
+        val items = entries.flatMap { entry ->
+            files.lines(data, entry, shownFiles) ?: listOf(item(data, entry, all, rows, hidden, brands.ready))
+        }
+        return entries to items
+    }
+
+    private fun item(
+        data: MissyRepository,
+        entry: ChatEntry,
+        all: List<ChatEntry>,
+        rows: Map<String, BrandRowView>,
+        hidden: Set<String>,
+        ready: Boolean,
+    ): ChatItemView {
+            if (entry.state == ChatState.ASKED) return asked(data, entry, all, rows, ready)
             // 票 #543：提問卡只記位置，內容由 TodoAskController 照待辦填。
             entry.card?.takeIf { it.kind == ChatCard.TODO_ASK }?.let {
-                return@map ChatItemView(entry.id, mine = false, text = "", askTodoId = it.id, askReceipt = entry.state == ChatState.TODO_ASK_ANSWERED, askPressed = entry.actions.orEmpty())
+                return ChatItemView(entry.id, mine = false, text = "", askTodoId = it.id, askReceipt = entry.state == ChatState.TODO_ASK_ANSWERED, askPressed = entry.actions.orEmpty())
             }
-            when (entry.kind) {
+            return when (entry.kind) {
                 ChatKind.USER -> {
                     // 還在送的只有 working 裡那一則；其他沒做完的（切走、被關掉）都能再送一次。
                     val stuck = entry.state != ChatState.DONE && entry.id !in working
@@ -67,10 +82,8 @@ internal class ChatLines(
                     points = sources.views(entry, hidden),
                     companyCitations = companyInfo.citations(entry),
                 )
-                ChatKind.CARD -> cardItem(data, entry, rows, brands.ready)
+                ChatKind.CARD -> cardItem(data, entry, rows, ready)
             }
-        }
-        return entries to items
     }
 
     /** 某一筆現在的名字；讀不到就是 null。 */
@@ -140,6 +153,7 @@ internal class ChatLines(
             watchCanUndo = watchCanUndo,
             profile = profile.card(data, entry),
             companyInfo = companyCard,
+            fileNote = FILE_SAVE_NOTE.takeIf { companyCard != null && data.chat.log.fileNoteAt == entry.id },
         )
     }
 
@@ -217,6 +231,8 @@ data class ChatView(
     val profileEditor: ProfileEditorView? = null,
     val profileRecorder: ProfileRecorderView? = null,
     val companyInfoCitation: CompanyInfoCitationView? = null,
+    /** 票 #527：輸入列上的檔案、選檔面板、收音與改值面板。 */
+    val file: ChatComposerFileView = ChatComposerFileView(),
 )
 
 data class ChatItemView(
@@ -241,6 +257,10 @@ data class ChatItemView(
     /** 票 #463：已記成公司資料卡片與產品問答出處。 */
     val companyInfo: ChatCompanyInfoCardView? = null,
     val companyCitations: List<CompanyInfoCitationView> = emptyList(),
+    /** 票 #527：他那一句夾的檔案、Missy 那側的檔案卡、只說一次的清除說明。 */
+    val fileChip: ChatFileChip? = null,
+    val fileBlock: ChatFileBlock? = null,
+    val fileNote: String? = null,
     /** 票 #543：這一則是提問待辦的位置；[askReceipt]＝打字回答後接的結果卡。 */
     val askTodoId: String? = null,
     val askReceipt: Boolean = false,

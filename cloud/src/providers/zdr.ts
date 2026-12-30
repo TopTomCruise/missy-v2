@@ -61,7 +61,7 @@ const ZDR_WHITELIST: readonly ZdrSpec[] = [
     endpoint: "https://api.openkodo.ai/v1",
     model: "muse-ember-1.1",
     region: "us",
-    // Tom 2026-12-29 定（票 #530）：讀網址用 Muse Ember 1.1；同上一筆 OpenKodo，0 天留存。不隨 `LLM_PROVIDER` 切換。
+    // Tom 2026-12-29 定（票 #530、#527）：讀網址與讀他傳的檔案用 Muse Ember 1.1；同上一筆 OpenKodo，0 天留存。不隨 `LLM_PROVIDER` 切換。
     trust: "zdr",
   },
   {
