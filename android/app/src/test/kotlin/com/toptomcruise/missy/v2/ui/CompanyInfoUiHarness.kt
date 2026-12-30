@@ -159,7 +159,7 @@ abstract class CompanyInfoUiHarness {
         useUnmergedTree = true,
     ).fetchSemanticsNodes().size
 
-    private fun buildRepository(target: Vault) = MissyRepository(
+    protected fun buildRepository(target: Vault, workspace: String = WORKSPACE) = MissyRepository(
         vault = target,
         editor = DraftEditor(target, api, clock, schedule = {}),
         processor = ProcessingCoordinator(
@@ -173,7 +173,7 @@ abstract class CompanyInfoUiHarness {
         clock = clock,
         appContext = context,
         connectivity = network,
-        workspaceId = WORKSPACE,
+        workspaceId = workspace,
         deviceId = { "dev_test" },
         auth = auth,
         recovery = RecordingRecovery(dir, target),

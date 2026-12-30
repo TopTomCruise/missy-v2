@@ -32,6 +32,7 @@ private static final long serialVersionUID = 0L;
     use_ = 0;
     points_ = java.util.Collections.emptyList();
     unclear_ = java.util.Collections.emptyList();
+    reply_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -173,6 +174,53 @@ private static final long serialVersionUID = 0L;
     return unclear_.get(index);
   }
 
+  public static final int REPLY_FIELD_NUMBER = 5;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object reply_ = "";
+  /**
+   * <pre>
+   * READ：同一句還做了別的事時，出自檔案的回答放這裡（跟檔案一起清掉），不併進 reply。
+   * </pre>
+   *
+   * <code>string reply = 5 [json_name = "reply"];</code>
+   * @return The reply.
+   */
+  @java.lang.Override
+  public java.lang.String getReply() {
+    java.lang.Object ref = reply_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      reply_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * READ：同一句還做了別的事時，出自檔案的回答放這裡（跟檔案一起清掉），不併進 reply。
+   * </pre>
+   *
+   * <code>string reply = 5 [json_name = "reply"];</code>
+   * @return The bytes for reply.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getReplyBytes() {
+    java.lang.Object ref = reply_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      reply_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -199,6 +247,9 @@ private static final long serialVersionUID = 0L;
     for (int i = 0; i < unclear_.size(); i++) {
       output.writeMessage(4, unclear_.get(i));
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(reply_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 5, reply_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -224,6 +275,9 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(4, unclear_.get(i));
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(reply_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(5, reply_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -245,6 +299,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getPointsList())) return false;
     if (!getUnclearList()
         .equals(other.getUnclearList())) return false;
+    if (!getReply()
+        .equals(other.getReply())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -268,6 +324,8 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + UNCLEAR_FIELD_NUMBER;
       hash = (53 * hash) + getUnclearList().hashCode();
     }
+    hash = (37 * hash) + REPLY_FIELD_NUMBER;
+    hash = (53 * hash) + getReply().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -415,6 +473,7 @@ private static final long serialVersionUID = 0L;
         unclearBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000008);
+      reply_ = "";
       return this;
     }
 
@@ -475,6 +534,9 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000002) != 0)) {
         result.use_ = use_;
+      }
+      if (((from_bitField0_ & 0x00000010) != 0)) {
+        result.reply_ = reply_;
       }
     }
 
@@ -548,6 +610,11 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (!other.getReply().isEmpty()) {
+        reply_ = other.reply_;
+        bitField0_ |= 0x00000010;
+        onChanged();
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -610,6 +677,11 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 34
+            case 42: {
+              reply_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000010;
+              break;
+            } // case 42
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1227,6 +1299,98 @@ private static final long serialVersionUID = 0L;
         unclear_ = null;
       }
       return unclearBuilder_;
+    }
+
+    private java.lang.Object reply_ = "";
+    /**
+     * <pre>
+     * READ：同一句還做了別的事時，出自檔案的回答放這裡（跟檔案一起清掉），不併進 reply。
+     * </pre>
+     *
+     * <code>string reply = 5 [json_name = "reply"];</code>
+     * @return The reply.
+     */
+    public java.lang.String getReply() {
+      java.lang.Object ref = reply_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        reply_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * READ：同一句還做了別的事時，出自檔案的回答放這裡（跟檔案一起清掉），不併進 reply。
+     * </pre>
+     *
+     * <code>string reply = 5 [json_name = "reply"];</code>
+     * @return The bytes for reply.
+     */
+    public com.google.protobuf.ByteString
+        getReplyBytes() {
+      java.lang.Object ref = reply_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        reply_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * READ：同一句還做了別的事時，出自檔案的回答放這裡（跟檔案一起清掉），不併進 reply。
+     * </pre>
+     *
+     * <code>string reply = 5 [json_name = "reply"];</code>
+     * @param value The reply to set.
+     * @return This builder for chaining.
+     */
+    public Builder setReply(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      reply_ = value;
+      bitField0_ |= 0x00000010;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * READ：同一句還做了別的事時，出自檔案的回答放這裡（跟檔案一起清掉），不併進 reply。
+     * </pre>
+     *
+     * <code>string reply = 5 [json_name = "reply"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearReply() {
+      reply_ = getDefaultInstance().getReply();
+      bitField0_ = (bitField0_ & ~0x00000010);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * READ：同一句還做了別的事時，出自檔案的回答放這裡（跟檔案一起清掉），不併進 reply。
+     * </pre>
+     *
+     * <code>string reply = 5 [json_name = "reply"];</code>
+     * @param value The bytes for reply to set.
+     * @return This builder for chaining.
+     */
+    public Builder setReplyBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      reply_ = value;
+      bitField0_ |= 0x00000010;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatFileReply)

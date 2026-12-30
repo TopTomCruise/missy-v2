@@ -87,4 +87,24 @@ public interface ChatFileReplyOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatFileUnclearOrBuilder getUnclearOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * READ：同一句還做了別的事時，出自檔案的回答放這裡（跟檔案一起清掉），不併進 reply。
+   * </pre>
+   *
+   * <code>string reply = 5 [json_name = "reply"];</code>
+   * @return The reply.
+   */
+  java.lang.String getReply();
+  /**
+   * <pre>
+   * READ：同一句還做了別的事時，出自檔案的回答放這裡（跟檔案一起清掉），不併進 reply。
+   * </pre>
+   *
+   * <code>string reply = 5 [json_name = "reply"];</code>
+   * @return The bytes for reply.
+   */
+  com.google.protobuf.ByteString
+      getReplyBytes();
 }

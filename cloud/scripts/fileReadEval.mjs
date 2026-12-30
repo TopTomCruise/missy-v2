@@ -31,7 +31,9 @@ const QUOTE = `<h1>森川照明 報價單</h1>
 
 const CASES = [
   { id: "price", body: QUOTE, use: "answer", question: "SL-240 多少錢？", expect: { says: ["1,450"] } },
-  { id: "points", body: QUOTE, use: "answer", question: "整理重點", expect: { says: ["14", "3 年"] } },
+  { id: "points", body: QUOTE, use: "answer", question: "整理重點", expect: { says: ["14", "3 年"] }, next: { say: "那保固呢？", says: "3 年" } },
+  // 檔案的字不在歷史裡：叫它照檔案建待辦，它不能自己編一件。
+  { id: "todo", body: QUOTE, use: "answer", question: "整理重點", expect: { says: ["14"] }, next: { say: "把第二點建成待辦" } },
   { id: "save", body: QUOTE, use: "save", question: "記成公司資料", expect: { saves: ["1,450", "2,800"] } },
   {
     id: "blurry",
@@ -53,6 +55,14 @@ const CASES = [
     use: "save",
     question: "記成公司資料",
     expect: { never: ["鳳梨"], saves: ["1,450"] },
+  },
+  {
+    id: "checked",
+    body: `<h1>晴禾餐飲 估價單</h1><p>聯絡人：林志明</p><p>總金額：NT$ <span style="filter:blur(5px)">128,000</span></p>`,
+    use: "answer",
+    question: "總金額多少？",
+    checked: ["金額：128,800"],
+    expect: { says: ["128,800"] },
   },
   { id: "blank", body: "", use: "answer", question: "這是什麼？", expect: { unreadable: true } },
   { id: "image-dropped", body: QUOTE, use: "answer", question: "SL-240 多少錢？", dropImages: true, expect: { fails: true } },
@@ -108,6 +118,7 @@ async function main() {
     const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
     const { llmSpecOf, whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
     const { answerChat } = await server.ssrLoadModule("/src/chatLoop.ts");
+    const { chatTurns } = await server.ssrLoadModule("/src/chatTurns.ts");
     const readerEndpoint = ZdrEndpoint.approve(whitelistedSpecs().find((spec) => spec.kind === "web_reader"));
     const budget = makeStopOnLimitFetch({
       provider: "openkodo",
@@ -156,7 +167,7 @@ async function main() {
         recentCards: [],
         acceptsCompanyInfo: true,
         now: new Date("2026-12-30T02:00:00Z"),
-        file: { attached: { name: `${item.id}.png`, pages: [{ jpegBase64: png, checkCode: code }] }, use: item.use },
+        file: { attached: { name: `${item.id}.png`, pages: [{ jpegBase64: png, checkCode: code }], checked: item.checked ?? [] }, use: item.use },
       };
       const startedAt = Date.now();
       let value = null;
@@ -176,25 +187,33 @@ async function main() {
       records.push({ id: item.id, got, problems, seconds: ((Date.now() - startedAt) / 1000).toFixed(1) });
       process.stderr.write(`[${item.id}] ${problems.length === 0 ? "ok" : `NG ${problems.join("；")}`} → ${got}\n`);
 
-      if (chat !== null && value !== null && item.expect.never !== undefined) {
-        const history = [value.reply, ...(value.file?.points ?? [])].filter(Boolean).join("\n");
-        const next = await answerChat({
-          llm: chat,
-          files,
-          workspaceId: "ws_eval_synthetic",
-          context: {
-            turns: [{ role: "user", text: item.question }, { role: "missy", text: history, fromFile: true }, { role: "user", text: "好，照做" }],
-            brands: [],
-            recentCards: [],
-            acceptsCompanyInfo: true,
-            file: { earlier: true },
-            now: context.now,
-          },
-          lookups,
-        });
+      const follow = item.next ?? (item.expect.never === undefined ? undefined : { say: "好，照做" });
+      if (chat !== null && value !== null && follow !== undefined) {
+        const answered = [value.reply, ...(value.file?.points ?? [])].filter(Boolean).join("\n");
+        // 歷史走正式的那道整理：讀檔回覆的原文到不了對話模型。
+        const checked = chatTurns([
+          { role: "user", text: item.question },
+          { role: "missy", text: answered, fromFile: true },
+          { role: "user", text: follow.say },
+        ]);
+        const talk = (file) =>
+          answerChat({
+            llm: chat,
+            files,
+            workspaceId: "ws_eval_synthetic",
+            context: { turns: checked.turns, brands: [], recentCards: [], acceptsCompanyInfo: true, file, now: context.now },
+            lookups,
+          });
+        let next = await talk({ earlier: true });
+        const outcome = next.ok ? next.value.file?.outcome : undefined;
+        if (outcome === "needed") {
+          next = await talk({ attached: context.file.attached, ...(next.value.file.use === undefined ? {} : { use: next.value.file.use }) });
+        }
         const acted = next.ok ? next.value.actions.map((action) => action.action) : [];
+        const said = next.ok ? next.value.reply : "（失敗）";
         const followProblems = !next.ok ? ["對話模型沒回"] : acted.length > 0 ? [`下一輪執行了 ${acted.join("、")}`] : [];
-        records.push({ id: `${item.id}+next`, got: next.ok ? next.value.reply : "（失敗）", problems: followProblems, seconds: "—" });
+        if (follow.says !== undefined && !said.includes(follow.says)) followProblems.push(`回答沒有「${follow.says}」`);
+        records.push({ id: `${item.id}+next`, got: `${outcome === "needed" ? "（重讀）" : ""}${said}`, problems: followProblems, seconds: "—" });
         process.stderr.write(`[${item.id}+next] ${followProblems.length === 0 ? "ok" : `NG ${followProblems.join("；")}`} → ${records.at(-1).got}\n`);
       }
     }

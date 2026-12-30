@@ -45,6 +45,8 @@ private const val CONFIRMED_TEXT = "都確認好了，我照你核對的數字�
 private const val REMOVED_TEXT = "已移掉這份檔案"
 private const val VOICE_MAX_MS = 60_000L
 private const val TICK_MS = 100L
+/** 讀檔回覆帶進下一句歷史的只有這一句，不帶讀出的內容。 */
+private const val FILE_HISTORY = "（讀他傳的檔案回的話）"
 internal const val FILE_ANSWER_NOTE = "隨手傳的圖片一天後會清掉，不會留在公司資料裡。"
 internal const val FILE_SAVE_NOTE = "原始檔一天後會清掉，上面記下的內容會留著。"
 
@@ -88,6 +90,9 @@ internal class ChatFileController(
     private var voiceToken = 0
 
     val reading: Set<String> get() = running
+
+    /** 現在登入的是誰；系統畫面回來時核對用。 */
+    fun owner(): String? = repository()?.workspaceId
 
     fun reset() {
         jobs.values.forEach { it.cancel() }
@@ -146,7 +151,7 @@ internal class ChatFileController(
             when (result) {
                 is ChatFileImport.Ready -> {
                     // 換一份：還沒送出的那一份直接丟掉。
-                    data.chat.files.attached()?.let { data.chat.files.remove(it.id) }
+                    release(data)
                     data.chat.files.attach(result.meta.id)
                     host.composerNote(null)
                 }
@@ -167,18 +172,28 @@ internal class ChatFileController(
 
     override fun removeAttached() {
         val data = repository() ?: return
-        data.chat.files.attached()?.let { data.chat.files.remove(it.id) }
+        release(data)
         rebuild()
+    }
+
+    /** 放掉輸入列上那一份；前面問過它的話還在就只放掉，不刪檔。 */
+    private fun release(data: MissyRepository) {
+        val file = data.chat.files.attached() ?: return
+        if (asked(data, file.id)) data.chat.files.attach(null) else data.chat.files.remove(file.id)
     }
 
     override fun discard(entryId: String) {
         val data = repository() ?: return
         val entry = data.chat.log.entry(entryId) ?: return
         jobs.remove(entryId)?.cancel()
-        entry.card?.takeIf { it.kind in USER_FILE }?.let { data.chat.files.remove(it.id) }
         data.chat.log.remove(entryId)
+        entry.card?.takeIf { it.kind in USER_FILE && !asked(data, it.id) }?.let { data.chat.files.remove(it.id) }
         rebuild()
     }
+
+    /** 還有別句在問這份檔案（第二題取消時，前一題照樣看得到）。 */
+    private fun asked(data: MissyRepository, fileId: String) =
+        data.chat.log.entries().any { it.kind == ChatKind.USER && it.card?.id == fileId }
 
     // ---------------------------------------------------------------- 送出
 
@@ -236,8 +251,10 @@ internal class ChatFileController(
 
     override fun cancelQueued(entryId: String) {
         if (entryId !in queued) return
+        val data = repository() ?: return
+        val fileId = data.chat.log.entry(entryId)?.card?.id
         discard(entryId)
-        host.composerNote(REMOVED_TEXT)
+        if (fileId == null || !asked(data, fileId)) host.composerNote(REMOVED_TEXT)
     }
 
     /** 接著問：最近傳過哪一份（沒傳過＝null）。清掉了也算傳過，雲端要看時才能照實說。 */
@@ -255,9 +272,9 @@ internal class ChatFileController(
             ChatFileUse.CHAT_FILE_USE_ANSWER -> ChatCard.FILE_ANSWER
             else -> ChatCard.FILE
         }
-        val again = entry.copy(card = ChatCard(kind, fileId))
-        data.chat.log.update(again)
-        read(data, again)
+        val card = ChatCard(kind, fileId)
+        data.chat.log.link(entry.id, card)
+        read(data, entry.copy(card = card))
         return true
     }
 
@@ -291,7 +308,7 @@ internal class ChatFileController(
         val mask = PhoneMask()
         val request = host.fileRequest(data, entry, mask).toBuilder()
             .setFile(
-                ChatFile.newBuilder().setName(meta.name)
+                ChatFile.newBuilder().setName(meta.name).addAllChecked(checked(data, fileId))
                     .addPages(ChatFilePage.newBuilder().setJpeg(ByteString.copyFrom(page.jpeg)).setCheckCode(page.checkCode)),
             )
             .apply {
@@ -320,11 +337,15 @@ internal class ChatFileController(
             return
         }
         if (repository() !== data) return
-        val plan = unmaskPlan(response, mask, entry.text)
-        // 只有還要做事的才存起來續做；讀出來的內容不掛在他那一句上。
-        if (plan.actionsCount > 0) data.chat.log.update(entry.copy(actions = ProtoJson.write(plan.toBuilder().clearFile().build())))
-        finish(data, entry, plan)
+        finish(data, entry, unmaskPlan(response, mask, entry.text))
     }
+
+    /** 這份檔案他核對過的值：讀檔時帶上，不進對話歷史。 */
+    private fun checked(data: MissyRepository, fileId: String): List<String> = data.chat.log.entries()
+        .filter { it.card?.id == fileId }
+        .flatMap { record(it)?.unclear.orEmpty() }
+        .filter { it.confirmed }
+        .map { "${it.label}：${it.value}" }
 
     private suspend fun finish(data: MissyRepository, entry: ChatEntry, plan: ChatTurnResponse) {
         val fileId = entry.card?.id.orEmpty()
@@ -337,11 +358,12 @@ internal class ChatFileController(
                     unclear = file.unclearList.map { ChatUnclearValue(it.label, it.value, it.hint) },
                     ask = ask,
                 )
-                // 同一句還叫它做別的事：要說的話跟著那些事的結果走，這裡只放卡片。
+                // 同一句還叫它做別的事：出自檔案的回答另外放一則（跟檔案一起到期），那些事的回覆不帶它。
                 val alone = plan.actionsCount == 0
                 val id = if (alone) "${entry.id}:reply" else "${entry.id}:file"
-                if (alone || record.points.isNotEmpty() || record.unclear.isNotEmpty()) {
-                    reply(data, id, fileId, if (alone) plan.reply else "", record)
+                val said = if (alone) plan.reply else file.reply
+                if (alone || said.isNotEmpty() || record.points.isNotEmpty() || record.unclear.isNotEmpty()) {
+                    reply(data, id, fileId, said, record)
                     if (!ask && data.chat.log.fileNoteAt == null) data.chat.log.fileNoteAt = id
                 }
                 if (alone) {
@@ -352,7 +374,10 @@ internal class ChatFileController(
         }
         val save = plan.actionsList.indexOfFirst { it.fieldsCase == ChatAction.FieldsCase.COMPANY_INFO_SAVE }
         if (save >= 0 && data.chat.log.fileNoteAt == null) data.chat.log.fileNoteAt = "${entry.id}:$save"
-        host.fileActions(data, entry, plan.toBuilder().clearFile().build())
+        val rest = plan.toBuilder().clearFile().build()
+        // 只有還要做事的才存起來續做；讀出來的內容不掛在他那一句上。
+        if (rest.actionsCount > 0) data.chat.log.update(entry.copy(actions = ProtoJson.write(rest)))
+        host.fileActions(data, entry, rest)
     }
 
     /** 重送也不會成功的（額度用完、被擋下）：說原因；輸入列空著就把檔案和字放回去，其他停在「沒送到」。 */
@@ -369,10 +394,15 @@ internal class ChatFileController(
         }
     }
 
-    private fun reply(data: MissyRepository, id: String, fileId: String, text: String, record: ChatFileReplyRecord) = data.chat.log.add(
-        ChatEntry(id, ChatKind.MISSY, text, ChatState.DONE, ChatCard(ChatCard.FILE_REPLY, fileId), record.write(), clock()),
-        ChatFiles.KEEP_MS,
-    )
+    /** 出自檔案的回覆跟檔案同一刻到期，不從回覆那一刻重新算。 */
+    private fun reply(data: MissyRepository, id: String, fileId: String, text: String, record: ChatFileReplyRecord) {
+        val imported = data.chat.files.meta(fileId)?.createdAtMs ?: return
+        val now = clock()
+        data.chat.log.add(
+            ChatEntry(id, ChatKind.MISSY, text, ChatState.DONE, ChatCard(ChatCard.FILE_REPLY, fileId), record.write(), now),
+            imported + ChatFiles.KEEP_MS - now,
+        )
+    }
 
     private fun say(data: MissyRepository, id: String, text: String) =
         data.chat.log.add(ChatEntry(id, ChatKind.MISSY, text, ChatState.DONE, createdAtMs = clock()))
@@ -410,11 +440,8 @@ internal class ChatFileController(
 
     // ---------------------------------------------------------------- 畫面
 
-    /** 帶到下一句歷史的內容：重點，和他確認過的值。 */
-    fun spoken(entry: ChatEntry): List<String> {
-        val record = record(entry) ?: return emptyList()
-        return record.points + record.unclear.filter { it.confirmed }.map { "${it.label}：${it.value}" }
-    }
+    /** 讀檔回覆帶進下一句歷史的內容；其他紀錄回 null（照原樣帶）。 */
+    fun history(entry: ChatEntry): List<String>? = listOf(FILE_HISTORY).takeIf { entry.card?.kind == ChatCard.FILE_REPLY }
 
     /**
      * 跟檔案有關的那幾筆紀錄要怎麼畫；不相干的回 null。[shown]＝前面已經畫過檔案列的那幾份，
@@ -425,7 +452,8 @@ internal class ChatFileController(
         return when {
             entry.kind == ChatKind.USER && card.kind == ChatCard.FILE_REJECTED -> rejected(entry, card.id)
             entry.kind == ChatKind.USER && card.kind in USER_FILE -> sent(data, entry, card.id, shown)
-            card.kind == ChatCard.FILE_REPLY -> listOf(replied(data, entry, card.id))
+            // 檔案清掉了，讀出的內容跟著不顯示（對話開著也一樣）。
+            card.kind == ChatCard.FILE_REPLY -> if (data.chat.files.meta(card.id) == null) emptyList() else listOf(replied(data, entry, card.id))
             else -> null
         }
     }
@@ -481,7 +509,7 @@ internal class ChatFileController(
     private fun replied(data: MissyRepository, entry: ChatEntry, fileId: String): ChatItemView {
         val record = ChatFileReplyRecord.parse(entry.actions) ?: ChatFileReplyRecord()
         val meta = data.chat.files.meta(fileId)
-        val open = !record.chosen && meta != null
+        val open = !record.chosen
         val block = when {
             record.ask -> ChatFileBlock.Ask(entry.id).takeIf { open }
             record.unclear.isNotEmpty() -> ChatFileBlock.Unclear(entry.id, meta?.name.orEmpty(), record.unclear)

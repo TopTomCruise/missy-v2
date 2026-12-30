@@ -35,6 +35,8 @@ message ChatFile {
   // 檔名：只寫進公司資料的出處，不給模型、不進日誌。
   string name = 1;
   repeated ChatFilePage pages = 2;
+  // 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+  repeated string checked = 3;
 }
 
 enum ChatFileUse {
@@ -399,6 +401,8 @@ message ChatFileReply {
   ChatFileUse use = 2;
   repeated ChatFilePoint points = 3;
   repeated ChatFileUnclear unclear = 4;
+  // READ：同一句還做了別的事時，出自檔案的回答放這裡（跟檔案一起清掉），不併進 reply。
+  string reply = 5;
 }
 
 message ChatTurnFailure {

@@ -3,6 +3,7 @@ package com.toptomcruise.missy.v2
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.result.PickVisualMediaRequest
@@ -21,25 +22,41 @@ internal class ChatFileLaunchers(
     private val activity: ComponentActivity,
     private val files: () -> ChatFileController,
 ) {
+    /** 開系統相機、選照片、要權限那一刻登入的是誰；回來時換了帳號就不收。 */
+    private var owner: String? = null
+
+    init {
+        activity.savedStateRegistry.registerSavedStateProvider(STATE) { Bundle().apply { putString(OWNER, owner) } }
+        // 畫面重建（系統回收）後，結果回來前先把「是誰開的」讀回來。
+        activity.addOnContextAvailableListener {
+            owner = activity.savedStateRegistry.consumeRestoredStateForKey(STATE)?.getString(OWNER)
+        }
+    }
+
     private val cameraPermission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!sameOwner()) return@registerForActivityResult
         if (granted) openCamera() else files().cameraDenied()
     }
     private val camera = activity.registerForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         val photo = ChatFiles.cameraPhoto(activity.cacheDir, files().pendingPhoto)
         files().pendingPhoto = null
-        if (taken && photo != null && photo.length() > 0) {
+        if (sameOwner() && taken && photo != null && photo.length() > 0) {
             files().take("照片.jpg", photo.length(), { photo.inputStream() }) { photo.delete() }
         } else {
             photo?.delete()
         }
     }
-    private val picker = activity.registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(::picked) }
+    private val picker = activity.registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (sameOwner()) uri?.let(::picked)
+    }
     private val microphone = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!sameOwner()) return@registerForActivityResult
         if (granted) files().recordVoice() else files().microphoneDenied()
     }
 
     fun connect() {
         files().camera = {
+            owner = files().owner()
             if (activity.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                 openCamera()
             } else {
@@ -47,10 +64,16 @@ internal class ChatFileLaunchers(
             }
         }
         files().photos = {
+            owner = files().owner()
             runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         }
-        files().microphone = { microphone.launch(Manifest.permission.RECORD_AUDIO) }
+        files().microphone = {
+            owner = files().owner()
+            microphone.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
+
+    private fun sameOwner() = owner != null && owner == files().owner()
 
     private fun openCamera() {
         val directory = ChatFiles.cameraDirectory(activity.cacheDir).apply { mkdirs() }
@@ -77,5 +100,10 @@ internal class ChatFileLaunchers(
             }
         }
         files().take(name, bytes, { activity.contentResolver.openInputStream(uri) })
+    }
+
+    private companion object {
+        const val STATE = "chat_file_launch"
+        const val OWNER = "owner"
     }
 }

@@ -225,6 +225,31 @@ public object ChatFileReplyKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatFileUnclear, UnclearProxy>.clear() {
       _builder.clearUnclear()
     }
+
+    /**
+     * ```
+     * READ：同一句還做了別的事時，出自檔案的回答放這裡（跟檔案一起清掉），不併進 reply。
+     * ```
+     *
+     * `string reply = 5 [json_name = "reply"];`
+     */
+    public var reply: kotlin.String
+      @kotlin.jvm.JvmName("getReply")
+        get() = _builder.reply
+      @kotlin.jvm.JvmName("setReply")
+        set(value) {
+        _builder.reply = value
+      }
+    /**
+     * ```
+     * READ：同一句還做了別的事時，出自檔案的回答放這裡（跟檔案一起清掉），不併進 reply。
+     * ```
+     *
+     * `string reply = 5 [json_name = "reply"];`
+     */
+    public fun clearReply() {
+      _builder.clearReply()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

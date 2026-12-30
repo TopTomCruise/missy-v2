@@ -260,6 +260,8 @@ export interface FileReadRequest {
   readonly question: string;
   readonly use: "save" | "answer";
   readonly pages: readonly { readonly jpegBase64: string; readonly checkCode: string }[];
+  /** 他核對過的值。 */
+  readonly checked?: readonly string[];
   readonly deadlineAt: number;
   /** 供應商同時請求滿了、開始排隊時叫一次。 */
   readonly onQueued?: () => void;

@@ -30,6 +30,8 @@ private static final long serialVersionUID = 0L;
   private ChatFile() {
     name_ = "";
     pages_ = java.util.Collections.emptyList();
+    checked_ =
+        com.google.protobuf.LazyStringArrayList.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -133,6 +135,59 @@ private static final long serialVersionUID = 0L;
     return pages_.get(index);
   }
 
+  public static final int CHECKED_FIELD_NUMBER = 3;
+  @SuppressWarnings("serial")
+  private com.google.protobuf.LazyStringArrayList checked_ =
+      com.google.protobuf.LazyStringArrayList.emptyList();
+  /**
+   * <pre>
+   * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+   * </pre>
+   *
+   * <code>repeated string checked = 3 [json_name = "checked"];</code>
+   * @return A list containing the checked.
+   */
+  public com.google.protobuf.ProtocolStringList
+      getCheckedList() {
+    return checked_;
+  }
+  /**
+   * <pre>
+   * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+   * </pre>
+   *
+   * <code>repeated string checked = 3 [json_name = "checked"];</code>
+   * @return The count of checked.
+   */
+  public int getCheckedCount() {
+    return checked_.size();
+  }
+  /**
+   * <pre>
+   * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+   * </pre>
+   *
+   * <code>repeated string checked = 3 [json_name = "checked"];</code>
+   * @param index The index of the element to return.
+   * @return The checked at the given index.
+   */
+  public java.lang.String getChecked(int index) {
+    return checked_.get(index);
+  }
+  /**
+   * <pre>
+   * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+   * </pre>
+   *
+   * <code>repeated string checked = 3 [json_name = "checked"];</code>
+   * @param index The index of the value to return.
+   * @return The bytes of the checked at the given index.
+   */
+  public com.google.protobuf.ByteString
+      getCheckedBytes(int index) {
+    return checked_.getByteString(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -153,6 +208,9 @@ private static final long serialVersionUID = 0L;
     for (int i = 0; i < pages_.size(); i++) {
       output.writeMessage(2, pages_.get(i));
     }
+    for (int i = 0; i < checked_.size(); i++) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 3, checked_.getRaw(i));
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -168,6 +226,14 @@ private static final long serialVersionUID = 0L;
     for (int i = 0; i < pages_.size(); i++) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(2, pages_.get(i));
+    }
+    {
+      int dataSize = 0;
+      for (int i = 0; i < checked_.size(); i++) {
+        dataSize += computeStringSizeNoTag(checked_.getRaw(i));
+      }
+      size += dataSize;
+      size += 1 * getCheckedList().size();
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -188,6 +254,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getName())) return false;
     if (!getPagesList()
         .equals(other.getPagesList())) return false;
+    if (!getCheckedList()
+        .equals(other.getCheckedList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -204,6 +272,10 @@ private static final long serialVersionUID = 0L;
     if (getPagesCount() > 0) {
       hash = (37 * hash) + PAGES_FIELD_NUMBER;
       hash = (53 * hash) + getPagesList().hashCode();
+    }
+    if (getCheckedCount() > 0) {
+      hash = (37 * hash) + CHECKED_FIELD_NUMBER;
+      hash = (53 * hash) + getCheckedList().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -344,6 +416,8 @@ private static final long serialVersionUID = 0L;
         pagesBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000002);
+      checked_ =
+          com.google.protobuf.LazyStringArrayList.emptyList();
       return this;
     }
 
@@ -393,6 +467,10 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000001) != 0)) {
         result.name_ = name_;
       }
+      if (((from_bitField0_ & 0x00000004) != 0)) {
+        checked_.makeImmutable();
+        result.checked_ = checked_;
+      }
     }
 
     @java.lang.Override
@@ -438,6 +516,16 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (!other.checked_.isEmpty()) {
+        if (checked_.isEmpty()) {
+          checked_ = other.checked_;
+          bitField0_ |= 0x00000004;
+        } else {
+          ensureCheckedIsMutable();
+          checked_.addAll(other.checked_);
+        }
+        onChanged();
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -482,6 +570,12 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 18
+            case 26: {
+              java.lang.String s = input.readStringRequireUtf8();
+              ensureCheckedIsMutable();
+              checked_.add(s);
+              break;
+            } // case 26
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -829,6 +923,153 @@ private static final long serialVersionUID = 0L;
         pages_ = null;
       }
       return pagesBuilder_;
+    }
+
+    private com.google.protobuf.LazyStringArrayList checked_ =
+        com.google.protobuf.LazyStringArrayList.emptyList();
+    private void ensureCheckedIsMutable() {
+      if (!checked_.isModifiable()) {
+        checked_ = new com.google.protobuf.LazyStringArrayList(checked_);
+      }
+      bitField0_ |= 0x00000004;
+    }
+    /**
+     * <pre>
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * </pre>
+     *
+     * <code>repeated string checked = 3 [json_name = "checked"];</code>
+     * @return A list containing the checked.
+     */
+    public com.google.protobuf.ProtocolStringList
+        getCheckedList() {
+      checked_.makeImmutable();
+      return checked_;
+    }
+    /**
+     * <pre>
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * </pre>
+     *
+     * <code>repeated string checked = 3 [json_name = "checked"];</code>
+     * @return The count of checked.
+     */
+    public int getCheckedCount() {
+      return checked_.size();
+    }
+    /**
+     * <pre>
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * </pre>
+     *
+     * <code>repeated string checked = 3 [json_name = "checked"];</code>
+     * @param index The index of the element to return.
+     * @return The checked at the given index.
+     */
+    public java.lang.String getChecked(int index) {
+      return checked_.get(index);
+    }
+    /**
+     * <pre>
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * </pre>
+     *
+     * <code>repeated string checked = 3 [json_name = "checked"];</code>
+     * @param index The index of the value to return.
+     * @return The bytes of the checked at the given index.
+     */
+    public com.google.protobuf.ByteString
+        getCheckedBytes(int index) {
+      return checked_.getByteString(index);
+    }
+    /**
+     * <pre>
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * </pre>
+     *
+     * <code>repeated string checked = 3 [json_name = "checked"];</code>
+     * @param index The index to set the value at.
+     * @param value The checked to set.
+     * @return This builder for chaining.
+     */
+    public Builder setChecked(
+        int index, java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      ensureCheckedIsMutable();
+      checked_.set(index, value);
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * </pre>
+     *
+     * <code>repeated string checked = 3 [json_name = "checked"];</code>
+     * @param value The checked to add.
+     * @return This builder for chaining.
+     */
+    public Builder addChecked(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      ensureCheckedIsMutable();
+      checked_.add(value);
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * </pre>
+     *
+     * <code>repeated string checked = 3 [json_name = "checked"];</code>
+     * @param values The checked to add.
+     * @return This builder for chaining.
+     */
+    public Builder addAllChecked(
+        java.lang.Iterable<java.lang.String> values) {
+      ensureCheckedIsMutable();
+      com.google.protobuf.AbstractMessageLite.Builder.addAll(
+          values, checked_);
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * </pre>
+     *
+     * <code>repeated string checked = 3 [json_name = "checked"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearChecked() {
+      checked_ =
+        com.google.protobuf.LazyStringArrayList.emptyList();
+      bitField0_ = (bitField0_ & ~0x00000004);;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * </pre>
+     *
+     * <code>repeated string checked = 3 [json_name = "checked"];</code>
+     * @param value The bytes of the checked to add.
+     * @return This builder for chaining.
+     */
+    public Builder addCheckedBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      ensureCheckedIsMutable();
+      checked_.add(value);
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatFile)

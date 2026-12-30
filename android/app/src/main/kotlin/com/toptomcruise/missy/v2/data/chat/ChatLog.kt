@@ -117,6 +117,9 @@ class ChatLog(private val vault: Vault, private val workspaceId: String) {
 
     fun update(entry: ChatEntry) = vault.updateChatEntry(entry)
 
+    /** 票 #527：雲端說要看檔案才答得了，這句話從此掛著那一份。 */
+    fun link(id: String, card: ChatCard) = vault.linkChatEntryCard(id, card)
+
     /** 票 #527：「一天後清掉」那一行只在第一次用到時掛在哪一則下面。 */
     var fileNoteAt: String?
         get() = vault.setting("chat_file_note:$workspaceId")

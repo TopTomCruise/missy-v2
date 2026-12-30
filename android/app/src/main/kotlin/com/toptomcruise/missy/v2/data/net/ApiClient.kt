@@ -114,6 +114,8 @@ class ApiClient(
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
+    /** 對話帶檔案：要傳圖、可能排隊，讀得久；一樣不跟隨轉址（票 #527）。 */
+    private val longReadNoRedirectHttp = noRedirectHttp.newBuilder().readTimeout(300, TimeUnit.SECONDS).build()
     override suspend fun devSession(workspaceId: String): String = withContext(Dispatchers.IO) {
         val body = JSONObject().put("workspaceId", workspaceId).put("deviceId", deviceId.deviceId())
         val response = execute(unauthenticated("/v1/dev/session").post(body.toString().toRequestBody(jsonMedia)))
@@ -448,7 +450,7 @@ class ApiClient(
         val built = request("/v1/chat/turns").header("accept", EVENT_STREAM)
             .post(ProtoJson.write(request).toRequestBody(jsonMedia)).build()
         // 帶檔案的那一次要傳圖、可能排隊，等久一點；他按取消就真的斷線，雲端跟著不讀。
-        val call = (if (request.hasFile()) longReadHttp else http).newCall(built)
+        val call = (if (request.hasFile()) longReadNoRedirectHttp else noRedirectHttp).newCall(built)
         val cancelling = launch { try { awaitCancellation() } finally { call.cancel() } }
         try {
             val response = try { call.execute() } catch (failure: IOException) { throw ioFailure(failure) }

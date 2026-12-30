@@ -123,7 +123,105 @@ public object ChatFileKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatFilePage, PagesProxy>.clear() {
       _builder.clearPages()
     }
-  }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class CheckedProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * ```
+     *
+     * `repeated string checked = 3 [json_name = "checked"];`
+     * @return A list containing the checked.
+     */
+    public val checked: com.google.protobuf.kotlin.DslList<kotlin.String, CheckedProxy>
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+      get() = com.google.protobuf.kotlin.DslList(
+        _builder.checkedList
+      )
+    /**
+     * ```
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * ```
+     *
+     * `repeated string checked = 3 [json_name = "checked"];`
+     * @param value The checked to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addChecked")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.String, CheckedProxy>.add(value: kotlin.String) {
+      _builder.addChecked(value)
+    }
+    /**
+     * ```
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * ```
+     *
+     * `repeated string checked = 3 [json_name = "checked"];`
+     * @param value The checked to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignChecked")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<kotlin.String, CheckedProxy>.plusAssign(value: kotlin.String) {
+      add(value)
+    }
+    /**
+     * ```
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * ```
+     *
+     * `repeated string checked = 3 [json_name = "checked"];`
+     * @param values The checked to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllChecked")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.String, CheckedProxy>.addAll(values: kotlin.collections.Iterable<kotlin.String>) {
+      _builder.addAllChecked(values)
+    }
+    /**
+     * ```
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * ```
+     *
+     * `repeated string checked = 3 [json_name = "checked"];`
+     * @param values The checked to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllChecked")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<kotlin.String, CheckedProxy>.plusAssign(values: kotlin.collections.Iterable<kotlin.String>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * ```
+     *
+     * `repeated string checked = 3 [json_name = "checked"];`
+     * @param index The index to set the value at.
+     * @param value The checked to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setChecked")
+    public operator fun com.google.protobuf.kotlin.DslList<kotlin.String, CheckedProxy>.set(index: kotlin.Int, value: kotlin.String) {
+      _builder.setChecked(index, value)
+    }/**
+     * ```
+     * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+     * ```
+     *
+     * `repeated string checked = 3 [json_name = "checked"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setChecked")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.String, CheckedProxy>.clear() {
+      _builder.clearChecked()
+    }}
 }
 @kotlin.jvm.JvmSynthetic
 public inline fun com.toptomcruise.missy.v2.ChatFile.copy(block: `com.toptomcruise.missy.v2`.ChatFileKt.Dsl.() -> kotlin.Unit): com.toptomcruise.missy.v2.ChatFile =

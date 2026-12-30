@@ -5,6 +5,12 @@ import type { ChatTurn } from "./chatTypes";
 export const MAX_CHAT_MESSAGES = 12;
 export const MAX_CHAT_MESSAGE_CHARS = 2000;
 
+/**
+ * 讀檔回覆在歷史裡只留這一句（票 #527）：檔案裡的字不拿給任何模型，也不當可照抄的資料，
+ * 所以檔案裡夾帶的指令碰不到動作；接著問就重讀一次。
+ */
+export const FILE_TURN_TEXT = "（讀他傳的檔案回的話）";
+
 export type ChatTurnsCheck =
   | { readonly ok: true; readonly turns: readonly ChatTurn[] }
   | { readonly ok: false; readonly reason: string };
@@ -20,10 +26,10 @@ export function chatTurns(messages: readonly ChatTurn[]): ChatTurnsCheck {
   }
   const turns = messages
     .slice(-MAX_CHAT_MESSAGES)
-    .map((turn) => ({
-      role: turn.role,
-      text: [...turn.text].slice(0, MAX_CHAT_MESSAGE_CHARS).join(""),
-      ...(turn.fromFile === true && turn.role === "missy" ? { fromFile: true } : {}),
-    }));
+    .map((turn) =>
+      turn.fromFile === true && turn.role === "missy"
+        ? { role: turn.role, text: FILE_TURN_TEXT, fromFile: true }
+        : { role: turn.role, text: [...turn.text].slice(0, MAX_CHAT_MESSAGE_CHARS).join("") },
+    );
   return { ok: true, turns };
 }

@@ -526,6 +526,8 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
     copies = 1,
     deadlineAt = Date.now() + totalTimeoutMs,
     tries = attempts,
+    /** 手機不等了就不再送下一次（票 #527：重試也不重送圖片）。 */
+    signal?: AbortSignal,
   ): Promise<{ readonly result: LlmResult<T>; readonly run: DraftRun }> {
     // 重試共用同一個 deadline；手機只有 300 秒，不能每次嘗試各拿 240 秒。
     const remaining = (): number => deadlineAt - Date.now();
@@ -597,7 +599,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
       return outcome;
     }
 
-    while (calls < maxCalls && remaining() > 0) {
+    while (calls < maxCalls && remaining() > 0 && signal?.aborted !== true) {
       const width = calls === 0 ? Math.min(copies, maxCalls) : 1;
       const cancel = new AbortController();
       const round: {
@@ -644,7 +646,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
     async readFile(request) {
       const meta = { purpose: "file_read" as const, workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() };
       const prepare = jsonCall(...fileReadCall(request)), deadline = Math.min(request.deadlineAt, Date.now() + totalTimeoutMs);
-      return queuedWhileBusy(() => complete(prepare, meta, 1, deadline), request, { deadline, stepMs: retryDelayMs * 4 });
+      return queuedWhileBusy(() => complete(prepare, meta, 1, deadline, attempts, request.signal), request, { deadline, stepMs: retryDelayMs * 4 });
     },
     async readWeb(request) {
       const meta = { purpose: "web_read" as const, workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() };

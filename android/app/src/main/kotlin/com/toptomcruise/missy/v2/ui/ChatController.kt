@@ -83,7 +83,8 @@ internal class ChatController(
         files.reset()
     }
 
-    override fun sendSpoken(text: String) = send(text)
+    /** 說的話直接送；打到一半的字留在輸入列。 */
+    override fun sendSpoken(text: String) = submit(text) {}
 
     override val draftBlank: Boolean get() = draft.isBlank()
 
@@ -123,11 +124,13 @@ internal class ChatController(
         }
     }
 
-    fun send(text: String) {
+    fun send(text: String) = submit(text) { restoreDraft("") }
+
+    private fun submit(text: String, clear: () -> Unit) {
         val data = repository() ?: return
         val said = text.trim().take(ChatLimits.MAX_MESSAGE_CHARS)
         if (working.isNotEmpty() || !online()) return
-        if (files.sendAttached(data, said)) return restoreDraft("")
+        if (files.sendAttached(data, said)) return clear()
         if (said.isEmpty()) return
         val entry = ChatEntry(
             id = "chat_" + UUID.randomUUID().toString().replace("-", ""),
@@ -137,7 +140,7 @@ internal class ChatController(
             createdAtMs = clock(),
         )
         data.chat.log.add(entry)
-        restoreDraft("")
+        clear()
         work(data, entry.id) { turn(data, entry) }
     }
 
@@ -412,7 +415,7 @@ internal class ChatController(
         // 歷史每次送出前都重新遮蔽，同一份對照表。重點跟著那句一起送（票 #421，接著問才聽得懂）。
         val hidden = sources.hidden(data)
         val spoken = (before + entry).mapNotNull {
-            val lines = listOf(it.text) + sources.visible(it, hidden).map { point -> point.text } + files.spoken(it)
+            val lines = files.history(it) ?: (listOf(it.text) + sources.visible(it, hidden).map { point -> point.text })
             lines.filter(String::isNotBlank).joinToString("\n").takeIf(String::isNotEmpty)?.let { said -> it to said }
         }
         val messages = spoken.takeLast(ChatLimits.MAX_MESSAGES).map { (said, words) ->

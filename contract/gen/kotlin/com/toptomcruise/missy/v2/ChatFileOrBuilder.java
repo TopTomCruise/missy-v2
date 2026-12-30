@@ -53,4 +53,45 @@ public interface ChatFileOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatFilePageOrBuilder getPagesOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+   * </pre>
+   *
+   * <code>repeated string checked = 3 [json_name = "checked"];</code>
+   * @return A list containing the checked.
+   */
+  java.util.List<java.lang.String>
+      getCheckedList();
+  /**
+   * <pre>
+   * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+   * </pre>
+   *
+   * <code>repeated string checked = 3 [json_name = "checked"];</code>
+   * @return The count of checked.
+   */
+  int getCheckedCount();
+  /**
+   * <pre>
+   * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+   * </pre>
+   *
+   * <code>repeated string checked = 3 [json_name = "checked"];</code>
+   * @param index The index of the element to return.
+   * @return The checked at the given index.
+   */
+  java.lang.String getChecked(int index);
+  /**
+   * <pre>
+   * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+   * </pre>
+   *
+   * <code>repeated string checked = 3 [json_name = "checked"];</code>
+   * @param index The index of the value to return.
+   * @return The bytes of the checked at the given index.
+   */
+  com.google.protobuf.ByteString
+      getCheckedBytes(int index);
 }

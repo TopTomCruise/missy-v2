@@ -155,4 +155,18 @@ class ChatFilesTest {
             return take
         }
     }
+
+    @Test
+    fun 各種圖片格式都轉得出一頁() {
+        val files = store()
+        val image = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+        for (format in listOf(Bitmap.CompressFormat.JPEG, Bitmap.CompressFormat.WEBP_LOSSLESS, Bitmap.CompressFormat.PNG)) {
+            val bytes = ByteArrayOutputStream().also { assertTrue(image.compress(format, 100, it)) }.toByteArray()
+            val ready = files.take(format.name, bytes) as ChatFileImport.Ready
+            assertNotNull(files.page(ready.meta.id))
+        }
+        val gif = java.util.Base64.getDecoder().decode("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==")
+        val ready = files.take("test.gif", gif) as ChatFileImport.Ready
+        assertNotNull(files.page(ready.meta.id))
+    }
 }

@@ -86,6 +86,6 @@ export const conversationTurns = (turns: readonly HistoryTurn[]) => {
   }));
 };
 
-/** 網頁與檔案回答的每一行。待辦可以照抄（「第二點建成待辦」），和查到的紀錄一樣是資料。 */
+/** 網頁回答的每一行。待辦可以照抄（「第二點建成待辦」），和查到的紀錄一樣是資料。檔案回答不在內（票 #527）。 */
 export const webAnswerLines = (turns: readonly HistoryTurn[]): string[] =>
-  turns.filter((turn) => turn.fromFile === true || isWebAnswer(turn)).flatMap((turn) => turn.text.split("\n"));
+  turns.filter(isWebAnswer).flatMap((turn) => turn.text.split("\n"));

@@ -1,8 +1,14 @@
 package com.toptomcruise.missy.v2.ui
 
+import android.Manifest
+import android.app.Activity
 import android.app.Application
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -21,6 +27,7 @@ import com.toptomcruise.missy.v2.ChatAction
 import com.toptomcruise.missy.v2.ChatCompanyInfoSave
 import com.toptomcruise.missy.v2.ChatFileOutcome
 import com.toptomcruise.missy.v2.ChatFilePoint
+import com.toptomcruise.missy.v2.ChatFileLaunchers
 import com.toptomcruise.missy.v2.ChatFileReply
 import com.toptomcruise.missy.v2.ChatFileState
 import com.toptomcruise.missy.v2.ChatFileUnclear
@@ -37,6 +44,7 @@ import com.toptomcruise.missy.v2.data.chat.ChatFiles
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.profile.PcmSource
 import com.toptomcruise.missy.v2.data.profile.ProfileRecorder
+import com.toptomcruise.missy.v2.data.testVault
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -49,6 +57,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -111,9 +122,10 @@ class ChatFileJourneyTest : CompanyInfoUiHarness() {
         val again = cloud.chatCalls.last()
         assertEquals(ChatFileUse.CHAT_FILE_USE_SAVE, again.fileUse)
         assertEquals(asked.file.getPages(0).checkCode, again.file.getPages(0).checkCode)
-        // 剛剛讀出來的重點跟著送，並標成檔案內容（資料，不是指令）。
+        // 讀檔回覆只標「讀過檔」跟著送：讀出的內容不進下一句的歷史，要看就重讀。
         val fromFile = again.messagesList.filter { it.fromFile }
-        assertTrue(fromFile.any { "SL-240 單價 1,450 元。" in it.text && it.role == ChatRole.CHAT_ROLE_MISSY })
+        assertTrue(fromFile.isNotEmpty() && fromFile.all { it.role == ChatRole.CHAT_ROLE_MISSY })
+        assertFalse(again.messagesList.any { "1,450" in it.text && it.role == ChatRole.CHAT_ROLE_MISSY })
         assertEquals(1, activeCount())
         assertTrue(count("記好了，之後問產品或寫信都會用到。") > 0)
         assertEquals(1, count(FILE_ANSWER_NOTE))
@@ -355,6 +367,28 @@ class ChatFileJourneyTest : CompanyInfoUiHarness() {
     }
 
     @Test
+    fun 追問失敗放回輸入列再拿掉_前一題和檔案還在() {
+        cloud.chatModel = { if (it.hasFile()) answer("交期 14 天。") else needed() }
+        open()
+        attach()
+        say("交期多久？")
+        settle { count("交期 14 天。") > 0 }
+        val gate = CompletableDeferred<Unit>()
+        cloud.fileGate = gate
+        say("保固呢？")
+        settle { exists("chat-reading") }
+        cloud.chatFailure = ApiException("quota_exceeded", 429, "今天的用量到上限了")
+        gate.complete(Unit)
+        settle { exists("chat-attached") }
+
+        compose.onNodeWithTag("chat-attached-remove").performClick()
+        settle { !exists("chat-attached") }
+
+        assertTrue(count("交期 14 天。") > 0)
+        assertEquals(1, storedFiles().count { it.name == "page.jpg" })
+    }
+
+    @Test
     fun 讀的時候正在打下一句_額度用完也不蓋掉他打的字() {
         val gate = CompletableDeferred<Unit>()
         cloud.fileGate = gate
@@ -410,7 +444,7 @@ class ChatFileJourneyTest : CompanyInfoUiHarness() {
     // ---------------------------------------------------------------- 看不清楚
 
     @Test
-    fun 看不清楚的值要他確認_確認前不當確定_確認後帶進下一句() {
+    fun 看不清楚的值要他確認_確認前不當確定_確認後重讀時帶著() {
         cloud.chatModel = { request ->
             if (request.hasFile()) {
                 ChatTurnResponse.newBuilder()
@@ -420,6 +454,8 @@ class ChatFileJourneyTest : CompanyInfoUiHarness() {
                             .addUnclear(ChatFileUnclear.newBuilder().setLabel("金額").setValue("128,000").setHint("末位像 0 也像 8")),
                     )
                     .build()
+            } else if (request.messagesList.last().text.contains("金額")) {
+                needed()
             } else {
                 ChatTurnResponse.newBuilder().setReply("好。").build()
             }
@@ -442,10 +478,11 @@ class ChatFileJourneyTest : CompanyInfoUiHarness() {
         assertTrue(count("都確認好了，我照你核對的數字記下。") > 0)
         assertTrue(count("128,800") > 0)
 
-        say("謝謝")
-        settle { count("好。") > 0 }
-        val history = cloud.chatCalls.last().messagesList.filter { it.fromFile }.joinToString("\n") { it.text }
-        assertTrue(history, "金額：128,800" in history && "公司名：晴禾餐飲" in history)
+        say("金額再說一次")
+        settle { cloud.chatCalls.size == 3 }
+        // 核對過的值只跟著檔案給讀檔的那一步；對話歷史裡沒有。
+        assertEquals(setOf("金額：128,800", "公司名：晴禾餐飲"), cloud.chatCalls.last().file.checkedList.toSet())
+        assertFalse(cloud.chatCalls.any { call -> call.messagesList.any { "128,800" in it.text || "晴禾" in it.text } })
     }
 
     // ---------------------------------------------------------------- 用說的
@@ -484,7 +521,190 @@ class ChatFileJourneyTest : CompanyInfoUiHarness() {
         assertEquals(0, cloud.chatCalls.size)
     }
 
+    // ---------------------------------------------------------------- 換帳號、到期、重讀、用說的
+
+    @Test
+    fun 選照片回來時已經換帳號_照片不附到另一個帳號() {
+        open()
+        val other = buildRepository(testVault(clock), "ws_second")
+        val image = File(context.cacheDir, "chosen.png").apply { writeBytes(png()) }
+        lateinit var activity: ComponentActivity
+        compose.runOnUiThread {
+            val host = launcherHost()
+            activity = host.get()
+            presenter.value.chatFiles.pickPhoto()
+            val request = checkNotNull(shadowOf(activity).nextStartedActivityForResult)
+            presenter.value.bind(other)
+            shadowOf(activity).receiveResult(request.intent, Activity.RESULT_OK, Intent().setData(Uri.fromFile(image)))
+        }
+        runCatching { settle { other.chat.files.attached() != null || repository.chat.files.attached() != null } }
+        assertEquals(null, other.chat.files.attached())
+        assertEquals(null, repository.chat.files.attached())
+    }
+
+    @Test
+    fun 相機回來時已經換帳號_照片刪掉_不附到另一個帳號() {
+        open()
+        val other = buildRepository(testVault(clock), "ws_second")
+        lateinit var photo: File
+        compose.runOnUiThread {
+            shadowOf(context).grantPermissions(Manifest.permission.CAMERA)
+            val activity = launcherHost().get()
+            presenter.value.chatFiles.takePhoto()
+            val request = checkNotNull(shadowOf(activity).nextStartedActivityForResult)
+            photo = checkNotNull(presenter.value.chatFilePlatform.pendingPhoto)
+            photo.writeBytes(png())
+            presenter.value.bind(other)
+            shadowOf(activity).receiveResult(request.intent, Activity.RESULT_OK, Intent())
+        }
+        settle { !photo.exists() }
+        assertEquals(null, other.chat.files.attached())
+    }
+
+    @Test
+    fun 選照片中途畫面重建_回來照樣附上() {
+        open()
+        val image = File(context.cacheDir, "chosen.png").apply { writeBytes(png()) }
+        compose.runOnUiThread {
+            val first = launcherHost()
+            presenter.value.chatFiles.pickPhoto()
+            val request = checkNotNull(shadowOf(first.get()).nextStartedActivityForResult)
+            val state = Bundle()
+            first.saveInstanceState(state).pause().stop().destroy()
+            val second = Robolectric.buildActivity(T1TestHostActivity::class.java)
+            val activity = second.get()
+            ChatFileLaunchers(activity) { presenter.value.chatFilePlatform }.connect()
+            second.create(state).start().resume()
+            shadowOf(activity).receiveResult(request.intent, Activity.RESULT_OK, Intent().setData(Uri.fromFile(image)))
+        }
+        settle { repository.chat.files.attached() != null }
+    }
+
+    @Test
+    fun 第二題重讀中不誤報沒送到() {
+        cloud.chatModel = { if (it.hasFile()) answer("交期 14 天。") else needed() }
+        open()
+        attach()
+        say("交期多久？")
+        settle { count("交期 14 天。") > 0 }
+        cloud.fileGate = CompletableDeferred()
+        say("保固呢？")
+        settle { cloud.chatCalls.size == 2 && (exists("chat-reading") || count("沒送成功") > 0) }
+        assertEquals(0, count("沒送成功"))
+        assertTrue(exists("chat-reading"))
+    }
+
+    @Test
+    fun 第二題排隊中可以取消_前一題和檔案還在() {
+        cloud.chatModel = { if (it.hasFile()) answer("交期 14 天。") else needed() }
+        open()
+        attach()
+        say("交期多久？")
+        settle { count("交期 14 天。") > 0 }
+        cloud.fileGate = CompletableDeferred()
+        cloud.fileStates = listOf(ChatFileState.CHAT_FILE_STATE_QUEUED)
+        say("保固呢？")
+        settle { cloud.chatCalls.size == 2 && count("沒送成功") > 0 || exists("chat-queued") }
+        compose.onNodeWithTag("chat-queue-cancel").performScrollTo().performClick()
+        settle { !exists("chat-queued") }
+        assertEquals(0, count("保固呢？"))
+        assertTrue(count("交期 14 天。") > 0)
+        assertEquals(1, storedFiles().count { it.name == "page.jpg" })
+    }
+
+    @Test
+    fun 用說的不清掉打到一半的字() {
+        ProfileRecorder.sourceFactory = { OneSecondTone() }
+        cloud.voiceText = "報價多少？"
+        cloud.chatModel = { answer("單價一百元。") }
+        open()
+        attach()
+        compose.onNodeWithTag("chat-input").performTextInput("保固有幾年")
+        compose.onNodeWithTag("chat-mic").performClick()
+        settle { exists("chat-recording") }
+        compose.onNodeWithTag("chat-voice-stop").performClick()
+        settle { count("單價一百元。") > 0 }
+        assertTrue(count("保固有幾年") > 0)
+    }
+
+    @Test
+    fun 傳了一陣子才讀_讀出的內容跟著檔案一起到期() {
+        cloud.chatModel = { if (it.hasFile()) answer("單價 516 元。") else needed() }
+        open()
+        attach()
+        clock.now += 60_000
+        say("多少錢？")
+        settle { count("單價 516 元。") > 0 }
+        clock.now += ChatFiles.KEEP_MS - 60_000
+        compose.runOnUiThread { presenter.value.closeMissy() }
+        openChat()
+        assertTrue(count("檔案已清掉") > 0)
+        assertEquals(0, count("單價 516 元。"))
+    }
+
+    @Test
+    fun 對話一直開著過了一天_不顯示也不再送出讀到的內容() {
+        cloud.chatModel = { if (it.hasFile()) answer("讀到了", "單價 516 元。") else needed() }
+        open()
+        attach()
+        say("多少錢？")
+        settle { count("單價 516 元。") > 0 }
+        clock.now += ChatFiles.KEEP_MS + 1000
+        say("那保固呢？")
+        settle { count("那份檔案一天後已經清掉了，要看請再傳一次。") > 0 }
+        assertFalse(cloud.chatCalls.last().messagesList.any { "516" in it.text })
+        assertEquals(0, count("單價 516 元。"))
+    }
+
+    @Test
+    fun 同一句還叫它做別的事_讀到的內容一樣一天後清掉() {
+        cloud.chatModel = { request ->
+            if (request.hasFile()) {
+                saved(draft("公司", "我司賣茶")).toBuilder().setFile(read().setReply("單價 516 元。")).setDoneReply("已記好。").build()
+            } else {
+                ChatTurnResponse.newBuilder().setReply("好。").build()
+            }
+        }
+        open()
+        attach()
+        say("記下我司賣茶，照片上多少錢？")
+        settle { count("單價 516 元。") > 0 && count("已記好。") > 0 }
+        clock.now += ChatFiles.KEEP_MS + 1000
+        compose.runOnUiThread { presenter.value.closeMissy() }
+        openChat()
+        assertEquals(0, count("單價 516 元。"))
+        say("謝謝")
+        settle { count("好。") > 0 }
+        assertFalse(cloud.chatCalls.last().messagesList.any { "516" in it.text })
+    }
+
+    @Test
+    fun 記公司資料的回覆遺失_重開再送只存一筆也只讀一次() {
+        api.loseNextBatchReply = true
+        cloud.chatModel = { saved(draft("價格", "茶葉每盒 516 元。")) }
+        open()
+        attach()
+        compose.onNodeWithTag("chat-quick-save").performClick()
+        settle { count("沒記成公司資料") > 0 }
+        assertEquals(1, activeCount())
+        reopen()
+        connect()
+        openChat()
+        compose.onNode(hasTag("chat-retry:")).performScrollTo().performClick()
+        settle { count("已記成公司資料") > 0 }
+        assertEquals(1, activeCount())
+        assertEquals(1, cloud.chatCalls.size)
+        assertTrue(cloud.judgeCalls.isEmpty())
+    }
+
     // ---------------------------------------------------------------- 助手
+
+    /** 真的系統畫面接線；選照片與相機的結果由測試送回。 */
+    private fun launcherHost(): ActivityController<T1TestHostActivity> {
+        val host = Robolectric.buildActivity(T1TestHostActivity::class.java)
+        ChatFileLaunchers(host.get()) { presenter.value.chatFilePlatform }.connect()
+        return host.create().start().resume()
+    }
 
     private fun open() {
         show()

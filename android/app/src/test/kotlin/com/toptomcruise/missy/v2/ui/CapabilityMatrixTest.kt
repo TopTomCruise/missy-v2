@@ -215,7 +215,8 @@ class CapabilityMatrixTest {
             "android:ChatController.opened",
             "android:ChatFileController.view",
             "android:ChatFileController.lines",
-            "android:ChatFileController.spoken",
+            "android:ChatFileController.history", // 組對話歷史用：讀檔回覆只帶一句標記
+            "android:ChatFileController.owner", // 系統相機、選照片回來時核對是不是同一個帳號
             "android:ChatFileController.earlierFile",
             "android:ChatFileController.takeOver", // 送出流程內部：雲端要看時把同一句帶上檔案再送
             "android:ChatFileController.take",

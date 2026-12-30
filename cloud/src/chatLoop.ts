@@ -501,17 +501,20 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
         count(read.usage);
         if (!read.ok) return { result: { ok: false, failure: read.failure, ...usage() } };
         const joined = (line: string, said: string): string => [others ? line : "", said].filter((part) => part !== "").join("\n");
+        // 出自檔案的回答不併進一般回覆（那些會留 30 天、也會帶進下一句的歷史）。
+        const apart = others && use === "answer" && read.file.outcome === "read";
+        const said = apart ? "" : read.said;
         const value = {
           ...plan,
-          reply: joined(plan.reply, read.said),
-          doneReply: joined(plan.doneReply, read.action === undefined ? read.said : `${FILE_SAVED_REPLY}${read.said}`),
-          notes: others || read.action !== undefined ? joined(plan.notes, read.said) : "",
+          reply: joined(plan.reply, said),
+          doneReply: joined(plan.doneReply, read.action === undefined ? said : `${FILE_SAVED_REPLY}${said}`),
+          notes: others || read.action !== undefined ? joined(plan.notes, said) : "",
           actions: read.action === undefined ? plan.actions : [...plan.actions, read.action],
           ...picks,
           options: [],
           points: [],
           companyCitations: [],
-          file: read.file,
+          file: apart ? { ...read.file, reply: read.said } : read.file,
         };
         return { result: { ok: true, value, ...usage() } };
       }

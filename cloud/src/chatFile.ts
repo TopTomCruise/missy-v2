@@ -38,6 +38,8 @@ export type ChatFileUse = "answer" | "save";
 export interface ChatFileInput {
   readonly name: string;
   readonly pages: readonly { readonly jpegBase64: string; readonly checkCode: string }[];
+  /** 他在手機上核對過的值：只給讀檔模型。 */
+  readonly checked: readonly string[];
 }
 
 export interface ChatFileContext {
@@ -72,7 +74,8 @@ export function fileAskOf(final: Record<string, unknown>): ChatFileUse | "ask" |
 export type ChatFileOutcomeKind =
   | { readonly outcome: "needed"; readonly use?: ChatFileUse }
   | { readonly outcome: "ask" }
-  | { readonly outcome: "read"; readonly use: ChatFileUse; readonly points: readonly string[]; readonly unclear: readonly FileUnclear[] };
+  /** [reply]：同一句還做了別的事時，讀到的回答放這裡，不併進會留下來的回覆。 */
+  | { readonly outcome: "read"; readonly use: ChatFileUse; readonly points: readonly string[]; readonly unclear: readonly FileUnclear[]; readonly reply?: string };
 
 export const FILE_ASK_REPLY = "收到這份了。要記成公司資料，還是只看這次？";
 export const FILE_UNCLEAR_REPLY = "這張翻拍有點糊，標起來的人名、公司名和數字請確認一下，我先不當成確定。";
@@ -108,7 +111,8 @@ export function chatFileOf(file: ChatFile): ChatFileInput {
     if (!isJpeg(page.jpeg) || !/^\d{6}$/.test(page.checkCode)) throw ApiError.badRequest("檔案格式不正確");
     return { jpegBase64: base64(page.jpeg), checkCode: page.checkCode };
   });
-  return { name: file.name, pages };
+  const checked = file.checked.slice(0, MAX_FILE_UNCLEAR).map((value) => clip(value, MAX_UNCLEAR_LABEL_CHARS + MAX_UNCLEAR_VALUE_CHARS + 8));
+  return { name: file.name, pages, checked };
 }
 
 const USES: Partial<Record<ChatFileUseWire, ChatFileUse>> = {
@@ -246,6 +250,7 @@ export async function answerFromFile(request: ChatFileRequest): Promise<ChatFile
     question: request.question,
     use,
     pages: file.pages,
+    ...(file.checked.length === 0 ? {} : { checked: file.checked }),
     deadlineAt: request.deadlineAt,
     onQueued: () => request.onState?.("queued"),
     ...(request.signal === undefined ? {} : { signal: request.signal }),
