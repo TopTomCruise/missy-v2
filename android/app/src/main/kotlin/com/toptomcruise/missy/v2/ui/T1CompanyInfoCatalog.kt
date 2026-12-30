@@ -11,7 +11,7 @@ internal const val COMPANY_INFO_CATALOG_GROUP = "公司資料"
 
 private val pasted = source(CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_PASTE, "貼上的文字", "", "2026-12-26")
 private val spoken = source(CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_SPOKEN, "口述", "", "2026-12-27")
-private val catalogFile = source(CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_FILE, "2027_森川照明_型錄報價.pdf", "第 3 頁", "2026-12-28")
+private val catalogFile = source(CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_FILE, "2027_森川照明_型錄報價.pdf", "第 3\u00A0頁", "2026-12-28")
 private val support = source(CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_URL, "官網網址", "senchuan.example/support", "2026-12-22")
 private val custom = source(CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_URL, "官網網址", "senchuan.example/custom", "2026-12-28")
 
@@ -34,20 +34,20 @@ private fun item(
     .build()
 
 private val uncertain = item(
-    "c_uncertain", "規格", "特殊色溫最小訂量 30 盞，交期約 21 天。", custom, CompanyInfoState.COMPANY_INFO_STATE_REVIEW,
+    "c_uncertain", "規格", "特殊色溫最小訂量 30 盞，交期約 21\u00A0天。", custom, CompanyInfoState.COMPANY_INFO_STATE_REVIEW,
 ).toBuilder()
     .addReviewChoices(CompanyInfoChoice.newBuilder().setLabel("最小訂量").addOptions("30 盞").addOptions("50 盞"))
-    .addReviewChoices(CompanyInfoChoice.newBuilder().setLabel("交期").addOptions("21 天").addOptions("24 天"))
+    .addReviewChoices(CompanyInfoChoice.newBuilder().setLabel("交期").addOptions("21\u00A0天").addOptions("24\u00A0天"))
     .build()
 
-private val price = item("c1", "價格", "SL-240 崁燈單價 1,450 元；SL-510 軌道燈單價 2,800 元，附電源驅動器，安裝費另計。", catalogFile)
-private val payment = item("c8", "付款", "新客戶首單預付 30%，出貨前付清尾款；老客戶可月結 30 天。", spoken)
+private val price = item("c1", "價格", "SL-240 崁燈單價 1,450\u00A0元；SL-510 軌道燈單價 2,800\u00A0元，附電源驅動器，安裝費另計。", catalogFile)
+private val payment = item("c8", "付款", "新客戶首單預付 30%，出貨前付清尾款；老客戶可月結 30\u00A0天。", spoken)
 private val install = item("c13", "其他", "不提供水電施工，可協助介紹配合工程行或提供接線圖。", support)
 private val expired = item(
-    "c_old", "價格", "2026 年 12 月底前下單滿 20 盞享 88 折（活動已結束）。", pasted, CompanyInfoState.COMPANY_INFO_STATE_DISABLED,
+    "c_old", "價格", "2026\u00A0年 12\u00A0月底前下單滿 20 盞享 88 折（活動已結束）。", pasted, CompanyInfoState.COMPANY_INFO_STATE_DISABLED,
 )
 private val sample = listOf(uncertain, price, payment, install, expired)
-private val removed = item("d_old", "保固", "全系列保固 2 年，到府檢修另收車馬費 800 元。", catalogFile)
+private val removed = item("d_old", "保固", "全系列保固 2\u00A0年，到府檢修另收車馬費 800\u00A0元。", catalogFile)
     .toBuilder().setState(CompanyInfoState.COMPANY_INFO_STATE_DELETED).setDeletedAt("2026-12-20T02:00:00Z").build()
 
 private const val CATALOG_NOW = 1_798_509_720_000L // 2026-12-29 虛構時刻

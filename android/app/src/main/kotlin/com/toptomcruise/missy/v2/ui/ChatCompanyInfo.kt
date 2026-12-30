@@ -144,7 +144,6 @@ internal class ChatCompanyInfo(
                     originalRevisions = result.savedList.associate { it.infoId to it.revision },
                     generation = generation,
                 )
-                result.savedList.forEach { data.companyInfoCache.put(it, restorable = false) }
                 val note = buildString {
                     if (result.savedCount == 0 && (result.skippedDuplicate > 0 || result.skippedEdited > 0)) {
                         append("都已經記過了，沒有重複新增。")
@@ -180,7 +179,6 @@ internal class ChatCompanyInfo(
                     previousContent = result.previousContent,
                     originalRevisions = mapOf(result.item.infoId to result.item.revision),
                 )
-                data.companyInfoCache.put(result.item, restorable = false)
                 put(data, slot, ChatState.COMPANY_INFO_SAVED, "", encode(stored))
             }
             is CompanyInfoUpdateWrite.Conflict -> {
@@ -248,7 +246,6 @@ internal class ChatCompanyInfo(
             when (write) {
                 CompanyInfoUndoWrite.Undone -> {
                     val items = if (restored != null) listOf(restored) else stored.items
-                    restored?.let { data.companyInfoCache.put(it, restorable = false) }
                     data.chat.log.update(entry.copy(state = ChatState.COMPANY_INFO_UNDONE, text = "", actions = encode(stored.copy(items = items))))
                     null
                 }
@@ -263,7 +260,6 @@ internal class ChatCompanyInfo(
             if (repository() !== data) return null
             when (write) {
                 CompanyInfoUndoWrite.Undone -> {
-                    stored.items.forEach { data.companyInfoCache.drop(it.infoId) }
                     data.chat.log.update(entry.copy(state = ChatState.COMPANY_INFO_UNDONE, text = ""))
                     null
                 }
@@ -320,8 +316,7 @@ internal class ChatCompanyInfo(
         val stored = decode(entry.actions) ?: return null
         val editable = entry.state == ChatState.COMPANY_INFO_SAVED || entry.state == ChatState.COMPANY_INFO_KEPT
         // 在公司資料頁改過、停用或刪除的，卡片照手機裡最新那一版顯示。
-        val library = repository()?.companyInfoCache?.library()
-        val latest = (library?.itemsList.orEmpty() + library?.deletedList.orEmpty()).associateBy { it.infoId }
+        val latest = repository()?.let(writer::known).orEmpty()
         val savedRows = stored.items.map { saved ->
             val item = latest[saved.infoId]?.takeIf { it.revision >= saved.revision } ?: saved
             ChatCompanyInfoRowView(

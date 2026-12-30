@@ -147,7 +147,7 @@ private fun ListPart(ui: T1Ui, view: CompanyInfoPageView, actions: T1Actions) {
         }
         if (view.deleted.isNotEmpty()) {
             BrandCard(onClick = actions.companyPage::openDeleted, modifier = Modifier.testTag("company-info-deleted-entry")) {
-                LinkRow("最近刪除（${view.deleted.size}）", "30 天內可以復原")
+                LinkRow("最近刪除（${view.deleted.size}）", "30\u00A0天內可以復原")
             }
         }
         if (view.items.isNotEmpty()) Meta("平常在對話說、貼、貼網址或傳檔案就會加進來。")
@@ -434,7 +434,7 @@ private fun DeleteSheet(item: CompanyInfoItem, canWrite: Boolean, actions: T1Act
     MissyBottomSheet(title = "刪除這則公司資料？", onDismissRequest = onClose) {
         Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
             T1Text(item.category, MissyType.titleRow)
-            Meta("刪除後會從清單移掉，Missy 回答不會再用它。刪完 4 秒內可以按「復原」，之後也能在「最近刪除」救回。")
+            Meta("刪除後會從清單移掉，Missy 回答不會再用它。刪完 4\u00A0秒內可以按「復原」，之後也能在「最近刪除」救回。")
             val canDisable = item.state != CompanyInfoState.COMPANY_INFO_STATE_DISABLED
             if (canDisable) Meta("提示：如果只是暫時過期、以後可能還要用，改成停用會把內容留在清單裡。")
             FlowRow(
@@ -554,8 +554,8 @@ private fun DeletedPart(ui: T1Ui, view: CompanyInfoPageView, actions: T1Actions)
     PageBar(ui, "最近刪除", actions, actions.companyPage::back)
     PageBody(Modifier.testTag("company-info-deleted")) {
         if (!view.online) Banner("目前沒有網路", "連上網才能復原。")
-        Meta("刪除後會留在這裡 30 天，期間 Missy 回答不會用到。按下「復原這則」就會放回清單。")
-        if (view.deleted.isEmpty()) EmptyCard("沒有最近刪除的資料", "刪除後的公司資料會在這裡留 30 天，方便救回。") {}
+        Meta("刪除後會留在這裡 30\u00A0天，期間 Missy 回答不會用到。按下「復原這則」就會放回清單。")
+        if (view.deleted.isEmpty()) EmptyCard("沒有最近刪除的資料", "刪除後的公司資料會在這裡留 30\u00A0天，方便救回。") {}
         view.deleted.forEach { item ->
             BrandCard {
                 Column(Modifier.padding(MissySpacing.x16), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {

@@ -41,7 +41,7 @@ internal sealed interface CompanyInfoStateWrite {
 
 /**
  * 票 #463／#526：公司資料的唯一雲端寫入入口（batch save、update、undo、停用／刪除／救回）。
- * 讓對話檔案只寫對話紀錄、不直接碰雲端寫入 API（對齊 ProfileController 與 MissyChatBoundary）。
+ * 寫成功後手機副本也在這裡更新；對話檔案只寫對話紀錄（MissyChatBoundary）。
  */
 internal class CompanyInfoController {
     suspend fun saveBatch(
@@ -55,7 +55,9 @@ internal class CompanyInfoController {
             .addAllItems(items)
             .build()
         return try {
-            CompanyInfoBatchWrite.Saved(api.saveCompanyInfoBatch(req))
+            val result = api.saveCompanyInfoBatch(req)
+            result.savedList.forEach { data.companyInfoCache.put(it, restorable = false) }
+            CompanyInfoBatchWrite.Saved(result)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -81,7 +83,9 @@ internal class CompanyInfoController {
             .setContent(content)
             .build()
         return try {
-            CompanyInfoUpdateWrite.Saved(api.updateCompanyInfo(req))
+            val result = api.updateCompanyInfo(req)
+            data.companyInfoCache.put(result.item, restorable = false)
+            CompanyInfoUpdateWrite.Saved(result)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: ApiException) {
@@ -110,6 +114,7 @@ internal class CompanyInfoController {
             .build()
         return try {
             val restored = api.updateCompanyInfo(req)
+            data.companyInfoCache.put(restored.item, restorable = false)
             CompanyInfoUndoWrite.Undone to restored.item
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -141,6 +146,7 @@ internal class CompanyInfoController {
             .build()
         return try {
             api.undoCompanyInfoBatch(req)
+            items.forEach { data.companyInfoCache.drop(it.infoId) }
             CompanyInfoUndoWrite.Undone
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -150,6 +156,12 @@ internal class CompanyInfoController {
         } catch (_: Exception) {
             CompanyInfoUndoWrite.Failed("沒有復原，請稍後再試。")
         }
+    }
+
+    /** 手機副本裡每一則的最新版（含最近刪除）。 */
+    fun known(data: MissyRepository): Map<String, CompanyInfoItem> {
+        val library = data.companyInfoCache.library() ?: return emptyMap()
+        return (library.itemsList + library.deletedList).associateBy { it.infoId }
     }
 
     /** 讀整份清單；讀不到回 null，畫面照手機副本顯示。 */

@@ -210,6 +210,7 @@ class CapabilityMatrixTest {
             "android:BrandImportController.reset",
             // 票 #495：開關改內容面板、開始與放棄收音、刪掉還沒送出的錄音
             "android:ChatController.invite", // 公司資料頁「去對話補充」：只在手機對話裡放一句 Missy 的話
+            "android:CompanyInfoController.known", // 讀手機裡的公司資料副本
             "android:T1Actions.openProfileEditor",
             "android:T1Actions.closeProfileEditor",
             "android:T1Actions.startProfileRecording",
