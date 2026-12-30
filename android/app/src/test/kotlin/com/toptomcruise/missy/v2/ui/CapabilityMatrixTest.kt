@@ -216,6 +216,11 @@ class CapabilityMatrixTest {
             "android:T1Actions.discardProfileRecording",
             "android:ChatController.startProfileRecording",
             "android:ChatController.profileMicDenied",
+            // 票 #463：開關公司資料修改面板與出處預覽面板
+            "android:T1Actions.openCompanyInfoEditor",
+            "android:T1Actions.closeCompanyInfoEditor",
+            "android:T1Actions.openCompanyCitation",
+            "android:T1Actions.closeCompanyCitation",
             // 票 #495：面板與收音的畫面狀態、讀手機快取、刪掉還沒送出的錄音；真正的寫入是 saveEditor
             "android:ProfileController.editorView",
             "android:ProfileController.recorderView",

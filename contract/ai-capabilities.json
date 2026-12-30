@@ -909,6 +909,7 @@
       "sources": [
         "android:T1Actions.sendChat",
         "android:ChatController.send",
+        "android:T1Actions.saveCompanyInfoEdit",
         "cloud:POST /v1/company-info/update"
       ]
     },
