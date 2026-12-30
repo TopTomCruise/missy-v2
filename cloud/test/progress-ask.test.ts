@@ -785,4 +785,45 @@ describe("progress_ask (ticket #543)", () => {
       status: "PROGRESS_ASK_STATUS_ASKED",
     }));
   });
+
+  it("answered history on the old deal does not suppress a newly judged question on the new deal", async () => {
+    const r = await reviewSetup();
+    const [old] = await r.list();
+    expect((await r.answer()).body).toMatchObject({ receipt: { status: "RECEIPT_STATUS_APPLIED" } });
+    expect((await r.assign("deal_b", 2n)).body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(r.judges()).toBe(2);
+    const questions = await r.list();
+    expect(questions).toContainEqual(expect.objectContaining({
+      dealId: "deal_a", questionId: old!.questionId, status: "PROGRESS_ASK_STATUS_ANSWERED",
+    }));
+    expect(questions).toContainEqual(expect.objectContaining({
+      dealId: "deal_b", status: "PROGRESS_ASK_STATUS_ASKED",
+    }));
+    expect(new Set(questions.map((q) => q.questionId)).size).toBe(2);
+  });
+
+  it("a judgement finishing after the draft moved away saves no question on the old deal", async () => {
+    const r = await reviewSetup();
+    await runInDurableObject(r.stub, async (_, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      sql.exec("INSERT INTO draft (draft_id,recording_id,brand_id,deal_id,state,framework_json,transcript_meta_json,revision,created_at) VALUES ('draft_b','rec_b','brand_a','deal_b',1,'{}','{}',1,'2026-12-29T03:00:00.000Z')");
+      await tryAutoEvaluateDraftInDo({
+        sql, workspaceId: WorkspaceId.parse(r.ws)!, draftId: "draft_b", nowMs: Date.parse("2026-12-30T03:00:00.000Z"),
+        transaction: (f) => state.storage.transactionSync(f),
+        llm: createFakeProviders({
+          llm: {
+            judgeProgressAsk: () => {
+              sql.exec("UPDATE draft SET deal_id = 'deal_a' WHERE draft_id = 'draft_b'");
+              return {
+                ask: true, trigger: "post_meeting", itemId: "seal_process_timeline", topicKey: "seal",
+                question: "用印了嗎？", reason: "要簽約", options: { done: "用了", notYet: "還沒", skip: "不用" },
+                targetStage: DealStage.NEGOTIATION, sourceExcerpt: "", todoText: "用印", todoDueDate: "",
+              };
+            },
+          },
+        }).llm,
+      });
+    });
+    expect((await r.list()).map((q) => q.dealId)).not.toContain("deal_b");
+  });
 });

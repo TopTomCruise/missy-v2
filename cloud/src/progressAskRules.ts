@@ -71,7 +71,8 @@ export function canAskProgressQuestion(
   if (!VALID_TRIGGERS.has(candidate.trigger)) {
     return { ok: false, reason: "invalid_trigger" };
   }
-  if (candidate.draftId !== "" && state.questions.some((item) => item.draftId === candidate.draftId)) {
+  // 一題只屬於提問當下的商機：同一場改歸後，舊商機留下的紀錄不擋新商機。
+  if (candidate.draftId !== "" && state.questions.some((item) => item.draftId === candidate.draftId && item.dealId === candidate.dealId)) {
     return { ok: false, reason: "duplicate_draft" };
   }
   if (state.suppressed.some((item) => item.dealId === candidate.dealId && item.topicKey === candidate.topicKey)) {

@@ -113,6 +113,10 @@ describe("progressAskRules (ticket #543)", () => {
     expect(
       canAskProgressQuestion({ ...emptyState(), questions: [existing] }, baseCandidate({ draftId: "draft_1" }), "2026-12-29"),
     ).toEqual({ ok: false, reason: "duplicate_draft" });
+    // 同一場改歸到別的商機：舊商機的紀錄不擋新商機。
+    expect(
+      canAskProgressQuestion({ ...emptyState(), questions: [existing] }, baseCandidate({ dealId: "deal_b", draftId: "draft_1" }), "2026-12-29"),
+    ).toEqual({ ok: true, reason: "ok" });
 
     expect(
       canAskProgressQuestion(
@@ -314,7 +318,7 @@ describe("progressAskRules (ticket #543)", () => {
           const sameDayCount = questions.filter((q) => q.askedDate === op.day).length;
           const sameDealDayCount = questions.filter((q) => q.askedDate === op.day && q.dealId === op.dealId).length;
           const isSuppressed = suppressed.some((s) => s.dealId === op.dealId && s.topicKey === op.topicKey);
-          const isDupDraft = questions.some((q) => q.draftId === op.draftId);
+          const isDupDraft = questions.some((q) => q.draftId === op.draftId && q.dealId === op.dealId);
           if (decision.ok) {
             expect(sameDayCount).toBeLessThan(2);
             expect(sameDealDayCount).toBeLessThan(1);

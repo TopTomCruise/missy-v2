@@ -224,7 +224,7 @@ export interface SaveProgressAskInput {
 
 export type SaveProgressAskResult =
   | { readonly saved: true; readonly question: ProgressAsk }
-  | { readonly saved: false; readonly reason: Exclude<ProgressAskGateDecision["reason"], "ok"> | "duplicate_question" | "already_covered" };
+  | { readonly saved: false; readonly reason: Exclude<ProgressAskGateDecision["reason"], "ok"> | "duplicate_question" | "already_covered" | "draft_moved" };
 
 /** 寫入一題前再過一次確定性上限與不重複；沒過就安靜不存。 */
 export function saveProgressAsk(sql: SqlExecutor, input: SaveProgressAskInput): SaveProgressAskResult {
@@ -233,6 +233,9 @@ export function saveProgressAsk(sql: SqlExecutor, input: SaveProgressAskInput): 
     .exec("SELECT question_id FROM progress_ask WHERE question_id = ?", input.questionId)
     .toArray()[0];
   if (existing !== undefined) return { saved: false, reason: "duplicate_question" };
+  // 模型判斷期間草稿可能已改歸：晚到的結果不能在舊商機留下一題永遠答不了的。
+  const draftNow = sql.exec("SELECT deal_id FROM draft WHERE draft_id = ?", input.draftId).toArray()[0];
+  if (draftNow !== undefined && maybeText(draftNow, "deal_id") !== input.dealId) return { saved: false, reason: "draft_moved" };
   const itemId = CATALOG_ITEMS.has(input.itemId) ? input.itemId : "";
   const topicKey = normalizeTopicKey(itemId, input.topicKey);
   if (topicKey === "") return { saved: false, reason: "invalid_trigger" };
