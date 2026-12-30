@@ -103,6 +103,7 @@ import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.draft.InAppFlush
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.NameFollowUp
 import com.toptomcruise.missy.v2.data.draft.LetterActionAvailability
 import com.toptomcruise.missy.v2.data.draft.LetterActionKind
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
@@ -1938,6 +1939,7 @@ class MissyRepository(
     val dueReplies: StateFlow<Map<String, ReplyRecord>> = replies.asStateFlow()
 
     init {
+        editor.onNamesPending = NameFollowUp(scope, editor) { auth.state.value.signedIn && auth.state.value.workspaceId == workspaceId }::watch // 票 #575
         // 4 秒到時 App 內直接試送（票 #98、#106）：系統排程要有網路才醒。
         val inApp = InAppFlush(
             scope,
