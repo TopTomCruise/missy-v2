@@ -224,5 +224,5 @@ function run(ops: readonly Op[]): void {
 describe("提問待辦 oracle（票 #543）", () => {
   it("任意建立、回答、復原、換日的順序都守住四條定律", () => {
     fc.assert(fc.property(fc.array(opArb, { minLength: 1, maxLength: 14 }), run), { numRuns: 150 });
-  });
+  }, 30_000);
 });

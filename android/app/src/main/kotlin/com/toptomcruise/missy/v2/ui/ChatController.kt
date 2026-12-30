@@ -46,8 +46,7 @@ internal class ChatController(
     /** 回 false＝權限或空間不足，這次沒有開始。 */
     private val startRecording: () -> Boolean,
     /** 參數是他指的商機（可能空）；回 false＝還沒有任何商機可以更新。 */
-    private val updateStatus: (dealId: String) -> Boolean,
-    private val answerTodoAsk: suspend (turn: String, index: Int, wanted: ChatTodoAskAnswer) -> Unit,
+    private val updateStatus: (dealId: String) -> Boolean, private val answerTodoAsk: suspend (turn: String, index: Int, wanted: ChatTodoAskAnswer) -> Unit,
     /** 使用者還在看對話；不在就不替他換畫面或開麥克風。 */
     private val attended: () -> Boolean,
     private val online: () -> Boolean,
@@ -98,7 +97,6 @@ internal class ChatController(
             renamingDeal = deals.renaming(),
             profileEditor = profile.form.editorView(),
             profileRecorder = profile.form.recorderView(),
-            companyInfoEditor = companyInfo.editorView(),
             companyInfoCitation = companyInfo.citationView(),
         )
     }
@@ -380,12 +378,13 @@ internal class ChatController(
         val hidden = sources.hidden(data)
         val spoken = (before + entry).mapNotNull {
             val lines = listOf(it.text) + sources.visible(it, hidden).map { point -> point.text }
-            lines.filter(String::isNotBlank).joinToString("\n").takeIf(String::isNotEmpty)?.let { said -> it.kind to said }
+            lines.filter(String::isNotBlank).joinToString("\n").takeIf(String::isNotEmpty)?.let { said -> Triple(it.kind, said, companyInfo.historyIds(data, it)) }
         }
-        val messages = spoken.takeLast(ChatLimits.MAX_MESSAGES).map { (kind, said) ->
+        val messages = spoken.takeLast(ChatLimits.MAX_MESSAGES).map { (kind, said, infoIds) ->
             ChatMessage.newBuilder()
                 .setRole(if (kind == ChatKind.USER) ChatRole.CHAT_ROLE_USER else ChatRole.CHAT_ROLE_MISSY)
                 .setText(mask.mask(said).take(ChatLimits.MAX_MESSAGE_CHARS))
+                .addAllCompanyInfoIds(infoIds)
                 .build()
         }
         return ChatTurnRequest.newBuilder()
@@ -523,8 +522,7 @@ internal class ChatController(
         if (writes.isEmpty()) return
         val spot = data.chat.log.entry("$userId:reply") ?: return
         val made = leftDone && writes.all { index -> written(data, "$userId:$index") }
-        val silent = writes.all { plan.actionsList[it].hasTodoAskAnswer() } // 票 #543：他那句就是回答，下面只接結果卡
-        val told = made && !silent && plan.doneReply.isNotBlank()
+        val silent = writes.all { plan.actionsList[it].hasTodoAskAnswer() }; val told = made && !silent && plan.doneReply.isNotBlank() // 票 #543：他那句就是回答，下面只接結果卡
         data.chat.log.update(spot.copy(text = if (told) plan.doneReply else if (made && !silent) plan.reply else plan.notes))
         // 模型那句已經講了做了什麼：手機的「加好了。」「改好了。」不再重複。
         if (!told) return
@@ -745,6 +743,12 @@ internal class ChatController(
         }
     }
 
+    /** 票 #526：公司資料頁「去對話補充」。上一句已經是這句就不重複。 */
+    fun invite(text: String) {
+        val data = repository() ?: return
+        if (data.chat.log.entries().lastOrNull()?.text != text) say(data, "invite_${clock()}", text, ChatState.DONE)
+    }
+
     private fun requestId(userId: String, index: Int) = "${userId}_a$index"
 
     private fun failedText(name: String, result: BrandCreateResult.Failed) = "沒建成「$name」：${result.message}"
@@ -765,8 +769,7 @@ internal class ChatController(
             ChatAction.FieldsCase.CONTACT_CREATE,
             ChatAction.FieldsCase.DEAL_CREATE,
             ChatAction.FieldsCase.TODO_ADD,
-            ChatAction.FieldsCase.TODO_CHANGE_DUE,
-            ChatAction.FieldsCase.TODO_ASK_ANSWER,
+            ChatAction.FieldsCase.TODO_CHANGE_DUE, ChatAction.FieldsCase.TODO_ASK_ANSWER,
             ChatAction.FieldsCase.WATCH_CREATE,
             ChatAction.FieldsCase.PROFILE_UPDATE,
             ChatAction.FieldsCase.COMPANY_INFO_SAVE,
@@ -779,8 +782,7 @@ internal class ChatController(
             ChatState.DEAL_CREATED,
             ChatState.DEAL_RENAMED_UNNAMED,
             ChatState.TODO_CREATED,
-            ChatState.TODO_DUE_CHANGED,
-            ChatState.TODO_ASK_ANSWERED,
+            ChatState.TODO_DUE_CHANGED, ChatState.TODO_ASK_ANSWERED,
             ChatState.PROFILE_SAVED,
             ChatState.COMPANY_INFO_SAVED,
         )

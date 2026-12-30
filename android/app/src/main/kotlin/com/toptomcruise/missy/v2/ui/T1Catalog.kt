@@ -116,6 +116,7 @@ fun T1CatalogScreen(
                                     T1Screen.Brand -> BrandScreen(ui, actions)
                                     T1Screen.Deal -> DealScreen(ui, actions)
                                     T1Screen.Skipped -> SkippedCallsScreen(ui, actions); T1Screen.MeetingPrep -> Unit
+                                    T1Screen.CompanyInfo -> CompanyInfoScreen(ui, actions)
                                 }
                             }
                         }
@@ -150,6 +151,7 @@ fun T1CatalogScreen(
 
 internal fun catalogUi(id: T1StateId): T1Ui {
     if (id.group == SKIP_CATALOG_GROUP) return skipCatalogUi(id).copy(stateId = id)
+    if (id.group == COMPANY_INFO_CATALOG_GROUP) return companyInfoCatalogUi(id).copy(stateId = id)
     val draft = draftFixture(id)
     val transcript = transcriptFixture(id)
     val processing = processingFixture(id)

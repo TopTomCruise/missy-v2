@@ -77,6 +77,8 @@ export type RouteName =
   | "company_info_batch"
   | "company_info_update"
   | "company_info_undo"
+  | "company_info_library"
+  | "company_info_state"
   | "chat_turn"
   | "brand_list"
   | "brand_create"
@@ -208,6 +210,16 @@ export interface MailReadEvent {
 }
 
 export function logMailRead(event: MailReadEvent): void {
+  writeLog(event);
+}
+
+/** 一直讀不到、超過讀信範圍而放棄的信（票 #602）：只記封數。 */
+export function logMailGiveUp(event: {
+  readonly evt: "mail_give_up";
+  readonly workspaceId: WorkspaceId;
+  readonly inbox: number;
+  readonly sent: number;
+}): void {
   writeLog(event);
 }
 

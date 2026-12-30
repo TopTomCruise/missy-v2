@@ -27,6 +27,11 @@ public final class CompanyInfoProto {
         (com.google.protobuf.ExtensionRegistryLite) registry);
   }
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_CompanyInfoChoice_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_CompanyInfoChoice_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_CompanyInfoSource_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -87,6 +92,16 @@ public final class CompanyInfoProto {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_ListCompanyInfoResponse_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ChangeCompanyInfoStateRequest_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ChangeCompanyInfoStateRequest_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ChangeCompanyInfoStateResult_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ChangeCompanyInfoStateResult_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_CompanyInfoCitation_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -101,149 +116,189 @@ public final class CompanyInfoProto {
   static {
     java.lang.String[] descriptorData = {
       "\n\033missy/v2/company_info.proto\022\010missy.v2\032" +
-      "\027missy/v2/mutation.proto\"\236\001\n\021CompanyInfo" +
-      "Source\0223\n\004kind\030\001 \001(\0162\037.missy.v2.CompanyI" +
-      "nfoSourceKindR\004kind\022\024\n\005label\030\002 \001(\tR\005labe" +
-      "l\022\020\n\003ref\030\003 \001(\tR\003ref\022\022\n\004date\030\004 \001(\tR\004date\022" +
-      "\030\n\007excerpt\030\005 \001(\tR\007excerpt\"\232\002\n\017CompanyInf" +
-      "oItem\022\027\n\007info_id\030\001 \001(\tR\006infoId\022\032\n\010catego" +
-      "ry\030\002 \001(\tR\010category\022\030\n\007content\030\003 \001(\tR\007con" +
-      "tent\0223\n\006source\030\004 \001(\0132\033.missy.v2.CompanyI" +
-      "nfoSourceR\006source\0220\n\005state\030\005 \001(\0162\032.missy" +
-      ".v2.CompanyInfoStateR\005state\022\026\n\006edited\030\006 " +
-      "\001(\010R\006edited\022\032\n\010revision\030\007 \001(\003R\010revision\022" +
-      "\035\n\nupdated_at\030\010 \001(\tR\tupdatedAt\"}\n\020Compan" +
-      "yInfoDraft\022\032\n\010category\030\001 \001(\tR\010category\022\030" +
-      "\n\007content\030\002 \001(\tR\007content\0223\n\006source\030\003 \001(\013" +
-      "2\033.missy.v2.CompanyInfoSourceR\006source\"}\n" +
-      "\033SaveCompanyInfoBatchRequest\022,\n\022client_m" +
-      "utation_id\030\001 \001(\tR\020clientMutationId\0220\n\005it" +
-      "ems\030\002 \003(\0132\032.missy.v2.CompanyInfoDraftR\005i" +
-      "tems\"\324\001\n\032SaveCompanyInfoBatchResult\022/\n\005s" +
-      "aved\030\001 \003(\0132\031.missy.v2.CompanyInfoItemR\005s" +
-      "aved\022+\n\021skipped_duplicate\030\002 \001(\rR\020skipped" +
-      "Duplicate\022%\n\016skipped_edited\030\003 \001(\rR\rskipp" +
-      "edEdited\0221\n\010mutation\030\004 \001(\0132\025.missy.v2.Mu" +
-      "tationRefR\010mutation\"\274\001\n\030UpdateCompanyInf" +
-      "oRequest\022,\n\022client_mutation_id\030\001 \001(\tR\020cl" +
-      "ientMutationId\022\027\n\007info_id\030\002 \001(\tR\006infoId\022" +
-      "#\n\rbase_revision\030\003 \001(\003R\014baseRevision\022\032\n\010" +
-      "category\030\004 \001(\tR\010category\022\030\n\007content\030\005 \001(" +
-      "\tR\007content\"\323\001\n\027UpdateCompanyInfoResult\022-" +
-      "\n\004item\030\001 \001(\0132\031.missy.v2.CompanyInfoItemR" +
-      "\004item\022+\n\021previous_category\030\002 \001(\tR\020previo" +
-      "usCategory\022)\n\020previous_content\030\003 \001(\tR\017pr" +
-      "eviousContent\0221\n\010mutation\030\004 \001(\0132\025.missy." +
-      "v2.MutationRefR\010mutation\"X\n\030UndoCompanyI" +
-      "nfoBatchItem\022\027\n\007info_id\030\001 \001(\tR\006infoId\022#\n" +
-      "\rbase_revision\030\002 \001(\003R\014baseRevision\"\205\001\n\033U" +
-      "ndoCompanyInfoBatchRequest\022,\n\022client_mut" +
-      "ation_id\030\001 \001(\tR\020clientMutationId\0228\n\005item" +
-      "s\030\002 \003(\0132\".missy.v2.UndoCompanyInfoBatchI" +
-      "temR\005items\"p\n\032UndoCompanyInfoBatchResult" +
-      "\022\037\n\013deleted_ids\030\001 \003(\tR\ndeletedIds\0221\n\010mut" +
-      "ation\030\002 \001(\0132\025.missy.v2.MutationRefR\010muta" +
-      "tion\"[\n\030SearchCompanyInfoRequest\022\024\n\005quer" +
-      "y\030\001 \001(\tR\005query\022)\n\020include_disabled\030\002 \001(\010" +
-      "R\017includeDisabled\"`\n\027ListCompanyInfoResp" +
-      "onse\022/\n\005items\030\001 \003(\0132\031.missy.v2.CompanyIn" +
-      "foItemR\005items\022\024\n\005total\030\002 \001(\rR\005total\"\231\001\n\023" +
-      "CompanyInfoCitation\022\027\n\007info_id\030\001 \001(\tR\006in" +
-      "foId\022\032\n\010category\030\002 \001(\tR\010category\022\030\n\007cont" +
-      "ent\030\003 \001(\tR\007content\0223\n\006source\030\004 \001(\0132\033.mis" +
-      "sy.v2.CompanyInfoSourceR\006source*\317\001\n\025Comp" +
-      "anyInfoSourceKind\022(\n$COMPANY_INFO_SOURCE" +
-      "_KIND_UNSPECIFIED\020\000\022\"\n\036COMPANY_INFO_SOUR" +
-      "CE_KIND_PASTE\020\001\022#\n\037COMPANY_INFO_SOURCE_K" +
-      "IND_SPOKEN\020\002\022 \n\034COMPANY_INFO_SOURCE_KIND" +
-      "_URL\020\003\022!\n\035COMPANY_INFO_SOURCE_KIND_FILE\020" +
-      "\004*\226\001\n\020CompanyInfoState\022\"\n\036COMPANY_INFO_S" +
-      "TATE_UNSPECIFIED\020\000\022\035\n\031COMPANY_INFO_STATE" +
-      "_ACTIVE\020\001\022\037\n\033COMPANY_INFO_STATE_DISABLED" +
-      "\020\002\022\036\n\032COMPANY_INFO_STATE_DELETED\020\003Bn\n\031co" +
-      "m.toptomcruise.missy.v2B\020CompanyInfoProt" +
-      "oP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\" +
-      "V2\\GPBMetadata\352\002\tMissy::V2b\006proto3"
+      "\027missy/v2/mutation.proto\"C\n\021CompanyInfoC" +
+      "hoice\022\024\n\005label\030\001 \001(\tR\005label\022\030\n\007options\030\002" +
+      " \003(\tR\007options\"\236\001\n\021CompanyInfoSource\0223\n\004k" +
+      "ind\030\001 \001(\0162\037.missy.v2.CompanyInfoSourceKi" +
+      "ndR\004kind\022\024\n\005label\030\002 \001(\tR\005label\022\020\n\003ref\030\003 " +
+      "\001(\tR\003ref\022\022\n\004date\030\004 \001(\tR\004date\022\030\n\007excerpt\030" +
+      "\005 \001(\tR\007excerpt\"\375\002\n\017CompanyInfoItem\022\027\n\007in" +
+      "fo_id\030\001 \001(\tR\006infoId\022\032\n\010category\030\002 \001(\tR\010c" +
+      "ategory\022\030\n\007content\030\003 \001(\tR\007content\0223\n\006sou" +
+      "rce\030\004 \001(\0132\033.missy.v2.CompanyInfoSourceR\006" +
+      "source\0220\n\005state\030\005 \001(\0162\032.missy.v2.Company" +
+      "InfoStateR\005state\022\026\n\006edited\030\006 \001(\010R\006edited" +
+      "\022\032\n\010revision\030\007 \001(\003R\010revision\022\035\n\nupdated_" +
+      "at\030\010 \001(\tR\tupdatedAt\022B\n\016review_choices\030\t " +
+      "\003(\0132\033.missy.v2.CompanyInfoChoiceR\rreview" +
+      "Choices\022\035\n\ndeleted_at\030\n \001(\tR\tdeletedAt\"\344" +
+      "\001\n\020CompanyInfoDraft\022\032\n\010category\030\001 \001(\tR\010c" +
+      "ategory\022\030\n\007content\030\002 \001(\tR\007content\0223\n\006sou" +
+      "rce\030\003 \001(\0132\033.missy.v2.CompanyInfoSourceR\006" +
+      "source\022!\n\014needs_review\030\004 \001(\010R\013needsRevie" +
+      "w\022B\n\016review_choices\030\005 \003(\0132\033.missy.v2.Com" +
+      "panyInfoChoiceR\rreviewChoices\"}\n\033SaveCom" +
+      "panyInfoBatchRequest\022,\n\022client_mutation_" +
+      "id\030\001 \001(\tR\020clientMutationId\0220\n\005items\030\002 \003(" +
+      "\0132\032.missy.v2.CompanyInfoDraftR\005items\"\324\001\n" +
+      "\032SaveCompanyInfoBatchResult\022/\n\005saved\030\001 \003" +
+      "(\0132\031.missy.v2.CompanyInfoItemR\005saved\022+\n\021" +
+      "skipped_duplicate\030\002 \001(\rR\020skippedDuplicat" +
+      "e\022%\n\016skipped_edited\030\003 \001(\rR\rskippedEdited" +
+      "\0221\n\010mutation\030\004 \001(\0132\025.missy.v2.MutationRe" +
+      "fR\010mutation\"\274\001\n\030UpdateCompanyInfoRequest" +
+      "\022,\n\022client_mutation_id\030\001 \001(\tR\020clientMuta" +
+      "tionId\022\027\n\007info_id\030\002 \001(\tR\006infoId\022#\n\rbase_" +
+      "revision\030\003 \001(\003R\014baseRevision\022\032\n\010category" +
+      "\030\004 \001(\tR\010category\022\030\n\007content\030\005 \001(\tR\007conte" +
+      "nt\"\323\001\n\027UpdateCompanyInfoResult\022-\n\004item\030\001" +
+      " \001(\0132\031.missy.v2.CompanyInfoItemR\004item\022+\n" +
+      "\021previous_category\030\002 \001(\tR\020previousCatego" +
+      "ry\022)\n\020previous_content\030\003 \001(\tR\017previousCo" +
+      "ntent\0221\n\010mutation\030\004 \001(\0132\025.missy.v2.Mutat" +
+      "ionRefR\010mutation\"X\n\030UndoCompanyInfoBatch" +
+      "Item\022\027\n\007info_id\030\001 \001(\tR\006infoId\022#\n\rbase_re" +
+      "vision\030\002 \001(\003R\014baseRevision\"\205\001\n\033UndoCompa" +
+      "nyInfoBatchRequest\022,\n\022client_mutation_id" +
+      "\030\001 \001(\tR\020clientMutationId\0228\n\005items\030\002 \003(\0132" +
+      "\".missy.v2.UndoCompanyInfoBatchItemR\005ite" +
+      "ms\"p\n\032UndoCompanyInfoBatchResult\022\037\n\013dele" +
+      "ted_ids\030\001 \003(\tR\ndeletedIds\0221\n\010mutation\030\002 " +
+      "\001(\0132\025.missy.v2.MutationRefR\010mutation\"[\n\030" +
+      "SearchCompanyInfoRequest\022\024\n\005query\030\001 \001(\tR" +
+      "\005query\022)\n\020include_disabled\030\002 \001(\010R\017includ" +
+      "eDisabled\"\225\001\n\027ListCompanyInfoResponse\022/\n" +
+      "\005items\030\001 \003(\0132\031.missy.v2.CompanyInfoItemR" +
+      "\005items\022\024\n\005total\030\002 \001(\rR\005total\0223\n\007deleted\030" +
+      "\003 \003(\0132\031.missy.v2.CompanyInfoItemR\007delete" +
+      "d\"\300\001\n\035ChangeCompanyInfoStateRequest\022,\n\022c" +
+      "lient_mutation_id\030\001 \001(\tR\020clientMutationI" +
+      "d\022\027\n\007info_id\030\002 \001(\tR\006infoId\022#\n\rbase_revis" +
+      "ion\030\003 \001(\003R\014baseRevision\0223\n\006action\030\004 \001(\0162" +
+      "\033.missy.v2.CompanyInfoActionR\006action\"\200\001\n" +
+      "\034ChangeCompanyInfoStateResult\022-\n\004item\030\001 " +
+      "\001(\0132\031.missy.v2.CompanyInfoItemR\004item\0221\n\010" +
+      "mutation\030\002 \001(\0132\025.missy.v2.MutationRefR\010m" +
+      "utation\"\231\001\n\023CompanyInfoCitation\022\027\n\007info_" +
+      "id\030\001 \001(\tR\006infoId\022\032\n\010category\030\002 \001(\tR\010cate" +
+      "gory\022\030\n\007content\030\003 \001(\tR\007content\0223\n\006source" +
+      "\030\004 \001(\0132\033.missy.v2.CompanyInfoSourceR\006sou" +
+      "rce*\317\001\n\025CompanyInfoSourceKind\022(\n$COMPANY" +
+      "_INFO_SOURCE_KIND_UNSPECIFIED\020\000\022\"\n\036COMPA" +
+      "NY_INFO_SOURCE_KIND_PASTE\020\001\022#\n\037COMPANY_I" +
+      "NFO_SOURCE_KIND_SPOKEN\020\002\022 \n\034COMPANY_INFO" +
+      "_SOURCE_KIND_URL\020\003\022!\n\035COMPANY_INFO_SOURC" +
+      "E_KIND_FILE\020\004*\265\001\n\020CompanyInfoState\022\"\n\036CO" +
+      "MPANY_INFO_STATE_UNSPECIFIED\020\000\022\035\n\031COMPAN" +
+      "Y_INFO_STATE_ACTIVE\020\001\022\037\n\033COMPANY_INFO_ST" +
+      "ATE_DISABLED\020\002\022\036\n\032COMPANY_INFO_STATE_DEL" +
+      "ETED\020\003\022\035\n\031COMPANY_INFO_STATE_REVIEW\020\004*\272\001" +
+      "\n\021CompanyInfoAction\022#\n\037COMPANY_INFO_ACTI" +
+      "ON_UNSPECIFIED\020\000\022\037\n\033COMPANY_INFO_ACTION_" +
+      "DISABLE\020\001\022\036\n\032COMPANY_INFO_ACTION_ENABLE\020" +
+      "\002\022\036\n\032COMPANY_INFO_ACTION_DELETE\020\003\022\037\n\033COM" +
+      "PANY_INFO_ACTION_RESTORE\020\004Bn\n\031com.toptom" +
+      "cruise.missy.v2B\020CompanyInfoProtoP\001\242\002\003MX" +
+      "X\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMe" +
+      "tadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
         new com.google.protobuf.Descriptors.FileDescriptor[] {
           com.toptomcruise.missy.v2.MutationProto.getDescriptor(),
         });
-    internal_static_missy_v2_CompanyInfoSource_descriptor =
+    internal_static_missy_v2_CompanyInfoChoice_descriptor =
       getDescriptor().getMessageTypes().get(0);
+    internal_static_missy_v2_CompanyInfoChoice_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_CompanyInfoChoice_descriptor,
+        new java.lang.String[] { "Label", "Options", });
+    internal_static_missy_v2_CompanyInfoSource_descriptor =
+      getDescriptor().getMessageTypes().get(1);
     internal_static_missy_v2_CompanyInfoSource_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CompanyInfoSource_descriptor,
         new java.lang.String[] { "Kind", "Label", "Ref", "Date", "Excerpt", });
     internal_static_missy_v2_CompanyInfoItem_descriptor =
-      getDescriptor().getMessageTypes().get(1);
+      getDescriptor().getMessageTypes().get(2);
     internal_static_missy_v2_CompanyInfoItem_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CompanyInfoItem_descriptor,
-        new java.lang.String[] { "InfoId", "Category", "Content", "Source", "State", "Edited", "Revision", "UpdatedAt", });
+        new java.lang.String[] { "InfoId", "Category", "Content", "Source", "State", "Edited", "Revision", "UpdatedAt", "ReviewChoices", "DeletedAt", });
     internal_static_missy_v2_CompanyInfoDraft_descriptor =
-      getDescriptor().getMessageTypes().get(2);
+      getDescriptor().getMessageTypes().get(3);
     internal_static_missy_v2_CompanyInfoDraft_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CompanyInfoDraft_descriptor,
-        new java.lang.String[] { "Category", "Content", "Source", });
+        new java.lang.String[] { "Category", "Content", "Source", "NeedsReview", "ReviewChoices", });
     internal_static_missy_v2_SaveCompanyInfoBatchRequest_descriptor =
-      getDescriptor().getMessageTypes().get(3);
+      getDescriptor().getMessageTypes().get(4);
     internal_static_missy_v2_SaveCompanyInfoBatchRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_SaveCompanyInfoBatchRequest_descriptor,
         new java.lang.String[] { "ClientMutationId", "Items", });
     internal_static_missy_v2_SaveCompanyInfoBatchResult_descriptor =
-      getDescriptor().getMessageTypes().get(4);
+      getDescriptor().getMessageTypes().get(5);
     internal_static_missy_v2_SaveCompanyInfoBatchResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_SaveCompanyInfoBatchResult_descriptor,
         new java.lang.String[] { "Saved", "SkippedDuplicate", "SkippedEdited", "Mutation", });
     internal_static_missy_v2_UpdateCompanyInfoRequest_descriptor =
-      getDescriptor().getMessageTypes().get(5);
+      getDescriptor().getMessageTypes().get(6);
     internal_static_missy_v2_UpdateCompanyInfoRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_UpdateCompanyInfoRequest_descriptor,
         new java.lang.String[] { "ClientMutationId", "InfoId", "BaseRevision", "Category", "Content", });
     internal_static_missy_v2_UpdateCompanyInfoResult_descriptor =
-      getDescriptor().getMessageTypes().get(6);
+      getDescriptor().getMessageTypes().get(7);
     internal_static_missy_v2_UpdateCompanyInfoResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_UpdateCompanyInfoResult_descriptor,
         new java.lang.String[] { "Item", "PreviousCategory", "PreviousContent", "Mutation", });
     internal_static_missy_v2_UndoCompanyInfoBatchItem_descriptor =
-      getDescriptor().getMessageTypes().get(7);
+      getDescriptor().getMessageTypes().get(8);
     internal_static_missy_v2_UndoCompanyInfoBatchItem_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_UndoCompanyInfoBatchItem_descriptor,
         new java.lang.String[] { "InfoId", "BaseRevision", });
     internal_static_missy_v2_UndoCompanyInfoBatchRequest_descriptor =
-      getDescriptor().getMessageTypes().get(8);
+      getDescriptor().getMessageTypes().get(9);
     internal_static_missy_v2_UndoCompanyInfoBatchRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_UndoCompanyInfoBatchRequest_descriptor,
         new java.lang.String[] { "ClientMutationId", "Items", });
     internal_static_missy_v2_UndoCompanyInfoBatchResult_descriptor =
-      getDescriptor().getMessageTypes().get(9);
+      getDescriptor().getMessageTypes().get(10);
     internal_static_missy_v2_UndoCompanyInfoBatchResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_UndoCompanyInfoBatchResult_descriptor,
         new java.lang.String[] { "DeletedIds", "Mutation", });
     internal_static_missy_v2_SearchCompanyInfoRequest_descriptor =
-      getDescriptor().getMessageTypes().get(10);
+      getDescriptor().getMessageTypes().get(11);
     internal_static_missy_v2_SearchCompanyInfoRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_SearchCompanyInfoRequest_descriptor,
         new java.lang.String[] { "Query", "IncludeDisabled", });
     internal_static_missy_v2_ListCompanyInfoResponse_descriptor =
-      getDescriptor().getMessageTypes().get(11);
+      getDescriptor().getMessageTypes().get(12);
     internal_static_missy_v2_ListCompanyInfoResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ListCompanyInfoResponse_descriptor,
-        new java.lang.String[] { "Items", "Total", });
+        new java.lang.String[] { "Items", "Total", "Deleted", });
+    internal_static_missy_v2_ChangeCompanyInfoStateRequest_descriptor =
+      getDescriptor().getMessageTypes().get(13);
+    internal_static_missy_v2_ChangeCompanyInfoStateRequest_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ChangeCompanyInfoStateRequest_descriptor,
+        new java.lang.String[] { "ClientMutationId", "InfoId", "BaseRevision", "Action", });
+    internal_static_missy_v2_ChangeCompanyInfoStateResult_descriptor =
+      getDescriptor().getMessageTypes().get(14);
+    internal_static_missy_v2_ChangeCompanyInfoStateResult_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ChangeCompanyInfoStateResult_descriptor,
+        new java.lang.String[] { "Item", "Mutation", });
     internal_static_missy_v2_CompanyInfoCitation_descriptor =
-      getDescriptor().getMessageTypes().get(12);
+      getDescriptor().getMessageTypes().get(15);
     internal_static_missy_v2_CompanyInfoCitation_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CompanyInfoCitation_descriptor,

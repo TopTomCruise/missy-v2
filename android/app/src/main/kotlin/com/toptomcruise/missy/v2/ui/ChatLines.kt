@@ -212,7 +212,6 @@ data class ChatView(
     val todoAsks: List<TodoAskView> = emptyList(),
     val profileEditor: ProfileEditorView? = null,
     val profileRecorder: ProfileRecorderView? = null,
-    val companyInfoEditor: CompanyInfoEditorView? = null,
     val companyInfoCitation: CompanyInfoCitationView? = null,
 )
 

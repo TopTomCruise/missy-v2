@@ -209,6 +209,8 @@ class CapabilityMatrixTest {
             "android:BrandImportController.view",
             "android:BrandImportController.reset",
             // 票 #495：開關改內容面板、開始與放棄收音、刪掉還沒送出的錄音
+            "android:ChatController.invite", // 公司資料頁「去對話補充」：只在手機對話裡放一句 Missy 的話
+            "android:CompanyInfoController.known", // 讀手機裡的公司資料副本
             "android:T1Actions.openProfileEditor",
             "android:T1Actions.closeProfileEditor",
             "android:T1Actions.startProfileRecording",
@@ -217,8 +219,6 @@ class CapabilityMatrixTest {
             "android:ChatController.startProfileRecording",
             "android:ChatController.profileMicDenied",
             // 票 #463：開關公司資料修改面板與出處預覽面板
-            "android:T1Actions.openCompanyInfoEditor",
-            "android:T1Actions.closeCompanyInfoEditor",
             "android:T1Actions.openCompanyCitation",
             "android:T1Actions.closeCompanyCitation",
             // 票 #495：面板與收音的畫面狀態、讀手機快取、刪掉還沒送出的錄音；真正的寫入是 saveEditor

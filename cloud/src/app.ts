@@ -40,7 +40,7 @@ import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTo
 import { contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { buildImportUserMessage, checkImportRows, importBatches, importSystem, materializeImport } from "./brandImport";
 import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM, runOpportunitySelection } from "./importOpportunities";
-import { SaveCompanyInfoBatchRequestSchema, SearchCompanyInfoRequestSchema, UndoCompanyInfoBatchRequestSchema, UpdateCompanyInfoRequestSchema } from "../../contract/gen/ts/missy/v2/company_info_pb.js"; import { companyInfoForDraft, MAX_COMPANY_INFO_TOTAL_ACTIVE } from "./companyInfo"; import { UpdateUserProfileRequestSchema } from "../../contract/gen/ts/missy/v2/profile_pb.js"; import { profileWire } from "./userProfile";
+import { ChangeCompanyInfoStateRequestSchema, SaveCompanyInfoBatchRequestSchema, SearchCompanyInfoRequestSchema, UndoCompanyInfoBatchRequestSchema, UpdateCompanyInfoRequestSchema } from "../../contract/gen/ts/missy/v2/company_info_pb.js"; import { companyInfoForDraft, MAX_COMPANY_INFO_TOTAL_ACTIVE } from "./companyInfo"; import { UpdateUserProfileRequestSchema } from "../../contract/gen/ts/missy/v2/profile_pb.js"; import { profileWire } from "./userProfile";
 import { handleProfileAudio } from "./profileAudioRoute";
 import { handleMeetingPrep } from "./meetingPrepRoute"; import { draftIdFromJson, handleListTodoAsks, runAssignAndAutoEvaluate, tryAutoEvaluateTodoAsk, type TodoAskRouteDeps } from "./todoAskRoute";
 import { checkBody, openBody, parseMessage, parseObject, readText, type CheckedBody } from "./body";
@@ -1195,9 +1195,9 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       throw ApiError.badRequest("對話的請求格式不正確");
     }
     if (!isSafeIdPart(request.requestId)) throw ApiError.badRequest("request_id 格式不正確");
-    const checked = chatTurns(
-      request.messages.map((message) => ({ role: message.role === ChatRole.MISSY ? "missy" : "user", text: message.text })),
-    );
+    const checked = chatTurns(await durableObject(c).withoutRetiredCompanyInfo(ctx,
+      request.messages.map((message) => ({ role: message.role === ChatRole.MISSY ? "missy" as const : "user" as const, text: message.text, companyInfoIds: message.companyInfoIds })),
+    ));
     if (!checked.ok) throw ApiError.badRequest(checked.reason);
     // 品牌清單雲端自己讀：不收手機傳來的清單。
     const [brands, gmail, profile, companyItems, askedTodos] = await Promise.all([durableObject(c).brandCandidates(ctx), durableObject(c).gmailConnection(ctx), durableObject(c).getProfile(ctx), durableObject(c).activeCompanyInfo(ctx, 20), durableObject(c).askedTodos(ctx)]);
@@ -1766,7 +1766,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "POST", path: "/v1/profile", name: "profile_update" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).setProfile(workspace(c), await checkedBody(c, UpdateUserProfileRequestSchema))), 200));
   registerRoute(app, { method: "POST", path: "/v1/profile/audio", name: "profile_audio" }, (c) => handleProfileAudio({ env: c.env, ctx: workspace(c), traceId: c.get("traceId"), stub: durableObject(c), req: c.req.raw, providers: () => providersFor(c.env), now: deps.now }));
   registerRoute(app, { method: "GET", path: "/v1/company-info", name: "company_info_list" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).listCompanyInfo(workspace(c))), 200));
-  registerRoute(app, { method: "POST", path: "/v1/company-info/search", name: "company_info_search" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).searchCompanyInfoWire(workspace(c), await checkedBody(c, SearchCompanyInfoRequestSchema))), 200));
+  registerRoute(app, { method: "GET", path: "/v1/company-info/library", name: "company_info_library" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).companyInfoLibrary(workspace(c), deps.now())), 200)); registerRoute(app, { method: "POST", path: "/v1/company-info/state", name: "company_info_state" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).changeCompanyInfoState(workspace(c), await checkedBody(c, ChangeCompanyInfoStateRequestSchema), new Date(deps.now()).toISOString())), 200)); registerRoute(app, { method: "POST", path: "/v1/company-info/search", name: "company_info_search" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).searchCompanyInfoWire(workspace(c), await checkedBody(c, SearchCompanyInfoRequestSchema))), 200));
   registerRoute(app, { method: "POST", path: "/v1/company-info/batch", name: "company_info_batch" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).saveCompanyInfoBatch(workspace(c), await checkedBody(c, SaveCompanyInfoBatchRequestSchema), new Date(deps.now()).toISOString())), 200));
   registerRoute(app, { method: "POST", path: "/v1/company-info/update", name: "company_info_update" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).updateCompanyInfo(workspace(c), await checkedBody(c, UpdateCompanyInfoRequestSchema), new Date(deps.now()).toISOString())), 200));
   registerRoute(app, { method: "POST", path: "/v1/company-info/undo", name: "company_info_undo" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).undoCompanyInfoBatch(workspace(c), await checkedBody(c, UndoCompanyInfoBatchRequestSchema), new Date(deps.now()).toISOString())), 200));

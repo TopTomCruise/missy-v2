@@ -76,9 +76,13 @@ interface T1Actions {
     fun cancelProfileRecording() = Unit
     fun discardProfileRecording(entryId: String) = Unit
     /** 票 #463：公司與產品資料卡片點列修改與出處預覽。 */
-    fun openCompanyInfoEditor(entryId: String, infoId: String) = Unit
-    fun closeCompanyInfoEditor() = Unit
-    fun saveCompanyInfoEdit(category: String, content: String) = Unit
+    /** 票 #526：公司資料頁的導覽；下面的寫入動作列在能力對照表。 */
+    val companyPage: CompanyInfoPageActions get() = object : CompanyInfoPageActions {}
+    fun setCompanyInfoEnabled(enabled: Boolean, insteadOfDelete: Boolean = false) = Unit
+    fun deleteCompanyInfo() = Unit
+    fun restoreCompanyInfo(infoId: String) = Unit
+    fun pickCompanyInfoChoice(group: Int, option: String) = Unit
+    fun saveCompanyInfoEdit(content: String) = Unit
     fun openCompanyCitation(citationId: String) = Unit
     fun closeCompanyCitation() = Unit
     /** 票 #375：聯絡人卡點字就改；對話和聯絡人頁同一份。 */
