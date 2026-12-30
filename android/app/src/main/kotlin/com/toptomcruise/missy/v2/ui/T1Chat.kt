@@ -157,6 +157,7 @@ internal fun MissyChatSheet(chat: ChatView, actions: T1Actions, notice: @Composa
     chat.companyInfoCitation?.let { CompanyInfoCitationSheet(it, actions) }
     if (chat.file.picking) ChatPickerSheet(actions.chatFiles)
     chat.file.unclear?.let { ChatUnclearSheet(it, actions.chatFiles) }
+    chat.file.source?.let { ChatPageSourceSheet(it, actions.chatFiles) }
     chat.file.voice?.let { ChatRecordingScreen(it, chat.file.attached, actions.chatFiles) }
 }
 

@@ -450,7 +450,9 @@ describe("讀出來的是回答，還是一句提示", () => {
   it("讀不出來、沒東西可答、有看不清楚的欄位：回的是提示句，不標記", async () => {
     for (const value of [{ status: "unreadable" }, { reply: "" }, { reply: "是晴禾。", unclear: [{ label: "公司名", value: "晴禾", hint: "糊" }] }]) {
       const body = await readOnce(value);
-      expect(body.reply).not.toBe("");
+      // 要真的走到讀檔、真的回了一句提示，「沒標記」才算數。
+      expect(body.file?.outcome).toBe("CHAT_FILE_OUTCOME_READ");
+      expect(body.reply).toMatch(/讀不出內容|沒看到可以回答|請確認一下/);
       expect(body.file?.hasAnswer).toBeUndefined();
     }
   });
@@ -664,6 +666,18 @@ describe("讀 PDF 的幾頁", () => {
     await world.send([user("保固幾年？")], { file: PDF });
 
     expect(world.model.seen[0]?.raw).toContain('\\"attachment\\":\\"PDF\\"');
+  });
+
+  it("記成公司資料是分批送的：這一批沒有可記的，不先說「這份裡沒有」", async () => {
+    for (const value of [{ items: [] }, { status: "unreadable" }]) {
+      const world = await setup({ reader: [read(value)] });
+
+      const { status, body } = await world.send([user("記成公司資料")], { file: PDF, file_use: "CHAT_FILE_USE_SAVE" });
+
+      expect(status).toBe(200);
+      expect(body.reply ?? "").toBe("");
+      expect(body.file?.outcome).toBe("CHAT_FILE_OUTCOME_READ");
+    }
   });
 
   it("超過一批、沒有頁碼、頁碼超過總頁數都拒絕", async () => {

@@ -82,7 +82,7 @@ internal fun ChatComposer(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    FileThumb()
+                    FileThumb(attached.pdf)
                     Column(Modifier.weight(1f)) {
                         T1Text(file.name, MissyType.titleRow, MissyColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Meta(file.sub)
@@ -145,24 +145,29 @@ private fun SendCircle(enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun FileThumb() {
+internal fun FileThumb(pdf: Boolean = false) {
     Box(
         Modifier.size(40.dp).background(MissyColors.raised, RoundedCornerShape(12.dp))
             .border(1.dp, MissyColors.borderStrong, RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(ChatImageIcon, contentDescription = null, tint = MissyColors.textPrimary, modifier = Modifier.size(20.dp))
+        if (pdf) {
+            Text("PDF", style = MissyType.micro, color = MissyColors.textPrimary)
+        } else {
+            Icon(ChatImageIcon, contentDescription = null, tint = MissyColors.textPrimary, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
-/** 選哪裡來的圖；名片（#376）之後接在同一個面板。 */
+/** 選哪裡來的檔案；名片（#376）之後接在同一個面板。 */
 @Composable
 internal fun ChatPickerSheet(files: ChatFileActions) {
     MissyBottomSheet(title = "加入照片或檔案", onDismissRequest = files::closePicker) {
         Column(Modifier.fillMaxWidth().testTag("chat-picker"), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            Meta("圖片都可以，單檔 50\u00A0MB 以下。")
+            Meta("PDF 或圖片都可以，單檔 50\u00A0MB 以下。")
             PickerRow(ChatCameraIcon, "拍照", "報價單、型錄翻拍都可以", "chat-pick-camera", files::takePhoto)
             PickerRow(ChatImageIcon, "選照片", "JPG、PNG、WebP、HEIC、GIF", "chat-pick-photo", files::pickPhoto)
+            PickerRow(ChatDocumentIcon, "選檔案", "PDF、圖檔", "chat-pick-file", files::pickDocument)
         }
     }
 }

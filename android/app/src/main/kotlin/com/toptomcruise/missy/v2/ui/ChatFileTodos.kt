@@ -57,7 +57,8 @@ private fun copy(data: MissyRepository, userId: String, item: Int): Copied {
     if (data.chat.files.meta(latest.id) == null) return Copied.Refused(CLEARED)
     val reply = before.lastOrNull { it.card?.kind == ChatCard.FILE_REPLY && it.card.id == latest.id && ChatFileReplyRecord.parse(it.actions)?.ask == false }
     val record = reply?.let { ChatFileReplyRecord.parse(it.actions) } ?: return Copied.Refused(NOTHING)
-    val rows = record.unclear
+    // PDF 的重點和待確認會同時在畫面上：有重點就照重點數。
+    val rows = if (record.pdf != null && record.points.isNotEmpty()) emptyList() else record.unclear
     val items = if (rows.isEmpty()) record.points else rows.map { "${it.label}：${it.value}" }
     val text = if (item > 0) {
         if (item > items.size) return Copied.Refused("上一則讀檔回覆沒有第 $item 點，沒有記。")

@@ -9,8 +9,11 @@ import com.toptomcruise.missy.v2.data.state.MissyRepository
 
 /** 票 #527：輸入列與對話裡跟檔案、「用說的」有關的畫面資料。 */
 
-/** 一份檔案的名字和「圖片・2.1 MB」。 */
-data class ChatFileChip(val name: String, val sub: String)
+/** 一份檔案的名字和「圖片・2.1 MB」「12 頁・3.4 MB」。 */
+data class ChatFileChip(val name: String, val sub: String, val pdf: Boolean = false)
+
+/** 點開看的那一頁；[image] 還沒畫好是 null。 */
+data class ChatPageSourceView(val page: Int, val image: android.graphics.Bitmap?, val failed: Boolean = false)
 
 data class ChatVoiceView(val elapsedMs: Long = 0, val levels: List<Float> = emptyList(), val processing: Boolean = false)
 
@@ -22,14 +25,26 @@ data class ChatComposerFileView(
     val picking: Boolean = false,
     val voice: ChatVoiceView? = null,
     val unclear: ChatUnclearSheetView? = null,
+    val source: ChatPageSourceView? = null,
 )
 
 /** 對話裡 Missy 那一側、跟檔案有關的一塊。 */
 sealed interface ChatFileBlock {
-    data class Reading(val entryId: String, val name: String) : ChatFileBlock
+    /** [page]、[total]：PDF 讀到第幾頁、共幾頁；圖片是 0。 */
+    data class Reading(val entryId: String, val name: String, val page: Int = 0, val total: Int = 0) : ChatFileBlock
     data class Queued(val entryId: String, val name: String) : ChatFileBlock
     /** 重點；[canSave]＝下面那顆「記成公司資料」還能按。 */
-    data class Points(val entryId: String, val points: List<String>, val canSave: Boolean) : ChatFileBlock
+    data class Points(val entryId: String, val points: List<String>, val canSave: Boolean, val pages: List<Int> = emptyList()) : ChatFileBlock
+    /** PDF 還有沒讀到的頁。 */
+    data class Partial(
+        val entryId: String,
+        val name: String,
+        val title: String,
+        val fraction: Float,
+        val points: List<String>,
+        val pages: List<Int>,
+        val canStop: Boolean,
+    ) : ChatFileBlock
     data class Unclear(val entryId: String, val name: String, val rows: List<ChatUnclearValue>) : ChatFileBlock
     data class Ask(val entryId: String) : ChatFileBlock
     /** 這一份還沒讀成；[again]＝重來那顆鈕的字。 */
@@ -44,6 +59,12 @@ interface ChatFileActions {
     fun closePicker() = Unit
     fun takePhoto() = Unit
     fun pickPhoto() = Unit
+    fun pickDocument() = Unit
+    /** PDF「繼續讀剩下的」「先不讀了」。 */
+    fun resumeReading(recordId: String) = Unit
+    fun stopReading(recordId: String) = Unit
+    fun openPage(recordId: String, page: Int) = Unit
+    fun closePage() = Unit
     /** 拿掉輸入列上那一份。 */
     fun removeAttached() = Unit
     /** 快捷句「整理重點」「記成公司資料」。 */
