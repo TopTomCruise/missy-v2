@@ -55,6 +55,8 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
         rememberedTerms: List<String>,
         revokePrivateDeletionId: String,
         dealId: String,
+        source: String,
+        counterpartLineName: String,
     ): Draft {
         if (base.base.draft == null) {
             base.base.draft = Draft.newBuilder()
@@ -68,6 +70,7 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
         val draft = base.createDraft(
             recordingId, brandId, transcript, startedAtMs, timezone, durationMs,
             segmentCount, missingRanges, rememberedTerms, revokePrivateDeletionId, dealId,
+            source, counterpartLineName,
         )
         base.base.draft = null
         if (autoTriggerEnabled && dealId.isNotBlank()) {
