@@ -40,6 +40,7 @@ internal class ChatController(
     private val watches: WatchController,
     private val profile: ChatProfile,
     private val companyInfo: ChatCompanyInfo,
+    moveDraftBrand: DraftBrandMove,
     /** 打開對話時所在的品牌；不在品牌或商機頁就是 null。 */
     private val currentBrandId: () -> String?,
     /** 回 false＝權限或空間不足，這次沒有開始。 */
@@ -58,7 +59,7 @@ internal class ChatController(
     private var notice: String? = null
     /** 正在送或正在做的那一則；同時只做一件。 */
     private val working = mutableSetOf<String>()
-    private val draftBrand = ChatDraftBrand(repository, clock)
+    private val draftBrand = ChatDraftBrand(repository, moveDraftBrand, clock)
     private val lines = ChatLines(brandNames, contacts, deals, todos, found, sources, watches, profile, companyInfo, draftBrand, working)
     /** 雲端正在查什麼；[asking] 是在等回覆的那一則。 */
     private var progress: String? = null

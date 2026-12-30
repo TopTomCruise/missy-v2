@@ -8,7 +8,6 @@ import com.toptomcruise.missy.v2.data.chat.ChatEntry
 import com.toptomcruise.missy.v2.data.chat.ChatKind
 import com.toptomcruise.missy.v2.data.chat.ChatState
 import com.toptomcruise.missy.v2.data.deal.ChatBrandMove
-import com.toptomcruise.missy.v2.data.deal.moveDraftBrand
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import java.util.UUID
@@ -39,11 +38,24 @@ private data class DraftMoveRecord(
     }
 }
 
+/** 歸品牌的寫入動作，由 [T1Presenter] 交進來；對話這邊只看結果。 */
+internal typealias DraftBrandMove = suspend MissyRepository.(
+    draftId: String,
+    brandId: String,
+    baseRevision: Long,
+    mutationId: String,
+    unassigned: Boolean,
+) -> ChatBrandMove
+
 /**
  * 票 #577 第 4 點：還沒歸品牌的那一場，雲端問一句、他答了就歸好。歸好了才顯示那份答案；
  * 復原＝歸回原本的備用品牌，那一場回到未歸。問過哪一場只記在這支手機的對話紀錄裡，下一句送回雲端。
  */
-internal class ChatDraftBrand(private val repository: () -> MissyRepository?, private val clock: () -> Long) {
+internal class ChatDraftBrand(
+    private val repository: () -> MissyRepository?,
+    private val move: DraftBrandMove,
+    private val clock: () -> Long,
+) {
     /** 問過、拒絕過的那幾場；只有上一句剛問的那一題算「在等回答」。 */
     fun asks(data: MissyRepository, before: List<ChatEntry>): List<ChatDraftAsk> {
         val last = before.lastOrNull { it.kind == ChatKind.USER && it.state == ChatState.DONE }?.id
@@ -105,9 +117,9 @@ internal class ChatDraftBrand(private val repository: () -> MissyRepository?, pr
     suspend fun undo(data: MissyRepository, entry: ChatEntry): String? {
         val record = DraftMoveRecord.parse(entry.actions) ?: return null
         if (entry.state != ChatState.DRAFT_ASSIGNED) return null
-        val move = data.moveDraftBrand(record.draftId, record.previousBrandId, record.revision, mutationId(entry.id) + "_undo", unassigned = true)
+        val result = data.move(record.draftId, record.previousBrandId, record.revision, mutationId(entry.id) + "_undo", true)
         if (repository() !== data) return null
-        return when (move) {
+        return when (result) {
             is ChatBrandMove.Moved -> {
                 put(data, entry.id, ChatState.DRAFT_UNDONE, UNDONE_TEXT, record)
                 // 那份答案是照「歸到這一家」講的，一起收掉。
@@ -118,7 +130,7 @@ internal class ChatDraftBrand(private val repository: () -> MissyRepository?, pr
                 data.chat.log.update(entry.copy(state = ChatState.DRAFT_KEPT, text = "沒有復原：那一場後面又改過。"))
                 null
             }
-            is ChatBrandMove.Failed -> if (move.offline) "沒有復原，請連上網路後再按一次。" else "沒有復原：${move.message}"
+            is ChatBrandMove.Failed -> if (result.offline) "沒有復原，請連上網路後再按一次。" else "沒有復原：${result.message}"
         }
     }
 
@@ -128,11 +140,11 @@ internal class ChatDraftBrand(private val repository: () -> MissyRepository?, pr
             put(data, slot, ChatState.DRAFT_FAILED, "那一場還沒歸好：品牌還沒建好。", record)
             return
         }
-        val move = data.moveDraftBrand(record.draftId, brandId, record.base, mutationId(slot), unassigned = false)
+        val result = data.move(record.draftId, brandId, record.base, mutationId(slot), false)
         if (repository() !== data) return
-        when (move) {
+        when (result) {
             is ChatBrandMove.Moved -> {
-                val done = record.copy(brandId = brandId, previousBrandId = move.previousBrandId, revision = move.revision)
+                val done = record.copy(brandId = brandId, previousBrandId = result.previousBrandId, revision = result.revision)
                 put(data, slot, ChatState.DRAFT_ASSIGNED, ASSIGNED_TEXT, done, ChatCard(ChatCard.BRAND, brandId))
                 val answer = parse(record.answer) ?: return
                 val meta = ChatTurnResponse.newBuilder().addAllPoints(answer.pointsList).addAllCompanyCitations(answer.companyCitationsList)
@@ -141,7 +153,7 @@ internal class ChatDraftBrand(private val repository: () -> MissyRepository?, pr
                 }
             }
             ChatBrandMove.Conflict -> put(data, slot, ChatState.DRAFT_CONFLICT, "那一場剛在別處改過，這次沒有歸。", record)
-            is ChatBrandMove.Failed -> put(data, slot, ChatState.DRAFT_FAILED, "那一場還沒歸好：${move.message}", record)
+            is ChatBrandMove.Failed -> put(data, slot, ChatState.DRAFT_FAILED, "那一場還沒歸好：${result.message}", record)
         }
     }
 
