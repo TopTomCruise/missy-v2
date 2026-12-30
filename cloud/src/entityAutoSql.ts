@@ -3,7 +3,7 @@
  * 所有決策都交給 `entityAutoFacts.ts` 的純函式；這裡只負責在單一交易內查事實與落帳。
  */
 import { create } from "@bufbuild/protobuf";
-import { retireDraftProgressAsksForMove } from "./progressAsk";
+import { ProgressAskStatus } from "../../contract/gen/ts/missy/v2/progress_ask_pb.js";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 
 import {
@@ -527,7 +527,7 @@ export function applyEntityAutoUndo(sql: SqlExecutor, draftId: string, nowIso = 
       deal.dealId,
     );
     sql.exec("UPDATE todo SET deal_id = NULL WHERE draft_id = ? AND deal_id = ?", draftId, deal.dealId);
-    retireDraftProgressAsksForMove(sql, draftId, "");
+    sql.exec("DELETE FROM progress_ask WHERE draft_id = ? AND status = ?", draftId, ProgressAskStatus.ASKED);
     sql.exec("UPDATE brand_fact SET deal_id = NULL WHERE draft_id = ? AND deal_id = ?", draftId, deal.dealId);
     sql.exec("DELETE FROM deal_stage_base WHERE deal_id = ?", deal.dealId);
     sql.exec("DELETE FROM deal_stage_change WHERE deal_id = ? AND actor <> 1", deal.dealId);
