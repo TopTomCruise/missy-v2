@@ -234,7 +234,8 @@ export type ModelCallPurpose =
   | "mail_follow_up"
   | "profile_audio"
   | "call_judgement"
-  | "event_judgement";
+  | "event_judgement"
+  | "web_read";
 
 /** 一次嘗試的結束原因；供應商沒回報的結束原因（finishReason）另外是 null。 */
 export type ModelCallEndReason =

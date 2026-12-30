@@ -1,0 +1,257 @@
+/**
+ * 票 #530：對話裡的網址。
+ * 決定「讀哪個網址、記還是只回答」的是對話模型，它只看得到使用者打的話；
+ * 網頁由程式抓、交給讀網頁模型，回來的只有回答的字或公司資料條目。
+ */
+import { CompanyInfoSourceKind } from "../../contract/gen/ts/missy/v2/company_info_pb.js";
+import { bestExcerptTurn, COMPANY_INFO_OLD_APP_REPLY, groundedIn, tokensGrounded, type CompanyInfoPlanned } from "./chatCompanyInfo";
+import { taipeiDay } from "./chatLookups";
+import type { ChatContext } from "./chatProtocol";
+import {
+  COMPANY_INFO_DEFAULT_CATEGORY,
+  MAX_COMPANY_INFO_CATEGORY_CHARS,
+  MAX_COMPANY_INFO_CONTENT_CHARS,
+  MAX_COMPANY_INFO_EXCERPT_CHARS,
+  MAX_COMPANY_INFO_ITEMS_PER_BATCH,
+  MAX_COMPANY_INFO_SOURCE_LABEL_CHARS,
+  MAX_COMPANY_INFO_SOURCE_REF_CHARS,
+  extractSearchTerms,
+  type CompanyInfoDraftInput,
+} from "./companyInfo";
+import type { TokenUsage } from "./draftProtocol";
+import type { TraceId, WorkspaceId } from "./ids";
+import { maskPhones } from "./phoneMask";
+import type { WebReaderClient } from "./providers/llm";
+import { toTaiwanTraditional } from "./providers/opencc";
+import { parseWebUrl, type WebPage, type WebPageProblem, type WebPageReader } from "./providers/webPage";
+import { MAX_WEB_REPLY_CHARS, type WebReading } from "./webReading";
+
+/** 一句話裡抓網頁（含相關頁）最多花多久。 */
+export const WEB_FETCH_BUDGET_MS = 25_000;
+export const MAX_RELATED_PAGES = 3;
+
+export const WEB_WHICH_URL_REPLY = "要讀哪個網址？把網址貼給我。";
+export const WEB_PHONE_IN_URL_REPLY = "這個網址裡有一串像電話的數字，我沒有送出去，所以讀不了。可以把內容直接貼給我。";
+export const WEB_UNAVAILABLE_REPLY = "我現在還讀不了網頁。可以把內容直接貼給我。";
+export const WEB_NOT_READ_REPLY = "網頁讀到了，但我現在整理不出來。稍後再貼一次。";
+export const WEB_NOTHING_TO_SAVE_REPLY = "網頁上沒有看到可以記的公司或產品資料。";
+
+export const WEB_PROBLEM_REPLIES: Readonly<Record<WebPageProblem, string>> = {
+  blocked: "這個網址我不能讀。請貼公開網站的網址。",
+  unreachable: "這個網頁抓不到。請確認網址，或稍後再貼一次。",
+  slow: "這個網頁回應太慢，我沒讀完。稍後再貼一次。",
+  too_large: "這個網頁太大，我讀不了。可以改貼單一產品頁，或直接貼文字。",
+  login: "這個網頁要登入才看得到，我讀不到。可以把內容直接貼給我。",
+  empty: "這個網頁讀不到文字。可以把內容直接貼給我。",
+  not_page: "這個網址不是一般網頁，我讀不了。可以把內容直接貼給我。",
+};
+
+export interface ChatWeb {
+  readonly pages: WebPageReader;
+  readonly reader: WebReaderClient;
+}
+
+export interface ChatWebAsk {
+  readonly url: string;
+  readonly use: "save" | "answer";
+}
+
+/** 收尾工具的 `web`；缺欄位或看不懂就當沒要讀。 */
+export function webAskOf(final: Record<string, unknown>): ChatWebAsk | null {
+  const web = final["web"];
+  if (typeof web !== "object" || web === null) return null;
+  const { url, use } = web as Record<string, unknown>;
+  return typeof url === "string" && url.trim() !== "" && (use === "save" || use === "answer") ? { url, use } : null;
+}
+
+const TYPED_URL = /(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#][^\s<>"'，。！？、；：「」『』（）《》【】]*)?/gi;
+const TRAILING = /[.,;:!?)\]}]+$/;
+
+const sameTarget = (url: URL): string => `${url.host}${url.pathname.replace(/\/+$/, "")}${url.search}`;
+
+/**
+ * 模型給的網址只用來找他打的是哪一個：回傳的是他打的那一個，沒打過就是 null。
+ * 網址後面常直接接中文或句點，切掉再比一次。
+ */
+export function typedUrl(wanted: string, turns: ChatContext["turns"]): string | null {
+  const target = parseWebUrl(wanted);
+  if (target === null) return null;
+  for (let index = turns.length - 1; index >= 0; index -= 1) {
+    const turn = turns[index]!;
+    if (turn.role !== "user") continue;
+    for (const [found] of turn.text.matchAll(TYPED_URL)) {
+      for (const candidate of [found, found.replace(TRAILING, ""), found.replace(/[^\x21-\x7e].*$/u, "").replace(TRAILING, "")]) {
+        const url = parseWebUrl(candidate);
+        if (url !== null && sameTarget(url) === sameTarget(target)) return candidate;
+      }
+    }
+  }
+  return null;
+}
+
+const clip = (value: string, max: number): string => [...value.trim()].slice(0, max).join("");
+
+/** 出處顯示的網址：拿掉協定，中文路徑照原字。 */
+export function shownUrl(raw: string): string {
+  const url = new URL(raw);
+  const whole = `${url.host}${url.pathname === "/" ? "" : url.pathname}${url.search}`;
+  let readable = whole;
+  try {
+    // 解出空白或控制字元（例如換行）就不解，出處維持一行。
+    const decoded = decodeURI(whole);
+    if (!/[\s\p{C}]/u.test(decoded)) readable = decoded;
+  } catch {
+    // 不是合法的百分比編碼就照原樣。
+  }
+  return [...readable].length <= MAX_COMPANY_INFO_SOURCE_LABEL_CHARS ? readable : `${clip(readable, MAX_COMPANY_INFO_SOURCE_LABEL_CHARS - 1)}…`;
+}
+
+const pageWords = (page: WebPage): string => `${page.title}\n${page.text}`;
+
+/** 這一則出自哪一頁：數字、型號和大部分的字都要在同一頁上；符合的裡面挑字最接近的。 */
+function pageOf(content: string, pages: readonly WebPage[]): WebPage | null {
+  const wanted = extractSearchTerms(content);
+  let best: WebPage | null = null;
+  let bestScore = -1;
+  for (const page of pages) {
+    if (!groundedIn(content, pageWords(page))) continue;
+    const terms = new Set(extractSearchTerms(pageWords(page)));
+    const score = wanted.filter((term) => terms.has(term)).length;
+    if (score > bestScore) {
+      best = page;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+type ReadItems = Extract<WebReading, { kind: "read" }>["items"];
+
+function companyInfoFrom(items: ReadItems, pages: readonly WebPage[], now: Date): { readonly drafts: readonly CompanyInfoDraftInput[]; readonly note: string } {
+  const drafts: CompanyInfoDraftInput[] = [];
+  let unmatched = 0;
+  let long = 0;
+  for (const item of items.slice(0, MAX_COMPANY_INFO_ITEMS_PER_BATCH)) {
+    const content = toTaiwanTraditional(item.content).trim();
+    if ([...content].length > MAX_COMPANY_INFO_CONTENT_CHARS) {
+      long += 1;
+      continue;
+    }
+    const page = pageOf(content, pages);
+    if (page === null) {
+      unmatched += 1;
+      continue;
+    }
+    const category = clip(toTaiwanTraditional(item.category), MAX_COMPANY_INFO_CATEGORY_CHARS);
+    const lines = page.text.split("\n").map((text) => ({ role: "user" as const, text }));
+    drafts.push({
+      category: category !== "" && tokensGrounded(category, pageWords(page)) ? category : COMPANY_INFO_DEFAULT_CATEGORY,
+      content,
+      source: {
+        kind: CompanyInfoSourceKind.URL,
+        label: shownUrl(page.url),
+        ref: clip(page.url, MAX_COMPANY_INFO_SOURCE_REF_CHARS),
+        date: taipeiDay.format(now),
+        excerpt: clip(bestExcerptTurn(content, lines), MAX_COMPANY_INFO_EXCERPT_CHARS),
+      },
+    });
+  }
+  const over = Math.max(0, items.length - MAX_COMPANY_INFO_ITEMS_PER_BATCH);
+  const note = [
+    unmatched > 0 ? `有 ${unmatched} 則跟網頁對不上，沒有記。` : "",
+    long > 0 ? `有 ${long} 則超過 ${MAX_COMPANY_INFO_CONTENT_CHARS} 字，沒有記。` : "",
+    over > 0 ? `一次最多記 ${MAX_COMPANY_INFO_ITEMS_PER_BATCH} 則，還有 ${over} 則沒記。` : "",
+  ].join("");
+  return { drafts, note };
+}
+
+export interface ChatWebRequest {
+  readonly ask: ChatWebAsk;
+  readonly context: ChatContext;
+  /** 沒有就是這台伺服器沒設定讀網頁。 */
+  readonly web: ChatWeb | undefined;
+  readonly workspaceId: WorkspaceId;
+  readonly traceId: TraceId;
+  readonly deadlineAt: number;
+  readonly onProgress?: ((label: string) => void) | undefined;
+}
+
+export interface ChatWebAnswer {
+  /** 要跟他說的話；記成功、沒有要補充的就是空字串。 */
+  readonly said: string;
+  readonly action?: CompanyInfoPlanned;
+  readonly usage?: TokenUsage;
+}
+
+export async function answerFromWeb(request: ChatWebRequest): Promise<ChatWebAnswer> {
+  const { ask, context, web } = request;
+  // 手機送出前把像電話的數字換成代號（票 #374）：網址裡有代號就不是他打的那個網址了。
+  if (ask.url.includes("〔電話")) return { said: WEB_PHONE_IN_URL_REPLY };
+  const url = typedUrl(ask.url, context.turns);
+  if (url === null) return { said: WEB_WHICH_URL_REPLY };
+  if (ask.use === "save" && context.acceptsCompanyInfo !== true) return { said: COMPANY_INFO_OLD_APP_REPLY };
+  if (web === undefined) return { said: WEB_UNAVAILABLE_REPLY };
+
+  request.onProgress?.("正在讀網頁");
+  const fetchBy = Math.min(request.deadlineAt, Date.now() + WEB_FETCH_BUDGET_MS);
+  const first = await web.pages.read(url, { deadlineAt: fetchBy });
+  if (!first.ok) return { said: WEB_PROBLEM_REPLIES[first.problem] };
+
+  // 「電話不送給模型」（票 #419）：換成代號，回來再換回原號碼。
+  const numbers: string[] = [];
+  const masked = (words: string): string => maskPhones(words, (number) => `〔電話${numbers.push(number)}〕`);
+  const restored = (words: string): string => words.replace(/〔電話(\d+)〕/g, (whole, at: string) => numbers[Number(at) - 1] ?? whole);
+
+  const pages: WebPage[] = [first.page];
+  const links = first.page.links.map((link, index) => ({ code: `l${index + 1}`, url: link.url, label: link.label }));
+  let usage: TokenUsage | undefined;
+  const read = async (offered: typeof links): Promise<WebReading | null> => {
+    const answer = await web.reader.readWeb({
+      workspaceId: request.workspaceId,
+      traceId: request.traceId,
+      question: masked(context.turns.at(-1)?.text ?? ""),
+      use: ask.use,
+      pages: pages.map((page, index) => ({ code: `p${index + 1}`, title: masked(page.title), text: masked(page.text) })),
+      links: offered.map((link) => {
+        const at = new URL(link.url);
+        return { code: link.code, label: masked(link.label), path: `${at.pathname}${at.search}` };
+      }),
+      deadlineAt: request.deadlineAt,
+    });
+    if (answer.usage !== undefined) {
+      usage = {
+        promptTokens: (usage?.promptTokens ?? 0) + answer.usage.promptTokens,
+        completionTokens: (usage?.completionTokens ?? 0) + answer.usage.completionTokens,
+        totalTokens: (usage?.totalTokens ?? 0) + answer.usage.totalTokens,
+      };
+    }
+    return answer.ok ? answer.value : null;
+  };
+  const answer = (said: string, action?: CompanyInfoPlanned): ChatWebAnswer => ({
+    said,
+    ...(action === undefined ? {} : { action }),
+    ...(usage === undefined ? {} : { usage }),
+  });
+
+  let reading = await read(links);
+  if (reading?.kind === "more") {
+    const chosen = [...new Set(reading.codes)].flatMap((code) => links.filter((link) => link.code === code)).slice(0, MAX_RELATED_PAGES);
+    const within = new URL(first.page.url).hostname;
+    const more = await Promise.all(chosen.map((link) => web.pages.read(link.url, { deadlineAt: fetchBy, within })));
+    // 相關頁讀不到就跳過：已經讀到的照樣整理。
+    for (const result of more) if (result.ok && pages.every((page) => page.url !== result.page.url)) pages.push(result.page);
+    reading = await read([]);
+  }
+  if (reading === null || reading.kind === "more") return answer(WEB_NOT_READ_REPLY);
+  if (reading.status !== "ok") return answer(WEB_PROBLEM_REPLIES[reading.status]);
+
+  if (ask.use === "answer") {
+    const reply = toTaiwanTraditional(restored(reading.reply)).trim();
+    const short = [...reply].length <= MAX_WEB_REPLY_CHARS ? reply : `${clip(reply, MAX_WEB_REPLY_CHARS)}…`;
+    return answer(short === "" ? WEB_NOT_READ_REPLY : `${short}\n出處：${pages.map((page) => shownUrl(page.url)).join("、")}`);
+  }
+  const items = reading.items.map((item) => ({ category: restored(item.category), content: restored(item.content) }));
+  const { drafts, note } = companyInfoFrom(items, pages, context.now ?? new Date());
+  if (drafts.length === 0) return answer(note === "" ? WEB_NOTHING_TO_SAVE_REPLY : note);
+  return answer(note, { action: "companyInfo.save", items: drafts });
+}

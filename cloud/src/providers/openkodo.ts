@@ -1,3 +1,4 @@
+import { readingOf, WEB_READ_SYSTEM } from "../webReading";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { buildDealUpdateUserMessage, dealUpdateSystemPrompt, materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import { BRIEF_SYSTEM, buildBriefUserMessage, readBriefPicks } from "../briefPlan";
@@ -19,7 +20,7 @@ import { mintTraceId, type TraceId, type WorkspaceId } from "../ids";
 import { logModelCall, type ModelCallEndReason, type ModelCallFinishReason, type ModelCallPurpose } from "../log";
 import { finishReasonOf, usageDetailsOf } from "../providerUsage";
 import { extractWrappedJsonObject } from "./jsonExtract";
-import type { ChatStep, ChatStepMessage, ChatToolCall, DraftCallFailure, DraftRun, BriefClient,
+import type { ChatStep, ChatStepMessage, ChatToolCall, DraftCallFailure, DraftRun, BriefClient, WebReaderClient,
   MailJudgeClient, MeetingPrepClient, LlmClient, LlmFailure, LlmResult } from "./llm";
 import { llmApiKeyName, llmProviderOf, type ZdrEndpoint } from "./zdr";
 
@@ -240,8 +241,8 @@ async function commandCodeSessionId(workspaceId: WorkspaceId | null, traceId: Tr
   return `missy-${hex}`;
 }
 
-export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: OpenkodoOptions): LlmClient & BriefClient & MailJudgeClient {
-  if (endpoint.kind !== "llm") throw new Error("LLM client 只能用 kind=llm 的 ZDR endpoint 建構");
+export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: OpenkodoOptions): LlmClient & BriefClient & MailJudgeClient & WebReaderClient {
+  if (endpoint.kind !== "llm" && endpoint.kind !== "web_reader") throw new Error("LLM client 只能用 kind=llm 或 web_reader 的 ZDR endpoint 建構");
   const provider = llmProviderOf(endpoint);
   const keyName = llmApiKeyName(provider);
   if (options.apiKey.length === 0) throw new Error(`${provider} client 缺少 ${keyName}`);
@@ -637,6 +638,16 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
   ): Promise<LlmResult<T>> => (await complete(jsonCall(system, user, accept), meta)).result;
 
   return {
+    async readWeb(request) {
+      const user = JSON.stringify({
+        question: request.question,
+        use: request.use,
+        pages: request.pages,
+        ...(request.links.length === 0 ? {} : { links: request.links }),
+      });
+      const meta = { purpose: "web_read" as const, workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() };
+      return (await complete(jsonCall(WEB_READ_SYSTEM, user, readingOf), meta, 1, Math.min(request.deadlineAt, Date.now() + totalTimeoutMs))).result;
+    },
     async chat(request) {
       const tools = request.tools.map((tool) => ({
         type: "function",

@@ -21,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.ChatAction
 import com.toptomcruise.missy.v2.ChatCompanyInfoSave
+import com.toptomcruise.missy.v2.ChatOption
 import com.toptomcruise.missy.v2.ChatTurnRequest
 import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.CompanyInfoCitation
@@ -204,6 +205,84 @@ class ChatCompanyInfoJourneyTest {
         settle { exists("company-citation-content") }
         assertTrue(count("SL-240 崁燈單價 1,450 元，附電源驅動器。") > 0)
         assertTrue(count("來源：貼上的文字 2026年12月29日") > 0)
+    }
+
+    @Test
+    fun 貼網址按選項記成公司資料_之後問產品問題出處是那個網址() {
+        val url = "https://www.qinghe.example/products"
+        val source = CompanyInfoSource.newBuilder()
+            .setKind(CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_URL)
+            .setLabel("www.qinghe.example/products")
+            .setRef(url)
+            .setDate("2026-12-30")
+            .setExcerpt("SL-240 禮盒單價 480 元")
+            .build()
+        val asked = mutableListOf<List<String>>()
+        api.base.base.chatModel = { req ->
+            asked += req.messagesList.map { it.text }
+            when (req.messagesList.last().text) {
+                url -> ChatTurnResponse.newBuilder()
+                    .setReply("這個網址要怎麼用？")
+                    .addOptions(ChatOption.newBuilder().setLabel("整理重點"))
+                    .addOptions(ChatOption.newBuilder().setLabel("記成公司資料"))
+                    .build()
+                "記成公司資料" -> ChatTurnResponse.newBuilder()
+                    .addActions(
+                        ChatAction.newBuilder().setAction("companyInfo.save").setCompanyInfoSave(
+                            ChatCompanyInfoSave.newBuilder().addItems(
+                                CompanyInfoDraft.newBuilder().setCategory("價格").setContent("SL-240 禮盒單價 480 元").setSource(source),
+                            ),
+                        ),
+                    )
+                    .build()
+                else -> ChatTurnResponse.newBuilder()
+                    .setReply("SL-240 禮盒單價 480 元。")
+                    .addCompanyCitations(
+                        CompanyInfoCitation.newBuilder().setInfoId("cinfo_1").setCategory("價格")
+                            .setContent("SL-240 禮盒單價 480 元").setSource(source),
+                    )
+                    .build()
+            }
+        }
+        show()
+        openChat()
+
+        say(url)
+        settle { count("記成公司資料") > 0 && compose.onAllNodes(hasTag("chat-retry:")).fetchSemanticsNodes().size == 2 }
+        compose.onAllNodes(hasTag("chat-retry:"))[1].performScrollTo().performClick()
+        settle { count("已記成公司資料") > 0 }
+
+        // 雲端要讀哪個網址，靠的是前面那一則還帶得到。
+        assertTrue(asked.last().contains(url))
+        assertEquals(CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_URL, api.store.single().item.source.kind)
+        assertEquals(url, api.store.single().item.source.ref)
+        assertTrue(count("www.qinghe.example/products") > 0)
+
+        say("SL-240 單價多少？")
+        settle { exists("chat-company-citation:cinfo_1") }
+        compose.onNodeWithTag("chat-company-citation:cinfo_1").performScrollTo().performClick()
+        settle { exists("company-citation-content") }
+        assertTrue(count("來源：www.qinghe.example/products 2026年12月30日") > 0)
+    }
+
+    @Test
+    fun 網頁讀不到時照雲端的說法顯示_對話繼續能用() {
+        api.base.base.chatModel = { req ->
+            ChatTurnResponse.newBuilder()
+                .setReply(
+                    if ("member" in req.messagesList.last().text) "這個網頁要登入才看得到，我讀不到。可以把內容直接貼給我。"
+                    else "好。",
+                )
+                .build()
+        }
+        show()
+        openChat()
+
+        say("www.qinghe.example/member 記成公司資料")
+        settle { count("這個網頁要登入才看得到，我讀不到。可以把內容直接貼給我。") > 0 }
+        say("知道了")
+        settle { count("好。") > 0 }
+        assertEquals(0, activeCount())
     }
 
     private fun draft(category: String, content: String): CompanyInfoDraft =
