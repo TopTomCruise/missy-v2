@@ -19,6 +19,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.ChatAction
+import com.toptomcruise.missy.v2.ChatCardRef
+import com.toptomcruise.missy.v2.ChatCardKind
 import com.toptomcruise.missy.v2.ChatTodoAskAnswer
 import com.toptomcruise.missy.v2.ChatTodoAskAnswerKind
 import com.toptomcruise.missy.v2.ChatTurnResponse
@@ -311,7 +313,7 @@ class TodoAskJourneyTest {
     }
 
     @Test
-    fun 打字說寄出去了_跟按鈕同一個結果_不重複他的話_只有一顆復原() {
+    fun 打字說寄出去了_卡片留在原位_他那句就是回答_下面接結果卡_重開也一樣() {
         arrive(todo())
         show()
         openChat()
@@ -319,21 +321,78 @@ class TodoAskJourneyTest {
         api.base.base.chatModel = { answer(ChatTodoAskAnswerKind.CHAT_TODO_ASK_ANSWER_KIND_DONE, "好，記下了。") }
 
         type("寄出去了")
-        settle { exists("todo-ask-undo:$TODO") && count("好，記下了。") > 0 }
+        settle { exists("todo-ask-undo:$TODO") }
         assertTrue("手機要告訴雲端自己能照打字回答", api.base.base.chatCalls.last().acceptsTodoAnswers)
-        assertEquals("他打的話只出現一次", 1, count("寄出去了"))
-        assertEquals("不替他再補一顆按鈕的字", 0, count("送了"))
-        assertEquals(1, count("復原"))
-        assertTrue("卡片要排在他那句話下面", top("todo-ask:$TODO") > textTop("寄出去了"))
+        assertTypedAnswer("寄出去了")
         flush()
         assertEquals(TodoState.TODO_STATE_DONE, api.todo(TODO).state)
         settle { count("階段從「提案／報價」改為「議價」") > 0 }
         assertTrue(homeDue().isEmpty())
 
+        restart()
+        settle { exists("todo-ask-undo:$TODO") && count("階段從「提案／報價」改為「議價」") > 0 }
+        assertTypedAnswer("寄出去了")
+
         click("todo-ask-undo:$TODO")
         flush()
         settle { exists("todo-ask-done:$TODO") }
         assertEquals(TodoState.TODO_STATE_ADDED, api.todo(TODO).state)
+    }
+
+    /** 卡片在上、他的話在中、結果卡在下；沒有替他補的泡泡，也沒有 Missy 另外回一句。 */
+    private fun assertTypedAnswer(said: String) {
+        assertEquals("他打的話只出現一次", 1, count(said))
+        assertEquals("他沒按按鈕，不能出現按鈕的字", 0, count("送了"))
+        assertEquals("結果卡就是回應，不另外回一句", 0, count("好，記下了。"))
+        assertEquals(1, count("復原"))
+        assertTrue("提問卡要留在原本的位置", top("todo-ask:$TODO") < textTop(said))
+        assertTrue("結果卡接在他那句話下面", textTop(said) < top("todo-ask-result:$TODO"))
+    }
+
+    @Test
+    fun 按鈕回答過_之後聊了別的_重開後順序和內容不變() {
+        arrive(todo())
+        show()
+        openChat()
+        click("todo-ask-skip:$TODO")
+        flush()
+        settle { count("以後不再拿出這件事") > 0 }
+        api.base.base.chatModel = { ChatTurnResponse.newBuilder().setReply("今天沒有下雨。").build() }
+        type("今天天氣好嗎")
+        settle { count("今天沒有下雨。") > 0 }
+
+        restart()
+        settle { exists("todo-ask:$TODO") && count("今天沒有下雨。") > 0 }
+        assertEquals("他按過「不用送」，泡泡照舊只有一顆", 1, count("不用送"))
+        assertTrue(top("todo-ask:$TODO") < textTop("不用送"))
+        assertTrue(textTop("不用送") < textTop("今天天氣好嗎"))
+        assertEquals(1, count("復原"))
+    }
+
+    @Test
+    fun 沒有網路時重開_提問卡和打字回答的結果照舊在原位() {
+        arrive(todo())
+        show()
+        openChat()
+        settle { exists("todo-ask-done:$TODO") }
+        api.base.base.chatModel = { answer(ChatTodoAskAnswerKind.CHAT_TODO_ASK_ANSWER_KIND_DONE, "好，記下了。") }
+        type("寄出去了")
+        flush()
+        settle { count("階段從「提案／報價」改為「議價」") > 0 }
+
+        compose.runOnUiThread { network.flow.value = false }
+        restart()
+        settle { exists("todo-ask:$TODO") && exists("todo-ask-result:$TODO") }
+        assertTypedAnswer("寄出去了")
+        settle { count("原話") > 0 }
+    }
+
+    private fun restart() {
+        compose.runOnUiThread { presenter.value.closeMissy() }
+        repository = buildRepository()
+        compose.runOnUiThread { presenter.value = newPresenter() }
+        compose.waitForIdle()
+        openChat()
     }
 
     @Test
@@ -381,6 +440,31 @@ class TodoAskJourneyTest {
         settle { count("今天沒有下雨。") > 0 }
         assertTrue("新的話要接在提問卡下面", textTop("今天天氣好嗎") > top("todo-ask:$TODO"))
         assertTrue(textTop("今天沒有下雨。") > textTop("今天天氣好嗎"))
+
+        restart()
+        settle { exists("todo-ask-done:$TODO") && count("今天沒有下雨。") > 0 }
+        assertTrue("還沒回答的卡重開後不能搬到最下面", textTop("今天天氣好嗎") > top("todo-ask:$TODO"))
+    }
+
+    @Test
+    fun 提問卡只是位置紀錄_不佔剛剛拿出的卡片() {
+        show()
+        openChat()
+        api.base.base.chatModel = {
+            ChatTurnResponse.newBuilder().setReply("在這裡。")
+                .addCards(ChatCardRef.newBuilder().setKind(ChatCardKind.CHAT_CARD_KIND_BRAND).setId(BRAND)).setTotal(1).build()
+        }
+        type("晴禾那家")
+        settle { count("在這裡。") > 0 }
+        compose.runOnUiThread { presenter.value.closeMissy() }
+        arrive(todo())
+        openChat()
+        settle { exists("todo-ask-done:$TODO") }
+        api.base.base.chatModel = { ChatTurnResponse.newBuilder().setReply("好。").build() }
+
+        type("剛剛那家")
+        settle { count("好。") > 0 }
+        assertEquals(listOf(BRAND to 1), api.base.base.chatCalls.last().recentCardsList.map { it.id to it.turnsAgo })
     }
 
     private fun answer(kind: ChatTodoAskAnswerKind, done: String, dueDate: String = "", todoId: String = TODO): ChatTurnResponse =
@@ -427,10 +511,6 @@ class TodoAskJourneyTest {
         flush()
         settle { count("階段從「提案／報價」改為「議價」") > 0 }
         capture("chat-done")
-        api.base.base.chatModel = { answer(ChatTodoAskAnswerKind.CHAT_TODO_ASK_ANSWER_KIND_DONE, "好，記下了。", todoId = "todo_plan") }
-        type("導入時程也給他了")
-        settle { exists("todo-ask-undo:todo_plan") && count("好，記下了。") > 0 }
-        capture("chat-typed")
         compose.runOnUiThread { presenter.value.closeMissy() }
         compose.runOnUiThread { presenter.value.openBrand(BRAND) }
         settle { presenter.value.ui.value.brandPage?.brandId == BRAND }
@@ -438,6 +518,24 @@ class TodoAskJourneyTest {
         settle { exists("todo-reopen:todo_old") }
         compose.onNodeWithTag("todo-reopen:todo_old").performScrollTo()
         capture("deal")
+    }
+
+    /** 打字回答前後與重開後（給協調者看）。 */
+    @Test
+    fun 打字回答截圖() {
+        arrive(todo())
+        show()
+        openChat()
+        settle { exists("todo-ask:$TODO") && label(TODO).endsWith("原話") }
+        api.base.base.chatModel = { answer(ChatTodoAskAnswerKind.CHAT_TODO_ASK_ANSWER_KIND_DONE, "好，記下了。") }
+        type("寄出去了")
+        settle { exists("todo-ask-undo:$TODO") }
+        flush()
+        settle { count("階段從「提案／報價」改為「議價」") > 0 }
+        capture("typed")
+        restart()
+        settle { exists("todo-ask-undo:$TODO") && label(TODO).endsWith("原話") }
+        capture("typed-restart")
     }
 
     private fun capture(name: String) {
@@ -578,7 +676,7 @@ class TodoAskJourneyTest {
     }
 
     private class FakeOnlineNetwork : NetworkMonitor {
-        private val flow = MutableStateFlow(true)
+        val flow = MutableStateFlow(true)
         override val online: Flow<Boolean> = flow
         override fun isOnlineNow(): Boolean = flow.value
     }

@@ -42,7 +42,8 @@ enum class ChatState {
     DEAL_SENDING, DEAL_UNCONFIRMED, DEAL_RENAMED_UNNAMED, DEAL_RENAME_UNDONE,
     TODO_CREATED, TODO_DEAL_PICK, TODO_PICK, TODO_FAILED, TODO_UNDONE, TODO_KEPT, TODO_SENDING, TODO_UNCONFIRMED,
     TODO_DUE_CHANGED, TODO_DUE_UNDONE, TODO_DUE_FAILED, TODO_DUE_CONFLICT, TODO_DUE_KEPT,
-    TODO_ASK_ANSWERED,
+    /** 票 #543：提問卡出現在對話裡的位置；打字回答後那張結果卡的位置。 */
+    TODO_ASK_SHOWN, TODO_ASK_ANSWERED,
     WATCH_CREATED, WATCH_FAILED, WATCH_UNDONE,
     PROFILE_SHOWN, PROFILE_SENDING, PROFILE_SAVED, PROFILE_UNDONE, PROFILE_FAILED, PROFILE_CONFLICT, PROFILE_KEPT,
     PROFILE_LISTENING, PROFILE_AUDIO_FAILED,
@@ -70,6 +71,8 @@ data class ChatCard(val kind: String, val id: String) {
         const val CONTACT = "contact"
         const val DEAL = "deal"
         const val TODO = "todo"
+        /** Missy 拿出來問的那件待辦（票 #543）。 */
+        const val TODO_ASK = "todo_ask"
         const val WATCH = "watch"
         /** 自我介紹（票 #495）；[id] 是 "me"，錄音那一筆是錄音的編號。 */
         const val PROFILE = "profile"

@@ -62,10 +62,12 @@ internal data class TodoAskItem(
     val unsentActionId: String?,
 )
 
-internal fun MissyRepository.todoAskItems(listedTodos: List<TodoCard>, nowMs: Long): List<TodoAskItem> {
+/** [shown]＝對話裡出現過的那幾件：雲端不再列出（或離線、剛重開）也照本機那一張排。 */
+internal fun MissyRepository.todoAskItems(listedTodos: List<TodoCard>, nowMs: Long, shown: Set<String> = emptySet()): List<TodoAskItem> {
     val zone = zone()
     val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
-    return listedTodos.mapNotNull { listed ->
+    val unlisted = (shown - listedTodos.map { it.todoId }.toSet()).mapNotNull(vault::todo)
+    return (listedTodos + unlisted).mapNotNull { listed ->
         val local = vault.todo(listed.todoId)
         val card = editor.displayTodo(if (local != null && local.revision >= listed.revision) local else listed)
         if (!card.hasAsk()) return@mapNotNull null

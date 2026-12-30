@@ -5,6 +5,7 @@ import com.toptomcruise.missy.v2.ChatTodoAskAnswerKind
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.chat.ChatCard
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
 import com.toptomcruise.missy.v2.data.chat.ChatKind
 import com.toptomcruise.missy.v2.data.chat.ChatState
@@ -41,10 +42,6 @@ internal class TodoAskController(
     private var said = emptySet<String>()
     /** 這次開著 App 曾經問過的：按「稍後」之後卡片要留著給人復原。 */
     private val asked = mutableSetOf<String>()
-    /** 卡片排在對話的哪一輪後面：第一次出現時的最後一輪；打字回答的排在那一輪下面。 */
-    private val after = mutableMapOf<String, String>()
-    /** 打字回答的那幾件：他的話已經在畫面上，不再補一顆按鈕字的泡泡。 */
-    private val typed = mutableSetOf<String>()
     private var busy = false
     private var notice: String? = null
     private var refreshing = false
@@ -53,33 +50,59 @@ internal class TodoAskController(
         listed = emptyList()
         said = emptySet()
         asked.clear()
-        after.clear()
-        typed.clear()
         busy = false
         notice = null
         refreshing = false
     }
 
+    /**
+     * 把提問卡填進對話紀錄記好的位置：同一件只畫最新那一張提問卡；打字回答的結果接在他那句話下面，
+     * 只認那張卡之後最新的一次。位置在本機紀錄裡，重開 App 一樣。
+     */
     fun mergeInto(base: ChatView): ChatView {
-        val latest = base.items.lastOrNull()?.id?.substringBefore(':').orEmpty()
-        val asks = views().map { view ->
-            view.copy(after = after.getOrPut(view.todoId) { latest }, ownBubble = view.todoId !in typed)
+        val data = repository() ?: return base
+        val logged = base.items.mapNotNull { it.askTodoId }.toSet()
+        asked += logged
+        val views = data.todoAskItems(listed, clock(), logged).mapNotNull(::view).associateBy { it.todoId }
+        val question = mutableMapOf<String, Int>()
+        val receipt = mutableMapOf<String, Int>()
+        base.items.forEachIndexed { index, item ->
+            val id = item.askTodoId ?: return@forEachIndexed
+            (if (item.askReceipt) receipt else question)[id] = index
         }
-        return base.copy(todoAsks = asks, busy = base.busy || busy, notice = notice ?: base.notice)
+        val typed = receipt.filter { (id, index) -> index > (question[id] ?: -1) }
+        val items = base.items.mapIndexedNotNull { index, item ->
+            val id = item.askTodoId ?: return@mapIndexedNotNull item
+            val view = views[id]?.copy(typedAnswer = id in typed) ?: return@mapIndexedNotNull null
+            val drawn = if (item.askReceipt) {
+                typed[id] == index && (view.answered != null || view.resultText.isNotBlank())
+            } else {
+                question[id] == index
+            }
+            item.copy(ask = view).takeIf { drawn }
+        }
+        return base.copy(items = items, todoAsks = views.values.toList(), busy = base.busy || busy, notice = notice ?: base.notice)
     }
 
     fun refresh() {
         val data = repository() ?: return
         notice = null
-        if (!online() || refreshing) return
+        if (refreshing) return
         refreshing = true
         launchBound {
             try {
-                val todos = data.refreshTodoAsks() ?: return@launchBound
-                val checked = todos.filter { data.todoAskQuoteSaid(it.ask.quoteDraftId, it.ask.quote) }.map { it.todoId }.toSet()
+                // 離線拿不到新的也要排：對話裡出現過的照本機待辦畫。
+                val todos = data.refreshTodoAsks()
                 if (repository() !== data) return@launchBound
-                listed = todos
+                if (todos != null) listed = todos
+                val logged = data.chat.log.entries().mapNotNull { it.card?.takeIf { card -> card.kind == ChatCard.TODO_ASK }?.id }.toSet()
+                val items = data.todoAskItems(listed, clock(), logged)
+                val checked = items.map { it.card }
+                    .filter { data.todoAskQuoteSaid(it.ask.quoteDraftId, it.ask.quote) }.map { it.todoId }.toSet()
+                if (repository() !== data) return@launchBound
                 said = checked
+                asked += logged
+                place(data, items)
                 rebuild()
             } finally {
                 if (repository() === data) refreshing = false
@@ -87,9 +110,18 @@ internal class TodoAskController(
         }
     }
 
-    private fun views(): List<TodoAskView> {
-        val data = repository() ?: return emptyList()
-        return data.todoAskItems(listed, clock()).mapNotNull(::view)
+    /** 第一次出現、或回答前又被重新拿出來（換了日子）的卡，接在對話最下面。 */
+    private fun place(data: MissyRepository, items: List<TodoAskItem>) {
+        val entries = data.chat.log.entries()
+        items.forEach { item ->
+            val view = view(item) ?: return@forEach
+            val card = ChatCard(ChatCard.TODO_ASK, view.todoId)
+            val key = "ask:${view.todoId}:" + item.card.ask.surfacedDate.ifEmpty { item.dueDate?.toString().orEmpty() }
+            val last = entries.lastOrNull { it.card == card && it.state == ChatState.TODO_ASK_SHOWN }
+            if (last == null || view.answered == null && last.id != key) {
+                data.chat.log.add(ChatEntry(key, ChatKind.CARD, "", ChatState.TODO_ASK_SHOWN, card, createdAtMs = clock()))
+            }
+        }
     }
 
     private fun view(item: TodoAskItem): TodoAskView? {
@@ -176,7 +208,9 @@ internal class TodoAskController(
         notice = null
         val item = item(data, todoId) ?: return
         asked += todoId
-        typed -= todoId
+        data.chat.log.entries()
+            .filter { it.state == ChatState.TODO_ASK_ANSWERED && it.card?.id == todoId }
+            .forEach { data.chat.log.remove(it.id) }
         val date = agreedDate(item, "").takeIf { answer == TodoAskAnswer.NOT_YET }
         if (date == null) {
             queue(data, item, answer)
@@ -195,7 +229,7 @@ internal class TodoAskController(
 
     /**
      * 打字回答（雲端認出他回了什麼）。[turn]＝他那句話的那一輪；同一格只做一次，重送照舊紀錄。
-     * 做成了卡片自己顯示結果，沒做成在那一輪照實說。
+     * 做成了在那一輪接一張結果卡，沒做成照實說。
      */
     suspend fun answerTyped(turn: String, index: Int, wanted: ChatTodoAskAnswer) {
         val data = repository() ?: return
@@ -211,11 +245,11 @@ internal class TodoAskController(
         if (repository() !== data) return
         if (failure == null) {
             asked += wanted.todoId
-            typed += wanted.todoId
-            after[wanted.todoId] = turn
+            val card = ChatCard(ChatCard.TODO_ASK, wanted.todoId)
+            data.chat.log.add(ChatEntry(slot, ChatKind.CARD, "", ChatState.TODO_ASK_ANSWERED, card, createdAtMs = clock()))
+        } else {
+            data.chat.log.add(ChatEntry(slot, ChatKind.MISSY, failure, ChatState.DONE, createdAtMs = clock()))
         }
-        val state = if (failure == null) ChatState.TODO_ASK_ANSWERED else ChatState.DONE
-        data.chat.log.add(ChatEntry(slot, ChatKind.MISSY, failure.orEmpty(), state, createdAtMs = clock()))
         rebuild()
     }
 

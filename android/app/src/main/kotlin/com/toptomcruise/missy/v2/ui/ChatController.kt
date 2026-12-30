@@ -413,7 +413,7 @@ internal class ChatController(
     /** 這一筆紀錄畫面上拿出的卡片；選項卡片也算（票 #436）。 */
     private fun cardsOn(entry: ChatEntry): List<ChatCard> = when {
         entry.state == ChatState.ASKED -> ChatChoices.parse(entry.actions).mapNotNull { lines.choiceCard("", it)?.card }
-        entry.kind == ChatKind.CARD -> listOfNotNull(entry.card)
+        entry.kind == ChatKind.CARD -> listOfNotNull(entry.card?.takeIf { it.kind != ChatCard.TODO_ASK }) // 提問卡只是位置紀錄
         else -> emptyList()
     }
 
@@ -472,10 +472,7 @@ internal class ChatController(
                     todos.changeDue(data, entry.id, index, action.todoChangeDue)
                     if (repository() !== data) return
                 }
-                ChatAction.FieldsCase.TODO_ASK_ANSWER -> {
-                    answerTodoAsk(entry.id, index, action.todoAskAnswer)
-                    if (repository() !== data) return
-                }
+                ChatAction.FieldsCase.TODO_ASK_ANSWER -> { answerTodoAsk(entry.id, index, action.todoAskAnswer); if (repository() !== data) return }
                 ChatAction.FieldsCase.PROFILE_SHOW -> profile.show(data, "${entry.id}:$index", action.profileShow)
                 ChatAction.FieldsCase.PROFILE_UPDATE -> {
                     profile.apply(data, "${entry.id}:$index", action.profileUpdate)
@@ -526,8 +523,9 @@ internal class ChatController(
         if (writes.isEmpty()) return
         val spot = data.chat.log.entry("$userId:reply") ?: return
         val made = leftDone && writes.all { index -> written(data, "$userId:$index") }
-        val told = made && plan.doneReply.isNotBlank()
-        data.chat.log.update(spot.copy(text = if (told) plan.doneReply else if (made) plan.reply else plan.notes))
+        val silent = writes.all { plan.actionsList[it].hasTodoAskAnswer() } // 票 #543：他那句就是回答，下面只接結果卡
+        val told = made && !silent && plan.doneReply.isNotBlank()
+        data.chat.log.update(spot.copy(text = if (told) plan.doneReply else if (made && !silent) plan.reply else plan.notes))
         // 模型那句已經講了做了什麼：手機的「加好了。」「改好了。」不再重複。
         if (!told) return
         data.chat.log.entries().filter { it.id.startsWith("$userId:") && it.kind == ChatKind.CARD }.forEach {

@@ -64,10 +64,8 @@ data class TodoAskView(
     val needsWonConfirm: Boolean = false,
     val canAct: Boolean = false,
     val canUndo: Boolean = false,
-    /** 排在對話的哪一輪後面；空字串＝最前面。 */
-    val after: String = "",
-    /** 回答後要不要補一顆按鈕字的泡泡；打字回答的不用。 */
-    val ownBubble: Boolean = true,
+    /** 打字回答的：他那句就是回答，提問卡不補泡泡，結果接在他那句話下面。 */
+    val typedAnswer: Boolean = false,
 ) {
     fun labelOf(answer: TodoAskAnswer): String = when (answer) {
         TodoAskAnswer.DONE -> doneLabel
@@ -111,12 +109,13 @@ internal fun PenChip(label: String, onClick: (() -> Unit)? = null, modifier: Mod
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ChatTodoAskCard(ask: TodoAskView, canAct: Boolean, actions: T1Actions) {
+internal fun ChatTodoAskCard(ask: TodoAskView, receipt: Boolean, canAct: Boolean, actions: T1Actions) {
     val answered = ask.answered
     Column(
-        Modifier.fillMaxWidth().testTag("todo-ask:${ask.todoId}"),
+        Modifier.fillMaxWidth().testTag(if (receipt) "todo-ask-receipt:${ask.todoId}" else "todo-ask:${ask.todoId}"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
+        if (!receipt) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
             Box(
                 Modifier.padding(top = 4.dp).size(28.dp).clip(CircleShape)
@@ -172,7 +171,9 @@ internal fun ChatTodoAskCard(ask: TodoAskView, canAct: Boolean, actions: T1Actio
             }
         }
 
-        if (answered != null && ask.ownBubble) {
+        }
+
+        if (answered != null && !ask.typedAnswer) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Box(
                     Modifier.clip(RoundedCornerShape(20.dp, 20.dp, 8.dp, 20.dp))
@@ -184,7 +185,7 @@ internal fun ChatTodoAskCard(ask: TodoAskView, canAct: Boolean, actions: T1Actio
             }
         }
 
-        if (answered != null || ask.resultText.isNotBlank()) {
+        if (receipt || !ask.typedAnswer && (answered != null || ask.resultText.isNotBlank())) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                 Spacer(Modifier.size(28.dp))
                 Column(
@@ -194,6 +195,8 @@ internal fun ChatTodoAskCard(ask: TodoAskView, canAct: Boolean, actions: T1Actio
                         .padding(MissySpacing.x16).testTag("todo-ask-result:${ask.todoId}"),
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
+                    // 打字回答的結果卡離提問卡有一段：講清楚是哪一件。
+                    if (receipt) Text(noOrphan(ask.text), style = MissyType.meta, color = MissyColors.textSecondary)
                     if (ask.resultText.isNotBlank()) {
                         Text(noOrphan(ask.resultText), style = MissyType.body, color = MissyColors.textPrimary)
                     }
