@@ -61,6 +61,7 @@ const ACTION_VERBS: Readonly<Record<ChatPlannedAction["action"], string>> = {
   "profile.update": "改(?!版)|更新|記住|記下",
   "companyInfo.save": "記住|記下|存|新增",
   "companyInfo.update": "改(?!版)|更新|修改",
+  "draft.assignBrand": "歸|放進|列入",
 };
 
 /** 遮掉名字裡的字再比；長的先遮，短名不會把長名切開。 */

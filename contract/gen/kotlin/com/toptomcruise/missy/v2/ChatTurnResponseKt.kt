@@ -642,10 +642,74 @@ public object ChatTurnResponseKt {
 
     /**
      * ```
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * ```
+     *
+     * `.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];`
+     */
+    public var draftAsk: com.toptomcruise.missy.v2.ChatDraftAsk
+      @kotlin.jvm.JvmName("getDraftAsk")
+        get() = _builder.draftAsk
+      @kotlin.jvm.JvmName("setDraftAsk")
+        set(value) {
+        _builder.draftAsk = value
+      }
+    /**
+     * ```
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * ```
+     *
+     * `.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];`
+     */
+    public fun clearDraftAsk() {
+      _builder.clearDraftAsk()
+    }
+    /**
+     * ```
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * ```
+     *
+     * `.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];`
+     * @return Whether the draftAsk field is set.
+     */
+    public fun hasDraftAsk(): kotlin.Boolean {
+      return _builder.hasDraftAsk()
+    }
+
+    public val ChatTurnResponseKt.Dsl.draftAskOrNull: com.toptomcruise.missy.v2.ChatDraftAsk?
+      get() = _builder.draftAskOrNull
+
+    /**
+     * ```
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+     * ```
+     *
+     * `string skipped_draft_id = 12 [json_name = "skippedDraftId"];`
+     */
+    public var skippedDraftId: kotlin.String
+      @kotlin.jvm.JvmName("getSkippedDraftId")
+        get() = _builder.skippedDraftId
+      @kotlin.jvm.JvmName("setSkippedDraftId")
+        set(value) {
+        _builder.skippedDraftId = value
+      }
+    /**
+     * ```
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+     * ```
+     *
+     * `string skipped_draft_id = 12 [json_name = "skippedDraftId"];`
+     */
+    public fun clearSkippedDraftId() {
+      _builder.clearSkippedDraftId()
+    }
+
+    /**
+     * ```
      * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
      * ```
      *
-     * `.missy.v2.ChatFileReply file = 11 [json_name = "file"];`
+     * `.missy.v2.ChatFileReply file = 13 [json_name = "file"];`
      */
     public var file: com.toptomcruise.missy.v2.ChatFileReply
       @kotlin.jvm.JvmName("getFile")
@@ -659,7 +723,7 @@ public object ChatTurnResponseKt {
      * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
      * ```
      *
-     * `.missy.v2.ChatFileReply file = 11 [json_name = "file"];`
+     * `.missy.v2.ChatFileReply file = 13 [json_name = "file"];`
      */
     public fun clearFile() {
       _builder.clearFile()
@@ -669,7 +733,7 @@ public object ChatTurnResponseKt {
      * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
      * ```
      *
-     * `.missy.v2.ChatFileReply file = 11 [json_name = "file"];`
+     * `.missy.v2.ChatFileReply file = 13 [json_name = "file"];`
      * @return Whether the file field is set.
      */
     public fun hasFile(): kotlin.Boolean {
@@ -683,6 +747,9 @@ public object ChatTurnResponseKt {
 @kotlin.jvm.JvmSynthetic
 public inline fun com.toptomcruise.missy.v2.ChatTurnResponse.copy(block: `com.toptomcruise.missy.v2`.ChatTurnResponseKt.Dsl.() -> kotlin.Unit): com.toptomcruise.missy.v2.ChatTurnResponse =
   `com.toptomcruise.missy.v2`.ChatTurnResponseKt.Dsl._create(this.toBuilder()).apply { block() }._build()
+
+public val com.toptomcruise.missy.v2.ChatTurnResponseOrBuilder.draftAskOrNull: com.toptomcruise.missy.v2.ChatDraftAsk?
+  get() = if (hasDraftAsk()) getDraftAsk() else null
 
 public val com.toptomcruise.missy.v2.ChatTurnResponseOrBuilder.fileOrNull: com.toptomcruise.missy.v2.ChatFileReply?
   get() = if (hasFile()) getFile() else null

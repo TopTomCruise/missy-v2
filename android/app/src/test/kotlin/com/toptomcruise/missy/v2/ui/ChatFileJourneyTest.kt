@@ -189,6 +189,29 @@ class ChatFileJourneyTest : CompanyInfoUiHarness() {
     }
 
     @Test
+    fun 要回頭讀檔那一輪_同一句說的先不歸照樣記著() {
+        cloud.chatModel = { request ->
+            when {
+                request.hasFile() -> answer("幫你整理好重點了。", "交期 14 天。")
+                request.messagesList.last().text.contains("先不歸") -> needed().toBuilder().setSkippedDraftId("drf_skipped").build()
+                else -> ChatTurnResponse.newBuilder().setReply("不客氣。").build()
+            }
+        }
+        open()
+        attach()
+        say("交期多久？")
+        settle { count("交期 14 天。") > 0 }
+
+        say("那場先不歸，保固呢？")
+        settle { cloud.chatCalls.size == 3 }
+        settle { !exists("chat-reading") }
+        say("謝謝")
+        settle { count("不客氣。") > 0 }
+
+        assertEquals(listOf("drf_skipped"), cloud.chatCalls.last().draftAsksList.filter { it.skipped }.map { it.draftId })
+    }
+
+    @Test
     fun 從檔案記的按復原_寫已取消儲存_再存一次救回來() {
         cloud.chatModel = { saved(draft("價格", "SL-240 單價 1,450 元。")) }
         open()

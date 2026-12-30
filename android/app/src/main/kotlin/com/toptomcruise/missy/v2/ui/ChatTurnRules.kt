@@ -1,7 +1,6 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.ChatAction
-import com.toptomcruise.missy.v2.ChatCardKind
 import com.toptomcruise.missy.v2.data.chat.ChatState
 
 /** [ChatController] 一輪對話用到的固定清單與句子。 */
@@ -20,6 +19,7 @@ internal val WRITES = setOf(
     ChatAction.FieldsCase.PROFILE_UPDATE,
     ChatAction.FieldsCase.COMPANY_INFO_SAVE,
     ChatAction.FieldsCase.COMPANY_INFO_UPDATE,
+    ChatAction.FieldsCase.DRAFT_ASSIGN_BRAND,
 )
 internal val WRITTEN = setOf(
     ChatState.CREATED,
@@ -31,14 +31,7 @@ internal val WRITTEN = setOf(
     ChatState.TODO_DUE_CHANGED,
     ChatState.PROFILE_SAVED,
     ChatState.COMPANY_INFO_SAVED,
+    ChatState.DRAFT_ASSIGNED,
 )
 internal const val RECORDING_FIRST = "先開始錄音了。更新狀況等錄完再跟我說。"
 internal const val NOT_RECORDING = "錄音還沒開始。更新狀況晚點再跟我說。"
-
-/** 選項卡片下面那顆鈕的字。 */
-internal val PICK_WORDS = mapOf(
-    ChatCardKind.CHAT_CARD_KIND_TODO to "就這件",
-    ChatCardKind.CHAT_CARD_KIND_BRAND to "就這家",
-    ChatCardKind.CHAT_CARD_KIND_DEAL to "就這個",
-    ChatCardKind.CHAT_CARD_KIND_CONTACT to "就這位",
-)

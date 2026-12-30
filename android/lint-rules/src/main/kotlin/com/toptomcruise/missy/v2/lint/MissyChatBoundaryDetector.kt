@@ -83,6 +83,8 @@ class MissyChatBoundaryDetector : Detector(), SourceCodeScanner {
             "${DATA}contact.ContactDraft",
             "${DATA}contact.ContactOrigin",
             "${DATA}contact.ContactRules",
+            // 票 #577：歸品牌的結果值（歸好／衝突／失敗）；寫入動作由 T1Presenter 交給對話，不在這裡開。
+            "${DATA}deal.ChatBrandMove",
             "${DATA}deal.DealPhase",
             "${DATA}deal.DealWriteResult",
             "${DATA}draft.TodoActionAvailability",

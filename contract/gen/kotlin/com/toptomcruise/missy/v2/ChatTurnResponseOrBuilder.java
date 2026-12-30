@@ -314,10 +314,57 @@ public interface ChatTurnResponseOrBuilder extends
 
   /**
    * <pre>
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+   * @return Whether the draftAsk field is set.
+   */
+  boolean hasDraftAsk();
+  /**
+   * <pre>
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+   * @return The draftAsk.
+   */
+  com.toptomcruise.missy.v2.ChatDraftAsk getDraftAsk();
+  /**
+   * <pre>
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatDraftAskOrBuilder getDraftAskOrBuilder();
+
+  /**
+   * <pre>
+   * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+   * </pre>
+   *
+   * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+   * @return The skippedDraftId.
+   */
+  java.lang.String getSkippedDraftId();
+  /**
+   * <pre>
+   * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+   * </pre>
+   *
+   * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+   * @return The bytes for skippedDraftId.
+   */
+  com.google.protobuf.ByteString
+      getSkippedDraftIdBytes();
+
+  /**
+   * <pre>
    * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
    * </pre>
    *
-   * <code>.missy.v2.ChatFileReply file = 11 [json_name = "file"];</code>
+   * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
    * @return Whether the file field is set.
    */
   boolean hasFile();
@@ -326,7 +373,7 @@ public interface ChatTurnResponseOrBuilder extends
    * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
    * </pre>
    *
-   * <code>.missy.v2.ChatFileReply file = 11 [json_name = "file"];</code>
+   * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
    * @return The file.
    */
   com.toptomcruise.missy.v2.ChatFileReply getFile();
@@ -335,7 +382,7 @@ public interface ChatTurnResponseOrBuilder extends
    * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
    * </pre>
    *
-   * <code>.missy.v2.ChatFileReply file = 11 [json_name = "file"];</code>
+   * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
    */
   com.toptomcruise.missy.v2.ChatFileReplyOrBuilder getFileOrBuilder();
 }

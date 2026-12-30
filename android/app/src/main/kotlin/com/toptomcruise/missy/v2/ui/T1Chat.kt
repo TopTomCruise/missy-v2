@@ -407,7 +407,9 @@ private fun ChatPoints(entryId: String, points: List<ChatPointView>, actions: T1
 @Composable
 private fun ChatChoiceList(choices: List<ChatChoiceView>, canAct: Boolean, online: Boolean, actions: T1Actions) {
     val (cards, words) = choices.partition { it.card != null }
-    cards.forEach { choice ->
+    // 票 #577：選品牌那一題可能很多家；先列前幾家（雲端把最可能的排前面），按了看全部。
+    var all by rememberSaveable(choices.firstOrNull()?.id) { mutableStateOf(false) }
+    cards.filterIndexed { index, choice -> all || index < ChatChoices.MAX || choice.chosen }.forEach { choice ->
         val pick = choice.card?.takeIf { choice.open }?.let {
             ChoicePick(choice.label, canAct, onPick = { actions.retryChat(choice.id) })
         }
@@ -418,6 +420,9 @@ private fun ChatChoiceList(choices: List<ChatChoiceView>, canAct: Boolean, onlin
             }
         }
         if (choice.chosen) ChatChoiceButton(choice, canAct, actions)
+    }
+    if (!all && cards.size > ChatChoices.MAX && cards.none { it.chosen }) {
+        SmallPillButton("看全部品牌（${numberWithUnit(cards.size, "家")}）", onClick = { all = true })
     }
     if (words.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
