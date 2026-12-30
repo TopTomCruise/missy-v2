@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { env, runInDurableObject } from "cloudflare:test";
 
+import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { DRAFT_SYSTEM } from "../src/draftProtocol";
 import { planAutoEntityCreation } from "../src/entityAutoFacts";
 import { createFakeProviders } from "../src/providers/index";
@@ -371,5 +372,130 @@ describe("票 #577 第 2、3 點：同音錯字唯一既有品牌直接歸，兩
     expect(undone.body.draft.brandId).toBe(BRAND_QINGHE);
     expect(undone.body.draft.dealId).toBe(deal.dealId);
     expect(undone.body.draft.assignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_CONFIRMED");
+  });
+
+  it("Bug A：復原模型自動歸入的既有品牌後，草稿信件不應殘留原品牌聯絡人的自動收件人 Email", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec(
+        "INSERT OR REPLACE INTO brand (brand_id, display_name, revision, created_at, updated_at, listed) VALUES (?, '晴禾選品', 1, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z', 1)",
+        BRAND_QINGHE,
+      );
+      state.storage.sql.exec(
+        "INSERT OR REPLACE INTO contact (contact_id, name, email, email_norm, title, state, revision, created_at, updated_at) VALUES ('contact_qinghe_lin', '林怡君', 'lin@qinghe.example', 'lin@qinghe.example', '採購經理', 1, 1, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')",
+      );
+      state.storage.sql.exec(
+        "INSERT OR REPLACE INTO contact_brand (contact_id, brand_id) VALUES ('contact_qinghe_lin', ?)",
+        BRAND_QINGHE,
+      );
+    });
+
+    const app = appWithPlan({
+      brandId: BRAND_QINGHE,
+      letters: [
+        {
+          channel: "email",
+          subject: "會後跟進",
+          to: [{ contactId: "contact_qinghe_lin", name: "林小姐", email: "" }],
+          paragraphs: [{ text: "感謝今天撥空討論。" }],
+        },
+      ],
+      todos: [],
+    });
+
+    const created = await createHomophoneDraft(app, token, "rec_repro_recipient", "剛剛跟青禾選品的林小姐開會");
+    expect(created.brandId).toBe(BRAND_QINGHE);
+    expect(created.letters[0]?.to?.[0]?.email).toBe("lin@qinghe.example");
+
+    const undone = await undoAuto(app, token, workspace, created.draftId, created.revision, "cm_repro_recipient_undo", "DRAFT_AUTO_UNDO_SCOPE_ALL");
+    expect(undone.status).toBe(200);
+    expect(undone.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(undone.body.draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
+    expect(undone.body.draft.letters[0]?.to?.[0]?.email ?? "").toBe("");
+  });
+
+  it("Bug B：復原模型自動歸入的既有品牌＋既有商機（含自動階段／推進／成交日）時，回應應帶回原商機最新快照以清掉手機快取殘影", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const setupApp = makeApp();
+    const deal = await createDeal(setupApp, token, workspace, "cm_repro_deal_b", "門市POS導入");
+    await seedExistingBrand(workspace, BRAND_QINGHE, "晴禾選品");
+
+    const sourceRef = { startMs: 0, endMs: 1000, excerpt: "今天已經正式送提案了，一月中簽約" };
+    const app = appWithPlan({
+      brandId: BRAND_QINGHE,
+      dealId: deal.dealId,
+      stage: { stage: DealStage.PROPOSAL, sourceRef },
+      expectedClose: { date: "2030-01-15", sourceRef },
+      progress: [{ itemId: "signing_date", valueJson: JSON.stringify({ date: "2030-01-15" }), sourceRef }],
+      todos: [{ text: "寄 POS 報價", dueDate: "2026-12-30" }],
+    });
+
+    const created = await createHomophoneDraft(app, token, "rec_repro_deal_extras", "剛剛跟青禾選品對完門市POS導入，今天已經正式送提案了，一月中簽約");
+
+    const undone = await call<{
+      receipt: { status: string; revision: string };
+      draft: DraftJson;
+      deal?: { dealId?: string; stage?: string };
+      progress?: { entries?: unknown[] };
+      expectedClose?: { date?: string };
+    }>(app, "POST", `/v1/drafts/${created.draftId}/auto-actions/undo`, {
+      token,
+      json: {
+        mutation: {
+          workspace_id: workspace,
+          client_mutation_id: "cm_repro_extras_undo",
+          entity_id: created.draftId,
+          base_revision: created.revision,
+        },
+        scope: "DRAFT_AUTO_UNDO_SCOPE_ALL",
+      },
+    });
+    expect(undone.status).toBe(200);
+    expect(undone.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(undone.body.draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
+    expect(undone.body.draft.dealId ?? "").toBe("");
+    expect(undone.body.deal?.dealId).toBe(deal.dealId);
+    expect(undone.body.deal?.stage).toBe("DEAL_STAGE_PROSPECT");
+    expect(undone.body.progress?.entries ?? []).toEqual([]);
+    expect(undone.body.expectedClose?.date ?? "").toBe("");
+  });
+
+  it("Bug C（補強）：使用者手動改過階段後，先全部復原（留下歸屬）再送復原歸屬，不應把保留下來的品牌與商機拆開", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const setupApp = makeApp();
+    const deal = await createDeal(setupApp, token, workspace, "cm_repro_deal_c", "門市POS導入");
+    await seedExistingBrand(workspace, BRAND_QINGHE, "晴禾選品");
+
+    const sourceRef = { startMs: 0, endMs: 1000, excerpt: "今天已經正式送提案了" };
+    const app = appWithPlan({
+      brandId: BRAND_QINGHE,
+      dealId: deal.dealId,
+      stage: { stage: DealStage.PROPOSAL, sourceRef },
+      todos: [],
+    });
+
+    const created = await createHomophoneDraft(app, token, "rec_repro_stage_keep", "青禾選品今天已經正式送提案了");
+    const snapBefore = await call<{ deal?: { revision: string } }>(app, "GET", `/v1/deals/${deal.dealId}`, { token });
+    const stageRes = await call(app, "POST", `/v1/deals/${deal.dealId}/stage`, {
+      token,
+      json: {
+        mutation: { workspace_id: workspace, client_mutation_id: "cm_repro_stage_human", entity_id: deal.dealId, base_revision: snapBefore.body.deal!.revision },
+        stage: "DEAL_STAGE_NEGOTIATION",
+      },
+    });
+    expect(stageRes.status).toBe(200);
+
+    const firstUndo = await undoAuto(app, token, workspace, created.draftId, created.revision, "cm_repro_c_all", "DRAFT_AUTO_UNDO_SCOPE_ALL");
+    expect(firstUndo.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(firstUndo.body.draft.brandId).toBe(BRAND_QINGHE);
+    expect(firstUndo.body.draft.dealId).toBe(deal.dealId);
+
+    const secondUndo = await undoAuto(app, token, workspace, created.draftId, firstUndo.body.draft.revision, "cm_repro_c_assign", "DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT");
+    expect(secondUndo.body.draft.brandId).toBe(BRAND_QINGHE);
+    expect(secondUndo.body.draft.dealId).toBe(deal.dealId);
   });
 });

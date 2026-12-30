@@ -318,7 +318,11 @@ export interface UndoAutoSqlOutcome {
   readonly keptCount: number;
   readonly removedBrandId: string;
   readonly removedDealId: string;
+  readonly revertedToBrandId: string;
+  readonly revertedFromDealId: string;
 }
+
+const NO_UNDO_IDS = { removedBrandId: "", removedDealId: "", revertedToBrandId: "", revertedFromDealId: "" } as const;
 
 interface FieldUndoOutcome {
   readonly changed: boolean;
@@ -351,7 +355,7 @@ export function undoDraftAutoActions(
       ? { applied: true, problem: "none" as const, assignment, todos: current, keptTodoCount: 0, changed: false }
       : planUndoAuto({ assignment, todos: current, scope, todoId });
   if (plan.problem === "not_found") throw ApiError.notFound("找不到這張待辦");
-  if (!plan.applied) return { applied: false, changed: false, keptTodoCount: 0, keptCount: 0, removedBrandId: "", removedDealId: "" };
+  if (!plan.applied) return { applied: false, changed: false, keptTodoCount: 0, keptCount: 0, ...NO_UNDO_IDS };
   if (plan.assignment !== assignment) {
     sql.exec("UPDATE draft SET auto_assignment_state = ? WHERE draft_id = ?", plan.assignment, draftId);
   }
@@ -403,12 +407,12 @@ export function undoDraftAutoActions(
     field = { changed: progress.changed || stage.changed || close.changed, kept: progress.kept + stage.kept + close.kept, conflict: false };
   }
   if (field.conflict) {
-    return { applied: false, changed: false, keptTodoCount: 0, keptCount: field.kept, removedBrandId: "", removedDealId: "" };
+    return { applied: false, changed: false, keptTodoCount: 0, keptCount: field.kept, ...NO_UNDO_IDS };
   }
   const entityUndo =
     scope === DraftAutoUndoScope.ALL || scope === DraftAutoUndoScope.ASSIGNMENT
       ? applyEntityAutoUndo(sql, draftId, new Date().toISOString(), field.kept > 0)
-      : { changed: false, keptCount: 0, removedBrandId: "", removedDealId: "" };
+      : { changed: false, keptCount: 0, ...NO_UNDO_IDS };
   return {
     applied: true,
     changed: plan.changed || field.changed || entityUndo.changed,
@@ -416,6 +420,8 @@ export function undoDraftAutoActions(
     keptCount: plan.keptTodoCount + field.kept + entityUndo.keptCount,
     removedBrandId: entityUndo.removedBrandId,
     removedDealId: entityUndo.removedDealId,
+    revertedToBrandId: entityUndo.revertedToBrandId,
+    revertedFromDealId: entityUndo.revertedFromDealId,
   };
 }
 
@@ -451,7 +457,8 @@ export interface UndoAutoResultHost {
   readonly staleReceipt: (revision: number) => Receipt;
   readonly draftJson: () => string;
   readonly saveReceipt: (json: string) => string;
-  readonly extras?: (keptCount: number) => UndoResultExtras;
+  readonly extras?: (keptCount: number, detachedDealId?: string) => UndoResultExtras;
+  readonly onBrandReverted?: (brandId: string) => void;
 }
 
 export interface UndoResultExtras {
@@ -544,9 +551,10 @@ export function undoDraftAutoActionsResult(host: UndoAutoResultHost): string {
   }
   const nextRevision = outcome.changed ? revision + 1 : revision;
   if (outcome.changed) host.sql.exec("UPDATE draft SET revision = ? WHERE draft_id = ?", nextRevision, host.draftId);
+  if (outcome.revertedToBrandId.length > 0) host.onBrandReverted?.(outcome.revertedToBrandId);
   return host.saveReceipt(
     undoResultJson(host.appliedReceipt(nextRevision), host.draftJson(), outcome.keptTodoCount, {
-      ...(host.extras?.(outcome.keptCount) ?? {}),
+      ...(host.extras?.(outcome.keptCount, outcome.revertedFromDealId) ?? {}),
       removedBrandId: outcome.removedBrandId,
       removedDealId: outcome.removedDealId,
     }),

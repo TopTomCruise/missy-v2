@@ -21,6 +21,9 @@ import { BrandFactState } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { ContactState } from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import { UNNAMED_BRAND_DISPLAY_NAME } from "./brands";
+import { projectProgress } from "./dealAutoFacts";
+import { PROGRESS_DECISION_CONFIRM, PROGRESS_DECISION_KEEP, loadProgressItems } from "./dealProgressCandidates";
+import { draftStageActionState } from "./dealStageAuto";
 import {
   planAutoEntityCreation,
   projectEntityAuto,
@@ -501,6 +504,50 @@ export interface EntityAutoUndoOutcome {
   readonly keptCount: number;
   readonly removedBrandId: string;
   readonly removedDealId: string;
+  /** 票 #577：既有品牌退回未歸時的新品牌 id（供呼叫端清掉信稿自動收件人 Email）。 */
+  readonly revertedToBrandId: string;
+  /** 票 #577：既有品牌連同解綁的原商機 id（供呼叫端回傳最新商機快照以清掉手機快取殘影）。 */
+  readonly revertedFromDealId: string;
+}
+
+const NO_REVERT = { reverted: false, revertedToBrandId: "", revertedFromDealId: "" } as const;
+
+/** 判斷這份草稿在 `dealId` 上是否還有已確認／已保留／仍生效的階段、推進或成交日。 */
+function hasKeptDraftDealFields(sql: SqlExecutor, draftId: string, dealId: string | null): boolean {
+  if (
+    anyCheck([
+      () =>
+        hasAny(
+          sql,
+          "SELECT 1 FROM draft_progress_decision WHERE draft_id = ? AND decision IN (?, ?) LIMIT 1",
+          draftId,
+          PROGRESS_DECISION_CONFIRM,
+          PROGRESS_DECISION_KEEP,
+        ),
+      () =>
+        hasAny(
+          sql,
+          "SELECT 1 FROM draft_close_estimate WHERE draft_id = ? AND auto_state IN (?, ?) LIMIT 1",
+          draftId,
+          DraftAutoState.APPLIED,
+          DraftAutoState.KEPT,
+        ),
+    ])
+  ) {
+    return true;
+  }
+  if (dealId === null) return false;
+  const stageState = draftStageActionState(sql, draftId, dealId)?.state;
+  if (stageState === DraftAutoState.APPLIED || stageState === DraftAutoState.KEPT || stageState === DraftAutoState.SUPERSEDED) {
+    return true;
+  }
+  for (const data of loadProgressItems(sql, dealId).values()) {
+    const meeting = projectProgress(data.facts).meetings.find((item) => item.draftId === draftId);
+    if (meeting && (meeting.autoState === "applied" || meeting.autoState === "kept" || meeting.autoState === "superseded")) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -512,8 +559,8 @@ function revertModelAssignedExistingBrand(
   draftId: string,
   nowIso: string,
   keptDealContent: boolean,
-): boolean {
-  if (keptDealContent) return false;
+): { readonly reverted: boolean; readonly revertedToBrandId: string; readonly revertedFromDealId: string } {
+  if (keptDealContent) return NO_REVERT;
   const draft = sql
     .exec(
       `SELECT recording_id, brand_id, brand_assignment_status, brand_assignment_source, deal_id, assignment_status
@@ -521,16 +568,16 @@ function revertModelAssignedExistingBrand(
       draftId,
     )
     .toArray()[0];
-  if (draft === undefined) return false;
+  if (draft === undefined) return NO_REVERT;
   if (
     num(draft, "brand_assignment_status") !== DraftAssignmentStatus.SUGGESTED ||
     num(draft, "brand_assignment_source") !== DraftAssignmentSource.MODEL
   ) {
-    return false;
+    return NO_REVERT;
   }
-  if (num(draft, "assignment_status") === DraftAssignmentStatus.CONFIRMED) return false;
+  if (num(draft, "assignment_status") === DraftAssignmentStatus.CONFIRMED) return NO_REVERT;
   const recordingId = RecordingId.parse(maybeText(draft, "recording_id") ?? "");
-  if (recordingId === null) return false;
+  if (recordingId === null) return NO_REVERT;
   const fallback = brandIdFor(recordingId);
   const oldBrandId = maybeText(draft, "brand_id") ?? "";
   const oldDealId = maybeText(draft, "deal_id");
@@ -546,12 +593,7 @@ function revertModelAssignedExistingBrand(
     draftId,
     BrandFactState.CONFIRMED,
   );
-  const hasKeptOther = anyCheck([
-    () => hasAny(sql, "SELECT 1 FROM draft_progress_decision WHERE draft_id = ? AND decision IN (1, 2) LIMIT 1", draftId),
-    () => hasAny(sql, "SELECT 1 FROM draft_close_estimate WHERE draft_id = ? AND auto_state IN (1, 3) LIMIT 1", draftId),
-    () => hasAny(sql, "SELECT 1 FROM deal_stage_change WHERE draft_id = ? AND actor = 1 LIMIT 1", draftId),
-  ]);
-  if (hasKeptTodo || hasKeptFact || hasKeptOther) return false;
+  if (hasKeptTodo || hasKeptFact || hasKeptDraftDealFields(sql, draftId, oldDealId)) return NO_REVERT;
 
   sql.exec(
     `INSERT OR IGNORE INTO brand (brand_id, display_name, revision, created_at, updated_at, listed)
@@ -595,7 +637,7 @@ function revertModelAssignedExistingBrand(
     oldBrandId,
     BrandFactState.CONFIRMED,
   );
-  return true;
+  return { reverted: true, revertedToBrandId: fallback, revertedFromDealId: oldDealId ?? "" };
 }
 
 /**
@@ -612,7 +654,14 @@ export function applyEntityAutoUndo(
   const brand = loadBrandAutoFact(sql, draftId, deal?.dealId ?? null);
   if (brand === null && deal === null) {
     const reverted = revertModelAssignedExistingBrand(sql, draftId, nowIso, keptDealContent);
-    return { changed: reverted, keptCount: 0, removedBrandId: "", removedDealId: "" };
+    return {
+      changed: reverted.reverted,
+      keptCount: 0,
+      removedBrandId: "",
+      removedDealId: "",
+      revertedToBrandId: reverted.revertedToBrandId,
+      revertedFromDealId: reverted.revertedFromDealId,
+    };
   }
   const decision = projectEntityAuto({ brand, deal, undoRequested: true });
   let removedDealId = "";
@@ -681,12 +730,14 @@ export function applyEntityAutoUndo(
   const revertedExistingBrand =
     brand === null && !dealKept
       ? revertModelAssignedExistingBrand(sql, draftId, nowIso, keptDealContent)
-      : false;
+      : NO_REVERT;
 
   return {
-    changed: decision.changed || revertedExistingBrand,
+    changed: decision.changed || revertedExistingBrand.reverted,
     keptCount: decision.keptCount,
     removedBrandId,
     removedDealId,
+    revertedToBrandId: revertedExistingBrand.revertedToBrandId,
+    revertedFromDealId: revertedExistingBrand.revertedFromDealId,
   };
 }
