@@ -78,21 +78,43 @@ private const val OFFLINE_EDIT = "沒有網路，還沒存到。你改的字還�
 private const val CHANGED_ELSEWHERE = "這則資料剛在別處改過。你打的字還留著，看過最新內容再按一次儲存。"
 private const val SEARCH_DEBOUNCE_MS = 250L
 
-/** 把選好的值換進內容。每組換掉它在原文裡的那一段，彼此不重疊。 */
-internal fun applyCompanyInfoPicks(content: String, choices: List<CompanyInfoChoice>, picks: Map<Int, String>): String {
+private const val UNPLACEABLE = "分不出要改內容裡的哪一處，請按「修改」自己改。"
+private const val CLAUSE_BREAKS = "，。；！？、,;!?\n"
+
+/** 把選好的值換進內容；跟原本一樣的不用動。有一組找不準要改哪一段就回 null，讓使用者自己改。 */
+internal fun applyCompanyInfoPicks(content: String, choices: List<CompanyInfoChoice>, picks: Map<Int, String>): String? {
     val spans = mutableListOf<Pair<IntRange, String>>()
-    choices.forEachIndexed { group, choice ->
-        val current = choice.optionsList.firstOrNull() ?: return@forEachIndexed
-        val picked = picks[group] ?: return@forEachIndexed
-        var at = content.indexOf(current)
-        while (at >= 0 && spans.any { (range, _) -> at <= range.last && at + current.length > range.first }) {
-            at = content.indexOf(current, at + 1)
-        }
-        if (at >= 0) spans += (at until at + current.length) to picked
+    for ((group, choice) in choices.withIndex()) {
+        val current = choice.optionsList.firstOrNull()?.takeIf(String::isNotEmpty) ?: continue
+        val picked = picks[group]?.takeIf { it != current } ?: continue
+        val span = placeOf(content, choice.label, current) ?: return null
+        if (spans.any { (taken, _) -> span.first <= taken.last && span.last >= taken.first }) return null
+        spans += span to picked
     }
     val result = StringBuilder(content)
     spans.sortedByDescending { it.first.first }.forEach { (range, value) -> result.replace(range.first, range.last + 1, value) }
     return result.toString()
+}
+
+/** 內容裡只有一處就是它；有好幾處時，組名只出現一次、值又接在它後面的同一句裡才算數。 */
+private fun placeOf(content: String, label: String, value: String): IntRange? {
+    fun inNumber(at: Int, next: Int): Boolean {
+        val c = content.getOrNull(at) ?: return false
+        return c.isDigit() || (c in ".," && content.getOrNull(next)?.isDigit() == true)
+    }
+    // 「1 天」不算出現在「21 天」裡。
+    val found = generateSequence(content.indexOf(value)) { content.indexOf(value, it + 1) }
+        .takeWhile { it >= 0 }
+        .filterNot { value.first().isDigit() && inNumber(it - 1, it - 2) }
+        .filterNot { value.last().isDigit() && inNumber(it + value.length, it + value.length + 1) }
+        .toList()
+    val at = found.singleOrNull() ?: run {
+        val named = content.indexOf(label)
+        if (named < 0 || content.indexOf(label, named + 1) >= 0) return null
+        val end = named + label.length
+        found.firstOrNull { it >= end && content.substring(end, it).none { c -> c in CLAUSE_BREAKS } } ?: return null
+    }
+    return at until at + value.length
 }
 
 /** 票 #526：設定裡的「公司資料」頁。讀手機副本先顯示，寫入一律線上、雲端回了才改畫面。 */
@@ -127,11 +149,11 @@ internal class CompanyInfoLibraryPage(
     private var latestQuery = ""
     private var unsavedEditId: String? = null
     private var filter = CompanyInfoFilter.ALL
-    /** 每寫成一次加一：寫入之前送出的清單回覆晚到，不能把舊狀態蓋回來。 */
-    private var writes = 0
+    private var seen = -1
 
     fun reset() {
         library = null
+        seen = -1
         part = CompanyInfoPart.LIST
         selectedId = null
         fromChat = false
@@ -146,6 +168,7 @@ internal class CompanyInfoLibraryPage(
     }
 
     fun view(): CompanyInfoPageView {
+        sync()
         val items = library?.itemsList.orEmpty()
         return CompanyInfoPageView(
             part = part,
@@ -192,7 +215,7 @@ internal class CompanyInfoLibraryPage(
         edit = null
         picks = emptyMap()
         searchHits = null
-        readCache()
+        sync()
         host.show()
         refresh()
     }
@@ -251,15 +274,23 @@ internal class CompanyInfoLibraryPage(
 
     // ---------------------------------------------------------------- 讀取
 
-    private fun readCache() {
+    /** 手機副本改過就重讀：對話蓋在頁面上時的新增、修改、復原，收起來要看得到。 */
+    private fun sync() {
         val cache = repository()?.companyInfoCache ?: return
+        if (cache.version == seen) return
+        seen = cache.version
         cache.library()?.let { library = it }
         unsavedEditId = cache.pendingEdit()?.infoId
+        // 看到一半的那則不在清單裡了（別處刪掉、在對話復原）：回清單。
+        if (library != null && (part == CompanyInfoPart.DETAIL || part == CompanyInfoPart.EDIT) && selected() == null) {
+            part = CompanyInfoPart.LIST
+            edit = null
+        }
     }
 
     override fun refresh() {
         val data = repository() ?: return
-        if (library == null) readCache()
+        sync()
         if (!online()) {
             rebuild()
             return
@@ -267,16 +298,12 @@ internal class CompanyInfoLibraryPage(
         loading = true
         rebuild()
         launchBound {
-            val before = writes
+            val before = data.companyInfoCache.version
             val fresh = writer.load(data)
             if (repository() !== data) return@launchBound
-            if (writes != before) return@launchBound refresh()
-            if (fresh != null) {
-                data.companyInfoCache.save(fresh)
-                library = fresh
-                // 看到一半的那則在別處刪掉了：回清單。
-                if ((part == CompanyInfoPart.DETAIL || part == CompanyInfoPart.EDIT) && selected() == null) part = CompanyInfoPart.LIST
-            }
+            // 送出之後手機副本改過：這份回覆是舊的，重讀一次。
+            if (data.companyInfoCache.version != before) return@launchBound refresh()
+            if (fresh != null) data.companyInfoCache.save(fresh)
             loading = false
             rebuild()
         }
@@ -362,6 +389,12 @@ internal class CompanyInfoLibraryPage(
             return
         }
         val content = applyCompanyInfoPicks(item.content, item.reviewChoicesList, picks)
+        if (content == null) {
+            picks = emptyMap()
+            host.notice(UNPLACEABLE)
+            rebuild()
+            return
+        }
         busy = true
         rebuild()
         launchBound {
@@ -420,6 +453,7 @@ internal class CompanyInfoLibraryPage(
                     if (fresh != null) {
                         data.companyInfoCache.save(fresh)
                         library = fresh
+                        seen = data.companyInfoCache.version
                     }
                     val latest = selected()
                     keep(pending.copy(baseRevision = latest?.revision ?: current.baseRevision))
@@ -451,9 +485,8 @@ internal class CompanyInfoLibraryPage(
     }
 
     private fun adopt(data: MissyRepository, item: CompanyInfoItem) {
-        writes++
         data.companyInfoCache.put(item, restorable = true)
-        library = data.companyInfoCache.library()
+        sync()
     }
 
     private fun selected(): CompanyInfoItem? = library?.itemsList?.firstOrNull { it.infoId == selectedId }

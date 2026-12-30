@@ -5,16 +5,18 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.ChatAction
+import com.toptomcruise.missy.v2.ChatCompanyInfoSave
 import com.toptomcruise.missy.v2.ChatRole
 import com.toptomcruise.missy.v2.ChatTurnRequest
 import com.toptomcruise.missy.v2.ChatTurnResponse
@@ -240,6 +242,105 @@ class CompanyInfoLibraryJourneyTest : CompanyInfoUiHarness() {
     }
 
     @Test
+    fun 待確認選的是哪一組就只改那一段_相同數字和較短數字都不動到() {
+        api.seed(
+            "標準交期 21 天，客製交期 21 天，樣品 1 天。",
+            source = pasted(),
+            state = CompanyInfoState.COMPANY_INFO_STATE_REVIEW,
+            choices = listOf(choice("客製交期", "21 天", "24 天"), choice("樣品", "1 天", "2 天")),
+        )
+        openUncertain()
+
+        click("company-info-pick:0:24 天")
+        click("company-info-pick:1:2 天")
+        settle { count("已確認，回答現在會用到") > 0 }
+
+        assertEquals("標準交期 21 天，客製交期 24 天，樣品 2 天。", api.item("cinfo_1").content)
+    }
+
+    @Test
+    fun 待確認分不出改哪一處就不寫入_選目前的值仍可確認() {
+        api.seed(
+            "交期 21 天，回覆 21 天。",
+            source = pasted(),
+            state = CompanyInfoState.COMPANY_INFO_STATE_REVIEW,
+            choices = listOf(choice("到貨", "21 天", "24 天")),
+        )
+        openUncertain()
+
+        click("company-info-pick:0:24 天")
+        settle { count("分不出要改內容裡的哪一處") > 0 }
+        assertEquals("交期 21 天，回覆 21 天。", api.item("cinfo_1").content)
+        assertEquals(CompanyInfoState.COMPANY_INFO_STATE_REVIEW, api.item("cinfo_1").state)
+
+        click("company-info-pick:0:21 天")
+        settle { count("已確認，回答現在會用到") > 0 }
+        assertEquals("交期 21 天，回覆 21 天。", api.item("cinfo_1").content)
+        assertEquals(CompanyInfoState.COMPANY_INFO_STATE_ACTIVE, api.item("cinfo_1").state)
+    }
+
+    @Test
+    fun 放棄修改後再開_看到的是目前內容() {
+        seedPriceAndOpenDetail()
+        edit("不該保留的價格")
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        settle { exists("company-info-discard") }
+        click("company-info-discard")
+        settle { exists("company-info-detail") }
+        click("company-info-edit-open")
+        settle { exists("company-info-content-input") }
+
+        assertEquals(0, count("不該保留的價格"))
+    }
+
+    @Test
+    fun 去對話補充記好後收起_清單跟著更新_在對話復原也是() {
+        chatSavesPrice()
+        show()
+        openSettings()
+        openLibrary()
+        click("company-info-supplement")
+        settle { exists("chat-panel") }
+        say(PRICE)
+        settle { count("已記成公司資料") > 0 }
+        compose.runOnUiThread { presenter.value.closeMissy() }
+        settle { exists("company-info-library") && !exists("chat-panel") }
+        assertEquals(1, activeCount())
+        assertEquals(0, count("還沒有公司資料"))
+        assert(count(PRICE) > 0)
+
+        openChat()
+        compose.onNode(hasTag("chat-undo:")).performScrollTo().performClick()
+        settle { count("已復原公司資料") > 0 }
+        compose.runOnUiThread { presenter.value.closeMissy() }
+        settle { !exists("chat-panel") }
+        assert(count("還沒有公司資料") > 0)
+    }
+
+    @Test
+    fun 清單回覆晚到_不會把對話剛記的蓋掉() {
+        chatSavesPrice()
+        show()
+        openSettings()
+        openLibrary()
+        val slow = CompletableDeferred<Unit>()
+        api.holdLibrary = slow
+        compose.runOnUiThread { presenter.value.companyPage.refresh() }
+        compose.waitForIdle()
+
+        openChat()
+        say(PRICE)
+        settle { count("已記成公司資料") > 0 }
+        compose.runOnUiThread { presenter.value.closeMissy() }
+        settle { !exists("chat-panel") }
+        compose.runOnUiThread { slow.complete(Unit) }
+        compose.waitForIdle()
+
+        settle { exists("company-info-item:cinfo_1") }
+        assertEquals(0, count("還沒有公司資料"))
+    }
+
+    @Test
     fun 搜尋找內容與來源_找不到可清除_篩選只看已停用() {
         api.seed(PRICE, source = pasted())
         api.seed("全系列保固 3 年。", category = "保固", source = file("2027型錄.pdf", "第 7 頁"))
@@ -286,7 +387,7 @@ class CompanyInfoLibraryJourneyTest : CompanyInfoUiHarness() {
     }
 
     @Test
-    fun 停用後再問_舊對話帶著公司資料編號給雲端過濾() {
+    fun 舊對話帶著公司資料編號給雲端過濾() {
         val sent = mutableListOf<ChatTurnRequest>()
         api.seed(PRICE, source = pasted())
         api.base.base.chatModel = { request ->
@@ -326,6 +427,25 @@ class CompanyInfoLibraryJourneyTest : CompanyInfoUiHarness() {
         settle { exists("company-info-content-input") }
         compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("company-info-content-input"))).performTextReplacement(content)
         compose.waitForIdle()
+    }
+
+    private fun openUncertain() {
+        show()
+        openSettings()
+        openLibrary()
+        click("company-info-item:cinfo_1")
+        settle { exists("company-info-detail") }
+    }
+
+    private fun chatSavesPrice() {
+        api.base.base.chatModel = {
+            ChatTurnResponse.newBuilder()
+                .addActions(
+                    ChatAction.newBuilder().setAction("companyInfo.save")
+                        .setCompanyInfoSave(ChatCompanyInfoSave.newBuilder().addItems(draft("價格", PRICE))),
+                )
+                .build()
+        }
     }
 
     private fun choice(label: String, vararg options: String): CompanyInfoChoice =

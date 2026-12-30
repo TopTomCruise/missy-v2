@@ -68,7 +68,9 @@ internal fun CompanyInfoScreen(ui: T1Ui, actions: T1Actions) {
     val view = ui.companyInfo
     // 清單、單則、修改各自記住捲動位置，返回時回原處。
     val pages = rememberSaveableStateHolder()
-    pages.SaveableStateProvider("${view.part}:${view.selected?.infoId.orEmpty()}") {
+    // 每一次修改各有自己的一格：放棄或存完，打過的字不帶到下一次。
+    val editing = view.edit?.token?.takeIf { view.part == CompanyInfoPart.EDIT } ?: 0
+    pages.SaveableStateProvider("${view.part}:${view.selected?.infoId.orEmpty()}:$editing") {
         Column(Modifier.fillMaxSize().background(MissyColors.canvas).testTag("company-info-screen")) {
             val selected = view.selected
             val edit = view.edit
