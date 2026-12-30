@@ -20,7 +20,7 @@ import {
 } from "./companyInfo";
 import type { TokenUsage } from "./draftProtocol";
 import type { TraceId, WorkspaceId } from "./ids";
-import { decodedLink, maskDecodedPhones, maskHiddenPhones } from "./phoneMask";
+import { decodedLink, maskPhones, urlHasPhone, urlPhoneHider } from "./phoneMask";
 import type { WebReaderClient } from "./providers/llm";
 import { toTaiwanTraditional } from "./providers/opencc";
 import { parseWebUrl, type WebPage, type WebPageProblem, type WebPageReader } from "./providers/webPage";
@@ -76,6 +76,11 @@ const sameTarget = (url: URL): string => `${url.host}${url.pathname.replace(/\/+
  * 網址後面常直接接中文或句點，切掉再比一次。
  */
 export function typedUrl(wanted: string, turns: ChatContext["turns"]): string | null {
+  // 模型看到的是代號：直接對回他打的那一個，抓的仍是原網址。
+  const hider = urlPhoneHider();
+  for (const turn of turns) hider.hide(turn.text);
+  const hidden = hider.urlOf(wanted);
+  if (hidden !== null) return turns.some((turn) => turn.role === "user" && turn.text.includes(hidden)) ? hidden : null;
   const target = parseWebUrl(wanted);
   if (target === null) return null;
   for (let index = turns.length - 1; index >= 0; index -= 1) {
@@ -86,12 +91,8 @@ export function typedUrl(wanted: string, turns: ChatContext["turns"]): string | 
       // http(s) 會包在比到的字裡；前面還接著「://」的是別的協定，不能當網頁讀。
       if (turn.text.slice(0, match.index).endsWith("://")) continue;
       for (const candidate of [found, found.replace(TRAILING, ""), found.replace(/[^\x21-\x7e].*$/u, "").replace(TRAILING, "")]) {
-        // 模型看到的可能是遮過電話的寫法：用那個寫法認得出來，抓的仍是他打的原網址。
-        const matches = [candidate, maskHiddenPhones(candidate)].some((written) => {
-          const url = parseWebUrl(written);
-          return url !== null && sameTarget(url) === sameTarget(target);
-        });
-        if (matches) return candidate;
+        const url = parseWebUrl(candidate);
+        if (url !== null && sameTarget(url) === sameTarget(target)) return candidate;
       }
     }
   }
@@ -197,8 +198,57 @@ function companyInfoFrom(items: ReadItems, pages: readonly WebPage[], now: Date)
   return { drafts, note };
 }
 
-/** 模型自己寫的出處行：出處只由程式寫，列的是這次真的讀過的頁。 */
-const MODEL_SOURCE_LINE = /^[\s・•*-]*出處\s*[：:]/;
+/** 回答裡算網址的字：帶協定的、「www.」開頭的、常見結尾的網域（型號、檔名不算）；信箱不算。 */
+const LINK =
+  /(?<![@A-Za-z0-9._-])(?:https?:\/\/[A-Za-z0-9\-._~:/?#@!$&*+,;=%]+|https?:\/\/(?=[^\x00-\x7f])[^\s，。！？、；：（）()「」『』【】《》]+|(?:www\.(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}|(?:[A-Za-z0-9-]+\.)+(?:(?:com|net|org|tw|cn|hk|jp|io|co|me|cc|app|shop|store|info|biz|asia|site|online|xyz|ai|dev|example)(?![A-Za-z0-9-])|[A-Za-z]{2,}(?=\/)))(?::\d+)?(?:[/?#][A-Za-z0-9\-._~:/?#@!$&*+,;=%]*)?)/g;
+const BRACKETED = /[（(【[]([^（）()【】[\]]*)[）)】\]]/g;
+/** 網址拿掉後懸著的「某某：」。 */
+const DANGLING_LABEL = /(^|[\s，,。；;！!？?])[^\s，,。；;！!？?：:\d]{0,8}[：:]\s*$/u;
+
+const linkKey = (link: string): string => {
+  const url = parseWebUrl(link);
+  return url === null ? link.toLowerCase() : sameTarget(url).replace(/^www\./, "");
+};
+
+/**
+ * 回答裡的網址只留這次讀過的頁，和讀到的內容、連結裡真的有的（票 #530）；
+ * 其他的拿掉，同一行的字留著，只剩標籤的行整行拿掉。
+ */
+function onlyReadLinks(reply: string, readUrls: readonly string[], pages: readonly WebPage[]): string[] {
+  const written = pages.flatMap((page) => [page.url, ...page.links.map((link) => link.url), ...(pageWords(page).match(LINK) ?? [])]);
+  const known = new Set([...readUrls, ...written].map((link) => linkKey(link.replace(TRAILING, ""))));
+  // 中文路徑照原字寫的那種：`LINK` 只比得到中文之前，整段對讀過的網址。
+  const spelled = readUrls
+    .map((link) => decoded(link, decodeURI))
+    .filter((link) => /[^\x00-\x7f]/.test(link))
+    .flatMap((link) => [link, link.replace(/^https?:\/\//i, "")]);
+  const strip = (words: string): string =>
+    words.replace(LINK, (match: string, at: number) => {
+      const link = match.replace(TRAILING, "");
+      return known.has(linkKey(link)) || spelled.some((whole) => words.startsWith(whole, at)) ? match : match.slice(link.length);
+    });
+  const tidy = (words: string): string => words.replace(DANGLING_LABEL, "$1").replace(/[\s，,；;]+$/u, "");
+  const kept: string[] = [];
+  for (const line of reply.split("\n")) {
+    if (strip(line) === line) {
+      kept.push(line);
+      continue;
+    }
+    const unbracketed = line.replace(BRACKETED, (group, inner: string) => {
+      if (strip(inner) === inner) return group;
+      const rest = tidy(strip(inner));
+      return rest === "" ? "" : `${group[0]}${rest}${group.at(-1)}`;
+    });
+    const rest = tidy(strip(unbracketed));
+    if (/[\p{L}\p{N}]/u.test(rest)) kept.push(rest);
+    // 整行拿掉時，上一行若只是等著接網址的標籤也一起拿掉。
+    else if (/^[^\d]{0,12}[：:]\s*$/u.test(kept.at(-1) ?? "")) kept.pop();
+  }
+  return kept;
+}
+
+/** 比對模型抄的出處行與程式寫的是不是同一句。 */
+const sourceKey = (line: string): string => line.replace(/https?:\/\/|[\s・•*-]/g, "").replace(":", "：");
 
 export interface ChatWebRequest {
   readonly ask: ChatWebAsk;
@@ -232,10 +282,12 @@ export async function answerFromWeb(request: ChatWebRequest): Promise<ChatWebAns
   const first = await web.pages.read(url, { deadlineAt: fetchBy });
   if (!first.ok) return { said: WEB_PROBLEM_REPLIES[first.problem] };
 
-  // 「電話不送給模型」（票 #419）：換成代號，回來再換回原號碼。
+  // 「電話不送給模型」（票 #419）：換成代號，回來再換回原號碼。網址的代號與對話模型看到的同一套。
+  const hider = urlPhoneHider();
+  for (const turn of context.turns) hider.hide(turn.text);
   const numbers: string[] = [];
-  const masked = (words: string): string => maskDecodedPhones(words, (number) => `〔電話${numbers.push(number)}〕`);
-  const restored = (words: string): string => words.replace(/〔電話(\d+)〕/g, (whole, at: string) => numbers[Number(at) - 1] ?? whole);
+  const masked = (words: string): string => maskPhones(hider.hide(words), (number) => `〔電話${numbers.push(number)}〕`);
+  const restored = (words: string): string => hider.restore(words.replace(/〔電話(\d+)〕/g, (whole, at: string) => numbers[Number(at) - 1] ?? whole));
 
   const pages: WebPage[] = [first.page];
   // 解不開的連結不給模型看；實際抓取仍用原連結。
@@ -253,11 +305,8 @@ export async function answerFromWeb(request: ChatWebRequest): Promise<ChatWebAns
       question: masked(context.turns.at(-1)?.text ?? ""),
       use: ask.use,
       pages: pages.map((page, index) => ({ code: `p${index + 1}`, title: masked(page.title), text: masked(page.text) })),
-      links: offered.map((link) => {
-        // 遮罩要看原樣的網址（「+」在解碼前才分得出是不是空白）；沒有號碼就給好讀的解碼字。
-        const path = masked(link.raw);
-        return { code: link.code, label: masked(link.label), path: path === link.raw ? link.readable : path };
-      }),
+      // 網址裡有號碼的只給連結文字。
+      links: offered.map((link) => ({ code: link.code, label: masked(link.label), ...(urlHasPhone(link.raw) ? {} : { path: link.readable }) })),
       deadlineAt: request.deadlineAt,
     });
     if (answer.usage !== undefined) {
@@ -289,14 +338,14 @@ export async function answerFromWeb(request: ChatWebRequest): Promise<ChatWebAns
 
   if (ask.use === "answer") {
     // 讀得對不對由模型負責（由真模型題組量）；程式只保證出處是這次讀過的頁面。
-    const reply = toTaiwanTraditional(restored(reading.reply))
-      .split("\n")
-      .filter((line) => !MODEL_SOURCE_LINE.test(line))
+    const source = `出處：${pages.map((page) => shownUrl(page.url)).join("、")}`;
+    const reply = onlyReadLinks(toTaiwanTraditional(restored(reading.reply)), [url, ...pages.map((page) => page.url)], pages)
+      .filter((line) => sourceKey(line) !== sourceKey(source))
       .join("\n")
       .trim();
     if (reply === "") return answer(WEB_NOT_READ_REPLY);
     const short = [...reply].length <= MAX_WEB_REPLY_CHARS ? reply : `${clip(reply, MAX_WEB_REPLY_CHARS)}…`;
-    return answer(`${short}\n出處：${pages.map((page) => shownUrl(page.url)).join("、")}`);
+    return answer(`${short}\n${source}`);
   }
   const items = reading.items.map((item) => ({ category: restored(item.category), content: restored(item.content) }));
   const { drafts, note } = companyInfoFrom(items, pages, context.now ?? new Date());

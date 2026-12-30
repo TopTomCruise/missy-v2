@@ -19,7 +19,7 @@ import { companyInfoCountLine, companyInfoSave, companyInfoUpdate, mergedCompany
 import type { CompanyInfoRecord } from "./companyInfo";
 import type { ChatRecordKind } from "./chatDirectory";
 import { parseWatchCreate, type DraftedWatch, type WatchPlanned } from "./chatWatches";
-import { conversationTurn, webAnswerLines } from "./webReading";
+import { conversationTurns, webAnswerLines } from "./webReading";
 
 export interface ChatCatalogEntry {
   readonly action: string;
@@ -213,7 +213,7 @@ export function buildChatUserMessage(context: ChatContext, shown: readonly ChatS
     ...(picked === undefined ? {} : { picked }),
     ...meLine(context),
     ...companyInfoCountLine(context),
-    conversation: context.turns.map(conversationTurn),
+    conversation: conversationTurns(context.turns),
   });
 }
 

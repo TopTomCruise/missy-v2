@@ -13,7 +13,7 @@ export interface ReaderSaw {
     readonly question: string;
     readonly use: string;
     readonly pages: readonly { readonly code: string; readonly title: string; readonly text: string }[];
-    readonly links?: readonly { readonly code: string; readonly label: string; readonly path: string }[];
+    readonly links?: readonly { readonly code: string; readonly label: string; readonly path?: string }[];
   };
   readonly raw: string;
 }

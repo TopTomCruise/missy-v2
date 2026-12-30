@@ -247,7 +247,7 @@ export interface WebReadRequest {
   readonly use: "save" | "answer";
   readonly pages: readonly { readonly code: string; readonly title: string; readonly text: string }[];
   /** 還可以讀的同網站連結；空的就不能再要。 */
-  readonly links: readonly { readonly code: string; readonly label: string; readonly path: string }[];
+  readonly links: readonly { readonly code: string; readonly label: string; readonly path?: string }[];
   readonly deadlineAt: number;
 }
 

@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createFakeProviders } from "../src/providers/index";
@@ -640,12 +641,12 @@ describe("電話看解碼後的內容，從實際送出的請求驗（票 #530�
     ["路徑裡", "/call/0912%20345%20678"],
     ["路徑裡用 + 隔開", "/call/0912+345+678"],
     ["空白之後再用 + 隔開", "/contact?text=hi%20there+0912+345+678"],
-  ])("連結的電話（%s）不送出，送給模型的是代號", async (_name, href) => {
+  ])("連結的電話（%s）：只給連結文字，不給路徑", async (_name, href) => {
     const { world } = await askAbout(`${CONTACT}<a href="${href}">聯絡業務</a>`);
 
     expect(world.muse.seen).toHaveLength(1);
     expect(flat(world.muse.seen[0]!.raw)).not.toContain("912345678");
-    expect(world.muse.seen[0]!.user.links?.[0]?.path).toContain("〔電話");
+    expect(world.muse.seen[0]!.user.links).toEqual([{ code: "l1", label: "聯絡業務" }]);
   });
 
   it("一般文字裡的相加不是電話：兩個模型看到的都是原樣", async () => {
@@ -707,5 +708,179 @@ describe("電話看解碼後的內容，從實際送出的請求驗（票 #530�
     await world.send([user(`${HOME} 何時可以聯絡`)]);
 
     expect(world.site.fetched).toEqual([HOME, link]);
+  });
+});
+
+describe("網址裡像電話的寧可多遮（票 #530）", () => {
+  const wantsSeen =
+    (turn: number): ModelTurn =>
+    (seen) => {
+      const sent = seen.user as unknown as { conversation: { text: string }[] };
+      return [callTool("finish", { reply: "", actions: [], cards: [], options: [], points: [], web: { url: sent.conversation.at(turn)!.text.split(" ")[0]!, use: "answer" } })];
+    };
+  /** 解到沒有編碼、再拿掉數字之間的所有符號：號碼藏在哪一層都會現形。 */
+  const bare = (raw: string): string => {
+    let text = raw;
+    for (let pass = 0; pass < 8; pass += 1) text = text.replace(/(?:%[0-9a-f]{2})+/gi, (run) => decodeURIComponent(run));
+    return text.replace(/(?<=\d)[^\p{L}\p{N}]+(?=\d)/gu, "");
+  };
+
+  it("轉跳連結內層網址用加號分隔電話時，兩個模型都收不到號碼", async () => {
+    const next = encodeURIComponent(HOME + "contact?text=0912+345+678");
+    const url = HOME + "go?next=" + next;
+    const world = await setup({
+      pages: { [HOME]: html('<p>晴禾食品做常溫禮盒，公司在台中。</p><a href="' + url + '">聯絡業務</a>') },
+      model: [wantsWeb(HOME, "answer")],
+      reader: [answers("做禮盒。")],
+    });
+    await world.send([user(url), missy("這個網址要怎麼用？"), user(HOME + " 在做什麼")]);
+
+    expect(world.muse.seen).toHaveLength(1);
+    for (const raw of [world.model.requests[0]!.body!, world.muse.seen[0]!.raw]) expect(bare(raw)).not.toContain("912345678");
+  });
+
+  it("兩個帶號碼的網址各有代號，模型挑前面那個，抓的就是他打的那一個", async () => {
+    const first = `${HOME}a?tel=0912345678`;
+    const second = `${HOME}b?tel=0987654321`;
+    const world = await setup({
+      pages: { [first]: html("<p>甲頁：晴禾食品做常溫禮盒，公司在台中。</p>") },
+      model: [wantsSeen(0)],
+      reader: [answers("甲頁做禮盒。")],
+    });
+    const { body } = await world.send([user(`${first} 先看這個`), missy("好。"), user(`${second} 再看這個，但先回答上一個`)]);
+
+    expect(world.site.fetched).toEqual([first]);
+    expect(body.reply).toContain("甲頁做禮盒。");
+    for (const request of world.model.requests) expect(bare(request.body!)).not.toMatch(/912345678|987654321/);
+  });
+
+  it("網址後面直接接中文、沒有路徑：模型認得是哪一站，抓的是原網址，問題照樣看得到", async () => {
+    const asked = "https://www.qinghe.example?tel=0912345678";
+    const world = await setup({
+      pages: { [new URL(asked).href]: html("<p>晴禾食品做常溫禮盒，公司在台中。</p>") },
+      model: [
+        (seen) => {
+          const sent = seen.user as unknown as { conversation: { text: string }[] };
+          const url = /^.*?〔電話網址\d+〕/.exec(sent.conversation.at(-1)!.text)![0];
+          return [callTool("finish", { reply: "", actions: [], cards: [], options: [], points: [], web: { url, use: "answer" } })];
+        },
+      ],
+      reader: [answers("做禮盒。")],
+    });
+    await world.send([user(`${asked}在做什麼`)]);
+
+    expect(world.site.fetched).toEqual([new URL(asked).href]);
+    expect(world.muse.seen[0]!.user.question).toBe("https://www.qinghe.example〔電話網址1〕在做什麼");
+  });
+
+  it("沒有電話的網址原樣給模型：金額、日期、相加不受影響", async () => {
+    const asked = `${HOME}list?date=2024-09-12&price=3000+4500`;
+    const world = await setup({ pages: { [asked]: html("<p>晴禾食品常溫禮盒價目表。</p>") }, model: [wantsSeen(-1)], reader: [answers("價目。")] });
+    await world.send([user(`${asked} 2024-09-12 的 3000+4500 是多少`)]);
+
+    expect(world.model.requests[0]!.body).toContain(asked);
+    expect(world.muse.seen[0]!.user.question).toBe(`${asked} 2024-09-12 的 3000+4500 是多少`);
+  });
+
+  const digits = (length: number) => fc.array(fc.integer({ min: 0, max: 9 }), { minLength: length, maxLength: length }).map((all) => all.join(""));
+  /** written＝寫進網址的號碼；core＝不管加不加國碼都在的那幾碼。 */
+  const phone = fc.oneof(
+    digits(8).map((rest) => ({ written: `09${rest}`, core: `9${rest}` })),
+    digits(8).map((rest) => ({ written: `8869${rest}`, core: `9${rest}` })),
+    digits(8).map((rest) => ({ written: `02${rest}`, core: `2${rest}` })),
+    digits(7).map((rest) => ({ written: `04${rest}`, core: `4${rest}` })),
+  );
+  const separator = fc.constantFrom("", "+", "-", ".", "_", "~", "/", "(", ")", "--", "+-+", "%20", "%2B", "%2D", "%2F", "%252B", "%C2%A0", "%E3%80%80", "%EF%BC%8D", "'", "*", "!", ",", ";", ":", "=", "&", "|");
+
+  it(
+    "任意號碼、分隔符號、編碼層數（含內層網址）：兩個模型解開後都找不到號碼，抓的仍是原網址",
+    { timeout: 120_000 },
+    async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          phone,
+          fc.array(separator, { minLength: 11, maxLength: 11 }),
+          fc.integer({ min: 0, max: 3 }),
+          fc.boolean(),
+          fc.constantFrom("contact?text=", "call/", "q?a=1&t="),
+          async ({ written, core }, gaps, layers, nested, where) => {
+            let value = [...written].map((digit, at) => digit + (at < written.length - 1 ? gaps[at] : "")).join("");
+            for (let layer = 0; layer < layers; layer += 1) value = encodeURIComponent(value);
+            const wrap = (url: string) => (nested ? `${HOME}go?next=${encodeURIComponent(url)}` : url);
+            const asked = new URL(wrap(`${HOME}${where}${value}`)).href;
+            const linked = wrap(`${HOME}${where}${value}&from=page`);
+            const world = await setup({
+              pages: { [asked]: html(`<p>晴禾食品做常溫禮盒，公司在台中。</p><p>訂購 ${linked}</p><a href="${linked}">聯絡業務</a>`) },
+              model: [wantsSeen(-1)],
+              reader: [answers("做禮盒。")],
+            });
+            await world.send([user(`${asked} 先記著`), missy("好。"), user(`${asked} 在做什麼`)]);
+
+            expect(world.site.fetched).toEqual([asked]);
+            expect(world.muse.seen).toHaveLength(1);
+            for (const raw of [...world.model.requests.map((request) => request.body!), world.muse.seen[0]!.raw]) expect(bare(raw)).not.toContain(core);
+          },
+        ),
+        { numRuns: 60 },
+      );
+    },
+  );
+});
+
+describe("回答裡的網址只留這次讀到的（票 #530）", () => {
+  const PAGE = html('<p>SL-240 禮盒單價 480 元。型錄 https://files.qinghe.example/catalog.pdf 下載。</p><a href="/contact">聯絡我們</a>');
+  const answerWith = async (reply: string) => {
+    const world = await setup({ pages: { [PRODUCTS]: PAGE }, model: [wantsWeb(PRODUCTS, "answer")], reader: [answers(reply)] });
+    const { body } = await world.send([user(`${PRODUCTS} 單價多少`)]);
+    return body.reply;
+  };
+  const SOURCE = "出處：www.qinghe.example/products";
+
+  it("回答裡的來源標註不能列出沒讀過的頁面", async () => {
+    const reply = await answerWith("禮盒單價 480 元。\n來源：https://www.qinghe.example/never-read");
+
+    expect(reply).toBe(`禮盒單價 480 元。\n${SOURCE}`);
+  });
+
+  it.each([
+    ["括號", "單價 480 元（來源：https://www.qinghe.example/never-read）", "單價 480 元"],
+    ["同一行", "單價 480 元，詳見：www.qinghe.example/never-read", "單價 480 元"],
+    ["句中", "單價 480 元，never-read.com/price 上也有寫。", "單價 480 元， 上也有寫。"],
+    ["標籤在上一行", "單價 480 元\n來源：\nhttps://never.example/a", "單價 480 元"],
+    ["少見的網域", "單價 480 元（never-read.tv/price）", "單價 480 元"],
+    ["中文網域", "單價 480 元（https://沒讀過.台灣/價格）", "單價 480 元"],
+    ["粗體清單", "單價 480 元\n- **資料來源**：https://never.example/a", "單價 480 元"],
+  ])("沒讀過的網址拿掉，同一行的答案留著（%s）", async (_name, written, kept) => {
+    expect(await answerWith(written)).toBe(`${kept}\n${SOURCE}`);
+  });
+
+  it.each([
+    ["網頁內文裡的網址", "型錄在 https://files.qinghe.example/catalog.pdf。"],
+    ["網頁的連結", "聯絡頁是 https://www.qinghe.example/contact"],
+    ["這次讀的頁", "價目見 www.qinghe.example/products"],
+    ["這次讀的頁少了 www", "價目見 qinghe.example/products"],
+    ["不是網址", "原料產地：台灣，型號 SL-240.5，信箱 sales@never.com"],
+  ])("留著（%s）", async (_name, written) => {
+    expect(await answerWith(written)).toBe(`${written}\n${SOURCE}`);
+  });
+
+  it("模型自己抄一行同樣的出處：只留程式寫的那一行", async () => {
+    expect(await answerWith("單價 480 元\n出處: https://www.qinghe.example/products")).toBe(`單價 480 元\n${SOURCE}`);
+  });
+});
+
+describe("讀的頁是中文路徑（票 #530）", () => {
+  const asked = "https://www.qinghe.example/產品";
+
+  it("回答照抄他打的網址：原樣留著；同一站沒讀過的中文路徑拿掉", async () => {
+    const world = await setup({
+      pages: { [new URL(asked).href]: html("<p>晴禾食品做常溫禮盒，公司在台中。</p>") },
+      model: [wantsWeb(asked, "answer")],
+      reader: [answers(`${asked} 這頁說做禮盒。\n另見 https://www.qinghe.example/沒讀過`)],
+    });
+    const { body } = await world.send([user(`${asked} 在做什麼`)]);
+
+    expect(body.reply).toContain(`${asked} 這頁說做禮盒。\n`);
+    expect(body.reply).not.toContain("qinghe.example/沒讀過");
   });
 });
