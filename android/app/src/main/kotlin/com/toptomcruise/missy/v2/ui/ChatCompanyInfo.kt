@@ -12,6 +12,7 @@ import com.toptomcruise.missy.v2.data.chat.ChatKind
 import com.toptomcruise.missy.v2.data.chat.ChatState
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.security.MessageDigest
 import kotlinx.coroutines.Job
 import org.json.JSONArray
@@ -159,11 +160,11 @@ internal class ChatCompanyInfo(
                     }
                     if (result.skippedEdited > 0) {
                         if (isNotEmpty()) append(" ")
-                        append("略過 ${result.skippedEdited} 則你改過或停用的資料。")
+                        append("略過 ${numberWithUnit(result.skippedEdited, "則")}你改過或停用的資料。")
                     }
                     if (result.skippedDuplicate > 0 && result.savedCount > 0) {
                         if (isNotEmpty()) append(" ")
-                        append("略過 ${result.skippedDuplicate} 則重複內容。")
+                        append("略過 ${numberWithUnit(result.skippedDuplicate, "則")}重複內容。")
                     }
                 }
                 put(data, slot, ChatState.COMPANY_INFO_SAVED, note, encode(stored))
@@ -378,7 +379,7 @@ internal class ChatCompanyInfo(
         }
         val sourceLabel = stored.items.firstOrNull()?.source?.label?.takeIf(String::isNotBlank)
         val title = if (stored.mode == "update") "已更新公司資料" else "已記成公司資料"
-        val badge = if (entry.state == ChatState.COMPANY_INFO_SAVED && savedRows.isNotEmpty()) "${savedRows.size} 則" else null
+        val badge = if (entry.state == ChatState.COMPANY_INFO_SAVED && savedRows.isNotEmpty()) numberWithUnit(savedRows.size, "則") else null
         val note = when (entry.state) {
             ChatState.COMPANY_INFO_SENDING -> "正在記成公司資料…"
             ChatState.COMPANY_INFO_UNDONE -> "已復原"
