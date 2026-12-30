@@ -221,7 +221,32 @@ public object ChatFileKt {
 @kotlin.jvm.JvmName("setChecked")
     public fun com.google.protobuf.kotlin.DslList<kotlin.String, CheckedProxy>.clear() {
       _builder.clearChecked()
-    }}
+    }
+    /**
+     * ```
+     * PDF：整份幾頁。
+     * ```
+     *
+     * `int32 page_count = 4 [json_name = "pageCount"];`
+     */
+    public var pageCount: kotlin.Int
+      @kotlin.jvm.JvmName("getPageCount")
+        get() = _builder.pageCount
+      @kotlin.jvm.JvmName("setPageCount")
+        set(value) {
+        _builder.pageCount = value
+      }
+    /**
+     * ```
+     * PDF：整份幾頁。
+     * ```
+     *
+     * `int32 page_count = 4 [json_name = "pageCount"];`
+     */
+    public fun clearPageCount() {
+      _builder.clearPageCount()
+    }
+  }
 }
 @kotlin.jvm.JvmSynthetic
 public inline fun com.toptomcruise.missy.v2.ChatFile.copy(block: `com.toptomcruise.missy.v2`.ChatFileKt.Dsl.() -> kotlin.Unit): com.toptomcruise.missy.v2.ChatFile =

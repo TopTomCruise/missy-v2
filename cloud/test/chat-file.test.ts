@@ -15,7 +15,7 @@ interface ChatResp {
   reply?: string;
   doneReply?: string;
   notes?: string;
-  file?: { outcome?: string; use?: string; reply?: string; hasAnswer?: boolean; points?: { text: string }[]; unclear?: { label: string; value: string; hint: string }[] };
+  file?: { outcome?: string; use?: string; reply?: string; hasAnswer?: boolean; points?: { text: string; page?: number }[]; unclear?: { label: string; value: string; hint: string; page?: number }[]; unreadPages?: number[] };
   actions?: { action: string; todoAdd?: { text?: string; fileItem?: number }; companyInfoSave?: { items: Record<string, unknown>[] } }[];
   error?: { code?: string; message?: string };
 }
@@ -28,13 +28,14 @@ interface Setup {
   readonly model?: readonly ModelTurn[];
   readonly reader?: readonly FileTurn[];
   readonly dropImages?: boolean;
+  readonly dropImage?: number;
   /** 讀檔這一次最多叫上游幾次；正式環境是 3。 */
   readonly attempts?: number;
 }
 
 async function setup(options: Setup = {}) {
   const model = scriptedModel(...(options.model ?? []));
-  const muse = scriptedFileReader({ dropImages: options.dropImages === true, ...(options.attempts === undefined ? {} : { attempts: options.attempts }) }, ...(options.reader ?? []));
+  const muse = scriptedFileReader({ dropImages: options.dropImages === true, ...(options.dropImage === undefined ? {} : { dropImage: options.dropImage }), ...(options.attempts === undefined ? {} : { attempts: options.attempts }) }, ...(options.reader ?? []));
   const app = makeApp({ providers: { ...createFakeProviders(), llm: model.llm, files: muse.reader } });
   const token = await tokenFor(uniqueWorkspace());
   const send = (messages: readonly Turn[], extra: Record<string, unknown> = {}) =>
@@ -594,6 +595,84 @@ describe("上游出事", () => {
     ];
 
     for (const file of bad) expect((await world.send([user("整理重點")], { file, file_use: "CHAT_FILE_USE_ANSWER" })).status).toBe(400);
+    expect(world.muse.seen).toHaveLength(0);
+  });
+});
+
+describe("讀 PDF 的幾頁", () => {
+  /** 40 頁型錄的第 9～11 頁。 */
+  const PDF = { name: "型錄.pdf", page_count: 40, pages: [testPage("111111", "價格", 9), testPage("222222", "折扣", 10), testPage("333333", "保固", 11)] };
+  const answer = (world: Awaited<ReturnType<typeof setup>>, extra: Record<string, unknown> = {}) =>
+    world.send([user("整理重點")], { file: PDF, file_use: "CHAT_FILE_USE_ANSWER", ...extra });
+
+  it("重點帶頁碼：頁碼照實際送出的頁對，不是模型說的數字", async () => {
+    const world = await setup({
+      reader: [read({ points: [{ text: "SL-240 單價 1,450 元", code: "111111", page: 1 }, { text: "保固 3 年", code: "333333" }] })],
+    });
+
+    const { body } = await answer(world);
+
+    expect(body.file?.points).toEqual([
+      { text: "SL-240 單價 1,450 元", page: 9 },
+      { text: "保固 3 年", page: 11 },
+    ]);
+    expect(body.file?.unreadPages).toBeUndefined();
+    expect(world.muse.seen[0]?.images).toHaveLength(3);
+  });
+
+  it("反例：上游漏掉中間一頁，說那一頁沒讀到，其他頁照常", async () => {
+    const world = await setup({ dropImage: 1, reader: [read({ points: [{ text: "SL-240 單價 1,450 元", code: "111111" }] })] });
+
+    const { status, body } = await answer(world);
+
+    expect(status).toBe(200);
+    expect(body.file?.unreadPages).toEqual([10]);
+    expect(body.file?.points).toEqual([{ text: "SL-240 單價 1,450 元", page: 9 }]);
+  });
+
+  it("一頁都沒看到就是失敗", async () => {
+    const world = await setup({ dropImages: true, reader: [read({ points: [], reply: "文件上沒有寫。" })] });
+
+    const { status, body } = await answer(world);
+
+    expect(status).toBeGreaterThanOrEqual(500);
+    expect(JSON.stringify(body)).not.toContain("沒有寫");
+  });
+
+  it("模型標了沒送出的頁：內容照給，但不掛頁碼", async () => {
+    const world = await setup({ reader: [read({ points: [{ text: "年約 85 折", code: "999999" }, { text: "交期 14 天" }] })] });
+
+    const { body } = await answer(world);
+
+    expect(body.file?.points).toEqual([{ text: "年約 85 折" }, { text: "交期 14 天" }]);
+  });
+
+  it("看不清楚的值標在它那一頁；記成公司資料的出處寫第幾頁", async () => {
+    const unclear = await setup({ reader: [read({ unclear: [{ label: "金額", value: "128,000", hint: "末位糊", code: "222222" }] })] });
+    expect((await answer(unclear)).body.file?.unclear).toEqual([{ label: "金額", value: "128,000", hint: "末位糊", page: 10 }]);
+
+    const saved = await setup({
+      reader: [read({ items: [{ category: "保固", content: "保固 3 年", quote: "保固 3 年", code: "333333" }] })],
+    });
+    const { body } = await saved.send([user("記成公司資料")], { file: PDF, file_use: "CHAT_FILE_USE_SAVE" });
+    expect(body.actions?.[0]?.companyInfoSave?.items[0]).toMatchObject({ source: { label: "型錄.pdf 第 11 頁" } });
+  });
+
+  it("對話模型只知道附了 PDF", async () => {
+    const world = await setup({ model: [wantsFile("answer")], reader: [read({ points: [] })] });
+
+    await world.send([user("保固幾年？")], { file: PDF });
+
+    expect(world.model.seen[0]?.raw).toContain('\\"attachment\\":\\"PDF\\"');
+  });
+
+  it("超過一批、沒有頁碼、頁碼超過總頁數都拒絕", async () => {
+    const world = await setup({ reader: [read({})] });
+    const nine = Array.from({ length: 9 }, (_, at) => testPage(String(100000 + at), "p", at + 1));
+    for (const pages of [nine, [testPage("111111")], [testPage("111111", "p", 41)], [testPage("111111", "p", 2), testPage("222222", "p", 2)]]) {
+      const { status } = await world.send([user("整理重點")], { file: { ...PDF, pages }, file_use: "CHAT_FILE_USE_ANSWER" });
+      expect(status).toBe(400);
+    }
     expect(world.muse.seen).toHaveLength(0);
   });
 });

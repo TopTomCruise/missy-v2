@@ -27,7 +27,8 @@ import type { FileReaderClient, LlmFailure } from "./providers/llm";
 import { toTaiwanTraditional } from "./providers/opencc";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 
-export const MAX_CHAT_FILE_PAGES = 1;
+/** PDF 一次最多送幾頁（手機分批）；圖片固定一頁。 */
+export const MAX_CHAT_PDF_BATCH_PAGES = 8;
 export const MAX_CHAT_FILE_PAGE_BYTES = 4 * 1024 * 1024;
 /** 估額度用：一張縮到 2048 的圖大約這麼多 token。 */
 const ESTIMATED_TOKENS_PER_PAGE = 2_000;
@@ -37,7 +38,10 @@ export type ChatFileUse = "answer" | "save";
 
 export interface ChatFileInput {
   readonly name: string;
-  readonly pages: readonly { readonly jpegBase64: string; readonly checkCode: string }[];
+  /** [page]：PDF 的第幾頁；圖片是 0。 */
+  readonly pages: readonly { readonly jpegBase64: string; readonly checkCode: string; readonly page: number }[];
+  /** PDF 整份幾頁；圖片是 0。 */
+  readonly pageCount: number;
   /** 他在手機上核對過的值：只給讀檔模型。 */
   readonly checked: readonly string[];
 }
@@ -53,7 +57,7 @@ export interface ChatFileContext {
 
 /** 給決定要做什麼的模型：只說有沒有檔案，檔名與內容不給（票 #527）。 */
 export function fileLine(file: ChatFileContext | undefined): { attachment?: string; earlierFile?: true } {
-  if (file?.attached !== undefined) return { attachment: "圖片" };
+  if (file?.attached !== undefined) return { attachment: file.attached.pageCount > 0 ? "PDF" : "圖片" };
   return file?.earlier === true ? { earlierFile: true } : {};
 }
 
@@ -76,7 +80,29 @@ export type ChatFileOutcomeKind =
   | { readonly outcome: "ask" }
   /** [reply]：同一句還做了別的事時，讀到的回答放這裡，不併進會留下來的回覆。 */
   /** [hasAnswer]：那句回覆是讀出來的回答，不是「讀不出來」之類的提示（手機只有它能記成待辦）。 */
-  | { readonly outcome: "read"; readonly use: ChatFileUse; readonly points: readonly string[]; readonly unclear: readonly FileUnclear[]; readonly reply?: string; readonly hasAnswer?: true };
+  | {
+      readonly outcome: "read";
+      readonly use: ChatFileUse;
+      readonly points: readonly FilePointFound[];
+      readonly unclear: readonly FileUnclearFound[];
+      readonly reply?: string;
+      readonly hasAnswer?: true;
+      /** PDF：這次送了、模型沒看到的頁。 */
+      readonly unreadPages?: readonly number[];
+    };
+
+/** [page] 0＝圖片，或模型沒標對頁碼。 */
+export interface FilePointFound {
+  readonly text: string;
+  readonly page: number;
+}
+
+export interface FileUnclearFound {
+  readonly label: string;
+  readonly value: string;
+  readonly hint: string;
+  readonly page: number;
+}
 
 export const FILE_LATER_REPLY = "現在讀不了檔案，過一陣子再試。檔案一天後會清掉，超過一天要重傳。";
 export const FILE_ASK_REPLY = "收到這份了。要記成公司資料，還是只看這次？";
@@ -107,14 +133,20 @@ function base64(bytes: Uint8Array): string {
 
 /** 手機送來的檔案：頁數、大小、格式、核對碼不對就整個拒絕。錯誤訊息不帶檔名。 */
 export function chatFileOf(file: ChatFile): ChatFileInput {
-  if (file.pages.length === 0 || file.pages.length > MAX_CHAT_FILE_PAGES) throw ApiError.badRequest("檔案頁數不正確");
+  const pdf = file.pageCount > 0;
+  if (file.pages.length === 0 || file.pages.length > (pdf ? MAX_CHAT_PDF_BATCH_PAGES : 1)) throw ApiError.badRequest("檔案頁數不正確");
+  // PDF 的頁碼要照順序、在總頁數內；圖片不帶。
+  let last = 0;
   const pages = file.pages.map((page) => {
     if (page.jpeg.byteLength > MAX_CHAT_FILE_PAGE_BYTES) throw ApiError.badRequest("檔案的圖片太大");
     if (!isJpeg(page.jpeg) || !/^\d{6}$/.test(page.checkCode)) throw ApiError.badRequest("檔案格式不正確");
-    return { jpegBase64: base64(page.jpeg), checkCode: page.checkCode };
+    if (pdf ? page.page <= last || page.page > file.pageCount : page.page !== 0) throw ApiError.badRequest("檔案頁碼不正確");
+    last = page.page;
+    return { jpegBase64: base64(page.jpeg), checkCode: page.checkCode, page: page.page };
   });
+  if (new Set(pages.map((page) => page.checkCode)).size !== pages.length) throw ApiError.badRequest("檔案格式不正確");
   const checked = file.checked.slice(0, MAX_FILE_UNCLEAR).map((value) => clip(value, MAX_UNCLEAR_LABEL_CHARS + MAX_UNCLEAR_VALUE_CHARS + 8));
-  return { name: file.name, pages, checked };
+  return { name: file.name, pages, pageCount: file.pageCount, checked };
 }
 
 const USES: Partial<Record<ChatFileUseWire, ChatFileUse>> = {
@@ -132,18 +164,22 @@ export function chatFileContext(request: ChatTurnRequest): { readonly file?: Cha
 /** 比對「這個值有沒有寫進句子」：全半形、空白、千分位不算差別。 */
 const loose = (words: string): string => words.normalize("NFKC").replace(/[\s,]/g, "").toLowerCase();
 
-function answered(reading: FileReading): { readonly said: string; readonly points: readonly string[]; readonly unclear: readonly FileUnclear[]; readonly hasAnswer?: true } {
+/** 模型說的核對碼 → 實際送出的那一頁；對不上是 0。 */
+type PageOf = (code: string) => number;
+
+function answered(reading: FileReading, pageOf: PageOf): { readonly said: string; readonly points: readonly FilePointFound[]; readonly unclear: readonly FileUnclearFound[]; readonly hasAnswer?: true } {
   if (reading.status === "unreadable") return { said: FILE_UNREADABLE_REPLY, points: [], unclear: [] };
   const unclear = reading.unclear.slice(0, MAX_FILE_UNCLEAR).map((entry) => ({
     label: clip(toTaiwanTraditional(entry.label), MAX_UNCLEAR_LABEL_CHARS),
     value: clip(toTaiwanTraditional(entry.value), MAX_UNCLEAR_VALUE_CHARS),
     hint: clip(toTaiwanTraditional(entry.hint), MAX_UNCLEAR_HINT_CHARS),
+    page: pageOf(entry.code),
   }));
   // 看不清楚的值不能同時又在重點裡講得像確定的。
   const doubted = unclear.map((entry) => loose(entry.value)).filter((value) => value !== "");
   const points = reading.points
-    .map((point) => clip(toTaiwanTraditional(point), MAX_FILE_POINT_CHARS))
-    .filter((point) => !doubted.some((value) => loose(point).includes(value)))
+    .map((point) => ({ text: clip(toTaiwanTraditional(point.text), MAX_FILE_POINT_CHARS), page: pageOf(point.code) }))
+    .filter((point) => !doubted.some((value) => loose(point.text).includes(value)))
     .slice(0, MAX_FILE_POINTS);
   if (unclear.length > 0) return { said: FILE_UNCLEAR_REPLY, points, unclear };
   const reply = clip(toTaiwanTraditional(reading.reply), MAX_FILE_REPLY_CHARS);
@@ -175,7 +211,13 @@ function choicesOf(item: FileItem, content: string): CompanyInfoChoiceRecord[] {
   return [{ label, options: options.map((option) => option.value), contents: options.map((option) => option.content) }];
 }
 
-function companyInfoFrom(reading: FileReading, fileName: string, now: Date): { readonly drafts: readonly CompanyInfoDraftInput[]; readonly note: string } {
+/** 出處寫檔名；PDF 再寫第幾頁（頁碼不能被長檔名擠掉）。 */
+function sourceLabel(fileName: string, page: number): string {
+  const tail = page > 0 ? ` 第 ${page} 頁` : "";
+  return `${clip(fileName, MAX_COMPANY_INFO_SOURCE_LABEL_CHARS - [...tail].length) || "傳的檔案"}${tail}`;
+}
+
+function companyInfoFrom(reading: FileReading, fileName: string, now: Date, pageOf: PageOf): { readonly drafts: readonly CompanyInfoDraftInput[]; readonly note: string } {
   const drafts: CompanyInfoDraftInput[] = [];
   let unmatched = 0;
   let long = 0;
@@ -202,7 +244,7 @@ function companyInfoFrom(reading: FileReading, fileName: string, now: Date): { r
       content,
       source: {
         kind: CompanyInfoSourceKind.FILE,
-        label: clip(fileName, MAX_COMPANY_INFO_SOURCE_LABEL_CHARS) || "傳的檔案",
+        label: sourceLabel(fileName, pageOf(item.code)),
         ref: "",
         date: taipeiDay.format(now),
         excerpt: clip(quote, MAX_COMPANY_INFO_EXCERPT_CHARS),
@@ -264,13 +306,18 @@ export async function answerFromFile(request: ChatFileRequest): Promise<ChatFile
   const usage = answer.usage === undefined ? {} : { usage: answer.usage };
   if (!answer.ok) return { ok: false, failure: answer.failure, ...usage };
   const reading = answer.value;
+  const pageOf: PageOf = (code) => file.pages.find((page) => page.checkCode === code)?.page ?? 0;
+  // PDF 整批糊到讀不出來的，也算那幾頁沒讀到：不能當成文件沒寫。
+  const lost = file.pageCount === 0 ? [] : reading.status === "unreadable" ? file.pages.map((page) => page.page) : reading.unseen.map(pageOf);
+  const unread = lost.length === 0 ? {} : { unreadPages: lost };
   if (use === "answer") {
-    const { said, ...found } = answered(reading);
-    return { ok: true, said, file: { outcome: "read", use, ...found }, ...usage };
+    const { said, hasAnswer, ...found } = answered(reading, pageOf);
+    // PDF 的回答在重點裡（帶頁碼），那句開頭由手機組，不是「讀出來的回答」。
+    return { ok: true, said, file: { outcome: "read", use, ...found, ...(file.pageCount > 0 || hasAnswer === undefined ? {} : { hasAnswer }), ...unread }, ...usage };
   }
-  const read: ChatFileOutcomeKind = { outcome: "read", use, points: [], unclear: [] };
+  const read: ChatFileOutcomeKind = { outcome: "read", use, points: [], unclear: [], ...unread };
   if (reading.status === "unreadable") return { ok: true, said: FILE_UNREADABLE_REPLY, file: read, ...usage };
-  const { drafts, note } = companyInfoFrom(reading, file.name, request.now);
+  const { drafts, note } = companyInfoFrom(reading, file.name, request.now, pageOf);
   if (drafts.length === 0) return { ok: true, said: note === "" ? FILE_NOTHING_TO_SAVE_REPLY : note, file: read, ...usage };
   return { ok: true, said: note, file: read, action: { action: "companyInfo.save", items: drafts }, ...usage };
 }

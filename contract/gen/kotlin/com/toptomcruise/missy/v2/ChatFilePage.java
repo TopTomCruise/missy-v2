@@ -8,6 +8,7 @@ package com.toptomcruise.missy.v2;
 /**
  * <pre>
  * 對話傳的檔案（票 #527）。原始檔只留手機；要讀時把每一頁轉成 JPEG 送來，雲端讀完不存。
+ * PDF 一次只送幾頁（手機分批），[ChatFile.page_count] 大於 0 就是 PDF；圖片是一頁、不帶頁碼。
  * </pre>
  *
  * Protobuf type {@code missy.v2.ChatFilePage}
@@ -107,6 +108,21 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int PAGE_FIELD_NUMBER = 3;
+  private int page_ = 0;
+  /**
+   * <pre>
+   * PDF：這是第幾頁（從 1 起）。
+   * </pre>
+   *
+   * <code>int32 page = 3 [json_name = "page"];</code>
+   * @return The page.
+   */
+  @java.lang.Override
+  public int getPage() {
+    return page_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -127,6 +143,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(checkCode_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 2, checkCode_);
     }
+    if (page_ != 0) {
+      output.writeInt32(3, page_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -142,6 +161,10 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(checkCode_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(2, checkCode_);
+    }
+    if (page_ != 0) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeInt32Size(3, page_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -162,6 +185,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getJpeg())) return false;
     if (!getCheckCode()
         .equals(other.getCheckCode())) return false;
+    if (getPage()
+        != other.getPage()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -177,6 +202,8 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getJpeg().hashCode();
     hash = (37 * hash) + CHECK_CODE_FIELD_NUMBER;
     hash = (53 * hash) + getCheckCode().hashCode();
+    hash = (37 * hash) + PAGE_FIELD_NUMBER;
+    hash = (53 * hash) + getPage();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -277,6 +304,7 @@ private static final long serialVersionUID = 0L;
   /**
    * <pre>
    * 對話傳的檔案（票 #527）。原始檔只留手機；要讀時把每一頁轉成 JPEG 送來，雲端讀完不存。
+   * PDF 一次只送幾頁（手機分批），[ChatFile.page_count] 大於 0 就是 PDF；圖片是一頁、不帶頁碼。
    * </pre>
    *
    * Protobuf type {@code missy.v2.ChatFilePage}
@@ -314,6 +342,7 @@ private static final long serialVersionUID = 0L;
       bitField0_ = 0;
       jpeg_ = com.google.protobuf.ByteString.EMPTY;
       checkCode_ = "";
+      page_ = 0;
       return this;
     }
 
@@ -353,6 +382,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000002) != 0)) {
         result.checkCode_ = checkCode_;
       }
+      if (((from_bitField0_ & 0x00000004) != 0)) {
+        result.page_ = page_;
+      }
     }
 
     @java.lang.Override
@@ -374,6 +406,9 @@ private static final long serialVersionUID = 0L;
         checkCode_ = other.checkCode_;
         bitField0_ |= 0x00000002;
         onChanged();
+      }
+      if (other.getPage() != 0) {
+        setPage(other.getPage());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -411,6 +446,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000002;
               break;
             } // case 18
+            case 24: {
+              page_ = input.readInt32();
+              bitField0_ |= 0x00000004;
+              break;
+            } // case 24
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -548,6 +588,50 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       checkCode_ = value;
       bitField0_ |= 0x00000002;
+      onChanged();
+      return this;
+    }
+
+    private int page_ ;
+    /**
+     * <pre>
+     * PDF：這是第幾頁（從 1 起）。
+     * </pre>
+     *
+     * <code>int32 page = 3 [json_name = "page"];</code>
+     * @return The page.
+     */
+    @java.lang.Override
+    public int getPage() {
+      return page_;
+    }
+    /**
+     * <pre>
+     * PDF：這是第幾頁（從 1 起）。
+     * </pre>
+     *
+     * <code>int32 page = 3 [json_name = "page"];</code>
+     * @param value The page to set.
+     * @return This builder for chaining.
+     */
+    public Builder setPage(int value) {
+
+      page_ = value;
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * PDF：這是第幾頁（從 1 起）。
+     * </pre>
+     *
+     * <code>int32 page = 3 [json_name = "page"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearPage() {
+      bitField0_ = (bitField0_ & ~0x00000004);
+      page_ = 0;
       onChanged();
       return this;
     }

@@ -33,6 +33,7 @@ private static final long serialVersionUID = 0L;
     points_ = java.util.Collections.emptyList();
     unclear_ = java.util.Collections.emptyList();
     reply_ = "";
+    unreadPages_ = emptyIntList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -236,6 +237,48 @@ private static final long serialVersionUID = 0L;
     return hasAnswer_;
   }
 
+  public static final int UNREAD_PAGES_FIELD_NUMBER = 7;
+  @SuppressWarnings("serial")
+  private com.google.protobuf.Internal.IntList unreadPages_ =
+      emptyIntList();
+  /**
+   * <pre>
+   * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+   * </pre>
+   *
+   * <code>repeated int32 unread_pages = 7 [json_name = "unreadPages"];</code>
+   * @return A list containing the unreadPages.
+   */
+  @java.lang.Override
+  public java.util.List<java.lang.Integer>
+      getUnreadPagesList() {
+    return unreadPages_;
+  }
+  /**
+   * <pre>
+   * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+   * </pre>
+   *
+   * <code>repeated int32 unread_pages = 7 [json_name = "unreadPages"];</code>
+   * @return The count of unreadPages.
+   */
+  public int getUnreadPagesCount() {
+    return unreadPages_.size();
+  }
+  /**
+   * <pre>
+   * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+   * </pre>
+   *
+   * <code>repeated int32 unread_pages = 7 [json_name = "unreadPages"];</code>
+   * @param index The index of the element to return.
+   * @return The unreadPages at the given index.
+   */
+  public int getUnreadPages(int index) {
+    return unreadPages_.getInt(index);
+  }
+  private int unreadPagesMemoizedSerializedSize = -1;
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -250,6 +293,7 @@ private static final long serialVersionUID = 0L;
   @java.lang.Override
   public void writeTo(com.google.protobuf.CodedOutputStream output)
                       throws java.io.IOException {
+    getSerializedSize();
     if (outcome_ != com.toptomcruise.missy.v2.ChatFileOutcome.CHAT_FILE_OUTCOME_UNSPECIFIED.getNumber()) {
       output.writeEnum(1, outcome_);
     }
@@ -267,6 +311,13 @@ private static final long serialVersionUID = 0L;
     }
     if (hasAnswer_ != false) {
       output.writeBool(6, hasAnswer_);
+    }
+    if (getUnreadPagesList().size() > 0) {
+      output.writeUInt32NoTag(58);
+      output.writeUInt32NoTag(unreadPagesMemoizedSerializedSize);
+    }
+    for (int i = 0; i < unreadPages_.size(); i++) {
+      output.writeInt32NoTag(unreadPages_.getInt(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -300,6 +351,20 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeBoolSize(6, hasAnswer_);
     }
+    {
+      int dataSize = 0;
+      for (int i = 0; i < unreadPages_.size(); i++) {
+        dataSize += com.google.protobuf.CodedOutputStream
+          .computeInt32SizeNoTag(unreadPages_.getInt(i));
+      }
+      size += dataSize;
+      if (!getUnreadPagesList().isEmpty()) {
+        size += 1;
+        size += com.google.protobuf.CodedOutputStream
+            .computeInt32SizeNoTag(dataSize);
+      }
+      unreadPagesMemoizedSerializedSize = dataSize;
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -325,6 +390,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getReply())) return false;
     if (getHasAnswer()
         != other.getHasAnswer()) return false;
+    if (!getUnreadPagesList()
+        .equals(other.getUnreadPagesList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -353,6 +420,10 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + HAS_ANSWER_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
         getHasAnswer());
+    if (getUnreadPagesCount() > 0) {
+      hash = (37 * hash) + UNREAD_PAGES_FIELD_NUMBER;
+      hash = (53 * hash) + getUnreadPagesList().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -502,6 +573,7 @@ private static final long serialVersionUID = 0L;
       bitField0_ = (bitField0_ & ~0x00000008);
       reply_ = "";
       hasAnswer_ = false;
+      unreadPages_ = emptyIntList();
       return this;
     }
 
@@ -568,6 +640,10 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000020) != 0)) {
         result.hasAnswer_ = hasAnswer_;
+      }
+      if (((from_bitField0_ & 0x00000040) != 0)) {
+        unreadPages_.makeImmutable();
+        result.unreadPages_ = unreadPages_;
       }
     }
 
@@ -649,6 +725,17 @@ private static final long serialVersionUID = 0L;
       if (other.getHasAnswer() != false) {
         setHasAnswer(other.getHasAnswer());
       }
+      if (!other.unreadPages_.isEmpty()) {
+        if (unreadPages_.isEmpty()) {
+          unreadPages_ = other.unreadPages_;
+          unreadPages_.makeImmutable();
+          bitField0_ |= 0x00000040;
+        } else {
+          ensureUnreadPagesIsMutable();
+          unreadPages_.addAll(other.unreadPages_);
+        }
+        onChanged();
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -721,6 +808,22 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000020;
               break;
             } // case 48
+            case 56: {
+              int v = input.readInt32();
+              ensureUnreadPagesIsMutable();
+              unreadPages_.addInt(v);
+              break;
+            } // case 56
+            case 58: {
+              int length = input.readRawVarint32();
+              int limit = input.pushLimit(length);
+              ensureUnreadPagesIsMutable();
+              while (input.getBytesUntilLimit() > 0) {
+                unreadPages_.addInt(input.readInt32());
+              }
+              input.popLimit(limit);
+              break;
+            } // case 58
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1472,6 +1575,118 @@ private static final long serialVersionUID = 0L;
     public Builder clearHasAnswer() {
       bitField0_ = (bitField0_ & ~0x00000020);
       hasAnswer_ = false;
+      onChanged();
+      return this;
+    }
+
+    private com.google.protobuf.Internal.IntList unreadPages_ = emptyIntList();
+    private void ensureUnreadPagesIsMutable() {
+      if (!unreadPages_.isModifiable()) {
+        unreadPages_ = makeMutableCopy(unreadPages_);
+      }
+      bitField0_ |= 0x00000040;
+    }
+    /**
+     * <pre>
+     * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+     * </pre>
+     *
+     * <code>repeated int32 unread_pages = 7 [json_name = "unreadPages"];</code>
+     * @return A list containing the unreadPages.
+     */
+    public java.util.List<java.lang.Integer>
+        getUnreadPagesList() {
+      unreadPages_.makeImmutable();
+      return unreadPages_;
+    }
+    /**
+     * <pre>
+     * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+     * </pre>
+     *
+     * <code>repeated int32 unread_pages = 7 [json_name = "unreadPages"];</code>
+     * @return The count of unreadPages.
+     */
+    public int getUnreadPagesCount() {
+      return unreadPages_.size();
+    }
+    /**
+     * <pre>
+     * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+     * </pre>
+     *
+     * <code>repeated int32 unread_pages = 7 [json_name = "unreadPages"];</code>
+     * @param index The index of the element to return.
+     * @return The unreadPages at the given index.
+     */
+    public int getUnreadPages(int index) {
+      return unreadPages_.getInt(index);
+    }
+    /**
+     * <pre>
+     * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+     * </pre>
+     *
+     * <code>repeated int32 unread_pages = 7 [json_name = "unreadPages"];</code>
+     * @param index The index to set the value at.
+     * @param value The unreadPages to set.
+     * @return This builder for chaining.
+     */
+    public Builder setUnreadPages(
+        int index, int value) {
+
+      ensureUnreadPagesIsMutable();
+      unreadPages_.setInt(index, value);
+      bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+     * </pre>
+     *
+     * <code>repeated int32 unread_pages = 7 [json_name = "unreadPages"];</code>
+     * @param value The unreadPages to add.
+     * @return This builder for chaining.
+     */
+    public Builder addUnreadPages(int value) {
+
+      ensureUnreadPagesIsMutable();
+      unreadPages_.addInt(value);
+      bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+     * </pre>
+     *
+     * <code>repeated int32 unread_pages = 7 [json_name = "unreadPages"];</code>
+     * @param values The unreadPages to add.
+     * @return This builder for chaining.
+     */
+    public Builder addAllUnreadPages(
+        java.lang.Iterable<? extends java.lang.Integer> values) {
+      ensureUnreadPagesIsMutable();
+      com.google.protobuf.AbstractMessageLite.Builder.addAll(
+          values, unreadPages_);
+      bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+     * </pre>
+     *
+     * <code>repeated int32 unread_pages = 7 [json_name = "unreadPages"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearUnreadPages() {
+      unreadPages_ = emptyIntList();
+      bitField0_ = (bitField0_ & ~0x00000040);
       onChanged();
       return this;
     }
