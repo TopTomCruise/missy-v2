@@ -51,6 +51,7 @@ const PARAM_VALUES: Record<string, string> = {
   mailId: "mail_bad_body",
   watchId: "watch_bad_body",
   opportunityId: "impopp_bad_body",
+  questionId: "ask_bad_body",
 };
 
 const ROUTES = makeApp()
