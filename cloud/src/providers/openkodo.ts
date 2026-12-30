@@ -5,6 +5,7 @@ import { BRIEF_SYSTEM, buildBriefUserMessage, readBriefPicks } from "../briefPla
 import { buildImportUserMessage, importSystem, readImportPlan } from "../brandImport";
 import { buildOpportunityUserMessage, OPPORTUNITY_SYSTEM, readOpportunityPicks } from "../importOpportunities";
 import { TERM_JUDGE_SYSTEM, buildTermJudgeUserMessage, readTermJudgement } from "../termJudge";
+import { NAME_FIX_SYSTEM, buildNameFixUserMessage, readNameFixes } from "../draftNames";
 import { buildMeetingPrepUserMessage, MEETING_PREP_SYSTEM, readMeetingPrepOutput } from "../meetingPrepPlan";
 import { buildTodoAskDecisionUser, parseTodoAskDecision, TODO_ASK_DECISION_SYSTEM } from "../todoAskPrompt";
 import { FOLLOW_UP_JUDGE_SYSTEM, MAIL_JUDGE_SYSTEM, buildFollowUpUserMessage, buildMailJudgeUserMessage, readFollowUpDecision, readMailJudgement } from "../mailJudgement";
@@ -769,6 +770,10 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
         workspaceId: request.workspaceId,
         traceId: request.traceId ?? mintTraceId(),
       });
+    },
+    async nameContacts(request) {
+      // 只打一次（票 #575：失敗就維持原字）。
+      return (await complete(jsonCall(NAME_FIX_SYSTEM, buildNameFixUserMessage(request), readNameFixes), { purpose: "draft_names", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() }, 1, Date.now() + Math.min(60_000, totalTimeoutMs), 1)).result;
     },
     async judgeTerms(request) {
       return (await complete(jsonCall(TERM_JUDGE_SYSTEM, buildTermJudgeUserMessage(request), readTermJudgement), { purpose: "term_judge", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() }, 1, undefined, 1)).result; // 只打一次（票 #578：失敗就這次不記）

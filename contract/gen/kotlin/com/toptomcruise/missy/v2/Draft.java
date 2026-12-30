@@ -1314,6 +1314,21 @@ private static final long serialVersionUID = 0L;
     return suggestedCounterpart_ == null ? com.toptomcruise.missy.v2.SuggestedCounterpart.getDefaultInstance() : suggestedCounterpart_;
   }
 
+  public static final int NAMES_PENDING_FIELD_NUMBER = 34;
+  private boolean namesPending_ = false;
+  /**
+   * <pre>
+   * 票 #575：歸品牌後還在把信稿等內文換成聯絡人的正確名字；手機稍後再抓一次，期間照常可改、可複製、可寄
+   * </pre>
+   *
+   * <code>bool names_pending = 34 [json_name = "namesPending"];</code>
+   * @return The namesPending.
+   */
+  @java.lang.Override
+  public boolean getNamesPending() {
+    return namesPending_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -1426,6 +1441,9 @@ private static final long serialVersionUID = 0L;
     }
     if (((bitField0_ & 0x00000020) != 0)) {
       output.writeMessage(33, getSuggestedCounterpart());
+    }
+    if (namesPending_ != false) {
+      output.writeBool(34, namesPending_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -1559,6 +1577,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(33, getSuggestedCounterpart());
     }
+    if (namesPending_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(34, namesPending_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -1652,6 +1674,8 @@ private static final long serialVersionUID = 0L;
       if (!getSuggestedCounterpart()
           .equals(other.getSuggestedCounterpart())) return false;
     }
+    if (getNamesPending()
+        != other.getNamesPending()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -1763,6 +1787,9 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + SUGGESTED_COUNTERPART_FIELD_NUMBER;
       hash = (53 * hash) + getSuggestedCounterpart().hashCode();
     }
+    hash = (37 * hash) + NAMES_PENDING_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getNamesPending());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -2033,6 +2060,7 @@ private static final long serialVersionUID = 0L;
         suggestedCounterpartBuilder_.dispose();
         suggestedCounterpartBuilder_ = null;
       }
+      namesPending_ = false;
       return this;
     }
 
@@ -2254,6 +2282,9 @@ private static final long serialVersionUID = 0L;
             ? suggestedCounterpart_
             : suggestedCounterpartBuilder_.build();
         to_bitField0_ |= 0x00000020;
+      }
+      if (((from_bitField1_ & 0x00000002) != 0)) {
+        result.namesPending_ = namesPending_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -2617,6 +2648,9 @@ private static final long serialVersionUID = 0L;
       if (other.hasSuggestedCounterpart()) {
         mergeSuggestedCounterpart(other.getSuggestedCounterpart());
       }
+      if (other.getNamesPending() != false) {
+        setNamesPending(other.getNamesPending());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -2900,6 +2934,11 @@ private static final long serialVersionUID = 0L;
               bitField1_ |= 0x00000001;
               break;
             } // case 266
+            case 272: {
+              namesPending_ = input.readBool();
+              bitField1_ |= 0x00000002;
+              break;
+            } // case 272
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -7685,6 +7724,50 @@ private static final long serialVersionUID = 0L;
         suggestedCounterpart_ = null;
       }
       return suggestedCounterpartBuilder_;
+    }
+
+    private boolean namesPending_ ;
+    /**
+     * <pre>
+     * 票 #575：歸品牌後還在把信稿等內文換成聯絡人的正確名字；手機稍後再抓一次，期間照常可改、可複製、可寄
+     * </pre>
+     *
+     * <code>bool names_pending = 34 [json_name = "namesPending"];</code>
+     * @return The namesPending.
+     */
+    @java.lang.Override
+    public boolean getNamesPending() {
+      return namesPending_;
+    }
+    /**
+     * <pre>
+     * 票 #575：歸品牌後還在把信稿等內文換成聯絡人的正確名字；手機稍後再抓一次，期間照常可改、可複製、可寄
+     * </pre>
+     *
+     * <code>bool names_pending = 34 [json_name = "namesPending"];</code>
+     * @param value The namesPending to set.
+     * @return This builder for chaining.
+     */
+    public Builder setNamesPending(boolean value) {
+
+      namesPending_ = value;
+      bitField1_ |= 0x00000002;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #575：歸品牌後還在把信稿等內文換成聯絡人的正確名字；手機稍後再抓一次，期間照常可改、可複製、可寄
+     * </pre>
+     *
+     * <code>bool names_pending = 34 [json_name = "namesPending"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearNamesPending() {
+      bitField1_ = (bitField1_ & ~0x00000002);
+      namesPending_ = false;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.Draft)

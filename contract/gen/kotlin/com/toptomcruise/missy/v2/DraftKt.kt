@@ -1472,6 +1472,31 @@ public object DraftKt {
 
     public val DraftKt.Dsl.suggestedCounterpartOrNull: com.toptomcruise.missy.v2.SuggestedCounterpart?
       get() = _builder.suggestedCounterpartOrNull
+
+    /**
+     * ```
+     * 票 #575：歸品牌後還在把信稿等內文換成聯絡人的正確名字；手機稍後再抓一次，期間照常可改、可複製、可寄
+     * ```
+     *
+     * `bool names_pending = 34 [json_name = "namesPending"];`
+     */
+    public var namesPending: kotlin.Boolean
+      @kotlin.jvm.JvmName("getNamesPending")
+        get() = _builder.namesPending
+      @kotlin.jvm.JvmName("setNamesPending")
+        set(value) {
+        _builder.namesPending = value
+      }
+    /**
+     * ```
+     * 票 #575：歸品牌後還在把信稿等內文換成聯絡人的正確名字；手機稍後再抓一次，期間照常可改、可複製、可寄
+     * ```
+     *
+     * `bool names_pending = 34 [json_name = "namesPending"];`
+     */
+    public fun clearNamesPending() {
+      _builder.clearNamesPending()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

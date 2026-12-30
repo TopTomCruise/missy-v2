@@ -251,7 +251,8 @@ export type ModelCallPurpose =
   | "call_judgement"
   | "event_judgement"
   | "web_read"
-  | "todo_ask_judge";
+  | "todo_ask_judge"
+  | "draft_names";
 
 /** 一次嘗試的結束原因；供應商沒回報的結束原因（finishReason）另外是 null。 */
 export type ModelCallEndReason =
