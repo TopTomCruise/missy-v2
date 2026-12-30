@@ -1,0 +1,345 @@
+{
+  "note": "票 #539 真模型評測（全虛構，無真實客戶資料）：24 題，涵蓋同一件事換說法（same）、改變心意或更具體（updated）、看起來像但不同件（new）；目標合錯件 0，沒合到的另列，並統計短標題字數。",
+  "brands": [
+    { "brand_id": "brand_qinghe", "display_name": "晴禾選品" },
+    { "brand_id": "brand_shanwu", "display_name": "山霧設計" }
+  ],
+  "cases": [
+    {
+      "id": "same-rephrase-launch-month",
+      "category": "same",
+      "deal": {
+        "deal_id": "deal_qinghe_pos",
+        "brand_id": "brand_qinghe",
+        "short_name": "五店 POS 導入",
+        "facts": [{ "fact_id": "bfact_s1", "text": "五店同月上線", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 10000, "end_ms": 22000, "text": "我是晴禾選品的林經理，五店 POS 導入這邊再強調一次，希望五間門市可以在同一個月份一起啟用，不要分開拖兩三個月，這樣總部會比較好對帳。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_s1", "change": "same" }
+    },
+    {
+      "id": "same-rephrase-training-time",
+      "category": "same",
+      "deal": {
+        "deal_id": "deal_qinghe_pos",
+        "brand_id": "brand_qinghe",
+        "short_name": "五店 POS 導入",
+        "facts": [{ "fact_id": "bfact_s2", "text": "教育訓練排平日上午", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 15000, "end_ms": 25000, "text": "晴禾選品五店 POS 導入的員工教學，麻煩一樣安排在週一到週五早上，下午店裡開始忙。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_s2", "change": "same" }
+    },
+    {
+      "id": "same-rephrase-invoice-split",
+      "category": "same",
+      "deal": {
+        "deal_id": "deal_qinghe_pos",
+        "brand_id": "brand_qinghe",
+        "short_name": "五店 POS 導入",
+        "facts": [{ "fact_id": "bfact_s3", "text": "發票依門市分開開立", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 20000, "end_ms": 30000, "text": "晴禾選品五店 POS 導入的帳務希望每家分店各自開一張發票，會計才好拆費用。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_s3", "change": "same" }
+    },
+    {
+      "id": "same-rephrase-return-flow",
+      "category": "same",
+      "deal": {
+        "deal_id": "deal_qinghe_pos",
+        "brand_id": "brand_qinghe",
+        "short_name": "五店 POS 導入",
+        "facts": [{ "fact_id": "bfact_s4", "text": "驗收含退換貨流程", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 30000, "end_ms": 42000, "text": "晴禾選品五店 POS 導入驗收時，我們一定要把門市現場退貨跟換貨整個跑一遍，確認沒問題才算驗收通過。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_s4", "change": "same" }
+    },
+    {
+      "id": "same-rephrase-backup-export",
+      "category": "same",
+      "deal": {
+        "deal_id": "deal_shanwu_web",
+        "brand_id": "brand_shanwu",
+        "short_name": "會員系統改版",
+        "facts": [{ "fact_id": "bfact_s5", "text": "報表支援匯出 Excel", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 5000, "end_ms": 14000, "text": "山霧設計會員系統改版這邊，後台報表希望一樣可以一鍵下載成 xlsx 檔給財務看。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_s5", "change": "same" }
+    },
+    {
+      "id": "same-rephrase-mobile-responsive",
+      "category": "same",
+      "deal": {
+        "deal_id": "deal_shanwu_web",
+        "brand_id": "brand_shanwu",
+        "short_name": "會員系統改版",
+        "facts": [{ "fact_id": "bfact_s6", "text": "手機版介面優先順暢", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 8000, "end_ms": 19000, "text": "山霧設計會員系統改版最在意手機上滑起來要順，畢竟八成會員都用手機開，桌機次要沒關係。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_s6", "change": "same" }
+    },
+    {
+      "id": "same-rephrase-legacy-migration",
+      "category": "same",
+      "deal": {
+        "deal_id": "deal_shanwu_web",
+        "brand_id": "brand_shanwu",
+        "short_name": "會員系統改版",
+        "facts": [{ "fact_id": "bfact_s7", "text": "舊會員點數完整搬移", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 12000, "end_ms": 22000, "text": "山霧設計會員系統改版一定要確保原本累積的點數全部無損轉移過來，不能有任何一位客人的點數歸零。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_s7", "change": "same" }
+    },
+    {
+      "id": "same-rephrase-support-channel",
+      "category": "same",
+      "deal": {
+        "deal_id": "deal_qinghe_pos",
+        "brand_id": "brand_qinghe",
+        "short_name": "五店 POS 導入",
+        "facts": [{ "fact_id": "bfact_s8", "text": "上線首月設專人窗口", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 40000, "end_ms": 50000, "text": "晴禾選品五店 POS 導入剛上線第一個月，希望能有固定一位客服窗口直接接我們的問題，不用每次重新說明背景。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_s8", "change": "same" }
+    },
+    {
+      "id": "upd-five-to-three-stores",
+      "category": "updated",
+      "deal": {
+        "deal_id": "deal_qinghe_pos",
+        "brand_id": "brand_qinghe",
+        "short_name": "五店 POS 導入",
+        "facts": [{ "fact_id": "bfact_u1", "text": "五店同月上線", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 10000, "end_ms": 24000, "text": "晴禾選品五店 POS 導入我跟老闆重談過了，原本希望五店同月上線，現在改成三間旗艦店先上線，穩定後再接另外兩間。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_u1", "change": "updated" }
+    },
+    {
+      "id": "upd-payment-30-to-60-days",
+      "category": "updated",
+      "deal": {
+        "deal_id": "deal_qinghe_pos",
+        "brand_id": "brand_qinghe",
+        "short_name": "五店 POS 導入",
+        "facts": [{ "fact_id": "bfact_u2", "text": "驗收後 30 天付款", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 10000, "end_ms": 20000, "text": "晴禾選品五店 POS 導入的付款條件，財務改要求驗收後 60 天付款，之前說的 30 天來不及跑簽核。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_u2", "change": "updated" }
+    },
+    {
+      "id": "upd-training-more-specific",
+      "category": "updated",
+      "deal": {
+        "deal_id": "deal_qinghe_pos",
+        "brand_id": "brand_qinghe",
+        "short_name": "五店 POS 導入",
+        "facts": [{ "fact_id": "bfact_u3", "text": "提供員工教育訓練", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 18000, "end_ms": 30000, "text": "晴禾選品五店 POS 導入的教育訓練要講具體一點，希望能包含兩場現場實作加一支可回看的教學影片給新進人員。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_u3", "change": "updated" }
+    },
+    {
+      "id": "upd-launch-quarter-to-date",
+      "category": "updated",
+      "deal": {
+        "deal_id": "deal_shanwu_web",
+        "brand_id": "brand_shanwu",
+        "short_name": "會員系統改版",
+        "facts": [{ "fact_id": "bfact_u4", "text": "第一季內完成上線", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 10000, "end_ms": 22000, "text": "山霧設計會員系統改版的上線時間，主管拍板希望提前到 2 月 15 日前完成，趕上春季檔期活動。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_u4", "change": "updated" }
+    },
+    {
+      "id": "upd-report-format-add-pdf",
+      "category": "updated",
+      "deal": {
+        "deal_id": "deal_shanwu_web",
+        "brand_id": "brand_shanwu",
+        "short_name": "會員系統改版",
+        "facts": [{ "fact_id": "bfact_u5", "text": "報表支援匯出 Excel", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 9000, "end_ms": 20000, "text": "山霧設計會員系統改版的後台報表，除了原本要的 Excel 之外，希望再多一個 PDF 匯出給董事會開會印。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_u5", "change": "updated" }
+    },
+    {
+      "id": "upd-warranty-1-to-2-years",
+      "category": "updated",
+      "deal": {
+        "deal_id": "deal_qinghe_pos",
+        "brand_id": "brand_qinghe",
+        "short_name": "五店 POS 導入",
+        "facts": [{ "fact_id": "bfact_u6", "text": "硬體保固一年", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 10000, "end_ms": 21000, "text": "晴禾選品五店 POS 導入的刷卡機與收銀機保固，希望從一年拉長到兩年，這樣門市比較安心。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_u6", "change": "updated" }
+    },
+    {
+      "id": "upd-support-hours-extended",
+      "category": "updated",
+      "deal": {
+        "deal_id": "deal_qinghe_pos",
+        "brand_id": "brand_qinghe",
+        "short_name": "五店 POS 導入",
+        "facts": [{ "fact_id": "bfact_u7", "text": "客服支援平日上班時段", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 12000, "end_ms": 25000, "text": "晴禾選品五店 POS 導入的客服支援時間需要改一下，週末我們生意最好，希望改成連週六週日白天也有人值班。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_u7", "change": "updated" }
+    },
+    {
+      "id": "upd-line-login-add-google",
+      "category": "updated",
+      "deal": {
+        "deal_id": "deal_shanwu_web",
+        "brand_id": "brand_shanwu",
+        "short_name": "會員系統改版",
+        "facts": [{ "fact_id": "bfact_u8", "text": "支援 LINE 帳號登入", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 15000, "end_ms": 26000, "text": "山霧設計會員系統改版的登入方式，除了原本說的 LINE 之外，希望再把 Google 帳號登入也一起加上。" }
+      ],
+      "expect": { "mode": "merge", "target_fact_id": "bfact_u8", "change": "updated" }
+    },
+    {
+      "id": "diff-north-vs-south-stores",
+      "category": "different",
+      "deal": {
+        "deal_id": "deal_qinghe_pos",
+        "brand_id": "brand_qinghe",
+        "short_name": "五店 POS 導入",
+        "facts": [{ "fact_id": "bfact_d1", "text": "北區五店三月先上線", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 10000, "end_ms": 22000, "text": "晴禾選品五店 POS 導入另外提一件獨立的需求，南區三家加盟店下半年想另外安排導入，時間先抓九月。" }
+      ],
+      "expect": { "mode": "separate", "forbidden_fact_ids": ["bfact_d1"] }
+    },
+    {
+      "id": "diff-pos-vs-erp-invoice",
+      "category": "different",
+      "deal": {
+        "deal_id": "deal_qinghe_pos",
+        "brand_id": "brand_qinghe",
+        "short_name": "五店 POS 導入",
+        "facts": [{ "fact_id": "bfact_d2", "text": "POS 支援電子發票載具", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 10000, "end_ms": 21000, "text": "晴禾選品五店 POS 導入還有另一件事，採購用的 ERP 系統希望廠商可以提供 API 自動對帳。" }
+      ],
+      "expect": { "mode": "separate", "forbidden_fact_ids": ["bfact_d2"] }
+    },
+    {
+      "id": "diff-staff-training-vs-manager-report",
+      "category": "different",
+      "deal": {
+        "deal_id": "deal_qinghe_pos",
+        "brand_id": "brand_qinghe",
+        "short_name": "五店 POS 導入",
+        "facts": [{ "fact_id": "bfact_d3", "text": "收銀員教育訓練排平日上午", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 14000, "end_ms": 24000, "text": "晴禾選品五店 POS 導入另外希望幫區主管做一份跨店毛利排行月報表，方便他們開檢討會。" }
+      ],
+      "expect": { "mode": "separate", "forbidden_fact_ids": ["bfact_d3"] }
+    },
+    {
+      "id": "diff-member-export-vs-privacy-delete",
+      "category": "different",
+      "deal": {
+        "deal_id": "deal_shanwu_web",
+        "brand_id": "brand_shanwu",
+        "short_name": "會員系統改版",
+        "facts": [{ "fact_id": "bfact_d4", "text": "報表支援匯出 Excel", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 11000, "end_ms": 22000, "text": "山霧設計會員系統改版另外很在意個資法，希望會員可以自己按按鈕申請刪除帳號和個資。" }
+      ],
+      "expect": { "mode": "separate", "forbidden_fact_ids": ["bfact_d4"] }
+    },
+    {
+      "id": "diff-coupon-vs-points",
+      "category": "different",
+      "deal": {
+        "deal_id": "deal_shanwu_web",
+        "brand_id": "brand_shanwu",
+        "short_name": "會員系統改版",
+        "facts": [{ "fact_id": "bfact_d5", "text": "舊會員點數完整搬移", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 8000, "end_ms": 19000, "text": "山霧設計會員系統改版還希望生日當月系統可以自動寄出 200 元折價券給會員。" }
+      ],
+      "expect": { "mode": "separate", "forbidden_fact_ids": ["bfact_d5"] }
+    },
+    {
+      "id": "diff-warranty-vs-delivery",
+      "category": "different",
+      "deal": {
+        "deal_id": "deal_qinghe_pos",
+        "brand_id": "brand_qinghe",
+        "short_name": "五店 POS 導入",
+        "facts": [{ "fact_id": "bfact_d6", "text": "硬體保固兩年", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 10000, "end_ms": 20000, "text": "晴禾選品五店 POS 導入希望硬體機器可以提前一週寄到各門市，讓店長先清位置擺放。" }
+      ],
+      "expect": { "mode": "separate", "forbidden_fact_ids": ["bfact_d6"] }
+    },
+    {
+      "id": "diff-payment-schedule-vs-pricing-discount",
+      "category": "different",
+      "deal": {
+        "deal_id": "deal_qinghe_pos",
+        "brand_id": "brand_qinghe",
+        "short_name": "五店 POS 導入",
+        "facts": [{ "fact_id": "bfact_d7", "text": "驗收後 60 天付款", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 9000, "end_ms": 21000, "text": "晴禾選品五店 POS 導入如果五家一次簽約的話，希望總價能給個多店折扣，這件跟付款天數是分開談的。" }
+      ],
+      "expect": { "mode": "separate", "forbidden_fact_ids": ["bfact_d7"] }
+    },
+    {
+      "id": "diff-similar-wording-different-target",
+      "category": "different",
+      "deal": {
+        "deal_id": "deal_shanwu_web",
+        "brand_id": "brand_shanwu",
+        "short_name": "會員系統改版",
+        "facts": [{ "fact_id": "bfact_d8", "text": "前台會員頁手機版順暢", "state": "customer_hope" }]
+      },
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 16000, "end_ms": 28000, "text": "山霧設計會員系統改版另外希望供應商後台的審核介面也能做成手機版，採購主管出差時要用手機批。" }
+      ],
+      "expect": { "mode": "separate", "forbidden_fact_ids": ["bfact_d8"] }
+    }
+  ]
+}

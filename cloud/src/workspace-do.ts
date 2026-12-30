@@ -25,6 +25,7 @@ import {
   type SuggestedCounterpart,
 } from "../../contract/gen/ts/missy/v2/draft_pb.js";
 import { assignDraftTodoDealResult, AssignDraftTodoDealSchema, autoAddTodosOnAssign, createTodoAutoPlan, draftAutoAssignmentStateMessage, undoDraftAutoActionsResult, UndoDraftAutoActionsSchema } from "./draftAutoActions";
+import { applyCustomerHopes, buildBrandFactMessage, careItemDraftIds, nextCareItemSeq, reassignDraftCareItems, recordHumanAddedFact, recordHumanPendingAnswer, recordHumanSupplementEdit } from "./careItemSql";
 import { insertTodoRow, todoCardMessage, type InsertTodoInput } from "./workspaceTodos";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import {
@@ -1319,33 +1320,24 @@ export class WorkspaceDO extends DurableObject<Env> {
         for (const change of decision.changes) {
           switch (change.kind) {
             case "add_fact":
-              this.sql().exec(
-                `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
-                                         state, source_json, confirmed_at, later_until, revision, updated_at)
-                 VALUES (?, '', ?, ?, NULL, ?, ?, ?, ?, ?, NULL, 1, ?)`,
-                change.factId,
-                change.brandId,
-                change.text,
-                change.occurredAt,
-                change.dealId,
-                BrandFactState.CONFIRMED,
-                this.businessSupplementSourceJson(change.quote, change.occurredAt),
-                change.occurredAt,
-                change.occurredAt,
-              );
+              recordHumanAddedFact(this.sql(), {
+                factId: change.factId,
+                brandId: BrandId.trust(change.brandId),
+                dealId: DealId.trust(change.dealId),
+                text: change.text,
+                quote: change.quote,
+                occurredAt: change.occurredAt,
+              });
               break;
             case "replace_fact": {
-              const updated = this.sql().exec(
-                `UPDATE brand_fact
-                    SET text = ?, source_json = ?, later_until = NULL, revision = revision + 1, updated_at = ?
-                  WHERE brand_fact_id = ? AND deal_id = ?`,
-                change.text,
-                this.businessSupplementSourceJson(change.quote, change.occurredAt),
-                change.occurredAt,
-                change.factId,
+              const updated = recordHumanSupplementEdit(this.sql(), {
+                factId: change.factId,
                 dealId,
-              );
-              if (updated.rowsWritten !== 1) throw new Error("取代案情時目標已不在這個商機");
+                text: change.text,
+                quote: change.quote,
+                occurredAt: change.occurredAt,
+              });
+              if (!updated) throw new Error("取代案情時目標已不在這個商機");
               break;
             }
             case "close_todo": {
@@ -1504,6 +1496,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       confirmedAt: maybeText(row, "confirmed_at"),
       laterUntil: maybeText(row, "later_until"),
       sourceJson: maybeText(row, "source_json"),
+      fromDraftIds: careItemDraftIds(this.sql(), row),
     };
   }
 
@@ -2060,29 +2053,10 @@ export class WorkspaceDO extends DurableObject<Env> {
           1,
         );
       });
-      // 客戶希望：模型只能寫這一種事實，狀態與來源由雲端決定；重播同一場也不回寫。
-      input.plan.customerHopes.forEach((hope, index) => {
-        const source = create(BrandFactSourceSchema, {
-          kind: BrandFactSourceKind.MEETING,
-          draftId,
-          quote: hope.sourceRef?.excerpt ?? "",
-          startMs: BigInt(hope.sourceRef?.startMs ?? 0),
-          occurredAt: timestampFromDate(new Date(input.startedAt)),
-        });
-        this.sql().exec(
-          `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
-                                     state, source_json, confirmed_at, later_until, revision)
-             VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL, 1)
-             ON CONFLICT (brand_fact_id) DO NOTHING`,
-          customerHopeFactIdFor(draftId, index),
-          draftId,
-          brand.brandId,
-          hope.text,
-          createdAt,
-          guess === null ? null : guess,
-          BrandFactState.CUSTOMER_HOPE,
-          JSON.stringify(toJson(BrandFactSourceSchema, source)),
-        );
+      // 客戶希望（票 #539）：合併／更新由模型判斷，狀態、來源與復原由雲端決定。
+      applyCustomerHopes(this.sql(), {
+        draftId, brandId: brand.brandId, dealId: guess === null ? null : DealId.trust(guess), startedAt: input.startedAt, createdAt,
+        hopes: input.plan.customerHopes, newFactIdFor: (_id, index) => customerHopeFactIdFor(draftId, index),
       });
     });
 
@@ -2244,24 +2218,16 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 新事實跟著這一場的案子走；未歸案的草稿留空，之後歸案時一起搬。
     const dealId = maybeText(draftRow, "deal_id");
     const factId = brandFactIdFor(pendingId);
-    this.sql().exec(
-      `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
-                                 state, source_json, confirmed_at, later_until, revision, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1, ?)
-       ON CONFLICT (brand_fact_id) DO UPDATE SET text = excluded.text,
-         state = excluded.state, source_json = NULL, confirmed_at = excluded.confirmed_at,
-         later_until = NULL, revision = brand_fact.revision + 1, updated_at = excluded.updated_at`,
+    const dealIdTyped = dealId === null ? null : DealId.trust(dealId);
+    recordHumanPendingAnswer(this.sql(), {
       factId,
-      text(row, "draft_id"),
+      draftId: DraftId.trust(text(row, "draft_id")),
       brandId,
-      answerText,
+      dealId: dealIdTyped,
       pendingId,
+      text: answerText,
       createdAt,
-      dealId,
-      BrandFactState.CONFIRMED,
-      createdAt,
-      createdAt,
-    );
+    });
     this.sql().exec(
       "UPDATE pending SET status = ?, brand_fact_id = ?, answered_with = ?, revision = ? WHERE pending_id = ?",
       PendingStatus.ANSWERED,
@@ -2480,11 +2446,12 @@ export class WorkspaceDO extends DurableObject<Env> {
         const next = revision + 1;
         const nowIso = new Date().toISOString();
         this.sql().exec(
-          "UPDATE brand_fact SET state = ?, confirmed_at = ?, later_until = NULL, revision = ?, updated_at = ? WHERE brand_fact_id = ?",
+          "UPDATE brand_fact SET state = ?, confirmed_at = ?, later_until = NULL, revision = ?, updated_at = ?, human_action_seq = ? WHERE brand_fact_id = ?",
           BrandFactState.CONFIRMED,
           nowIso,
           next,
           nowIso,
+          nextCareItemSeq(this.sql()),
           brandFactId,
         );
         const updated = this.sql().exec("SELECT * FROM brand_fact WHERE brand_fact_id = ?", brandFactId).toArray()[0];
@@ -2510,9 +2477,10 @@ export class WorkspaceDO extends DurableObject<Env> {
         }
         const next = revision + 1;
         this.sql().exec(
-          "UPDATE brand_fact SET later_until = ?, revision = ? WHERE brand_fact_id = ?",
+          "UPDATE brand_fact SET later_until = ?, revision = ?, human_action_seq = ? WHERE brand_fact_id = ?",
           toJson(TimestampSchema, action.laterUntil),
           next,
+          nextCareItemSeq(this.sql()),
           brandFactId,
         );
         const updated = this.sql().exec("SELECT * FROM brand_fact WHERE brand_fact_id = ?", brandFactId).toArray()[0];
@@ -3198,12 +3166,9 @@ export class WorkspaceDO extends DurableObject<Env> {
           draftId,
         );
         this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ? AND deal_follows_draft = 1", restoreDeal.dealId, draftId);
-        this.sql().exec(
-          "UPDATE brand_fact SET brand_id = ?, deal_id = ? WHERE draft_id = ?",
-          brand.brandId,
-          restoreDeal.dealId,
-          draftId,
-        );
+        if (brandChanged || restoreDeal.dealId !== previousDealId) {
+          reassignDraftCareItems(this.sql(), { draftId, brandId: brand.brandId, dealId: restoreDeal.dealId });
+        }
       } else if (brandChanged) {
         // 案子不屬於新品牌：一起退回未歸；只搬草稿會在原案留下殘影。
         this.sql().exec(
@@ -3214,7 +3179,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           draftId,
         );
         this.sql().exec("UPDATE todo SET deal_id = NULL WHERE draft_id = ? AND deal_follows_draft = 1", draftId);
-        this.sql().exec("UPDATE brand_fact SET brand_id = ?, deal_id = NULL WHERE draft_id = ?", brand.brandId, draftId);
+        reassignDraftCareItems(this.sql(), { draftId, brandId: brand.brandId, dealId: null });
       }
       // 自動填的收件人跟著品牌走（票 #314）：同一個交易，不會只換品牌、信還寄給原品牌的人。
       // 確認原品牌也重算：聯絡人在這之間刪掉或改了 Email，舊地址不能留著。
@@ -3285,7 +3250,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       brandId === null
         ? this.sql()
             .exec(
-              `SELECT brand_fact.deal_id AS deal_id, brand_fact.text AS text, brand_fact.state AS state
+              `SELECT brand_fact.brand_fact_id AS brand_fact_id, brand_fact.deal_id AS deal_id, brand_fact.text AS text, brand_fact.state AS state
                  FROM brand_fact JOIN deal ON deal.deal_id = brand_fact.deal_id
                 ORDER BY MAX(COALESCE(brand_fact.updated_at, ''), COALESCE(brand_fact.confirmed_at, ''), brand_fact.created_at) DESC,
                          CASE WHEN brand_fact.updated_at IS NULL THEN 1 ELSE 0 END ASC,
@@ -3294,7 +3259,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             .toArray()
         : this.sql()
             .exec(
-              `SELECT brand_fact.deal_id AS deal_id, brand_fact.text AS text, brand_fact.state AS state
+              `SELECT brand_fact.brand_fact_id AS brand_fact_id, brand_fact.deal_id AS deal_id, brand_fact.text AS text, brand_fact.state AS state
                  FROM brand_fact JOIN deal ON deal.deal_id = brand_fact.deal_id
                 WHERE deal.brand_id = ?
                 ORDER BY MAX(COALESCE(brand_fact.updated_at, ''), COALESCE(brand_fact.confirmed_at, ''), brand_fact.created_at) DESC,
@@ -3311,6 +3276,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (facts.length >= MAX_DEAL_FACTS || content.length === 0) continue;
       // 契約的 PAUSED 屬 #61，目前沒有寫入者；不是客戶希望的一律照已確認的事實帶（不當成期望）。
       facts.push({
+        factId: text(fact, "brand_fact_id"),
         text: content,
         state: factStateOf(fact) === BrandFactState.CUSTOMER_HOPE ? "customer_hope" : "confirmed",
       });
@@ -3790,7 +3756,9 @@ export class WorkspaceDO extends DurableObject<Env> {
       moveDraftProgress(this.sql(), draftId, currentDeal, deal.dealId);
       moveDraftStage(this.sql(), draftId, currentDeal, deal.dealId); retireDraftProgressAsksForMove(this.sql(), draftId, deal.dealId);
       this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ? AND deal_follows_draft = 1", deal.dealId, draftId);
-      this.sql().exec("UPDATE brand_fact SET deal_id = ? WHERE draft_id = ?", deal.dealId, draftId);
+      if (currentDeal !== deal.dealId || brandId !== deal.brandId) {
+        reassignDraftCareItems(this.sql(), { draftId, brandId: deal.brandId, dealId: deal.dealId });
+      }
       if (num(draftRow, "auto_assignment_state") === 1) this.sql().exec("UPDATE draft SET auto_assignment_state = 3 WHERE draft_id = ?", draftId);
       if (num(draftRow, "auto_actions_enabled") === 1 && num(draftRow, "assignment_status") === DraftAssignmentStatus.UNASSIGNED) autoAddTodosOnAssign(this.sql(), draftId, deal.dealId);
       return this.saveReceipt("draft_assign", mutation, this.dealMutationResult(this.appliedReceipt(mutation, nextRevision), deal));
@@ -3810,6 +3778,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.ctx.storage.transactionSync(() =>
       undoDraftAutoActionsResult({
         sql: this.sql(),
+        workspaceId: this.#workspaceId,
         draftId,
         mutation,
         request,
@@ -4364,24 +4333,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   private brandFactMessage(row: unknown): BrandFact {
-    const dealId = maybeText(row, "deal_id");
-    const source = factSourceFrom(maybeText(row, "source_json"));
-    const confirmedAt = maybeText(row, "confirmed_at");
-    const laterUntil = maybeText(row, "later_until");
-    return create(BrandFactSchema, {
-      workspaceId: this.#workspaceId,
-      brandFactId: text(row, "brand_fact_id"),
-      brandId: text(row, "brand_id"),
-      text: text(row, "text"),
-      pendingId: maybeText(row, "pending_id") ?? "",
-      createdAt: timestampFromDate(new Date(text(row, "created_at"))),
-      ...(dealId === null ? {} : { dealId }),
-      state: factStateOf(row),
-      ...(source === null ? {} : { source }),
-      ...(confirmedAt === null ? {} : { confirmedAt: timestampFromDate(new Date(confirmedAt)) }),
-      ...(laterUntil === null ? {} : { laterUntil: timestampFromDate(new Date(laterUntil)) }),
-      revision: BigInt(factRevisionOf(row)),
-    });
+    return buildBrandFactMessage(this.sql(), this.#workspaceId, row);
   }
 
   /** 動作的回執多帶更新後的那一筆事實：手機不必再拉一次就有確認時間與新版本。 */

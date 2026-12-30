@@ -92,6 +92,15 @@ internal class DraftAutoActionsController(
         "沒有復原：預期成交日後面已經改過",
     )
 
+    fun undoCareItem(draftId: String, factId: String) = run(
+        draftId,
+        DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_CARE_ITEM,
+        "",
+        "已復原這次更新",
+        "沒有復原：這件你後來改過",
+        itemId = factId,
+    )
+
     /** 待確認的階段按「用這次」：走原本改階段端點，成功後補拉商機快照讓自動項目變成已由你決定。 */
     fun applyStage(draftId: String, stage: DealPhase) {
         val data = repository() ?: return
