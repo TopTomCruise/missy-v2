@@ -47,6 +47,7 @@ import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.refreshTodoAsks
 import com.toptomcruise.missy.v2.data.testVault
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
@@ -323,6 +324,27 @@ class TodoAskJourneyTest {
         settle { api.listCalls > 0 }
         assertFalse(exists("todo-ask:$TODO"))
         assertTrue(homeDue().isEmpty())
+    }
+
+    @Test
+    fun Missy改寫提問待辦_按卡片回答_都不拿去學詞() {
+        // 票 #578 只學使用者自己改的字；Missy 寫入、更新待辦和卡片上的回答都不算。
+        api.base.base.judged = { listOf(it.before to it.after) }
+        arrive(todo())
+        show()
+        api.put(todo(text = "寄報價給王經理").toBuilder().setRevision(2).build())
+        runBlocking { repository.refreshTodoAsks() }
+        assertEquals("寄報價給王經理", vault.todo(TODO)!!.text)
+        openChat()
+        click("todo-ask-done:$TODO")
+        flush()
+        settle { api.todo(TODO).state == TodoState.TODO_STATE_DONE }
+        // 判斷在背景執行緒送出：留時間給它，沒送才算數。
+        Thread.sleep(500)
+        compose.waitForIdle()
+
+        assertTrue("不該送去判斷：${api.base.base.judgeCalls}", api.base.base.judgeCalls.isEmpty())
+        assertTrue("詞表不該多東西：${vault.rememberedTerms()}", vault.rememberedTerms().isEmpty())
     }
 
     @Test
