@@ -68,12 +68,12 @@ function parseJournal(raw: string): Journal {
     return EMPTY;
   }
   if (!isRecord(value)) return EMPTY;
-  return {
-    tracked: value["tracked"] === true,
-    changes: Array.isArray(value["changes"]) ? value["changes"].filter(isChange) : [],
-    editedTodos: Array.isArray(value["editedTodos"]) ? value["editedTodos"].filter((id): id is string => typeof id === "string") : [],
-    ...(isJob(value["job"]) ? { job: value["job"] } : {}),
-  };
+  const { changes, editedTodos, job } = value;
+  // 有一項壞掉就整份不用：只還原一部分，同一份草稿會出現兩種名字。
+  if (!Array.isArray(changes) || !changes.every(isChange)) return EMPTY;
+  if (!Array.isArray(editedTodos) || !editedTodos.every((id): id is string => typeof id === "string")) return EMPTY;
+  if (job !== undefined && !isJob(job)) return EMPTY;
+  return { tracked: value["tracked"] === true, changes, editedTodos, ...(job === undefined ? {} : { job }) };
 }
 
 function loadJournal(sql: SqlExecutor, draftId: string): { journal: Journal; brandId: string } | null {
@@ -298,12 +298,12 @@ function claim(sql: SqlExecutor, draftId: string): Claimed | null {
   };
 }
 
-/** 結束一件工作。模型回來時品牌已經換過（token 或品牌對不上）就整份丟掉。 */
+/** 結束一件工作。模型回來時品牌已經換過（token 或品牌對不上），或工作已到期，就整份丟掉。 */
 function finish(sql: SqlExecutor, claimed: Claimed, fixes: readonly PlanNameFix[]): void {
   const loaded = loadJournal(sql, claimed.draftId);
   if (loaded?.journal.job?.token !== claimed.job.token) return;
   const { job: _done, ...journal } = loaded.journal;
-  if (loaded.brandId !== claimed.job.brandId) {
+  if (loaded.brandId !== claimed.job.brandId || loaded.journal.job.until <= Date.now()) {
     saveJournal(sql, claimed.draftId, journal);
     return;
   }

@@ -707,6 +707,21 @@ describe("模型給的換名清單只收得住的那幾筆（票 #575）", () =>
     expect(await renamedFor(name, text, { heard, correct })).toBe(expected);
   });
 
+  it("換姓而聽到的那個姓另有其人：文字裡有那位的名也照聽到的寫", async () => {
+    const text = "程經理好，怡君也會到。";
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    let contactId = "";
+    const app = appFor(workspace, {
+      draft: () => ({ ...unassignedPlan(), letters: [{ channel: "line", subject: "", paragraphs: [{ text }] }], nameFixes: [{ heard: "程經理", correct: "陳經理", contactId }] }),
+    });
+    await namedBrand(workspace, BRAND_QINGHE, "晴禾選品");
+    contactId = await addContact(app, token, workspace, { name: "陳怡君", title: "經理", brandIds: [BRAND_QINGHE] });
+    await addContact(app, token, workspace, { name: "程大同", title: "經理", brandIds: [BRAND_QINGHE] });
+    const draft = await draftFor(app, token, "rec_names_same_surname", BRAND_QINGHE);
+    expect(lineOf(draft).paragraphs[0]?.text).toBe(text);
+  });
+
   it("只有收件人欄有那位的名，不算佐證", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
@@ -738,3 +753,72 @@ describe("模型給的換名清單只收得住的那幾筆（票 #575）", () =>
     return lineOf(draft).paragraphs[0]?.text ?? "";
   }
 });
+
+it("同一串字也用在普通詞時，不能把連假期間改成連佳琪間", async () => {
+  const workspace = uniqueWorkspace();
+  const token = await tokenFor(workspace);
+  let contactId = "";
+  const app = appFor(workspace, {
+    draft: () => ({
+      ...unassignedPlan(),
+      letters: [{ channel: "line", subject: "", paragraphs: [{ text: "假期您好，連假期間照常出貨。" }] }],
+      nameFixes: [{ heard: "假期", correct: "佳琪", contactId }],
+    }),
+  });
+  await namedBrand(workspace, BRAND_QINGHE, "晴禾選品");
+  contactId = await addContact(app, token, workspace, { name: "王佳琪", brandIds: [BRAND_QINGHE] });
+  const draft = await draftFor(app, token, "rec_names_phrase", BRAND_QINGHE);
+  expect(bodyOf(lineOf(draft))[0]).toContain("連假期間照常出貨。");
+});
+
+it("換名工作到期後，晚到的答案不能再改原字", async () => {
+  const test = await naming(sameFixes);
+  await addYichun(test);
+  const { draftId } = await draftFor(test.app, test.token, "rec_names_late");
+  await assign(test, draftId, BRAND_QINGHE);
+  await wake(test);
+  const journal = JSON.parse(await journalOf(test.workspace, draftId));
+  journal.job.until = Date.now() - 1;
+  await sqlOf(test.workspace, sql => {
+    sql.exec("UPDATE draft SET name_fixes_json = ? WHERE draft_id = ?", JSON.stringify(journal), draftId);
+  });
+  expect((await read(test.app, test.token, draftId)).namesPending ?? false).toBe(false);
+  test.release();
+  await until(async () => !JSON.parse(await journalOf(test.workspace, draftId)).job);
+  expect(bodyOf(lineOf(await read(test.app, test.token, draftId)))).toEqual(["宜君，週五寄報價給您。"]);
+});
+
+it("換名紀錄部分損壞時不復原", async () => {
+  const test = await naming(sameFixes);
+  await addYichun(test);
+  const { draftId, brandId } = await draftFor(test.app, test.token, "rec_names_partial");
+  await assign(test, draftId, BRAND_QINGHE);
+  await wake(test);
+  test.release();
+  await settled(test, draftId);
+  const journal = JSON.parse(await journalOf(test.workspace, draftId));
+  journal.changes[0] = null;
+  await sqlOf(test.workspace, sql => {
+    sql.exec("UPDATE draft SET name_fixes_json = ? WHERE draft_id = ?", JSON.stringify(journal), draftId);
+  });
+  await assign(test, draftId, brandId);
+  expect(shownTexts(await read(test.app, test.token, draftId))).toEqual(NAMED_TEXTS);
+});
+
+it("程經理改為陳經理時，職稱工程經理不改", async () => {
+  const workspace = uniqueWorkspace();
+  const token = await tokenFor(workspace);
+  let contactId = "";
+  const app = appFor(workspace, {
+    draft: () => ({
+      ...unassignedPlan(),
+      letters: [{ channel: "line", subject: "", paragraphs: [{ text: "程經理您好，請和工程經理確認交期，謝謝怡君。" }] }],
+      nameFixes: [{ heard: "程經理", correct: "陳經理", contactId }],
+    }),
+  });
+  await namedBrand(workspace, BRAND_QINGHE, "晴禾選品");
+  contactId = await addContact(app, token, workspace, { name: "陳怡君", brandIds: [BRAND_QINGHE] });
+  const draft = await draftFor(app, token, "rec_names_title", BRAND_QINGHE);
+  expect(bodyOf(lineOf(draft))[0]).toContain("請和工程經理確認交期");
+});
+

@@ -10,11 +10,11 @@ const anyChar = fc.oneof(
 
 describe("換掉的字讀音相近才換（票 #575）", () => {
   it("對調兩個字結果相同", () => {
-    fc.assert(fc.property(anyChar, anyChar, (a, b) => nearSound(a, b) === nearSound(b, a)), { numRuns: 2000 });
+    fc.assert(fc.property(anyChar, anyChar, (a, b) => nearSound(a, b) === nearSound(b, a)), { seed: 575, numRuns: 2000 });
   });
 
   it("同一個字一定相近", () => {
-    fc.assert(fc.property(anyChar, (a) => nearSound(a, a)), { numRuns: 500 });
+    fc.assert(fc.property(anyChar, (a) => nearSound(a, a)), { seed: 575, numRuns: 500 });
   });
 
   it.each([

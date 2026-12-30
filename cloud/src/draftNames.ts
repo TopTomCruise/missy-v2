@@ -97,13 +97,23 @@ export function acceptNameFixes(
   return [...accepted].map(([heard, correct]) => ({ heard, correct }));
 }
 
-/** 一次掃過、長的先比；原本就寫對的地方先佔住，不會被短的那一筆再改一次。 */
+const WORDS = new Intl.Segmenter("zh-Hant", { granularity: "word" });
+
+/**
+ * 一次掃過、長的先比；原本就寫對的地方先佔住，不會被短的那一筆再改一次。
+ * 中文只換頭尾都落在詞界上的位置：「程經理」不能換到「工程經理」裡。斷不出來的照原字。
+ */
 export function renameText(value: string, fixes: readonly AcceptedNameFix[]): string {
   if (fixes.length === 0) return value;
   const replacements = new Map<string, string>(fixes.map((fix) => [fix.correct, fix.correct]));
   for (const fix of fixes) replacements.set(fix.heard, fix.correct);
   const alternatives = [...replacements.keys()].sort((left, right) => right.length - left.length).map(pattern);
-  return value.replace(new RegExp(alternatives.join("|"), "gu"), (match) => replacements.get(match) ?? match);
+  const bounds = new Set([...WORDS.segment(value)].map((part) => part.index)).add(value.length);
+  return value.replace(new RegExp(alternatives.join("|"), "gu"), (match, offset: number) => {
+    // 英文名字的整字規則在 `pattern`。
+    const whole = LATIN.test(match) || (bounds.has(offset) && bounds.has(offset + match.length));
+    return whole ? (replacements.get(match) ?? match) : match;
+  });
 }
 
 /** 模型回的 `nameFixes`：缺欄位或形狀不對就當沒有，不丟整份草稿。 */
