@@ -375,6 +375,10 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
     body: toneWav(1),
     headers: { "content-type": "audio/wav" },
   },
+  "POST /v1/chat/voice": {
+    body: toneWav(1),
+    headers: { "content-type": "audio/wav" },
+  },
   "POST /v1/chat/turns": {
     body: JSON.stringify({ request_id: "req_slow_chat", messages: [{ role: "CHAT_ROLE_USER", text: "新增山霧美業" }] }),
     headers: { "content-type": "application/json" },

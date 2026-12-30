@@ -122,6 +122,11 @@ public final class ChatProto {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_ChatCardRef_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ChatVoiceResult_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ChatVoiceResult_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_ChatOption_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -284,76 +289,77 @@ public final class ChatProto {
       "\"\232\001\n\013ChatCardRef\022*\n\004kind\030\001 \001(\0162\026.missy.v" +
       "2.ChatCardKindR\004kind\022\016\n\002id\030\002 \001(\tR\002id\022\027\n\007" +
       "deal_id\030\003 \001(\tR\006dealId\022\031\n\010draft_id\030\004 \001(\tR" +
-      "\007draftId\022\033\n\tturns_ago\030\005 \001(\rR\010turnsAgo\"[\n" +
-      "\nChatOption\022+\n\004card\030\001 \001(\0132\025.missy.v2.Cha" +
-      "tCardRefH\000R\004card\022\026\n\005label\030\002 \001(\tH\000R\005label" +
-      "B\010\n\006choice\"\201\002\n\nChatSource\022,\n\004kind\030\001 \001(\0162" +
-      "\030.missy.v2.ChatSourceKindR\004kind\022\016\n\002id\030\002 " +
-      "\001(\tR\002id\022\022\n\004date\030\003 \001(\tR\004date\022\027\n\007deal_id\030\004" +
-      " \001(\tR\006dealId\022\031\n\010draft_id\030\005 \001(\tR\007draftId\022" +
-      "!\n\014recording_id\030\006 \001(\tR\013recordingId\022\031\n\010br" +
-      "and_id\030\007 \001(\tR\007brandId\022/\n\005basis\030\010 \001(\0162\031.m" +
-      "issy.v2.ChatSourceBasisR\005basis\"O\n\tChatPo" +
-      "int\022\022\n\004text\030\001 \001(\tR\004text\022.\n\007sources\030\002 \003(\013" +
-      "2\024.missy.v2.ChatSourceR\007sources\"\305\003\n\020Chat" +
-      "TurnResponse\022\035\n\nrequest_id\030\001 \001(\tR\treques" +
-      "tId\022\024\n\005reply\030\002 \001(\tR\005reply\022.\n\007actions\030\003 \003" +
-      "(\0132\024.missy.v2.ChatActionR\007actions\022+\n\005car" +
-      "ds\030\004 \003(\0132\025.missy.v2.ChatCardRefR\005cards\022\024" +
-      "\n\005total\030\005 \001(\rR\005total\022\035\n\ndone_reply\030\006 \001(\t" +
-      "R\tdoneReply\022\024\n\005notes\030\007 \001(\tR\005notes\022.\n\007opt" +
-      "ions\030\010 \003(\0132\024.missy.v2.ChatOptionR\007option" +
-      "s\022+\n\006points\030\t \003(\0132\023.missy.v2.ChatPointR\006" +
-      "points\022J\n\021company_citations\030\n \003(\0132\035.miss" +
-      "y.v2.CompanyInfoCitationR\020companyCitatio" +
-      "ns\022+\n\004file\030\013 \001(\0132\027.missy.v2.ChatFileRepl" +
-      "yR\004file\"#\n\rChatFilePoint\022\022\n\004text\030\001 \001(\tR\004" +
-      "text\"Q\n\017ChatFileUnclear\022\024\n\005label\030\001 \001(\tR\005" +
-      "label\022\024\n\005value\030\002 \001(\tR\005value\022\022\n\004hint\030\003 \001(" +
-      "\tR\004hint\"\323\001\n\rChatFileReply\0223\n\007outcome\030\001 \001" +
-      "(\0162\031.missy.v2.ChatFileOutcomeR\007outcome\022\'" +
-      "\n\003use\030\002 \001(\0162\025.missy.v2.ChatFileUseR\003use\022" +
-      "/\n\006points\030\003 \003(\0132\027.missy.v2.ChatFilePoint" +
-      "R\006points\0223\n\007unclear\030\004 \003(\0132\031.missy.v2.Cha" +
-      "tFileUnclearR\007unclear\"W\n\017ChatTurnFailure" +
-      "\022\022\n\004code\030\001 \001(\tR\004code\022\030\n\007message\030\002 \001(\tR\007m" +
-      "essage\022\026\n\006status\030\003 \001(\rR\006status\"\341\001\n\rChatT" +
-      "urnEvent\022\034\n\010progress\030\001 \001(\tH\000R\010progress\0228" +
-      "\n\010response\030\002 \001(\0132\032.missy.v2.ChatTurnResp" +
-      "onseH\000R\010response\0225\n\007failure\030\003 \001(\0132\031.miss" +
-      "y.v2.ChatTurnFailureH\000R\007failure\0228\n\nfile_" +
-      "state\030\004 \001(\0162\027.missy.v2.ChatFileStateH\000R\t" +
-      "fileStateB\007\n\005event*N\n\010ChatRole\022\031\n\025CHAT_R" +
-      "OLE_UNSPECIFIED\020\000\022\022\n\016CHAT_ROLE_USER\020\001\022\023\n" +
-      "\017CHAT_ROLE_MISSY\020\002*^\n\013ChatFileUse\022\035\n\031CHA" +
-      "T_FILE_USE_UNSPECIFIED\020\000\022\030\n\024CHAT_FILE_US" +
-      "E_ANSWER\020\001\022\026\n\022CHAT_FILE_USE_SAVE\020\002*\260\001\n\014C" +
-      "hatCardKind\022\036\n\032CHAT_CARD_KIND_UNSPECIFIE" +
-      "D\020\000\022\027\n\023CHAT_CARD_KIND_TODO\020\001\022\030\n\024CHAT_CAR" +
-      "D_KIND_BRAND\020\002\022\027\n\023CHAT_CARD_KIND_DEAL\020\003\022" +
-      "\032\n\026CHAT_CARD_KIND_CONTACT\020\004\022\030\n\024CHAT_CARD" +
-      "_KIND_WATCH\020\005*\224\002\n\016ChatSourceKind\022 \n\034CHAT" +
-      "_SOURCE_KIND_UNSPECIFIED\020\000\022\034\n\030CHAT_SOURC" +
-      "E_KIND_MEETING\020\001\022\031\n\025CHAT_SOURCE_KIND_NOT" +
-      "E\020\002\022\033\n\027CHAT_SOURCE_KIND_UPDATE\020\003\022\031\n\025CHAT" +
-      "_SOURCE_KIND_FACT\020\004\022\034\n\030CHAT_SOURCE_KIND_" +
-      "PENDING\020\005\022\033\n\027CHAT_SOURCE_KIND_MEDDIC\020\006\022\031" +
-      "\n\025CHAT_SOURCE_KIND_TODO\020\007\022\031\n\025CHAT_SOURCE" +
-      "_KIND_DEAL\020\010*\310\001\n\017ChatSourceBasis\022!\n\035CHAT" +
-      "_SOURCE_BASIS_UNSPECIFIED\020\000\022$\n CHAT_SOUR" +
-      "CE_BASIS_USER_CONFIRMED\020\001\022$\n CHAT_SOURCE" +
-      "_BASIS_MISSY_ESTIMATE\020\002\022!\n\035CHAT_SOURCE_B" +
-      "ASIS_UNCONFIRMED\020\003\022#\n\037CHAT_SOURCE_BASIS_" +
-      "CUSTOMER_HOPE\020\004*\211\001\n\017ChatFileOutcome\022!\n\035C" +
-      "HAT_FILE_OUTCOME_UNSPECIFIED\020\000\022\034\n\030CHAT_F" +
-      "ILE_OUTCOME_NEEDED\020\001\022\031\n\025CHAT_FILE_OUTCOM" +
-      "E_ASK\020\002\022\032\n\026CHAT_FILE_OUTCOME_READ\020\003*i\n\rC" +
-      "hatFileState\022\037\n\033CHAT_FILE_STATE_UNSPECIF" +
-      "IED\020\000\022\032\n\026CHAT_FILE_STATE_QUEUED\020\001\022\033\n\027CHA" +
-      "T_FILE_STATE_READING\020\002Bg\n\031com.toptomcrui" +
-      "se.missy.v2B\tChatProtoP\001\242\002\003MXX\252\002\010Missy.V" +
-      "2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMi" +
-      "ssy::V2b\006proto3"
+      "\007draftId\022\033\n\tturns_ago\030\005 \001(\rR\010turnsAgo\"%\n" +
+      "\017ChatVoiceResult\022\022\n\004text\030\001 \001(\tR\004text\"[\n\n" +
+      "ChatOption\022+\n\004card\030\001 \001(\0132\025.missy.v2.Chat" +
+      "CardRefH\000R\004card\022\026\n\005label\030\002 \001(\tH\000R\005labelB" +
+      "\010\n\006choice\"\201\002\n\nChatSource\022,\n\004kind\030\001 \001(\0162\030" +
+      ".missy.v2.ChatSourceKindR\004kind\022\016\n\002id\030\002 \001" +
+      "(\tR\002id\022\022\n\004date\030\003 \001(\tR\004date\022\027\n\007deal_id\030\004 " +
+      "\001(\tR\006dealId\022\031\n\010draft_id\030\005 \001(\tR\007draftId\022!" +
+      "\n\014recording_id\030\006 \001(\tR\013recordingId\022\031\n\010bra" +
+      "nd_id\030\007 \001(\tR\007brandId\022/\n\005basis\030\010 \001(\0162\031.mi" +
+      "ssy.v2.ChatSourceBasisR\005basis\"O\n\tChatPoi" +
+      "nt\022\022\n\004text\030\001 \001(\tR\004text\022.\n\007sources\030\002 \003(\0132" +
+      "\024.missy.v2.ChatSourceR\007sources\"\305\003\n\020ChatT" +
+      "urnResponse\022\035\n\nrequest_id\030\001 \001(\tR\trequest" +
+      "Id\022\024\n\005reply\030\002 \001(\tR\005reply\022.\n\007actions\030\003 \003(" +
+      "\0132\024.missy.v2.ChatActionR\007actions\022+\n\005card" +
+      "s\030\004 \003(\0132\025.missy.v2.ChatCardRefR\005cards\022\024\n" +
+      "\005total\030\005 \001(\rR\005total\022\035\n\ndone_reply\030\006 \001(\tR" +
+      "\tdoneReply\022\024\n\005notes\030\007 \001(\tR\005notes\022.\n\007opti" +
+      "ons\030\010 \003(\0132\024.missy.v2.ChatOptionR\007options" +
+      "\022+\n\006points\030\t \003(\0132\023.missy.v2.ChatPointR\006p" +
+      "oints\022J\n\021company_citations\030\n \003(\0132\035.missy" +
+      ".v2.CompanyInfoCitationR\020companyCitation" +
+      "s\022+\n\004file\030\013 \001(\0132\027.missy.v2.ChatFileReply" +
+      "R\004file\"#\n\rChatFilePoint\022\022\n\004text\030\001 \001(\tR\004t" +
+      "ext\"Q\n\017ChatFileUnclear\022\024\n\005label\030\001 \001(\tR\005l" +
+      "abel\022\024\n\005value\030\002 \001(\tR\005value\022\022\n\004hint\030\003 \001(\t" +
+      "R\004hint\"\323\001\n\rChatFileReply\0223\n\007outcome\030\001 \001(" +
+      "\0162\031.missy.v2.ChatFileOutcomeR\007outcome\022\'\n" +
+      "\003use\030\002 \001(\0162\025.missy.v2.ChatFileUseR\003use\022/" +
+      "\n\006points\030\003 \003(\0132\027.missy.v2.ChatFilePointR" +
+      "\006points\0223\n\007unclear\030\004 \003(\0132\031.missy.v2.Chat" +
+      "FileUnclearR\007unclear\"W\n\017ChatTurnFailure\022" +
+      "\022\n\004code\030\001 \001(\tR\004code\022\030\n\007message\030\002 \001(\tR\007me" +
+      "ssage\022\026\n\006status\030\003 \001(\rR\006status\"\341\001\n\rChatTu" +
+      "rnEvent\022\034\n\010progress\030\001 \001(\tH\000R\010progress\0228\n" +
+      "\010response\030\002 \001(\0132\032.missy.v2.ChatTurnRespo" +
+      "nseH\000R\010response\0225\n\007failure\030\003 \001(\0132\031.missy" +
+      ".v2.ChatTurnFailureH\000R\007failure\0228\n\nfile_s" +
+      "tate\030\004 \001(\0162\027.missy.v2.ChatFileStateH\000R\tf" +
+      "ileStateB\007\n\005event*N\n\010ChatRole\022\031\n\025CHAT_RO" +
+      "LE_UNSPECIFIED\020\000\022\022\n\016CHAT_ROLE_USER\020\001\022\023\n\017" +
+      "CHAT_ROLE_MISSY\020\002*^\n\013ChatFileUse\022\035\n\031CHAT" +
+      "_FILE_USE_UNSPECIFIED\020\000\022\030\n\024CHAT_FILE_USE" +
+      "_ANSWER\020\001\022\026\n\022CHAT_FILE_USE_SAVE\020\002*\260\001\n\014Ch" +
+      "atCardKind\022\036\n\032CHAT_CARD_KIND_UNSPECIFIED" +
+      "\020\000\022\027\n\023CHAT_CARD_KIND_TODO\020\001\022\030\n\024CHAT_CARD" +
+      "_KIND_BRAND\020\002\022\027\n\023CHAT_CARD_KIND_DEAL\020\003\022\032" +
+      "\n\026CHAT_CARD_KIND_CONTACT\020\004\022\030\n\024CHAT_CARD_" +
+      "KIND_WATCH\020\005*\224\002\n\016ChatSourceKind\022 \n\034CHAT_" +
+      "SOURCE_KIND_UNSPECIFIED\020\000\022\034\n\030CHAT_SOURCE" +
+      "_KIND_MEETING\020\001\022\031\n\025CHAT_SOURCE_KIND_NOTE" +
+      "\020\002\022\033\n\027CHAT_SOURCE_KIND_UPDATE\020\003\022\031\n\025CHAT_" +
+      "SOURCE_KIND_FACT\020\004\022\034\n\030CHAT_SOURCE_KIND_P" +
+      "ENDING\020\005\022\033\n\027CHAT_SOURCE_KIND_MEDDIC\020\006\022\031\n" +
+      "\025CHAT_SOURCE_KIND_TODO\020\007\022\031\n\025CHAT_SOURCE_" +
+      "KIND_DEAL\020\010*\310\001\n\017ChatSourceBasis\022!\n\035CHAT_" +
+      "SOURCE_BASIS_UNSPECIFIED\020\000\022$\n CHAT_SOURC" +
+      "E_BASIS_USER_CONFIRMED\020\001\022$\n CHAT_SOURCE_" +
+      "BASIS_MISSY_ESTIMATE\020\002\022!\n\035CHAT_SOURCE_BA" +
+      "SIS_UNCONFIRMED\020\003\022#\n\037CHAT_SOURCE_BASIS_C" +
+      "USTOMER_HOPE\020\004*\211\001\n\017ChatFileOutcome\022!\n\035CH" +
+      "AT_FILE_OUTCOME_UNSPECIFIED\020\000\022\034\n\030CHAT_FI" +
+      "LE_OUTCOME_NEEDED\020\001\022\031\n\025CHAT_FILE_OUTCOME" +
+      "_ASK\020\002\022\032\n\026CHAT_FILE_OUTCOME_READ\020\003*i\n\rCh" +
+      "atFileState\022\037\n\033CHAT_FILE_STATE_UNSPECIFI" +
+      "ED\020\000\022\032\n\026CHAT_FILE_STATE_QUEUED\020\001\022\033\n\027CHAT" +
+      "_FILE_STATE_READING\020\002Bg\n\031com.toptomcruis" +
+      "e.missy.v2B\tChatProtoP\001\242\002\003MXX\252\002\010Missy.V2" +
+      "\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMis" +
+      "sy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -477,56 +483,62 @@ public final class ChatProto {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatCardRef_descriptor,
         new java.lang.String[] { "Kind", "Id", "DealId", "DraftId", "TurnsAgo", });
-    internal_static_missy_v2_ChatOption_descriptor =
+    internal_static_missy_v2_ChatVoiceResult_descriptor =
       getDescriptor().getMessageTypes().get(19);
+    internal_static_missy_v2_ChatVoiceResult_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ChatVoiceResult_descriptor,
+        new java.lang.String[] { "Text", });
+    internal_static_missy_v2_ChatOption_descriptor =
+      getDescriptor().getMessageTypes().get(20);
     internal_static_missy_v2_ChatOption_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatOption_descriptor,
         new java.lang.String[] { "Card", "Label", "Choice", });
     internal_static_missy_v2_ChatSource_descriptor =
-      getDescriptor().getMessageTypes().get(20);
+      getDescriptor().getMessageTypes().get(21);
     internal_static_missy_v2_ChatSource_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatSource_descriptor,
         new java.lang.String[] { "Kind", "Id", "Date", "DealId", "DraftId", "RecordingId", "BrandId", "Basis", });
     internal_static_missy_v2_ChatPoint_descriptor =
-      getDescriptor().getMessageTypes().get(21);
+      getDescriptor().getMessageTypes().get(22);
     internal_static_missy_v2_ChatPoint_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatPoint_descriptor,
         new java.lang.String[] { "Text", "Sources", });
     internal_static_missy_v2_ChatTurnResponse_descriptor =
-      getDescriptor().getMessageTypes().get(22);
+      getDescriptor().getMessageTypes().get(23);
     internal_static_missy_v2_ChatTurnResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatTurnResponse_descriptor,
         new java.lang.String[] { "RequestId", "Reply", "Actions", "Cards", "Total", "DoneReply", "Notes", "Options", "Points", "CompanyCitations", "File", });
     internal_static_missy_v2_ChatFilePoint_descriptor =
-      getDescriptor().getMessageTypes().get(23);
+      getDescriptor().getMessageTypes().get(24);
     internal_static_missy_v2_ChatFilePoint_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatFilePoint_descriptor,
         new java.lang.String[] { "Text", });
     internal_static_missy_v2_ChatFileUnclear_descriptor =
-      getDescriptor().getMessageTypes().get(24);
+      getDescriptor().getMessageTypes().get(25);
     internal_static_missy_v2_ChatFileUnclear_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatFileUnclear_descriptor,
         new java.lang.String[] { "Label", "Value", "Hint", });
     internal_static_missy_v2_ChatFileReply_descriptor =
-      getDescriptor().getMessageTypes().get(25);
+      getDescriptor().getMessageTypes().get(26);
     internal_static_missy_v2_ChatFileReply_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatFileReply_descriptor,
         new java.lang.String[] { "Outcome", "Use", "Points", "Unclear", });
     internal_static_missy_v2_ChatTurnFailure_descriptor =
-      getDescriptor().getMessageTypes().get(26);
+      getDescriptor().getMessageTypes().get(27);
     internal_static_missy_v2_ChatTurnFailure_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatTurnFailure_descriptor,
         new java.lang.String[] { "Code", "Message", "Status", });
     internal_static_missy_v2_ChatTurnEvent_descriptor =
-      getDescriptor().getMessageTypes().get(27);
+      getDescriptor().getMessageTypes().get(28);
     internal_static_missy_v2_ChatTurnEvent_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatTurnEvent_descriptor,

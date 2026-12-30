@@ -248,6 +248,11 @@ message ChatCardRef {
   uint32 turns_ago = 5;
 }
 
+// POST /v1/chat/voice（票 #527）本文是 16 kHz 單聲道 WAV，最長 60 秒：只轉成文字，雲端不保存錄音與文字。
+message ChatVoiceResult {
+  string text = 1; // 聽到的話；沒聽到說話是空字串
+}
+
 // Missy 問選擇題時的一個選項（票 #436）。按下去等於使用者說了那句話。
 message ChatOption {
   oneof choice {

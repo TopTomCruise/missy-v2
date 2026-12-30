@@ -75,6 +75,7 @@ export type RouteName =
   | "profile_get"
   | "profile_update"
   | "profile_audio"
+  | "chat_voice"
   | "company_info_list"
   | "company_info_search"
   | "company_info_batch"
