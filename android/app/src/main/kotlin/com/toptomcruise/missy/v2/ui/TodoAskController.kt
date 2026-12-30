@@ -1,8 +1,13 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.ChatTodoAskAnswer
+import com.toptomcruise.missy.v2.ChatTodoAskAnswerKind
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.chat.ChatEntry
+import com.toptomcruise.missy.v2.data.chat.ChatKind
+import com.toptomcruise.missy.v2.data.chat.ChatState
 import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.data.deal.DealWriteResult
 import com.toptomcruise.missy.v2.data.state.MissyRepository
@@ -189,11 +194,33 @@ internal class TodoAskController(
     }
 
     /**
-     * 打字回答（雲端認出他回了什麼）：跟三顆鈕走同一條路。[turn]＝他那句話的那一輪；
-     * [dueDate]＝他講的日期。回 null＝做了，否則是要照實說的那句。
+     * 打字回答（雲端認出他回了什麼）。[turn]＝他那句話的那一輪；同一格只做一次，重送照舊紀錄。
+     * 做成了卡片自己顯示結果，沒做成在那一輪照實說。
      */
-    suspend fun answerTyped(turn: String, todoId: String, answer: TodoAskAnswer, dueDate: String): String? {
-        val data = repository() ?: return HANDLED
+    suspend fun answerTyped(turn: String, index: Int, wanted: ChatTodoAskAnswer) {
+        val data = repository() ?: return
+        val slot = "$turn:$index"
+        if (data.chat.log.entry(slot) != null) return
+        val answer = when (wanted.kind) {
+            ChatTodoAskAnswerKind.CHAT_TODO_ASK_ANSWER_KIND_DONE -> TodoAskAnswer.DONE
+            ChatTodoAskAnswerKind.CHAT_TODO_ASK_ANSWER_KIND_NOT_YET -> TodoAskAnswer.NOT_YET
+            ChatTodoAskAnswerKind.CHAT_TODO_ASK_ANSWER_KIND_SKIP -> TodoAskAnswer.SKIP
+            else -> return
+        }
+        val failure = perform(data, wanted.todoId, answer, wanted.dueDate)
+        if (repository() !== data) return
+        if (failure == null) {
+            asked += wanted.todoId
+            typed += wanted.todoId
+            after[wanted.todoId] = turn
+        }
+        val state = if (failure == null) ChatState.TODO_ASK_ANSWERED else ChatState.DONE
+        data.chat.log.add(ChatEntry(slot, ChatKind.MISSY, failure.orEmpty(), state, createdAtMs = clock()))
+        rebuild()
+    }
+
+    /** 跟三顆鈕走同一條路；回 null＝做了，否則是要照實說的那句。 */
+    private suspend fun perform(data: MissyRepository, todoId: String, answer: TodoAskAnswer, dueDate: String): String? {
         if (!online()) return "沒有網路，連上後再試"
         if (item(data, todoId) == null) {
             val todos = data.refreshTodoAsks() ?: return "沒有記成，連線後再跟我說一次。"
@@ -202,18 +229,8 @@ internal class TodoAskController(
         }
         val item = item(data, todoId)?.takeIf { it.card.state == TodoState.TODO_STATE_ADDED } ?: return HANDLED
         val date = agreedDate(item, dueDate).takeIf { answer == TodoAskAnswer.NOT_YET }
-        val failure = if (date != null) {
-            changeDue(data, item.card, date)
-        } else {
-            "沒有記成：這件待辦還有動作在送，等一下再跟我說。".takeUnless { queue(data, item, answer) }
-        }
-        if (failure == null && repository() === data) {
-            asked += todoId
-            typed += todoId
-            after[todoId] = turn
-            rebuild()
-        }
-        return failure
+        if (date != null) return changeDue(data, item.card, date)
+        return "沒有記成：這件待辦還有動作在送，等一下再跟我說。".takeUnless { queue(data, item, answer) }
     }
 
     private fun item(data: MissyRepository, todoId: String): TodoAskItem? =

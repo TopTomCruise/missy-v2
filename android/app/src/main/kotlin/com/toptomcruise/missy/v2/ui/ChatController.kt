@@ -2,7 +2,6 @@ package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.ChatAction
 import com.toptomcruise.missy.v2.ChatTodoAskAnswer
-import com.toptomcruise.missy.v2.ChatTodoAskAnswerKind
 import com.toptomcruise.missy.v2.ChatCardKind
 import com.toptomcruise.missy.v2.ChatCardRef
 import com.toptomcruise.missy.v2.ChatMessage
@@ -48,8 +47,7 @@ internal class ChatController(
     private val startRecording: () -> Boolean,
     /** 參數是他指的商機（可能空）；回 false＝還沒有任何商機可以更新。 */
     private val updateStatus: (dealId: String) -> Boolean,
-    /** 票 #543：打字回答 Missy 拿出來的待辦，走卡片三顆鈕的同一條路；回 null＝做了。 */
-    private val answerTodoAsk: suspend (turn: String, todoId: String, answer: TodoAskAnswer, dueDate: String) -> String?,
+    private val answerTodoAsk: suspend (turn: String, index: Int, wanted: ChatTodoAskAnswer) -> Unit,
     /** 使用者還在看對話；不在就不替他換畫面或開麥克風。 */
     private val attended: () -> Boolean,
     private val online: () -> Boolean,
@@ -475,7 +473,7 @@ internal class ChatController(
                     if (repository() !== data) return
                 }
                 ChatAction.FieldsCase.TODO_ASK_ANSWER -> {
-                    answer(data, entry.id, index, action.todoAskAnswer)
+                    answerTodoAsk(entry.id, index, action.todoAskAnswer)
                     if (repository() !== data) return
                 }
                 ChatAction.FieldsCase.PROFILE_SHOW -> profile.show(data, "${entry.id}:$index", action.profileShow)
@@ -518,21 +516,6 @@ internal class ChatController(
             }
         }
         conclude(data, entry.id, plan, writes, leftDone = opened)
-    }
-
-    /** 票 #543：同一格只做一次（重送照舊紀錄）；做成了卡片自己顯示結果，沒做成照實說。 */
-    private suspend fun answer(data: MissyRepository, userId: String, index: Int, wanted: ChatTodoAskAnswer) {
-        val slot = "$userId:$index"
-        if (data.chat.log.entry(slot) != null) return
-        val kind = when (wanted.kind) {
-            ChatTodoAskAnswerKind.CHAT_TODO_ASK_ANSWER_KIND_DONE -> TodoAskAnswer.DONE
-            ChatTodoAskAnswerKind.CHAT_TODO_ASK_ANSWER_KIND_NOT_YET -> TodoAskAnswer.NOT_YET
-            ChatTodoAskAnswerKind.CHAT_TODO_ASK_ANSWER_KIND_SKIP -> TodoAskAnswer.SKIP
-            else -> return
-        }
-        val failure = answerTodoAsk(userId, wanted.todoId, kind, wanted.dueDate)
-        if (repository() !== data) return
-        say(data, slot, failure.orEmpty(), if (failure == null) ChatState.TODO_ASK_ANSWERED else ChatState.DONE)
     }
 
     /**
