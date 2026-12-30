@@ -76,6 +76,8 @@ export type RouteName =
   | "company_info_batch"
   | "company_info_update"
   | "company_info_undo"
+  | "company_info_library"
+  | "company_info_state"
   | "chat_turn"
   | "brand_list"
   | "brand_create"

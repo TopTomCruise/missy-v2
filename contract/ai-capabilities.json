@@ -910,7 +910,19 @@
         "android:T1Actions.sendChat",
         "android:ChatController.send",
         "android:T1Actions.saveCompanyInfoEdit",
+        "android:T1Actions.pickCompanyInfoChoice",
         "cloud:POST /v1/company-info/update"
+      ]
+    },
+    {
+      "action": "companyInfo.manage",
+      "ai": "human-only",
+      "reason": "停用、開回、刪除與救回由使用者在公司資料頁自己按（#526）；對話只新增與修改",
+      "sources": [
+        "android:T1Actions.setCompanyInfoEnabled",
+        "android:T1Actions.deleteCompanyInfo",
+        "android:T1Actions.restoreCompanyInfo",
+        "cloud:POST /v1/company-info/state"
       ]
     },
     {

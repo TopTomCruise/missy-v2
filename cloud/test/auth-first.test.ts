@@ -448,6 +448,9 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   "POST /v1/company-info/update": {
     body: JSON.stringify({ client_mutation_id: "cm_slow_ci_update", info_id: "cinfo_auth_first", base_revision: 1, category: "價格", content: "慢速本文更新" }),
   },
+  "POST /v1/company-info/state": {
+    body: JSON.stringify({ client_mutation_id: "cm_slow_ci_state", info_id: "cinfo_auth_first", base_revision: 1, action: "COMPANY_INFO_ACTION_DELETE" }),
+  },
   "POST /v1/company-info/undo": {
     body: JSON.stringify({ client_mutation_id: "cm_slow_ci_undo", items: [{ info_id: "cinfo_auth_first", base_revision: 1 }] }),
   },

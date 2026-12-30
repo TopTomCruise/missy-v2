@@ -18,6 +18,8 @@ enum ChatRole {
 message ChatMessage {
   ChatRole role = 1;
   string text = 2; // 電話號碼在手機端已換成代號
+  // 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+  repeated string company_info_ids = 3;
 }
 
 message ChatTurnRequest {

@@ -156,7 +156,7 @@ import type { PreSessionContext, WorkspaceContext } from "./auth";
 import { brandInUse, checkNoteUndo, dealInUse, undoOnce } from "./undoCreate";
 import { resolvedTodoDue, takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
 import { profileUpdateRequest, readProfile, updateProfile, type ProfileFields } from "./userProfile";
-import { companyInfoBatchRequest, companyInfoSearchRequest, companyInfoUndoRequest, companyInfoUpdateRequest, listCompanyInfoWire, saveCompanyInfoBatch, searchCompanyInfo, undoCompanyInfoBatch, updateCompanyInfo, type CompanyInfoRecord } from "./companyInfo";
+import { companyInfoBatchRequest, companyInfoSearchRequest, companyInfoUndoRequest, companyInfoUpdateRequest, listCompanyInfoWire, saveCompanyInfoBatch, searchCompanyInfo, undoCompanyInfoBatch, updateCompanyInfo, type CompanyInfoRecord } from "./companyInfo"; import { changeCompanyInfoState, companyInfoLibraryWire, companyInfoStateRequest, nextCompanyInfoPurgeMs, purgeExpiredCompanyInfo, withoutRetiredCompanyInfo, type SpokenTurn } from "./companyInfoManage";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema, PendingMailActionSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { runMorningBrief } from "./briefRun";
@@ -604,7 +604,7 @@ type ReceiptOperation =
   | "contact_delete"
   | "draft_brand_assign"
   | "brand_fact_action"
-  | "deal_update_apply" | "private_deletion" | "brief_action" | "import_opportunity_action" | "watch_create" | "watch_update" | "watch_stop" | "watch_resume" | "watch_undo_create" | "watch_trigger_meeting" | "draft_auto_undo" | "draft_todo_assign" | "profile_update" | "company_info_batch" | "company_info_update" | "company_info_undo";
+  | "deal_update_apply" | "private_deletion" | "brief_action" | "import_opportunity_action" | "watch_create" | "watch_update" | "watch_stop" | "watch_resume" | "watch_undo_create" | "watch_trigger_meeting" | "draft_auto_undo" | "draft_todo_assign" | "profile_update" | "company_info_batch" | "company_info_update" | "company_info_undo" | "company_info_state";
 
 /**
  * v7 之後才有的操作（案子、品牌）：更早寫的舊回執沒有操作名（NULL），
@@ -627,7 +627,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "contact_delete",
   "draft_brand_assign",
   "brand_fact_action",
-  "deal_update_apply", "private_deletion", "brief_action", "import_opportunity_action", "draft_auto_undo", "draft_todo_assign", "profile_update", "company_info_batch", "company_info_update", "company_info_undo",
+  "deal_update_apply", "private_deletion", "brief_action", "import_opportunity_action", "draft_auto_undo", "draft_todo_assign", "profile_update", "company_info_batch", "company_info_update", "company_info_undo", "company_info_state",
 ]);
 
 /**
@@ -936,7 +936,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     dealClose.purgeAllExpiredCloseQuotes(this.sql(), nowIso); // 票 #412：逐字稿到期的那句話
     purgeExpiredProgressQuotes(this.sql(), nowIso); // 票 #413：同上
     purgeExpiredStageQuotes(this.sql(), nowIso); // 票 #509：階段原句到期
-    purgeExpiredOpportunities(this.sql(), nowMs); // 票 #444：7 天後自動收掉
+    purgeExpiredOpportunities(this.sql(), nowMs); this.ctx.storage.transactionSync(() => purgeExpiredCompanyInfo(this.sql(), nowMs)); // 票 #444：7 天後自動收掉；票 #526：公司資料刪除滿 30 天
     const rows = this.sql().exec("SELECT * FROM pending_cleanup ORDER BY created_at, resource").toArray();
     let failed = 0;
     if (rows.length > 0) {
@@ -1719,7 +1719,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 票 #433：連著 Gmail 就定時看信（含待處理清單）；等你決定的信到期要刪。
     const connected = loadGmailConnection(this.sql(), this.#workspaceId)?.state === GmailConnectionState.CONNECTED;
     const mailNext = nextMailAlarmMs(sql, connected, nowMs);
-    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextStageQuoteExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs), nextAsyncAlarmMs(sql, nowMs)]) {
+    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextStageQuoteExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs), nextAsyncAlarmMs(sql, nowMs), nextCompanyInfoPurgeMs(sql)]) {
       if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
     if (earliest === null) {
@@ -3010,6 +3010,7 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   /** 票 #463：公司與產品資料的讀寫；規則在 companyInfo.ts。所有寫入同 client_mutation_id 冪等。 */
   async listCompanyInfo(ctx: WorkspaceContext, options: { readonly query?: string; readonly includeDisabled?: boolean } = {}): Promise<string> { this.authorize(ctx); return listCompanyInfoWire(this.sql(), options); }
+  async companyInfoLibrary(ctx: WorkspaceContext, nowMs: number): Promise<string> { this.authorize(ctx); return companyInfoLibraryWire(this.sql(), nowMs); }; async withoutRetiredCompanyInfo(ctx: WorkspaceContext, turns: readonly SpokenTurn[]) { this.authorize(ctx); return withoutRetiredCompanyInfo(this.sql(), turns); }; async changeCompanyInfoState(ctx: WorkspaceContext, raw: Parameters<typeof companyInfoStateRequest>[0], nowIso?: string): Promise<string> { this.authorize(ctx); const input = companyInfoStateRequest(raw); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId: input.clientMutationId, entityId: input.infoId }); const done = this.replayReceipt("company_info_state", m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt("company_info_state", m, changeCompanyInfoState(this.sql(), m, input, nowIso))); await this.scheduleEarliestAlarm(); return done; }
   async searchCompanyInfoWire(ctx: WorkspaceContext, raw: Parameters<typeof companyInfoSearchRequest>[0]): Promise<string> { this.authorize(ctx); return listCompanyInfoWire(this.sql(), companyInfoSearchRequest(raw)); }
   async activeCompanyInfo(ctx: WorkspaceContext, limit = 20): Promise<CompanyInfoRecord[]> { this.authorize(ctx); return searchCompanyInfo(this.sql(), { limit }); }
   async saveCompanyInfoBatch(ctx: WorkspaceContext, raw: Parameters<typeof companyInfoBatchRequest>[0], nowIso?: string): Promise<string> { this.authorize(ctx); const { clientMutationId, items } = companyInfoBatchRequest(raw, nowIso === undefined ? undefined : new Date(nowIso)); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId, entityId: "company_info" }); return this.replayReceipt("company_info_batch", m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt("company_info_batch", m, saveCompanyInfoBatch(this.sql(), m, items, nowIso))); }

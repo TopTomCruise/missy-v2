@@ -12,7 +12,32 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/company_info.proto.
  */
 export const file_missy_v2_company_info: GenFile = /*@__PURE__*/
-  fileDesc("ChttaXNzeS92Mi9jb21wYW55X2luZm8ucHJvdG8SCG1pc3N5LnYyIn0KEUNvbXBhbnlJbmZvU291cmNlEi0KBGtpbmQYASABKA4yHy5taXNzeS52Mi5Db21wYW55SW5mb1NvdXJjZUtpbmQSDQoFbGFiZWwYAiABKAkSCwoDcmVmGAMgASgJEgwKBGRhdGUYBCABKAkSDwoHZXhjZXJwdBgFIAEoCSLTAQoPQ29tcGFueUluZm9JdGVtEg8KB2luZm9faWQYASABKAkSEAoIY2F0ZWdvcnkYAiABKAkSDwoHY29udGVudBgDIAEoCRIrCgZzb3VyY2UYBCABKAsyGy5taXNzeS52Mi5Db21wYW55SW5mb1NvdXJjZRIpCgVzdGF0ZRgFIAEoDjIaLm1pc3N5LnYyLkNvbXBhbnlJbmZvU3RhdGUSDgoGZWRpdGVkGAYgASgIEhAKCHJldmlzaW9uGAcgASgDEhIKCnVwZGF0ZWRfYXQYCCABKAkiYgoQQ29tcGFueUluZm9EcmFmdBIQCghjYXRlZ29yeRgBIAEoCRIPCgdjb250ZW50GAIgASgJEisKBnNvdXJjZRgDIAEoCzIbLm1pc3N5LnYyLkNvbXBhbnlJbmZvU291cmNlImQKG1NhdmVDb21wYW55SW5mb0JhdGNoUmVxdWVzdBIaChJjbGllbnRfbXV0YXRpb25faWQYASABKAkSKQoFaXRlbXMYAiADKAsyGi5taXNzeS52Mi5Db21wYW55SW5mb0RyYWZ0IqIBChpTYXZlQ29tcGFueUluZm9CYXRjaFJlc3VsdBIoCgVzYXZlZBgBIAMoCzIZLm1pc3N5LnYyLkNvbXBhbnlJbmZvSXRlbRIZChFza2lwcGVkX2R1cGxpY2F0ZRgCIAEoDRIWCg5za2lwcGVkX2VkaXRlZBgDIAEoDRInCghtdXRhdGlvbhgEIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmIoEBChhVcGRhdGVDb21wYW55SW5mb1JlcXVlc3QSGgoSY2xpZW50X211dGF0aW9uX2lkGAEgASgJEg8KB2luZm9faWQYAiABKAkSFQoNYmFzZV9yZXZpc2lvbhgDIAEoAxIQCghjYXRlZ29yeRgEIAEoCRIPCgdjb250ZW50GAUgASgJIqABChdVcGRhdGVDb21wYW55SW5mb1Jlc3VsdBInCgRpdGVtGAEgASgLMhkubWlzc3kudjIuQ29tcGFueUluZm9JdGVtEhkKEXByZXZpb3VzX2NhdGVnb3J5GAIgASgJEhgKEHByZXZpb3VzX2NvbnRlbnQYAyABKAkSJwoIbXV0YXRpb24YBCABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZiJCChhVbmRvQ29tcGFueUluZm9CYXRjaEl0ZW0SDwoHaW5mb19pZBgBIAEoCRIVCg1iYXNlX3JldmlzaW9uGAIgASgDImwKG1VuZG9Db21wYW55SW5mb0JhdGNoUmVxdWVzdBIaChJjbGllbnRfbXV0YXRpb25faWQYASABKAkSMQoFaXRlbXMYAiADKAsyIi5taXNzeS52Mi5VbmRvQ29tcGFueUluZm9CYXRjaEl0ZW0iWgoaVW5kb0NvbXBhbnlJbmZvQmF0Y2hSZXN1bHQSEwoLZGVsZXRlZF9pZHMYASADKAkSJwoIbXV0YXRpb24YAiABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZiJDChhTZWFyY2hDb21wYW55SW5mb1JlcXVlc3QSDQoFcXVlcnkYASABKAkSGAoQaW5jbHVkZV9kaXNhYmxlZBgCIAEoCCJSChdMaXN0Q29tcGFueUluZm9SZXNwb25zZRIoCgVpdGVtcxgBIAMoCzIZLm1pc3N5LnYyLkNvbXBhbnlJbmZvSXRlbRINCgV0b3RhbBgCIAEoDSJ2ChNDb21wYW55SW5mb0NpdGF0aW9uEg8KB2luZm9faWQYASABKAkSEAoIY2F0ZWdvcnkYAiABKAkSDwoHY29udGVudBgDIAEoCRIrCgZzb3VyY2UYBCABKAsyGy5taXNzeS52Mi5Db21wYW55SW5mb1NvdXJjZSrPAQoVQ29tcGFueUluZm9Tb3VyY2VLaW5kEigKJENPTVBBTllfSU5GT19TT1VSQ0VfS0lORF9VTlNQRUNJRklFRBAAEiIKHkNPTVBBTllfSU5GT19TT1VSQ0VfS0lORF9QQVNURRABEiMKH0NPTVBBTllfSU5GT19TT1VSQ0VfS0lORF9TUE9LRU4QAhIgChxDT01QQU5ZX0lORk9fU09VUkNFX0tJTkRfVVJMEAMSIQodQ09NUEFOWV9JTkZPX1NPVVJDRV9LSU5EX0ZJTEUQBCqWAQoQQ29tcGFueUluZm9TdGF0ZRIiCh5DT01QQU5ZX0lORk9fU1RBVEVfVU5TUEVDSUZJRUQQABIdChlDT01QQU5ZX0lORk9fU1RBVEVfQUNUSVZFEAESHwobQ09NUEFOWV9JTkZPX1NUQVRFX0RJU0FCTEVEEAISHgoaQ09NUEFOWV9JTkZPX1NUQVRFX0RFTEVURUQQA0J0Ch9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQhBDb21wYW55SW5mb1Byb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw", [file_missy_v2_mutation]);
+  fileDesc("ChttaXNzeS92Mi9jb21wYW55X2luZm8ucHJvdG8SCG1pc3N5LnYyIjMKEUNvbXBhbnlJbmZvQ2hvaWNlEg0KBWxhYmVsGAEgASgJEg8KB29wdGlvbnMYAiADKAkifQoRQ29tcGFueUluZm9Tb3VyY2USLQoEa2luZBgBIAEoDjIfLm1pc3N5LnYyLkNvbXBhbnlJbmZvU291cmNlS2luZBINCgVsYWJlbBgCIAEoCRILCgNyZWYYAyABKAkSDAoEZGF0ZRgEIAEoCRIPCgdleGNlcnB0GAUgASgJIpwCCg9Db21wYW55SW5mb0l0ZW0SDwoHaW5mb19pZBgBIAEoCRIQCghjYXRlZ29yeRgCIAEoCRIPCgdjb250ZW50GAMgASgJEisKBnNvdXJjZRgEIAEoCzIbLm1pc3N5LnYyLkNvbXBhbnlJbmZvU291cmNlEikKBXN0YXRlGAUgASgOMhoubWlzc3kudjIuQ29tcGFueUluZm9TdGF0ZRIOCgZlZGl0ZWQYBiABKAgSEAoIcmV2aXNpb24YByABKAMSEgoKdXBkYXRlZF9hdBgIIAEoCRIzCg5yZXZpZXdfY2hvaWNlcxgJIAMoCzIbLm1pc3N5LnYyLkNvbXBhbnlJbmZvQ2hvaWNlEhIKCmRlbGV0ZWRfYXQYCiABKAkirQEKEENvbXBhbnlJbmZvRHJhZnQSEAoIY2F0ZWdvcnkYASABKAkSDwoHY29udGVudBgCIAEoCRIrCgZzb3VyY2UYAyABKAsyGy5taXNzeS52Mi5Db21wYW55SW5mb1NvdXJjZRIUCgxuZWVkc19yZXZpZXcYBCABKAgSMwoOcmV2aWV3X2Nob2ljZXMYBSADKAsyGy5taXNzeS52Mi5Db21wYW55SW5mb0Nob2ljZSJkChtTYXZlQ29tcGFueUluZm9CYXRjaFJlcXVlc3QSGgoSY2xpZW50X211dGF0aW9uX2lkGAEgASgJEikKBWl0ZW1zGAIgAygLMhoubWlzc3kudjIuQ29tcGFueUluZm9EcmFmdCKiAQoaU2F2ZUNvbXBhbnlJbmZvQmF0Y2hSZXN1bHQSKAoFc2F2ZWQYASADKAsyGS5taXNzeS52Mi5Db21wYW55SW5mb0l0ZW0SGQoRc2tpcHBlZF9kdXBsaWNhdGUYAiABKA0SFgoOc2tpcHBlZF9lZGl0ZWQYAyABKA0SJwoIbXV0YXRpb24YBCABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZiKBAQoYVXBkYXRlQ29tcGFueUluZm9SZXF1ZXN0EhoKEmNsaWVudF9tdXRhdGlvbl9pZBgBIAEoCRIPCgdpbmZvX2lkGAIgASgJEhUKDWJhc2VfcmV2aXNpb24YAyABKAMSEAoIY2F0ZWdvcnkYBCABKAkSDwoHY29udGVudBgFIAEoCSKgAQoXVXBkYXRlQ29tcGFueUluZm9SZXN1bHQSJwoEaXRlbRgBIAEoCzIZLm1pc3N5LnYyLkNvbXBhbnlJbmZvSXRlbRIZChFwcmV2aW91c19jYXRlZ29yeRgCIAEoCRIYChBwcmV2aW91c19jb250ZW50GAMgASgJEicKCG11dGF0aW9uGAQgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYiQgoYVW5kb0NvbXBhbnlJbmZvQmF0Y2hJdGVtEg8KB2luZm9faWQYASABKAkSFQoNYmFzZV9yZXZpc2lvbhgCIAEoAyJsChtVbmRvQ29tcGFueUluZm9CYXRjaFJlcXVlc3QSGgoSY2xpZW50X211dGF0aW9uX2lkGAEgASgJEjEKBWl0ZW1zGAIgAygLMiIubWlzc3kudjIuVW5kb0NvbXBhbnlJbmZvQmF0Y2hJdGVtIloKGlVuZG9Db21wYW55SW5mb0JhdGNoUmVzdWx0EhMKC2RlbGV0ZWRfaWRzGAEgAygJEicKCG11dGF0aW9uGAIgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYiQwoYU2VhcmNoQ29tcGFueUluZm9SZXF1ZXN0Eg0KBXF1ZXJ5GAEgASgJEhgKEGluY2x1ZGVfZGlzYWJsZWQYAiABKAgifgoXTGlzdENvbXBhbnlJbmZvUmVzcG9uc2USKAoFaXRlbXMYASADKAsyGS5taXNzeS52Mi5Db21wYW55SW5mb0l0ZW0SDQoFdG90YWwYAiABKA0SKgoHZGVsZXRlZBgDIAMoCzIZLm1pc3N5LnYyLkNvbXBhbnlJbmZvSXRlbSKQAQodQ2hhbmdlQ29tcGFueUluZm9TdGF0ZVJlcXVlc3QSGgoSY2xpZW50X211dGF0aW9uX2lkGAEgASgJEg8KB2luZm9faWQYAiABKAkSFQoNYmFzZV9yZXZpc2lvbhgDIAEoAxIrCgZhY3Rpb24YBCABKA4yGy5taXNzeS52Mi5Db21wYW55SW5mb0FjdGlvbiJwChxDaGFuZ2VDb21wYW55SW5mb1N0YXRlUmVzdWx0EicKBGl0ZW0YASABKAsyGS5taXNzeS52Mi5Db21wYW55SW5mb0l0ZW0SJwoIbXV0YXRpb24YAiABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZiJ2ChNDb21wYW55SW5mb0NpdGF0aW9uEg8KB2luZm9faWQYASABKAkSEAoIY2F0ZWdvcnkYAiABKAkSDwoHY29udGVudBgDIAEoCRIrCgZzb3VyY2UYBCABKAsyGy5taXNzeS52Mi5Db21wYW55SW5mb1NvdXJjZSrPAQoVQ29tcGFueUluZm9Tb3VyY2VLaW5kEigKJENPTVBBTllfSU5GT19TT1VSQ0VfS0lORF9VTlNQRUNJRklFRBAAEiIKHkNPTVBBTllfSU5GT19TT1VSQ0VfS0lORF9QQVNURRABEiMKH0NPTVBBTllfSU5GT19TT1VSQ0VfS0lORF9TUE9LRU4QAhIgChxDT01QQU5ZX0lORk9fU09VUkNFX0tJTkRfVVJMEAMSIQodQ09NUEFOWV9JTkZPX1NPVVJDRV9LSU5EX0ZJTEUQBCq1AQoQQ29tcGFueUluZm9TdGF0ZRIiCh5DT01QQU5ZX0lORk9fU1RBVEVfVU5TUEVDSUZJRUQQABIdChlDT01QQU5ZX0lORk9fU1RBVEVfQUNUSVZFEAESHwobQ09NUEFOWV9JTkZPX1NUQVRFX0RJU0FCTEVEEAISHgoaQ09NUEFOWV9JTkZPX1NUQVRFX0RFTEVURUQQAxIdChlDT01QQU5ZX0lORk9fU1RBVEVfUkVWSUVXEAQqugEKEUNvbXBhbnlJbmZvQWN0aW9uEiMKH0NPTVBBTllfSU5GT19BQ1RJT05fVU5TUEVDSUZJRUQQABIfChtDT01QQU5ZX0lORk9fQUNUSU9OX0RJU0FCTEUQARIeChpDT01QQU5ZX0lORk9fQUNUSU9OX0VOQUJMRRACEh4KGkNPTVBBTllfSU5GT19BQ1RJT05fREVMRVRFEAMSHwobQ09NUEFOWV9JTkZPX0FDVElPTl9SRVNUT1JFEARCdAofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIQQ29tcGFueUluZm9Qcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_missy_v2_mutation]);
+
+/**
+ * 待確認的一組選項（#530／#527 讀不清楚時帶來）。options[0] 是目前寫在內容裡的那個值；
+ * 使用者選完後手機把內容裡的 options[0] 換成選的值，再走 update 確認。
+ *
+ * @generated from message missy.v2.CompanyInfoChoice
+ */
+export type CompanyInfoChoice = Message<"missy.v2.CompanyInfoChoice"> & {
+  /**
+   * @generated from field: string label = 1;
+   */
+  label: string;
+
+  /**
+   * @generated from field: repeated string options = 2;
+   */
+  options: string[];
+};
+
+/**
+ * Describes the message missy.v2.CompanyInfoChoice.
+ * Use `create(CompanyInfoChoiceSchema)` to create a new message.
+ */
+export const CompanyInfoChoiceSchema: GenMessage<CompanyInfoChoice> = /*@__PURE__*/
+  messageDesc(file_missy_v2_company_info, 0);
 
 /**
  * @generated from message missy.v2.CompanyInfoSource
@@ -57,7 +82,7 @@ export type CompanyInfoSource = Message<"missy.v2.CompanyInfoSource"> & {
  * Use `create(CompanyInfoSourceSchema)` to create a new message.
  */
 export const CompanyInfoSourceSchema: GenMessage<CompanyInfoSource> = /*@__PURE__*/
-  messageDesc(file_missy_v2_company_info, 0);
+  messageDesc(file_missy_v2_company_info, 1);
 
 /**
  * @generated from message missy.v2.CompanyInfoItem
@@ -110,6 +135,20 @@ export type CompanyInfoItem = Message<"missy.v2.CompanyInfoItem"> & {
    * @generated from field: string updated_at = 8;
    */
   updatedAt: string;
+
+  /**
+   * 只有待確認的才有（#526）
+   *
+   * @generated from field: repeated missy.v2.CompanyInfoChoice review_choices = 9;
+   */
+  reviewChoices: CompanyInfoChoice[];
+
+  /**
+   * ISO-8601；只有「最近刪除」的才有（#526）
+   *
+   * @generated from field: string deleted_at = 10;
+   */
+  deletedAt: string;
 };
 
 /**
@@ -117,7 +156,7 @@ export type CompanyInfoItem = Message<"missy.v2.CompanyInfoItem"> & {
  * Use `create(CompanyInfoItemSchema)` to create a new message.
  */
 export const CompanyInfoItemSchema: GenMessage<CompanyInfoItem> = /*@__PURE__*/
-  messageDesc(file_missy_v2_company_info, 1);
+  messageDesc(file_missy_v2_company_info, 2);
 
 /**
  * 一則要新增的資料（模型從使用者貼的文字整理出來，或未來 #530／#527 匯入）。
@@ -139,6 +178,18 @@ export type CompanyInfoDraft = Message<"missy.v2.CompanyInfoDraft"> & {
    * @generated from field: missy.v2.CompanyInfoSource source = 3;
    */
   source?: CompanyInfoSource | undefined;
+
+  /**
+   * 來源讀不清楚（#526）：存成待確認
+   *
+   * @generated from field: bool needs_review = 4;
+   */
+  needsReview: boolean;
+
+  /**
+   * @generated from field: repeated missy.v2.CompanyInfoChoice review_choices = 5;
+   */
+  reviewChoices: CompanyInfoChoice[];
 };
 
 /**
@@ -146,7 +197,7 @@ export type CompanyInfoDraft = Message<"missy.v2.CompanyInfoDraft"> & {
  * Use `create(CompanyInfoDraftSchema)` to create a new message.
  */
 export const CompanyInfoDraftSchema: GenMessage<CompanyInfoDraft> = /*@__PURE__*/
-  messageDesc(file_missy_v2_company_info, 2);
+  messageDesc(file_missy_v2_company_info, 3);
 
 /**
  * POST /v1/company-info/batch：整批新增（略過重複與使用者改過／停用的舊內容）。
@@ -170,7 +221,7 @@ export type SaveCompanyInfoBatchRequest = Message<"missy.v2.SaveCompanyInfoBatch
  * Use `create(SaveCompanyInfoBatchRequestSchema)` to create a new message.
  */
 export const SaveCompanyInfoBatchRequestSchema: GenMessage<SaveCompanyInfoBatchRequest> = /*@__PURE__*/
-  messageDesc(file_missy_v2_company_info, 3);
+  messageDesc(file_missy_v2_company_info, 4);
 
 /**
  * @generated from message missy.v2.SaveCompanyInfoBatchResult
@@ -208,7 +259,7 @@ export type SaveCompanyInfoBatchResult = Message<"missy.v2.SaveCompanyInfoBatchR
  * Use `create(SaveCompanyInfoBatchResultSchema)` to create a new message.
  */
 export const SaveCompanyInfoBatchResultSchema: GenMessage<SaveCompanyInfoBatchResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_company_info, 4);
+  messageDesc(file_missy_v2_company_info, 5);
 
 /**
  * POST /v1/company-info/update：使用者改一則內容或類別（#463 卡片點列修改；#526 沿用）。
@@ -247,7 +298,7 @@ export type UpdateCompanyInfoRequest = Message<"missy.v2.UpdateCompanyInfoReques
  * Use `create(UpdateCompanyInfoRequestSchema)` to create a new message.
  */
 export const UpdateCompanyInfoRequestSchema: GenMessage<UpdateCompanyInfoRequest> = /*@__PURE__*/
-  messageDesc(file_missy_v2_company_info, 5);
+  messageDesc(file_missy_v2_company_info, 6);
 
 /**
  * @generated from message missy.v2.UpdateCompanyInfoResult
@@ -279,7 +330,7 @@ export type UpdateCompanyInfoResult = Message<"missy.v2.UpdateCompanyInfoResult"
  * Use `create(UpdateCompanyInfoResultSchema)` to create a new message.
  */
 export const UpdateCompanyInfoResultSchema: GenMessage<UpdateCompanyInfoResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_company_info, 6);
+  messageDesc(file_missy_v2_company_info, 7);
 
 /**
  * POST /v1/company-info/undo：復原整批新增（檢查每則 revision，有人改過就整批 409）。
@@ -303,7 +354,7 @@ export type UndoCompanyInfoBatchItem = Message<"missy.v2.UndoCompanyInfoBatchIte
  * Use `create(UndoCompanyInfoBatchItemSchema)` to create a new message.
  */
 export const UndoCompanyInfoBatchItemSchema: GenMessage<UndoCompanyInfoBatchItem> = /*@__PURE__*/
-  messageDesc(file_missy_v2_company_info, 7);
+  messageDesc(file_missy_v2_company_info, 8);
 
 /**
  * @generated from message missy.v2.UndoCompanyInfoBatchRequest
@@ -325,7 +376,7 @@ export type UndoCompanyInfoBatchRequest = Message<"missy.v2.UndoCompanyInfoBatch
  * Use `create(UndoCompanyInfoBatchRequestSchema)` to create a new message.
  */
 export const UndoCompanyInfoBatchRequestSchema: GenMessage<UndoCompanyInfoBatchRequest> = /*@__PURE__*/
-  messageDesc(file_missy_v2_company_info, 8);
+  messageDesc(file_missy_v2_company_info, 9);
 
 /**
  * @generated from message missy.v2.UndoCompanyInfoBatchResult
@@ -347,7 +398,7 @@ export type UndoCompanyInfoBatchResult = Message<"missy.v2.UndoCompanyInfoBatchR
  * Use `create(UndoCompanyInfoBatchResultSchema)` to create a new message.
  */
 export const UndoCompanyInfoBatchResultSchema: GenMessage<UndoCompanyInfoBatchResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_company_info, 9);
+  messageDesc(file_missy_v2_company_info, 10);
 
 /**
  * POST /v1/company-info/search：用本文送查詢詞（網址會進紀錄，不放 query string）。
@@ -371,10 +422,10 @@ export type SearchCompanyInfoRequest = Message<"missy.v2.SearchCompanyInfoReques
  * Use `create(SearchCompanyInfoRequestSchema)` to create a new message.
  */
 export const SearchCompanyInfoRequestSchema: GenMessage<SearchCompanyInfoRequest> = /*@__PURE__*/
-  messageDesc(file_missy_v2_company_info, 10);
+  messageDesc(file_missy_v2_company_info, 11);
 
 /**
- * GET /v1/company-info 或 POST /v1/company-info/search 的回應。
+ * GET /v1/company-info、GET /v1/company-info/library 或 POST /v1/company-info/search 的回應。
  *
  * @generated from message missy.v2.ListCompanyInfoResponse
  */
@@ -388,6 +439,13 @@ export type ListCompanyInfoResponse = Message<"missy.v2.ListCompanyInfoResponse"
    * @generated from field: uint32 total = 2;
    */
   total: number;
+
+  /**
+   * 只有 library 帶：30 天內可救回的（#526）
+   *
+   * @generated from field: repeated missy.v2.CompanyInfoItem deleted = 3;
+   */
+  deleted: CompanyInfoItem[];
 };
 
 /**
@@ -395,7 +453,63 @@ export type ListCompanyInfoResponse = Message<"missy.v2.ListCompanyInfoResponse"
  * Use `create(ListCompanyInfoResponseSchema)` to create a new message.
  */
 export const ListCompanyInfoResponseSchema: GenMessage<ListCompanyInfoResponse> = /*@__PURE__*/
-  messageDesc(file_missy_v2_company_info, 11);
+  messageDesc(file_missy_v2_company_info, 12);
+
+/**
+ * POST /v1/company-info/state：停用、開回、刪除、救回（#526）。
+ *
+ * @generated from message missy.v2.ChangeCompanyInfoStateRequest
+ */
+export type ChangeCompanyInfoStateRequest = Message<"missy.v2.ChangeCompanyInfoStateRequest"> & {
+  /**
+   * @generated from field: string client_mutation_id = 1;
+   */
+  clientMutationId: string;
+
+  /**
+   * @generated from field: string info_id = 2;
+   */
+  infoId: string;
+
+  /**
+   * @generated from field: int64 base_revision = 3;
+   */
+  baseRevision: bigint;
+
+  /**
+   * @generated from field: missy.v2.CompanyInfoAction action = 4;
+   */
+  action: CompanyInfoAction;
+};
+
+/**
+ * Describes the message missy.v2.ChangeCompanyInfoStateRequest.
+ * Use `create(ChangeCompanyInfoStateRequestSchema)` to create a new message.
+ */
+export const ChangeCompanyInfoStateRequestSchema: GenMessage<ChangeCompanyInfoStateRequest> = /*@__PURE__*/
+  messageDesc(file_missy_v2_company_info, 13);
+
+/**
+ * @generated from message missy.v2.ChangeCompanyInfoStateResult
+ */
+export type ChangeCompanyInfoStateResult = Message<"missy.v2.ChangeCompanyInfoStateResult"> & {
+  /**
+   * @generated from field: missy.v2.CompanyInfoItem item = 1;
+   */
+  item?: CompanyInfoItem | undefined;
+
+  /**
+   * @generated from field: missy.v2.MutationRef mutation = 2;
+   */
+  mutation?: MutationRef | undefined;
+};
+
+/**
+ * Describes the message missy.v2.ChangeCompanyInfoStateResult.
+ * Use `create(ChangeCompanyInfoStateResultSchema)` to create a new message.
+ */
+export const ChangeCompanyInfoStateResultSchema: GenMessage<ChangeCompanyInfoStateResult> = /*@__PURE__*/
+  messageDesc(file_missy_v2_company_info, 14);
 
 /**
  * 回答產品問題時附的公司資料出處（對話裡可點開看原文與來源）。
@@ -429,7 +543,7 @@ export type CompanyInfoCitation = Message<"missy.v2.CompanyInfoCitation"> & {
  * Use `create(CompanyInfoCitationSchema)` to create a new message.
  */
 export const CompanyInfoCitationSchema: GenMessage<CompanyInfoCitation> = /*@__PURE__*/
-  messageDesc(file_missy_v2_company_info, 12);
+  messageDesc(file_missy_v2_company_info, 15);
 
 /**
  * @generated from enum missy.v2.CompanyInfoSourceKind
@@ -502,6 +616,13 @@ export enum CompanyInfoState {
    * @generated from enum value: COMPANY_INFO_STATE_DELETED = 3;
    */
   DELETED = 3,
+
+  /**
+   * 來源讀不清楚，待確認（#526）：回答與草稿都不用
+   *
+   * @generated from enum value: COMPANY_INFO_STATE_REVIEW = 4;
+   */
+  REVIEW = 4,
 }
 
 /**
@@ -509,4 +630,42 @@ export enum CompanyInfoState {
  */
 export const CompanyInfoStateSchema: GenEnum<CompanyInfoState> = /*@__PURE__*/
   enumDesc(file_missy_v2_company_info, 1);
+
+/**
+ * @generated from enum missy.v2.CompanyInfoAction
+ */
+export enum CompanyInfoAction {
+  /**
+   * @generated from enum value: COMPANY_INFO_ACTION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: COMPANY_INFO_ACTION_DISABLE = 1;
+   */
+  DISABLE = 1,
+
+  /**
+   * @generated from enum value: COMPANY_INFO_ACTION_ENABLE = 2;
+   */
+  ENABLE = 2,
+
+  /**
+   * @generated from enum value: COMPANY_INFO_ACTION_DELETE = 3;
+   */
+  DELETE = 3,
+
+  /**
+   * 只救回使用者刪除且未滿 30 天的
+   *
+   * @generated from enum value: COMPANY_INFO_ACTION_RESTORE = 4;
+   */
+  RESTORE = 4,
+}
+
+/**
+ * Describes the enum missy.v2.CompanyInfoAction.
+ */
+export const CompanyInfoActionSchema: GenEnum<CompanyInfoAction> = /*@__PURE__*/
+  enumDesc(file_missy_v2_company_info, 2);
 

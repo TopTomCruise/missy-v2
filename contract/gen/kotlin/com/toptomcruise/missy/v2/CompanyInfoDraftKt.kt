@@ -92,6 +92,102 @@ public object CompanyInfoDraftKt {
 
     public val CompanyInfoDraftKt.Dsl.sourceOrNull: com.toptomcruise.missy.v2.CompanyInfoSource?
       get() = _builder.sourceOrNull
+
+    /**
+     * ```
+     * 來源讀不清楚（#526）：存成待確認
+     * ```
+     *
+     * `bool needs_review = 4 [json_name = "needsReview"];`
+     */
+    public var needsReview: kotlin.Boolean
+      @kotlin.jvm.JvmName("getNeedsReview")
+        get() = _builder.needsReview
+      @kotlin.jvm.JvmName("setNeedsReview")
+        set(value) {
+        _builder.needsReview = value
+      }
+    /**
+     * ```
+     * 來源讀不清楚（#526）：存成待確認
+     * ```
+     *
+     * `bool needs_review = 4 [json_name = "needsReview"];`
+     */
+    public fun clearNeedsReview() {
+      _builder.clearNeedsReview()
+    }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class ReviewChoicesProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * `repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];`
+     */
+     public val reviewChoices: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoChoice, ReviewChoicesProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.reviewChoicesList
+      )
+    /**
+     * `repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];`
+     * @param value The reviewChoices to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addReviewChoices")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoChoice, ReviewChoicesProxy>.add(value: com.toptomcruise.missy.v2.CompanyInfoChoice) {
+      _builder.addReviewChoices(value)
+    }
+    /**
+     * `repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];`
+     * @param value The reviewChoices to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignReviewChoices")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoChoice, ReviewChoicesProxy>.plusAssign(value: com.toptomcruise.missy.v2.CompanyInfoChoice) {
+      add(value)
+    }
+    /**
+     * `repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];`
+     * @param values The reviewChoices to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllReviewChoices")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoChoice, ReviewChoicesProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.CompanyInfoChoice>) {
+      _builder.addAllReviewChoices(values)
+    }
+    /**
+     * `repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];`
+     * @param values The reviewChoices to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllReviewChoices")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoChoice, ReviewChoicesProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.CompanyInfoChoice>) {
+      addAll(values)
+    }
+    /**
+     * `repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];`
+     * @param index The index to set the value at.
+     * @param value The reviewChoices to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setReviewChoices")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoChoice, ReviewChoicesProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.CompanyInfoChoice) {
+      _builder.setReviewChoices(index, value)
+    }
+    /**
+     * `repeated .missy.v2.CompanyInfoChoice review_choices = 5 [json_name = "reviewChoices"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearReviewChoices")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.CompanyInfoChoice, ReviewChoicesProxy>.clear() {
+      _builder.clearReviewChoices()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic
