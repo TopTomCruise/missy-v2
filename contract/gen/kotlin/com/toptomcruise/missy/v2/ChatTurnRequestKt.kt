@@ -384,10 +384,134 @@ public object ChatTurnRequestKt {
 
     /**
      * ```
+     * 手機能照 Missy 的回答把一場會議歸到品牌（票 #577 第 4 點）。沒帶（舊手機）時雲端不看未歸的會議。
+     * ```
+     *
+     * `bool accepts_draft_brand = 9 [json_name = "acceptsDraftBrand"];`
+     */
+    public var acceptsDraftBrand: kotlin.Boolean
+      @kotlin.jvm.JvmName("getAcceptsDraftBrand")
+        get() = _builder.acceptsDraftBrand
+      @kotlin.jvm.JvmName("setAcceptsDraftBrand")
+        set(value) {
+        _builder.acceptsDraftBrand = value
+      }
+    /**
+     * ```
+     * 手機能照 Missy 的回答把一場會議歸到品牌（票 #577 第 4 點）。沒帶（舊手機）時雲端不看未歸的會議。
+     * ```
+     *
+     * `bool accepts_draft_brand = 9 [json_name = "acceptsDraftBrand"];`
+     */
+    public fun clearAcceptsDraftBrand() {
+      _builder.clearAcceptsDraftBrand()
+    }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class DraftAsksProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];`
+     */
+     public val draftAsks: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatDraftAsk, DraftAsksProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.draftAsksList
+      )
+    /**
+     * ```
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];`
+     * @param value The draftAsks to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addDraftAsks")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatDraftAsk, DraftAsksProxy>.add(value: com.toptomcruise.missy.v2.ChatDraftAsk) {
+      _builder.addDraftAsks(value)
+    }
+    /**
+     * ```
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];`
+     * @param value The draftAsks to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignDraftAsks")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatDraftAsk, DraftAsksProxy>.plusAssign(value: com.toptomcruise.missy.v2.ChatDraftAsk) {
+      add(value)
+    }
+    /**
+     * ```
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];`
+     * @param values The draftAsks to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllDraftAsks")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatDraftAsk, DraftAsksProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.ChatDraftAsk>) {
+      _builder.addAllDraftAsks(values)
+    }
+    /**
+     * ```
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];`
+     * @param values The draftAsks to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllDraftAsks")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatDraftAsk, DraftAsksProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.ChatDraftAsk>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];`
+     * @param index The index to set the value at.
+     * @param value The draftAsks to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setDraftAsks")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatDraftAsk, DraftAsksProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.ChatDraftAsk) {
+      _builder.setDraftAsks(index, value)
+    }
+    /**
+     * ```
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearDraftAsks")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatDraftAsk, DraftAsksProxy>.clear() {
+      _builder.clearDraftAsks()
+    }
+
+    /**
+     * ```
      * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
      * ```
      *
-     * `bool accepts_todo_answers = 9 [json_name = "acceptsTodoAnswers"];`
+     * `bool accepts_todo_answers = 11 [json_name = "acceptsTodoAnswers"];`
      */
     public var acceptsTodoAnswers: kotlin.Boolean
       @kotlin.jvm.JvmName("getAcceptsTodoAnswers")
@@ -401,7 +525,7 @@ public object ChatTurnRequestKt {
      * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
      * ```
      *
-     * `bool accepts_todo_answers = 9 [json_name = "acceptsTodoAnswers"];`
+     * `bool accepts_todo_answers = 11 [json_name = "acceptsTodoAnswers"];`
      */
     public fun clearAcceptsTodoAnswers() {
       _builder.clearAcceptsTodoAnswers()

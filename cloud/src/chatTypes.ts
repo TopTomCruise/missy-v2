@@ -2,13 +2,14 @@
 import type { ChatRecordKind } from "./chatDirectory";
 import type { ProfileContext } from "./chatProfile";
 import type { CompanyInfoContext } from "./chatCompanyInfo";
+import type { MeetingContext } from "./chatMeetings";
 
 export interface ChatTurn {
   readonly role: "user" | "missy";
   readonly text: string;
 }
 
-export interface ChatContext extends ProfileContext, CompanyInfoContext {
+export interface ChatContext extends ProfileContext, CompanyInfoContext, MeetingContext {
   readonly turns: readonly ChatTurn[];
   /** 這個帳號的品牌（雲端自己讀的）。 */
   readonly brands: readonly { readonly brandId: string; readonly displayName: string }[];

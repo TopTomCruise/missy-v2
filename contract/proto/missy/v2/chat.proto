@@ -38,8 +38,32 @@ message ChatTurnRequest {
   bool accepts_profile = 7;
   // 手機畫得出公司資料記憶卡片與產品問答出處（票 #463）。沒帶（舊手機）時雲端把出處寫進 reply、不回寫入公司資料的動作。
   bool accepts_company_info = 8;
+  // 手機能照 Missy 的回答把一場會議歸到品牌（票 #577 第 4 點）。沒帶（舊手機）時雲端不看未歸的會議。
+  bool accepts_draft_brand = 9;
+  // 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+  repeated ChatDraftAsk draft_asks = 10;
   // 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
-  bool accepts_todo_answers = 9;
+  bool accepts_todo_answers = 11;
+}
+
+// Missy 問過「這場會議是哪一家」（票 #577）。雲端不存，由手機記著。
+message ChatDraftAsk {
+  string draft_id = 1;
+  string brand_id = 2; // 問「是不是這一家」時是哪一家；問「是哪一家」時是空字串
+  bool waiting = 3; // Missy 上一句問的就是這一場
+  bool skipped = 4; // 他說先不用或說不出來
+  // 讓他認得出是哪一場的幾個字，只給畫面看：手機記著顯示，回送的 draft_asks 與對話歷史都不帶。
+  string preview = 5;
+}
+
+// 把一場還沒歸品牌的會議歸過去（票 #577）。手機走 POST /v1/drafts/{draft_id}/brand-assignments。
+message ChatDraftAssignBrand {
+  string draft_id = 1;
+  int64 base_revision = 2; // 對話當下讀到的草稿版號；別處剛改過就不蓋掉
+  oneof brand {
+    string brand_id = 3;
+    uint32 brand_action_index = 4; // 這一則裡才要建的那一家：它是 actions 的第幾個（從 0 起）
+  }
 }
 
 message ChatBrandCreate {
@@ -217,7 +241,8 @@ message ChatAction {
     ChatProfileUpdate profile_update = 12;
     ChatCompanyInfoSave company_info_save = 13;
     ChatCompanyInfoUpdate company_info_update = 14;
-    ChatTodoAskAnswer todo_ask_answer = 15;
+    ChatDraftAssignBrand draft_assign_brand = 15;
+    ChatTodoAskAnswer todo_ask_answer = 16;
   }
 }
 
@@ -247,6 +272,8 @@ message ChatOption {
     ChatCardRef card = 1; // 某一筆：手機畫原本的卡片
     string label = 2; // 其他（日期、要不要、哪一種）：按鈕上的字，也是他說的話
   }
+  // 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+  ChatCardRef picks = 3;
 }
 
 // 重點出自哪一種紀錄（票 #421）。
@@ -308,6 +335,10 @@ message ChatTurnResponse {
   repeated ChatPoint points = 9;
   // 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
   repeated CompanyInfoCitation company_citations = 10;
+  // 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+  ChatDraftAsk draft_ask = 11;
+  // 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+  string skipped_draft_id = 12;
 }
 
 message ChatTurnFailure {

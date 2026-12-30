@@ -1206,7 +1206,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       acceptsCompanyInfo: request.acceptsCompanyInfo, companyInfoCount: companyItems.length,
       turns: checked.turns, brands, currentBrandId: request.currentBrandId,
       recentCards: shownCards(request.recentCards), acceptsPoints: request.acceptsPoints,
-      gmailConnected: gmail?.state === GmailConnectionState.CONNECTED, askedTodos, acceptsTodoAnswers: request.acceptsTodoAnswers,
+      gmailConnected: gmail?.state === GmailConnectionState.CONNECTED, acceptsDraftBrand: request.acceptsDraftBrand, draftAsks: request.draftAsks, askedTodos, acceptsTodoAnswers: request.acceptsTodoAnswers,
       ...(request.picked === undefined ? {} : (() => { const p = shownCard(request.picked); return p === null ? {} : { picked: p }; })()),
     };
 

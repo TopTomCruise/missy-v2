@@ -32,6 +32,7 @@ private static final long serialVersionUID = 0L;
     messages_ = java.util.Collections.emptyList();
     currentBrandId_ = "";
     recentCards_ = java.util.Collections.emptyList();
+    draftAsks_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -339,14 +340,90 @@ private static final long serialVersionUID = 0L;
     return acceptsCompanyInfo_;
   }
 
-  public static final int ACCEPTS_TODO_ANSWERS_FIELD_NUMBER = 9;
+  public static final int ACCEPTS_DRAFT_BRAND_FIELD_NUMBER = 9;
+  private boolean acceptsDraftBrand_ = false;
+  /**
+   * <pre>
+   * 手機能照 Missy 的回答把一場會議歸到品牌（票 #577 第 4 點）。沒帶（舊手機）時雲端不看未歸的會議。
+   * </pre>
+   *
+   * <code>bool accepts_draft_brand = 9 [json_name = "acceptsDraftBrand"];</code>
+   * @return The acceptsDraftBrand.
+   */
+  @java.lang.Override
+  public boolean getAcceptsDraftBrand() {
+    return acceptsDraftBrand_;
+  }
+
+  public static final int DRAFT_ASKS_FIELD_NUMBER = 10;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.ChatDraftAsk> draftAsks_;
+  /**
+   * <pre>
+   * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.ChatDraftAsk> getDraftAsksList() {
+    return draftAsks_;
+  }
+  /**
+   * <pre>
+   * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.ChatDraftAskOrBuilder> 
+      getDraftAsksOrBuilderList() {
+    return draftAsks_;
+  }
+  /**
+   * <pre>
+   * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+   */
+  @java.lang.Override
+  public int getDraftAsksCount() {
+    return draftAsks_.size();
+  }
+  /**
+   * <pre>
+   * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatDraftAsk getDraftAsks(int index) {
+    return draftAsks_.get(index);
+  }
+  /**
+   * <pre>
+   * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatDraftAskOrBuilder getDraftAsksOrBuilder(
+      int index) {
+    return draftAsks_.get(index);
+  }
+
+  public static final int ACCEPTS_TODO_ANSWERS_FIELD_NUMBER = 11;
   private boolean acceptsTodoAnswers_ = false;
   /**
    * <pre>
    * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
    * </pre>
    *
-   * <code>bool accepts_todo_answers = 9 [json_name = "acceptsTodoAnswers"];</code>
+   * <code>bool accepts_todo_answers = 11 [json_name = "acceptsTodoAnswers"];</code>
    * @return The acceptsTodoAnswers.
    */
   @java.lang.Override
@@ -392,8 +469,14 @@ private static final long serialVersionUID = 0L;
     if (acceptsCompanyInfo_ != false) {
       output.writeBool(8, acceptsCompanyInfo_);
     }
+    if (acceptsDraftBrand_ != false) {
+      output.writeBool(9, acceptsDraftBrand_);
+    }
+    for (int i = 0; i < draftAsks_.size(); i++) {
+      output.writeMessage(10, draftAsks_.get(i));
+    }
     if (acceptsTodoAnswers_ != false) {
-      output.writeBool(9, acceptsTodoAnswers_);
+      output.writeBool(11, acceptsTodoAnswers_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -434,9 +517,17 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeBoolSize(8, acceptsCompanyInfo_);
     }
+    if (acceptsDraftBrand_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(9, acceptsDraftBrand_);
+    }
+    for (int i = 0; i < draftAsks_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(10, draftAsks_.get(i));
+    }
     if (acceptsTodoAnswers_ != false) {
       size += com.google.protobuf.CodedOutputStream
-        .computeBoolSize(9, acceptsTodoAnswers_);
+        .computeBoolSize(11, acceptsTodoAnswers_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -472,6 +563,10 @@ private static final long serialVersionUID = 0L;
         != other.getAcceptsProfile()) return false;
     if (getAcceptsCompanyInfo()
         != other.getAcceptsCompanyInfo()) return false;
+    if (getAcceptsDraftBrand()
+        != other.getAcceptsDraftBrand()) return false;
+    if (!getDraftAsksList()
+        .equals(other.getDraftAsksList())) return false;
     if (getAcceptsTodoAnswers()
         != other.getAcceptsTodoAnswers()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
@@ -510,6 +605,13 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + ACCEPTS_COMPANY_INFO_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
         getAcceptsCompanyInfo());
+    hash = (37 * hash) + ACCEPTS_DRAFT_BRAND_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getAcceptsDraftBrand());
+    if (getDraftAsksCount() > 0) {
+      hash = (37 * hash) + DRAFT_ASKS_FIELD_NUMBER;
+      hash = (53 * hash) + getDraftAsksList().hashCode();
+    }
     hash = (37 * hash) + ACCEPTS_TODO_ANSWERS_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
         getAcceptsTodoAnswers());
@@ -646,6 +748,7 @@ private static final long serialVersionUID = 0L;
         internalGetMessagesFieldBuilder();
         internalGetRecentCardsFieldBuilder();
         internalGetPickedFieldBuilder();
+        internalGetDraftAsksFieldBuilder();
       }
     }
     @java.lang.Override
@@ -676,6 +779,14 @@ private static final long serialVersionUID = 0L;
       acceptsPoints_ = false;
       acceptsProfile_ = false;
       acceptsCompanyInfo_ = false;
+      acceptsDraftBrand_ = false;
+      if (draftAsksBuilder_ == null) {
+        draftAsks_ = java.util.Collections.emptyList();
+      } else {
+        draftAsks_ = null;
+        draftAsksBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000200);
       acceptsTodoAnswers_ = false;
       return this;
     }
@@ -728,6 +839,15 @@ private static final long serialVersionUID = 0L;
       } else {
         result.recentCards_ = recentCardsBuilder_.build();
       }
+      if (draftAsksBuilder_ == null) {
+        if (((bitField0_ & 0x00000200) != 0)) {
+          draftAsks_ = java.util.Collections.unmodifiableList(draftAsks_);
+          bitField0_ = (bitField0_ & ~0x00000200);
+        }
+        result.draftAsks_ = draftAsks_;
+      } else {
+        result.draftAsks_ = draftAsksBuilder_.build();
+      }
     }
 
     private void buildPartial0(com.toptomcruise.missy.v2.ChatTurnRequest result) {
@@ -755,6 +875,9 @@ private static final long serialVersionUID = 0L;
         result.acceptsCompanyInfo_ = acceptsCompanyInfo_;
       }
       if (((from_bitField0_ & 0x00000100) != 0)) {
+        result.acceptsDraftBrand_ = acceptsDraftBrand_;
+      }
+      if (((from_bitField0_ & 0x00000400) != 0)) {
         result.acceptsTodoAnswers_ = acceptsTodoAnswers_;
       }
       result.bitField0_ |= to_bitField0_;
@@ -846,6 +969,35 @@ private static final long serialVersionUID = 0L;
       if (other.getAcceptsCompanyInfo() != false) {
         setAcceptsCompanyInfo(other.getAcceptsCompanyInfo());
       }
+      if (other.getAcceptsDraftBrand() != false) {
+        setAcceptsDraftBrand(other.getAcceptsDraftBrand());
+      }
+      if (draftAsksBuilder_ == null) {
+        if (!other.draftAsks_.isEmpty()) {
+          if (draftAsks_.isEmpty()) {
+            draftAsks_ = other.draftAsks_;
+            bitField0_ = (bitField0_ & ~0x00000200);
+          } else {
+            ensureDraftAsksIsMutable();
+            draftAsks_.addAll(other.draftAsks_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.draftAsks_.isEmpty()) {
+          if (draftAsksBuilder_.isEmpty()) {
+            draftAsksBuilder_.dispose();
+            draftAsksBuilder_ = null;
+            draftAsks_ = other.draftAsks_;
+            bitField0_ = (bitField0_ & ~0x00000200);
+            draftAsksBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetDraftAsksFieldBuilder() : null;
+          } else {
+            draftAsksBuilder_.addAllMessages(other.draftAsks_);
+          }
+        }
+      }
       if (other.getAcceptsTodoAnswers() != false) {
         setAcceptsTodoAnswers(other.getAcceptsTodoAnswers());
       }
@@ -934,10 +1086,28 @@ private static final long serialVersionUID = 0L;
               break;
             } // case 64
             case 72: {
-              acceptsTodoAnswers_ = input.readBool();
+              acceptsDraftBrand_ = input.readBool();
               bitField0_ |= 0x00000100;
               break;
             } // case 72
+            case 82: {
+              com.toptomcruise.missy.v2.ChatDraftAsk m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.ChatDraftAsk.parser(),
+                      extensionRegistry);
+              if (draftAsksBuilder_ == null) {
+                ensureDraftAsksIsMutable();
+                draftAsks_.add(m);
+              } else {
+                draftAsksBuilder_.addMessage(m);
+              }
+              break;
+            } // case 82
+            case 88: {
+              acceptsTodoAnswers_ = input.readBool();
+              bitField0_ |= 0x00000400;
+              break;
+            } // case 88
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2032,13 +2202,369 @@ private static final long serialVersionUID = 0L;
       return this;
     }
 
+    private boolean acceptsDraftBrand_ ;
+    /**
+     * <pre>
+     * 手機能照 Missy 的回答把一場會議歸到品牌（票 #577 第 4 點）。沒帶（舊手機）時雲端不看未歸的會議。
+     * </pre>
+     *
+     * <code>bool accepts_draft_brand = 9 [json_name = "acceptsDraftBrand"];</code>
+     * @return The acceptsDraftBrand.
+     */
+    @java.lang.Override
+    public boolean getAcceptsDraftBrand() {
+      return acceptsDraftBrand_;
+    }
+    /**
+     * <pre>
+     * 手機能照 Missy 的回答把一場會議歸到品牌（票 #577 第 4 點）。沒帶（舊手機）時雲端不看未歸的會議。
+     * </pre>
+     *
+     * <code>bool accepts_draft_brand = 9 [json_name = "acceptsDraftBrand"];</code>
+     * @param value The acceptsDraftBrand to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAcceptsDraftBrand(boolean value) {
+
+      acceptsDraftBrand_ = value;
+      bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機能照 Missy 的回答把一場會議歸到品牌（票 #577 第 4 點）。沒帶（舊手機）時雲端不看未歸的會議。
+     * </pre>
+     *
+     * <code>bool accepts_draft_brand = 9 [json_name = "acceptsDraftBrand"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAcceptsDraftBrand() {
+      bitField0_ = (bitField0_ & ~0x00000100);
+      acceptsDraftBrand_ = false;
+      onChanged();
+      return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.ChatDraftAsk> draftAsks_ =
+      java.util.Collections.emptyList();
+    private void ensureDraftAsksIsMutable() {
+      if (!((bitField0_ & 0x00000200) != 0)) {
+        draftAsks_ = new java.util.ArrayList<com.toptomcruise.missy.v2.ChatDraftAsk>(draftAsks_);
+        bitField0_ |= 0x00000200;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.ChatDraftAsk, com.toptomcruise.missy.v2.ChatDraftAsk.Builder, com.toptomcruise.missy.v2.ChatDraftAskOrBuilder> draftAsksBuilder_;
+
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.ChatDraftAsk> getDraftAsksList() {
+      if (draftAsksBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(draftAsks_);
+      } else {
+        return draftAsksBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public int getDraftAsksCount() {
+      if (draftAsksBuilder_ == null) {
+        return draftAsks_.size();
+      } else {
+        return draftAsksBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatDraftAsk getDraftAsks(int index) {
+      if (draftAsksBuilder_ == null) {
+        return draftAsks_.get(index);
+      } else {
+        return draftAsksBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public Builder setDraftAsks(
+        int index, com.toptomcruise.missy.v2.ChatDraftAsk value) {
+      if (draftAsksBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureDraftAsksIsMutable();
+        draftAsks_.set(index, value);
+        onChanged();
+      } else {
+        draftAsksBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public Builder setDraftAsks(
+        int index, com.toptomcruise.missy.v2.ChatDraftAsk.Builder builderForValue) {
+      if (draftAsksBuilder_ == null) {
+        ensureDraftAsksIsMutable();
+        draftAsks_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        draftAsksBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public Builder addDraftAsks(com.toptomcruise.missy.v2.ChatDraftAsk value) {
+      if (draftAsksBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureDraftAsksIsMutable();
+        draftAsks_.add(value);
+        onChanged();
+      } else {
+        draftAsksBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public Builder addDraftAsks(
+        int index, com.toptomcruise.missy.v2.ChatDraftAsk value) {
+      if (draftAsksBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureDraftAsksIsMutable();
+        draftAsks_.add(index, value);
+        onChanged();
+      } else {
+        draftAsksBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public Builder addDraftAsks(
+        com.toptomcruise.missy.v2.ChatDraftAsk.Builder builderForValue) {
+      if (draftAsksBuilder_ == null) {
+        ensureDraftAsksIsMutable();
+        draftAsks_.add(builderForValue.build());
+        onChanged();
+      } else {
+        draftAsksBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public Builder addDraftAsks(
+        int index, com.toptomcruise.missy.v2.ChatDraftAsk.Builder builderForValue) {
+      if (draftAsksBuilder_ == null) {
+        ensureDraftAsksIsMutable();
+        draftAsks_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        draftAsksBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public Builder addAllDraftAsks(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.ChatDraftAsk> values) {
+      if (draftAsksBuilder_ == null) {
+        ensureDraftAsksIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, draftAsks_);
+        onChanged();
+      } else {
+        draftAsksBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public Builder clearDraftAsks() {
+      if (draftAsksBuilder_ == null) {
+        draftAsks_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000200);
+        onChanged();
+      } else {
+        draftAsksBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public Builder removeDraftAsks(int index) {
+      if (draftAsksBuilder_ == null) {
+        ensureDraftAsksIsMutable();
+        draftAsks_.remove(index);
+        onChanged();
+      } else {
+        draftAsksBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatDraftAsk.Builder getDraftAsksBuilder(
+        int index) {
+      return internalGetDraftAsksFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatDraftAskOrBuilder getDraftAsksOrBuilder(
+        int index) {
+      if (draftAsksBuilder_ == null) {
+        return draftAsks_.get(index);  } else {
+        return draftAsksBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.ChatDraftAskOrBuilder> 
+         getDraftAsksOrBuilderList() {
+      if (draftAsksBuilder_ != null) {
+        return draftAsksBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(draftAsks_);
+      }
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatDraftAsk.Builder addDraftAsksBuilder() {
+      return internalGetDraftAsksFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.ChatDraftAsk.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatDraftAsk.Builder addDraftAsksBuilder(
+        int index) {
+      return internalGetDraftAsksFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.ChatDraftAsk.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.ChatDraftAsk.Builder> 
+         getDraftAsksBuilderList() {
+      return internalGetDraftAsksFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.ChatDraftAsk, com.toptomcruise.missy.v2.ChatDraftAsk.Builder, com.toptomcruise.missy.v2.ChatDraftAskOrBuilder> 
+        internalGetDraftAsksFieldBuilder() {
+      if (draftAsksBuilder_ == null) {
+        draftAsksBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.ChatDraftAsk, com.toptomcruise.missy.v2.ChatDraftAsk.Builder, com.toptomcruise.missy.v2.ChatDraftAskOrBuilder>(
+                draftAsks_,
+                ((bitField0_ & 0x00000200) != 0),
+                getParentForChildren(),
+                isClean());
+        draftAsks_ = null;
+      }
+      return draftAsksBuilder_;
+    }
+
     private boolean acceptsTodoAnswers_ ;
     /**
      * <pre>
      * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
      * </pre>
      *
-     * <code>bool accepts_todo_answers = 9 [json_name = "acceptsTodoAnswers"];</code>
+     * <code>bool accepts_todo_answers = 11 [json_name = "acceptsTodoAnswers"];</code>
      * @return The acceptsTodoAnswers.
      */
     @java.lang.Override
@@ -2050,14 +2576,14 @@ private static final long serialVersionUID = 0L;
      * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
      * </pre>
      *
-     * <code>bool accepts_todo_answers = 9 [json_name = "acceptsTodoAnswers"];</code>
+     * <code>bool accepts_todo_answers = 11 [json_name = "acceptsTodoAnswers"];</code>
      * @param value The acceptsTodoAnswers to set.
      * @return This builder for chaining.
      */
     public Builder setAcceptsTodoAnswers(boolean value) {
 
       acceptsTodoAnswers_ = value;
-      bitField0_ |= 0x00000100;
+      bitField0_ |= 0x00000400;
       onChanged();
       return this;
     }
@@ -2066,11 +2592,11 @@ private static final long serialVersionUID = 0L;
      * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
      * </pre>
      *
-     * <code>bool accepts_todo_answers = 9 [json_name = "acceptsTodoAnswers"];</code>
+     * <code>bool accepts_todo_answers = 11 [json_name = "acceptsTodoAnswers"];</code>
      * @return This builder for chaining.
      */
     public Builder clearAcceptsTodoAnswers() {
-      bitField0_ = (bitField0_ & ~0x00000100);
+      bitField0_ = (bitField0_ & ~0x00000400);
       acceptsTodoAnswers_ = false;
       onChanged();
       return this;

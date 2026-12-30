@@ -226,17 +226,32 @@ public interface ChatActionOrBuilder extends
   com.toptomcruise.missy.v2.ChatCompanyInfoUpdateOrBuilder getCompanyInfoUpdateOrBuilder();
 
   /**
-   * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 15 [json_name = "todoAskAnswer"];</code>
+   * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+   * @return Whether the draftAssignBrand field is set.
+   */
+  boolean hasDraftAssignBrand();
+  /**
+   * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+   * @return The draftAssignBrand.
+   */
+  com.toptomcruise.missy.v2.ChatDraftAssignBrand getDraftAssignBrand();
+  /**
+   * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatDraftAssignBrandOrBuilder getDraftAssignBrandOrBuilder();
+
+  /**
+   * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
    * @return Whether the todoAskAnswer field is set.
    */
   boolean hasTodoAskAnswer();
   /**
-   * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 15 [json_name = "todoAskAnswer"];</code>
+   * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
    * @return The todoAskAnswer.
    */
   com.toptomcruise.missy.v2.ChatTodoAskAnswer getTodoAskAnswer();
   /**
-   * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 15 [json_name = "todoAskAnswer"];</code>
+   * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
    */
   com.toptomcruise.missy.v2.ChatTodoAskAnswerOrBuilder getTodoAskAnswerOrBuilder();
 

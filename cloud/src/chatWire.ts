@@ -105,6 +105,23 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
           value: { todoId: planned.todoId, kind: ANSWER_WIRE[planned.kind], dueDate: planned.dueDate, text: planned.text },
         },
       });
+    case "draft.assignBrand": {
+      const { draftId, baseRevision, brand } = planned;
+      return create(ChatActionSchema, {
+        action,
+        fields: {
+          case: "draftAssignBrand",
+          value: {
+            draftId,
+            baseRevision: BigInt(baseRevision),
+            brand:
+              "brandId" in brand
+                ? { case: "brandId", value: brand.brandId }
+                : { case: "brandActionIndex", value: brand.brandActionIndex },
+          },
+        },
+      });
+    }
     case "todo.changeDue":
       return create(ChatActionSchema, {
         action,
@@ -246,10 +263,13 @@ export function chatResponse(requestId: string, answer: ChatAnswer): ChatTurnRes
     actions: answer.actions.map(chatAction),
     cards: answer.cards.map(cardRef),
     total: answer.total,
+    ...(answer.draftAsk === undefined ? {} : { draftAsk: answer.draftAsk }),
+    skippedDraftId: answer.skippedDraftId ?? "",
     points: answer.points.map((point) => ({ text: point.text, sources: point.sources.map(chatSource) })),
     companyCitations: (answer.companyCitations ?? []).map(companyInfoCitationOf),
     options: answer.options.map((option) => ({
       choice: "label" in option ? { case: "label" as const, value: option.label } : { case: "card" as const, value: cardRef(option.card) },
+      ...("label" in option && option.picks !== undefined ? { picks: cardRef(option.picks) } : {}),
     })),
   });
 }

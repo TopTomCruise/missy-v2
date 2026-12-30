@@ -366,7 +366,31 @@ public object ChatActionKt {
     }
 
     /**
-     * `.missy.v2.ChatTodoAskAnswer todo_ask_answer = 15 [json_name = "todoAskAnswer"];`
+     * `.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];`
+     */
+    public var draftAssignBrand: com.toptomcruise.missy.v2.ChatDraftAssignBrand
+      @kotlin.jvm.JvmName("getDraftAssignBrand")
+        get() = _builder.draftAssignBrand
+      @kotlin.jvm.JvmName("setDraftAssignBrand")
+        set(value) {
+        _builder.draftAssignBrand = value
+      }
+    /**
+     * `.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];`
+     */
+    public fun clearDraftAssignBrand() {
+      _builder.clearDraftAssignBrand()
+    }
+    /**
+     * `.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];`
+     * @return Whether the draftAssignBrand field is set.
+     */
+    public fun hasDraftAssignBrand(): kotlin.Boolean {
+      return _builder.hasDraftAssignBrand()
+    }
+
+    /**
+     * `.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];`
      */
     public var todoAskAnswer: com.toptomcruise.missy.v2.ChatTodoAskAnswer
       @kotlin.jvm.JvmName("getTodoAskAnswer")
@@ -376,13 +400,13 @@ public object ChatActionKt {
         _builder.todoAskAnswer = value
       }
     /**
-     * `.missy.v2.ChatTodoAskAnswer todo_ask_answer = 15 [json_name = "todoAskAnswer"];`
+     * `.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];`
      */
     public fun clearTodoAskAnswer() {
       _builder.clearTodoAskAnswer()
     }
     /**
-     * `.missy.v2.ChatTodoAskAnswer todo_ask_answer = 15 [json_name = "todoAskAnswer"];`
+     * `.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];`
      * @return Whether the todoAskAnswer field is set.
      */
     public fun hasTodoAskAnswer(): kotlin.Boolean {
@@ -439,6 +463,9 @@ public val com.toptomcruise.missy.v2.ChatActionOrBuilder.companyInfoSaveOrNull: 
 
 public val com.toptomcruise.missy.v2.ChatActionOrBuilder.companyInfoUpdateOrNull: com.toptomcruise.missy.v2.ChatCompanyInfoUpdate?
   get() = if (hasCompanyInfoUpdate()) getCompanyInfoUpdate() else null
+
+public val com.toptomcruise.missy.v2.ChatActionOrBuilder.draftAssignBrandOrNull: com.toptomcruise.missy.v2.ChatDraftAssignBrand?
+  get() = if (hasDraftAssignBrand()) getDraftAssignBrand() else null
 
 public val com.toptomcruise.missy.v2.ChatActionOrBuilder.todoAskAnswerOrNull: com.toptomcruise.missy.v2.ChatTodoAskAnswer?
   get() = if (hasTodoAskAnswer()) getTodoAskAnswer() else null
