@@ -65,6 +65,8 @@ data class ProgressAskView(
     val options: List<ProgressAskOptionView>,
     val sourceTimecode: String = "",
     val sourceQuote: String = "",
+    /** 對不到逐字稿的依據文字（會議整理寫的），不當原話顯示。 */
+    val sourceSummary: String = "",
     val sourceDateLabel: String = "",
     val status: ProgressAskStatus = ProgressAskStatus.PROGRESS_ASK_STATUS_ASKED,
     val answerIntent: ProgressAskIntent = ProgressAskIntent.PROGRESS_ASK_INTENT_UNSPECIFIED,
@@ -435,6 +437,9 @@ internal fun ProgressAskSourceSheet(
                     style = MissyType.body,
                     color = MissyColors.pen,
                 )
+            } else if (ask.sourceSummary.isNotBlank()) {
+                Text("會議整理", style = MissyType.label, color = MissyColors.textSecondary)
+                Text(noOrphan(ask.sourceSummary), style = MissyType.body, color = MissyColors.textPrimary)
             } else {
                 Text("原始摘錄已到期或移除。", style = MissyType.meta, color = MissyColors.textSecondary)
             }

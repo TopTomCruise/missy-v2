@@ -20,7 +20,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.Deal
+import com.google.protobuf.Timestamp
 import com.toptomcruise.missy.v2.DealStage
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.ProgressAsk
 import com.toptomcruise.missy.v2.ProgressAskIntent
 import com.toptomcruise.missy.v2.ProgressAskStatus
 import com.toptomcruise.missy.v2.data.FixedClock
@@ -355,22 +358,160 @@ class ProgressAskJourneyTest {
         assertFalse(exists("progress-ask-result:$qId"))
     }
 
-    private fun createAsk(recordingId: String): String {
-        val draft = runBlocking {
-            api.createDraft(
-                recordingId = recordingId,
-                brandId = BRAND_ID,
-                transcript = emptyList(),
-                startedAtMs = 1_766_000_000_000L,
-                timezone = "Asia/Taipei",
-                durationMs = 60_000L,
-                segmentCount = 1,
-                missingRanges = emptyList(),
-                dealId = DEAL_ID,
-            )
-        }
-        return "ask_${draft.draftId}"
+    @Test
+    fun 首頁最多兩題待答_加上今天答過的_剛復原的留在原位() {
+        serverAsk("oldest_open", askedAt = 100L)
+        serverAsk("older_open", askedAt = 200L)
+        serverAsk("newer_open", askedAt = 300L)
+        serverAsk("done_today", askedAt = 50L, answeredAt = NOW_SECONDS)
+        serverAsk("done_yesterday", askedAt = 400L, answeredAt = NOW_SECONDS - 86_400L)
+        show()
+
+        settle { exists("home-progress-ask:done_today") }
+        assertTrue(exists("home-progress-ask:newer_open") && exists("home-progress-ask:older_open"))
+        assertFalse("第三舊的待答不上首頁", exists("home-progress-ask:oldest_open"))
+        assertFalse("昨天答過的隔天收掉", exists("home-progress-ask:done_yesterday"))
+
+        clickTag("home-progress-ask-undo:done_today")
+        settle { exists(homeOption("done_today", DONE)) }
+        val order = listOf("newer_open", "older_open", "done_today").map { top("home-progress-ask:$it") }
+        assertEquals("復原的那題留在原位", order.sorted(), order)
+        assertFalse(exists("home-progress-ask:oldest_open"))
     }
+
+    @Test
+    fun 別處問的與答的_草稿整理好或回到前景就同步() {
+        show()
+        assertFalse("沒有題目整段不出現", exists("home-progress-ask-title") || count("要你回答") > 0)
+
+        // 停在首頁時草稿整理好：不必開對話框就看得到。
+        val draft = createDraft("rec_late")
+        val qId = "ask_${draft.draftId}"
+        vault.saveDraft(draft)
+        settle { exists(homeOption(qId, DONE)) }
+
+        // 另一台答了、又復原了：回到前景（MainActivity.onResume 呼叫的同一個入口）就跟上。
+        api.asks[qId] = answered(api.asks[qId]!!, NOW_SECONDS).toBuilder().setRevision(2).build()
+        compose.runOnUiThread { presenter.value.refreshProgressAsks() }
+        settle { exists("home-progress-ask-result:$qId") }
+        api.asks[qId] = api.asks[qId]!!.toBuilder().setStatus(ProgressAskStatus.PROGRESS_ASK_STATUS_ASKED)
+            .clearAnsweredAt().setAnswerText("").setRevision(3).build()
+        compose.runOnUiThread { presenter.value.refreshProgressAsks() }
+        settle { exists(homeOption(qId, DONE)) && !exists("home-progress-ask-result:$qId") }
+    }
+
+    @Test
+    fun 比回答晚到的舊清單不蓋掉剛答的() {
+        val qId = createAsk("rec_stale")
+        show()
+        settle { exists(homeOption(qId, DONE)) }
+        val gate = CompletableDeferred<Unit>()
+        api.listGate = gate
+        val before = api.listCalls
+        compose.runOnUiThread { presenter.value.refreshProgressAsks() }
+        settle { api.listCalls > before }
+        clickTag(homeOption(qId, DONE))
+        settle { exists("home-progress-ask-result:$qId") }
+        api.listGate = null
+        gate.complete(Unit)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+        compose.waitForIdle()
+        assertTrue(exists("home-progress-ask-result:$qId"))
+        assertFalse(exists(homeOption(qId, DONE)))
+    }
+
+    @Test
+    fun 首頁回答逾時照實說可重試_離線時選項停用() {
+        val qId = createAsk("rec_home_fail")
+        show()
+        settle { exists(homeOption(qId, DONE)) }
+        api.failNextAnswerTimeout = true
+        clickTag(homeOption(qId, DONE))
+        settle { exists("home-progress-ask-notice") && count("回應逾時") > 0 }
+        clickTag(homeOption(qId, DONE))
+        settle { exists("home-progress-ask-result:$qId") }
+        assertEquals(api.answerMutationIds[0], api.answerMutationIds[1])
+        assertFalse(exists("home-progress-ask-notice"))
+
+        network.set(false)
+        settle { !ui().home.progressAsks.canAct }
+        compose.onNodeWithTag("home-progress-ask-undo:$qId").assertIsNotEnabled()
+    }
+
+    @Test
+    fun 依據只有對得到本機逐字稿才標原話() {
+        // 同一位講者連著兩句拼得出來（含空白差異）才算。
+        val said = createDraft("rec_said")
+        vault.saveDraft(said)
+        line(said.recordingId, 0, "A", "方案下週 ")
+        line(said.recordingId, 1, "A", "要給林經理看")
+        // 兩個人各講半句、拼起來像摘要：不是任何人的原話。
+        val split = createDraft("rec_split")
+        vault.saveDraft(split)
+        line(split.recordingId, 0, "A", "方案下週")
+        line(split.recordingId, 1, "B", "要給林經理看")
+        show()
+
+        val saidSource = "home-progress-ask-source:ask_${said.draftId}"
+        val splitSource = "home-progress-ask-source:ask_${split.draftId}"
+        settle { exists(saidSource) && exists(splitSource) }
+        assertTrue(labelOf(saidSource).endsWith("原話"))
+        assertEquals("看會議", labelOf(splitSource))
+
+        clickTag(splitSource)
+        settle { exists("progress-ask-source-sheet") }
+        assertEquals("對不到逐字稿就不加引號當原話", 0, count("「方案下週要給林經理看」"))
+        assertSays("會議整理")
+        assertSays("方案下週要給林經理看")
+        compose.onNode(SemanticsMatcher("關閉") { "關閉" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }).performClick()
+        settle { !exists("progress-ask-source-sheet") }
+
+        clickTag(saidSource)
+        settle { exists("progress-ask-source-sheet") }
+        assertSays("「方案下週要給林經理看」")
+    }
+
+    private fun line(recordingId: String, ordinal: Int, speaker: String, text: String) =
+        vault.appendTranscriptLine(recordingId, ordinal, 0, speaker, ordinal * 1_000L, ordinal * 1_000L + 900L, text)
+
+    private fun labelOf(tag: String): String {
+        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+        return node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString().removePrefix("查看來源：")
+    }
+
+    private fun top(tag: String): Float = compose.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
+
+    private fun answered(ask: ProgressAsk, atSeconds: Long): ProgressAsk = ask.toBuilder()
+        .setStatus(ProgressAskStatus.PROGRESS_ASK_STATUS_ANSWERED)
+        .setAnswerIntent(DONE)
+        .setAnswerText("送了")
+        .setAnsweredAt(Timestamp.newBuilder().setSeconds(atSeconds))
+        .setCanUndo(true)
+        .build()
+
+    /** 直接放一題在雲端（模擬先前幾天累積的題目）。 */
+    private fun serverAsk(id: String, askedAt: Long, answeredAt: Long? = null) {
+        val base = ProgressAskFakeCloud.defaultAskFor(
+            Draft.newBuilder().setDraftId("draft_$id").setDealId(DEAL_ID).setBrandId(BRAND_ID).build(),
+        ).toBuilder().setQuestionId(id).setAskedAt(Timestamp.newBuilder().setSeconds(askedAt)).build()
+        api.asks[id] = if (answeredAt == null) base else answered(base, answeredAt)
+    }
+
+    private fun createDraft(recordingId: String): Draft = runBlocking {
+        api.createDraft(
+            recordingId = recordingId,
+            brandId = BRAND_ID,
+            transcript = emptyList(),
+            startedAtMs = 1_766_000_000_000L,
+            timezone = "Asia/Taipei",
+            durationMs = 60_000L,
+            segmentCount = 1,
+            missingRanges = emptyList(),
+            dealId = DEAL_ID,
+        )
+    }
+
+    private fun createAsk(recordingId: String): String = "ask_${createDraft(recordingId).draftId}"
 
     private fun homeOption(questionId: String, intent: ProgressAskIntent) = "home-progress-ask-opt:$questionId:${intent.name}"
 
@@ -501,6 +642,7 @@ class ProgressAskJourneyTest {
         private val flow = MutableStateFlow(true)
         override val online: Flow<Boolean> = flow
         override fun isOnlineNow(): Boolean = flow.value
+        fun set(value: Boolean) { flow.value = value }
     }
 
     private class FakeAuthSession : SessionAccess {
@@ -514,6 +656,7 @@ class ProgressAskJourneyTest {
     private companion object {
         val DONE = ProgressAskIntent.PROGRESS_ASK_INTENT_DONE
         val NOT_YET = ProgressAskIntent.PROGRESS_ASK_INTENT_NOT_YET
+        const val NOW_SECONDS = 1_766_000_000L
         const val WORKSPACE = "ws_pa_543"
         const val BRAND_ID = "brand_qinghe"
         const val DEAL_ID = "deal_wudian"

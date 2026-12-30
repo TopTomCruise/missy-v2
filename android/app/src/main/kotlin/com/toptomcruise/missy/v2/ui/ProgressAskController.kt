@@ -10,6 +10,7 @@ import com.toptomcruise.missy.v2.data.state.ProgressAskListResult
 import com.toptomcruise.missy.v2.data.state.ProgressAskWriteResult
 import com.toptomcruise.missy.v2.data.state.answerProgressAsk
 import com.toptomcruise.missy.v2.data.state.listProgressAsks
+import com.toptomcruise.missy.v2.data.state.progressAskQuoteSaid
 import com.toptomcruise.missy.v2.data.state.undoProgressAsk
 import java.time.Instant
 import java.time.LocalDate
@@ -80,9 +81,10 @@ internal class ProgressAskController(
             try {
                 when (val result = data.listProgressAsks()) {
                     is ProgressAskListResult.Ok -> {
+                        val loaded = result.questions.map { view(data, it) }
                         if (repository() !== data) return@launchBound
                         val known = items.associateBy { it.questionId }
-                        items = result.questions.map { it.toView() }.map { fresh ->
+                        items = loaded.map { fresh ->
                             // 送出中的回答可能比這次清單新：版號舊的不蓋掉剛做的。
                             val old = known[fresh.questionId]
                             if (old != null && old.revision > fresh.revision) old else fresh.also { noteReopened(old, it) }
@@ -115,23 +117,7 @@ internal class ProgressAskController(
         rebuild()
         launchBound {
             val result = data.answerProgressAsk(questionId, intent, text, current.revision, mutationId, today)
-            if (repository() !== data) return@launchBound
-            busy = false
-            when (result) {
-                is ProgressAskWriteResult.Saved -> {
-                    mutationIds.remove(key)
-                    val updated = result.result.question.toView()
-                    replaceItem(updated)
-                    onMutated(data)
-                }
-                is ProgressAskWriteResult.Conflict -> {
-                    mutationIds.remove(key)
-                    result.current?.let { replaceItem(it.toView()) } ?: refresh()
-                    notice = "剛在別處改過，先顯示最新的"
-                }
-                is ProgressAskWriteResult.Failed -> notice = result.message
-            }
-            rebuild()
+            apply(data, key, result)
         }
     }
 
@@ -146,25 +132,37 @@ internal class ProgressAskController(
         rebuild()
         launchBound {
             val result = data.undoProgressAsk(questionId, current.revision, mutationId)
-            if (repository() !== data) return@launchBound
-            busy = false
-            when (result) {
-                is ProgressAskWriteResult.Saved -> {
-                    mutationIds.remove(key)
-                    val updated = result.result.question.toView()
-                    replaceItem(updated)
-                    onMutated(data)
-                }
-                is ProgressAskWriteResult.Conflict -> {
-                    mutationIds.remove(key)
-                    result.current?.let { replaceItem(it.toView()) } ?: refresh()
-                    notice = "剛在別處改過，先顯示最新的"
-                }
-                is ProgressAskWriteResult.Failed -> notice = result.message
-            }
-            rebuild()
+            apply(data, key, result)
         }
     }
+
+    /** 回答與復原的回應走同一條：成功換成雲端那一題，衝突先顯示最新的，失敗照實說。 */
+    private suspend fun apply(data: MissyRepository, key: String, result: ProgressAskWriteResult) {
+        val latest = when (result) {
+            is ProgressAskWriteResult.Saved -> result.result.question
+            is ProgressAskWriteResult.Conflict -> result.current
+            is ProgressAskWriteResult.Failed -> null
+        }?.let { view(data, it) }
+        if (repository() !== data) return
+        busy = false
+        when (result) {
+            is ProgressAskWriteResult.Saved -> {
+                mutationIds.remove(key)
+                latest?.let(::replaceItem)
+                onMutated(data)
+            }
+            is ProgressAskWriteResult.Conflict -> {
+                mutationIds.remove(key)
+                latest?.let(::replaceItem) ?: refresh()
+                notice = "剛在別處改過，先顯示最新的"
+            }
+            is ProgressAskWriteResult.Failed -> notice = result.message
+        }
+        rebuild()
+    }
+
+    private suspend fun view(data: MissyRepository, ask: ProgressAsk): ProgressAskView =
+        ask.toView(said = data.progressAskQuoteSaid(ask.draftId, ask.source.quote))
 
     fun confirmWon(dealId: String) {
         val data = repository() ?: return
@@ -223,11 +221,13 @@ private fun formatIsoDateLabel(iso: String): String = runCatching {
     "${d.monthValue}月${d.dayOfMonth}日"
 }.getOrDefault(iso)
 
-internal fun ProgressAsk.toView(): ProgressAskView {
+/** [said]：依據在本機逐字稿對得到，才標「原話」並加引號；否則只是整理出來的文字，寫「看會議」。 */
+internal fun ProgressAsk.toView(said: Boolean): ProgressAskView {
     val sourceDate = if (hasSource() && source.hasOccurredAt()) {
         T1Format.date(Instant.ofEpochSecond(source.occurredAt.seconds).atZone(ZoneId.of("Asia/Taipei")).toLocalDate())
     } else ""
-    val sourceQuote = if (hasSource()) source.quote else ""
+    val excerpt = if (hasSource()) source.quote else ""
+    val sourceQuote = if (said) excerpt else ""
     val sourceTimecode = when {
         sourceQuote.isNotBlank() -> if (sourceDate.isNotBlank()) "$sourceDate 原話" else "看原話"
         draftId.isNotBlank() -> "看會議"
@@ -254,6 +254,7 @@ internal fun ProgressAsk.toView(): ProgressAskView {
         options = optionsList.map { ProgressAskOptionView(it.intent, it.label) },
         sourceTimecode = sourceTimecode,
         sourceQuote = sourceQuote,
+        sourceSummary = if (said) "" else excerpt,
         sourceDateLabel = sourceDate,
         status = status,
         answerIntent = answerIntent,

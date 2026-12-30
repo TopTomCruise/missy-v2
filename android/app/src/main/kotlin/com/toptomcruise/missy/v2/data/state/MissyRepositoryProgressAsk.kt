@@ -9,6 +9,8 @@ import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.UndoProgressAskRequest
 import com.toptomcruise.missy.v2.data.net.ApiException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 票 #543：推進提問的讀取與寫入結果（正本在雲端，全部只走連網）。 */
 sealed interface ProgressAskListResult {
@@ -24,6 +26,28 @@ sealed interface ProgressAskWriteResult {
 
 private const val PROGRESS_ASK_OFFLINE = "沒有網路，連上後再試"
 private const val PROGRESS_ASK_UNAVAILABLE = "連不上雲端，稍後再試"
+
+/**
+ * 這句依據在本機逐字稿裡是不是真的有人說過：同一位講者的連續句子可接起來，空白不計。
+ * 雲端判斷提問時看不到逐字稿，所以只有手機能確認能不能標「原話」。
+ */
+suspend fun MissyRepository.progressAskQuoteSaid(draftId: String, quote: String): Boolean = withContext(Dispatchers.IO) {
+    val needle = quote.withoutSpaces()
+    if (needle.isEmpty()) return@withContext false
+    val recordingId = vault.draftRow(draftId)?.recording_id ?: return@withContext false
+    val turns = mutableListOf<StringBuilder>()
+    var speaker: String? = null
+    for (line in vault.transcriptLines(recordingId)) {
+        if (line.speaker_label != speaker) {
+            speaker = line.speaker_label
+            turns += StringBuilder()
+        }
+        turns.last().append(line.text.withoutSpaces())
+    }
+    turns.any { needle in it }
+}
+
+private fun String.withoutSpaces(): String = filterNot { it.isWhitespace() }
 
 suspend fun MissyRepository.listProgressAsks(): ProgressAskListResult {
     val api = cloudApi ?: return ProgressAskListResult.Failed(PROGRESS_ASK_UNAVAILABLE)

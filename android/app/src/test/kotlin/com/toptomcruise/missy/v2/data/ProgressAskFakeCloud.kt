@@ -45,6 +45,8 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
     var undoCalls = 0
     var answerGate: CompletableDeferred<Unit>? = null
     var failNextAnswerTimeout = false
+    /** 清單回應卡住用：內容在卡住前就定了，模擬比回答晚到的舊清單。 */
+    var listGate: CompletableDeferred<Unit>? = null
     val answerMutationIds = mutableListOf<String>()
     var onAutoEvaluate: (Draft) -> ProgressAsk? = { draft -> defaultAskFor(draft) }
 
@@ -116,7 +118,9 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
 
         if (path == "/v1/progress-asks" && bodyJson == null) {
             listCalls++
-            return ProtoJson.write(ListProgressAsksResponse.newBuilder().addAllQuestions(asks.values))
+            val snapshot = ProtoJson.write(ListProgressAsksResponse.newBuilder().addAllQuestions(asks.values))
+            listGate?.await()
+            return snapshot
         }
 
         val match = Regex("^/v1/progress-asks/([^/]+)/(answer|undo)$").matchEntire(path)
@@ -297,6 +301,7 @@ class ProgressAskFakeCloud(val base: DealFakeCloud = DealFakeCloud()) : CloudApi
                 .setTargetStage(targetStage.number)
                 .setStatus(ProgressAskStatus.PROGRESS_ASK_STATUS_ASKED)
                 .setAskedDate("2026-12-29")
+                .setAskedAt(Timestamp.newBuilder().setSeconds(1_766_000_000L))
                 .setSuggestedTodoText(if (isWon) "追蹤合約簽回" else "寄報價單給林經理")
                 .setSuggestedTodoDue("2026-12-31")
                 .setRevision(1L)
