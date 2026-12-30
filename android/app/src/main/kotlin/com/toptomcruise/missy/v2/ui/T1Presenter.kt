@@ -2368,7 +2368,7 @@ class T1Presenter(
             notice("先登入才能和 Missy 說話")
             return
         }
-        missyStep = MissyStep.CHAT; todoAsks.refresh(); _ui.value.notice?.undo?.clientMutationId?.takeIf(data::isTodoAskAction)?.let(::clearUndoNotice)
+        missyStep = MissyStep.CHAT; todoAsks.refresh(); _ui.value.notice?.undo?.clientMutationId?.takeIf(data::isTodoAskAction)?.let(::clearUndoNotice); chat.opened()
         rebuild(); loadAllDeals(); refreshBrandsInBackground(data)
     }
 
@@ -2382,6 +2382,7 @@ class T1Presenter(
     override fun answerTodoAsk(todoId: String, answer: TodoAskAnswer) = todoAsks.answer(todoId, answer); override fun undoTodoAsk(todoId: String) = todoAsks.undo(todoId); override fun confirmDealWonFromAsk(dealId: String) = todoAsks.confirmWon(dealId)
     override fun setChatDraft(text: String) = chat.setDraft(text)
     override fun sendChat(text: String) = chat.send(text)
+    override val chatFiles: ChatFileActions get() = chat.files; internal val chatFilePlatform get() = chat.files
     override fun retryChat(entryId: String) = chat.retry(entryId)
     override fun undoChatCard(entryId: String) = chat.undo(entryId)
     override fun openProfileEditor() = profile.form.openEditor()

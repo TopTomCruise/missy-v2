@@ -4,7 +4,8 @@
  */
 import { create, toJson, type MessageInitShape } from "@bufbuild/protobuf";
 
-import { ChatTurnEventSchema, type ChatTurnResponse } from "../../contract/gen/ts/missy/v2/chat_pb.js";
+import { ChatFileState, ChatTurnEventSchema, type ChatTurnResponse } from "../../contract/gen/ts/missy/v2/chat_pb.js";
+import type { ChatFileHooks } from "./chatFile";
 import { toApiError } from "./errors";
 
 export interface ChatStreamOutcome {
@@ -20,8 +21,12 @@ export interface ChatStream {
 
 export const wantsEventStream = (accept: string | undefined): boolean => accept?.includes("text/event-stream") === true;
 
-export function chatEventStream(run: (onProgress: (label: string) => void) => Promise<ChatTurnResponse>): ChatStream {
+export function chatEventStream(
+  run: (onProgress: (label: string) => void, files: ChatFileHooks) => Promise<ChatTurnResponse>,
+): ChatStream {
   const encoder = new TextEncoder();
+  // 手機不收了：只用來讓排隊中的讀檔停下來（票 #527），其他工作照舊做完。
+  const gone = new AbortController();
   let outcome!: Promise<ChatStreamOutcome>;
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -37,7 +42,10 @@ export function chatEventStream(run: (onProgress: (label: string) => void) => Pr
       };
       outcome = (async (): Promise<ChatStreamOutcome> => {
         try {
-          const response = await run((label) => send({ event: { case: "progress", value: label } }));
+          const response = await run((label) => send({ event: { case: "progress", value: label } }), {
+            onFileState: (state) => send({ event: { case: "fileState", value: state === "queued" ? ChatFileState.QUEUED : ChatFileState.READING } }),
+            signal: gone.signal,
+          });
           send({ event: { case: "response", value: response } });
           return { status: 200, errorClass: "none" };
         } catch (error) {
@@ -52,6 +60,9 @@ export function chatEventStream(run: (onProgress: (label: string) => void) => Pr
           }
         }
       })();
+    },
+    cancel() {
+      gone.abort();
     },
   });
   return {

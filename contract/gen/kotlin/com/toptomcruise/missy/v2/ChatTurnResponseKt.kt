@@ -703,6 +703,45 @@ public object ChatTurnResponseKt {
     public fun clearSkippedDraftId() {
       _builder.clearSkippedDraftId()
     }
+
+    /**
+     * ```
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * ```
+     *
+     * `.missy.v2.ChatFileReply file = 13 [json_name = "file"];`
+     */
+    public var file: com.toptomcruise.missy.v2.ChatFileReply
+      @kotlin.jvm.JvmName("getFile")
+        get() = _builder.file
+      @kotlin.jvm.JvmName("setFile")
+        set(value) {
+        _builder.file = value
+      }
+    /**
+     * ```
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * ```
+     *
+     * `.missy.v2.ChatFileReply file = 13 [json_name = "file"];`
+     */
+    public fun clearFile() {
+      _builder.clearFile()
+    }
+    /**
+     * ```
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * ```
+     *
+     * `.missy.v2.ChatFileReply file = 13 [json_name = "file"];`
+     * @return Whether the file field is set.
+     */
+    public fun hasFile(): kotlin.Boolean {
+      return _builder.hasFile()
+    }
+
+    public val ChatTurnResponseKt.Dsl.fileOrNull: com.toptomcruise.missy.v2.ChatFileReply?
+      get() = _builder.fileOrNull
   }
 }
 @kotlin.jvm.JvmSynthetic
@@ -711,4 +750,7 @@ public inline fun com.toptomcruise.missy.v2.ChatTurnResponse.copy(block: `com.to
 
 public val com.toptomcruise.missy.v2.ChatTurnResponseOrBuilder.draftAskOrNull: com.toptomcruise.missy.v2.ChatDraftAsk?
   get() = if (hasDraftAsk()) getDraftAsk() else null
+
+public val com.toptomcruise.missy.v2.ChatTurnResponseOrBuilder.fileOrNull: com.toptomcruise.missy.v2.ChatFileReply?
+  get() = if (hasFile()) getFile() else null
 

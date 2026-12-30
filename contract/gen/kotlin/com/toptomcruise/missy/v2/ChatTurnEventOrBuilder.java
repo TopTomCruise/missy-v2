@@ -69,5 +69,33 @@ public interface ChatTurnEventOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatTurnFailureOrBuilder getFailureOrBuilder();
 
+  /**
+   * <pre>
+   * 讀檔中（票 #527）
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileState file_state = 4 [json_name = "fileState"];</code>
+   * @return Whether the fileState field is set.
+   */
+  boolean hasFileState();
+  /**
+   * <pre>
+   * 讀檔中（票 #527）
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileState file_state = 4 [json_name = "fileState"];</code>
+   * @return The enum numeric value on the wire for fileState.
+   */
+  int getFileStateValue();
+  /**
+   * <pre>
+   * 讀檔中（票 #527）
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileState file_state = 4 [json_name = "fileState"];</code>
+   * @return The fileState.
+   */
+  com.toptomcruise.missy.v2.ChatFileState getFileState();
+
   com.toptomcruise.missy.v2.ChatTurnEvent.EventCase getEventCase();
 }

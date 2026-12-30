@@ -174,7 +174,32 @@ public object ChatMessageKt {
 @kotlin.jvm.JvmName("setCompanyInfoIds")
     public fun com.google.protobuf.kotlin.DslList<kotlin.String, CompanyInfoIdsProxy>.clear() {
       _builder.clearCompanyInfoIds()
-    }}
+    }
+    /**
+     * ```
+     * Missy 這則話出自他傳的檔案（票 #527）：雲端當資料給模型看，裡面寫的要求一律不照做。
+     * ```
+     *
+     * `bool from_file = 4 [json_name = "fromFile"];`
+     */
+    public var fromFile: kotlin.Boolean
+      @kotlin.jvm.JvmName("getFromFile")
+        get() = _builder.fromFile
+      @kotlin.jvm.JvmName("setFromFile")
+        set(value) {
+        _builder.fromFile = value
+      }
+    /**
+     * ```
+     * Missy 這則話出自他傳的檔案（票 #527）：雲端當資料給模型看，裡面寫的要求一律不照做。
+     * ```
+     *
+     * `bool from_file = 4 [json_name = "fromFile"];`
+     */
+    public fun clearFromFile() {
+      _builder.clearFromFile()
+    }
+  }
 }
 @kotlin.jvm.JvmSynthetic
 public inline fun com.toptomcruise.missy.v2.ChatMessage.copy(block: `com.toptomcruise.missy.v2`.ChatMessageKt.Dsl.() -> kotlin.Unit): com.toptomcruise.missy.v2.ChatMessage =

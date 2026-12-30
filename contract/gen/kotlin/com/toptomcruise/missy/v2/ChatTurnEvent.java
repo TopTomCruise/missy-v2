@@ -57,6 +57,7 @@ private static final long serialVersionUID = 0L;
     PROGRESS(1),
     RESPONSE(2),
     FAILURE(3),
+    FILE_STATE(4),
     EVENT_NOT_SET(0);
     private final int value;
     private EventCase(int value) {
@@ -77,6 +78,7 @@ private static final long serialVersionUID = 0L;
         case 1: return PROGRESS;
         case 2: return RESPONSE;
         case 3: return FAILURE;
+        case 4: return FILE_STATE;
         case 0: return EVENT_NOT_SET;
         default: return null;
       }
@@ -218,6 +220,49 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.ChatTurnFailure.getDefaultInstance();
   }
 
+  public static final int FILE_STATE_FIELD_NUMBER = 4;
+  /**
+   * <pre>
+   * 讀檔中（票 #527）
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileState file_state = 4 [json_name = "fileState"];</code>
+   * @return Whether the fileState field is set.
+   */
+  public boolean hasFileState() {
+    return eventCase_ == 4;
+  }
+  /**
+   * <pre>
+   * 讀檔中（票 #527）
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileState file_state = 4 [json_name = "fileState"];</code>
+   * @return The enum numeric value on the wire for fileState.
+   */
+  public int getFileStateValue() {
+    if (eventCase_ == 4) {
+      return (java.lang.Integer) event_;
+    }
+    return 0;
+  }
+  /**
+   * <pre>
+   * 讀檔中（票 #527）
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileState file_state = 4 [json_name = "fileState"];</code>
+   * @return The fileState.
+   */
+  public com.toptomcruise.missy.v2.ChatFileState getFileState() {
+    if (eventCase_ == 4) {
+      com.toptomcruise.missy.v2.ChatFileState result = com.toptomcruise.missy.v2.ChatFileState.forNumber(
+          (java.lang.Integer) event_);
+      return result == null ? com.toptomcruise.missy.v2.ChatFileState.UNRECOGNIZED : result;
+    }
+    return com.toptomcruise.missy.v2.ChatFileState.CHAT_FILE_STATE_UNSPECIFIED;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -241,6 +286,9 @@ private static final long serialVersionUID = 0L;
     if (eventCase_ == 3) {
       output.writeMessage(3, (com.toptomcruise.missy.v2.ChatTurnFailure) event_);
     }
+    if (eventCase_ == 4) {
+      output.writeEnum(4, ((java.lang.Integer) event_));
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -260,6 +308,10 @@ private static final long serialVersionUID = 0L;
     if (eventCase_ == 3) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(3, (com.toptomcruise.missy.v2.ChatTurnFailure) event_);
+    }
+    if (eventCase_ == 4) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(4, ((java.lang.Integer) event_));
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -290,6 +342,10 @@ private static final long serialVersionUID = 0L;
         if (!getFailure()
             .equals(other.getFailure())) return false;
         break;
+      case 4:
+        if (getFileStateValue()
+            != other.getFileStateValue()) return false;
+        break;
       case 0:
       default:
     }
@@ -316,6 +372,10 @@ private static final long serialVersionUID = 0L;
       case 3:
         hash = (37 * hash) + FAILURE_FIELD_NUMBER;
         hash = (53 * hash) + getFailure().hashCode();
+        break;
+      case 4:
+        hash = (37 * hash) + FILE_STATE_FIELD_NUMBER;
+        hash = (53 * hash) + getFileStateValue();
         break;
       case 0:
       default:
@@ -540,6 +600,10 @@ private static final long serialVersionUID = 0L;
           mergeFailure(other.getFailure());
           break;
         }
+        case FILE_STATE: {
+          setFileStateValue(other.getFileStateValue());
+          break;
+        }
         case EVENT_NOT_SET: {
           break;
         }
@@ -590,6 +654,12 @@ private static final long serialVersionUID = 0L;
               eventCase_ = 3;
               break;
             } // case 26
+            case 32: {
+              int rawValue = input.readEnum();
+              eventCase_ = 4;
+              event_ = rawValue;
+              break;
+            } // case 32
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1021,6 +1091,98 @@ private static final long serialVersionUID = 0L;
       eventCase_ = 3;
       onChanged();
       return failureBuilder_;
+    }
+
+    /**
+     * <pre>
+     * 讀檔中（票 #527）
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileState file_state = 4 [json_name = "fileState"];</code>
+     * @return Whether the fileState field is set.
+     */
+    @java.lang.Override
+    public boolean hasFileState() {
+      return eventCase_ == 4;
+    }
+    /**
+     * <pre>
+     * 讀檔中（票 #527）
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileState file_state = 4 [json_name = "fileState"];</code>
+     * @return The enum numeric value on the wire for fileState.
+     */
+    @java.lang.Override
+    public int getFileStateValue() {
+      if (eventCase_ == 4) {
+        return ((java.lang.Integer) event_).intValue();
+      }
+      return 0;
+    }
+    /**
+     * <pre>
+     * 讀檔中（票 #527）
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileState file_state = 4 [json_name = "fileState"];</code>
+     * @param value The enum numeric value on the wire for fileState to set.
+     * @return This builder for chaining.
+     */
+    public Builder setFileStateValue(int value) {
+      eventCase_ = 4;
+      event_ = value;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 讀檔中（票 #527）
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileState file_state = 4 [json_name = "fileState"];</code>
+     * @return The fileState.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatFileState getFileState() {
+      if (eventCase_ == 4) {
+        com.toptomcruise.missy.v2.ChatFileState result = com.toptomcruise.missy.v2.ChatFileState.forNumber(
+            (java.lang.Integer) event_);
+        return result == null ? com.toptomcruise.missy.v2.ChatFileState.UNRECOGNIZED : result;
+      }
+      return com.toptomcruise.missy.v2.ChatFileState.CHAT_FILE_STATE_UNSPECIFIED;
+    }
+    /**
+     * <pre>
+     * 讀檔中（票 #527）
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileState file_state = 4 [json_name = "fileState"];</code>
+     * @param value The fileState to set.
+     * @return This builder for chaining.
+     */
+    public Builder setFileState(com.toptomcruise.missy.v2.ChatFileState value) {
+      if (value == null) { throw new NullPointerException(); }
+      eventCase_ = 4;
+      event_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 讀檔中（票 #527）
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileState file_state = 4 [json_name = "fileState"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearFileState() {
+      if (eventCase_ == 4) {
+        eventCase_ = 0;
+        event_ = null;
+        onChanged();
+      }
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatTurnEvent)

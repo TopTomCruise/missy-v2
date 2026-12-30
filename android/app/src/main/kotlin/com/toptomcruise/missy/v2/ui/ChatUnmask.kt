@@ -14,6 +14,7 @@ internal fun unmaskPlan(response: ChatTurnResponse, mask: PhoneMask, said: Strin
         .setReply(mask.unmask(response.reply) + lost)
         .setDoneReply(done)
         .setNotes(mask.unmask(response.notes) + lost)
+    if (response.hasFile()) plan.setFile(response.file.toBuilder().setReply(mask.unmask(response.file.reply)))
     response.pointsList.forEachIndexed { index, point -> plan.setPoints(index, point.toBuilder().setText(mask.unmask(point.text))) }
     response.optionsList.forEachIndexed { index, option ->
         if (option.hasLabel()) plan.setOptions(index, option.toBuilder().setLabel(mask.unmask(option.label)))

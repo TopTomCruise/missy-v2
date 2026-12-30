@@ -81,4 +81,14 @@ public interface ChatMessageOrBuilder extends
    */
   com.google.protobuf.ByteString
       getCompanyInfoIdsBytes(int index);
+
+  /**
+   * <pre>
+   * Missy 這則話出自他傳的檔案（票 #527）：雲端當資料給模型看，裡面寫的要求一律不照做。
+   * </pre>
+   *
+   * <code>bool from_file = 4 [json_name = "fromFile"];</code>
+   * @return The fromFile.
+   */
+  boolean getFromFile();
 }

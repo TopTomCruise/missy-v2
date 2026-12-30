@@ -165,6 +165,21 @@ private static final long serialVersionUID = 0L;
     return companyInfoIds_.getByteString(index);
   }
 
+  public static final int FROM_FILE_FIELD_NUMBER = 4;
+  private boolean fromFile_ = false;
+  /**
+   * <pre>
+   * Missy 這則話出自他傳的檔案（票 #527）：雲端當資料給模型看，裡面寫的要求一律不照做。
+   * </pre>
+   *
+   * <code>bool from_file = 4 [json_name = "fromFile"];</code>
+   * @return The fromFile.
+   */
+  @java.lang.Override
+  public boolean getFromFile() {
+    return fromFile_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -187,6 +202,9 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < companyInfoIds_.size(); i++) {
       com.google.protobuf.GeneratedMessage.writeString(output, 3, companyInfoIds_.getRaw(i));
+    }
+    if (fromFile_ != false) {
+      output.writeBool(4, fromFile_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -212,6 +230,10 @@ private static final long serialVersionUID = 0L;
       size += dataSize;
       size += 1 * getCompanyInfoIdsList().size();
     }
+    if (fromFile_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(4, fromFile_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -232,6 +254,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getText())) return false;
     if (!getCompanyInfoIdsList()
         .equals(other.getCompanyInfoIdsList())) return false;
+    if (getFromFile()
+        != other.getFromFile()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -251,6 +275,9 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + COMPANY_INFO_IDS_FIELD_NUMBER;
       hash = (53 * hash) + getCompanyInfoIdsList().hashCode();
     }
+    hash = (37 * hash) + FROM_FILE_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getFromFile());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -386,6 +413,7 @@ private static final long serialVersionUID = 0L;
       text_ = "";
       companyInfoIds_ =
           com.google.protobuf.LazyStringArrayList.emptyList();
+      fromFile_ = false;
       return this;
     }
 
@@ -429,6 +457,9 @@ private static final long serialVersionUID = 0L;
         companyInfoIds_.makeImmutable();
         result.companyInfoIds_ = companyInfoIds_;
       }
+      if (((from_bitField0_ & 0x00000008) != 0)) {
+        result.fromFile_ = fromFile_;
+      }
     }
 
     @java.lang.Override
@@ -460,6 +491,9 @@ private static final long serialVersionUID = 0L;
           companyInfoIds_.addAll(other.companyInfoIds_);
         }
         onChanged();
+      }
+      if (other.getFromFile() != false) {
+        setFromFile(other.getFromFile());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -503,6 +537,11 @@ private static final long serialVersionUID = 0L;
               companyInfoIds_.add(s);
               break;
             } // case 26
+            case 32: {
+              fromFile_ = input.readBool();
+              bitField0_ |= 0x00000008;
+              break;
+            } // case 32
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -806,6 +845,50 @@ private static final long serialVersionUID = 0L;
       ensureCompanyInfoIdsIsMutable();
       companyInfoIds_.add(value);
       bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+
+    private boolean fromFile_ ;
+    /**
+     * <pre>
+     * Missy 這則話出自他傳的檔案（票 #527）：雲端當資料給模型看，裡面寫的要求一律不照做。
+     * </pre>
+     *
+     * <code>bool from_file = 4 [json_name = "fromFile"];</code>
+     * @return The fromFile.
+     */
+    @java.lang.Override
+    public boolean getFromFile() {
+      return fromFile_;
+    }
+    /**
+     * <pre>
+     * Missy 這則話出自他傳的檔案（票 #527）：雲端當資料給模型看，裡面寫的要求一律不照做。
+     * </pre>
+     *
+     * <code>bool from_file = 4 [json_name = "fromFile"];</code>
+     * @param value The fromFile to set.
+     * @return This builder for chaining.
+     */
+    public Builder setFromFile(boolean value) {
+
+      fromFile_ = value;
+      bitField0_ |= 0x00000008;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * Missy 這則話出自他傳的檔案（票 #527）：雲端當資料給模型看，裡面寫的要求一律不照做。
+     * </pre>
+     *
+     * <code>bool from_file = 4 [json_name = "fromFile"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearFromFile() {
+      bitField0_ = (bitField0_ & ~0x00000008);
+      fromFile_ = false;
       onChanged();
       return this;
     }

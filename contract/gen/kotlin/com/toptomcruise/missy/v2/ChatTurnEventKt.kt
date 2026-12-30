@@ -116,6 +116,49 @@ public object ChatTurnEventKt {
     public fun hasFailure(): kotlin.Boolean {
       return _builder.hasFailure()
     }
+
+    /**
+     * ```
+     * 讀檔中（票 #527）
+     * ```
+     *
+     * `.missy.v2.ChatFileState file_state = 4 [json_name = "fileState"];`
+     */
+    public var fileState: com.toptomcruise.missy.v2.ChatFileState
+      @kotlin.jvm.JvmName("getFileState")
+        get() = _builder.fileState
+      @kotlin.jvm.JvmName("setFileState")
+        set(value) {
+        _builder.fileState = value
+      }
+    public var fileStateValue: kotlin.Int
+      @kotlin.jvm.JvmName("getFileStateValue")
+        get() = _builder.fileStateValue
+      @kotlin.jvm.JvmName("setFileStateValue")
+        set(value) {
+        _builder.fileStateValue = value
+      }
+    /**
+     * ```
+     * 讀檔中（票 #527）
+     * ```
+     *
+     * `.missy.v2.ChatFileState file_state = 4 [json_name = "fileState"];`
+     */
+    public fun clearFileState() {
+      _builder.clearFileState()
+    }
+    /**
+     * ```
+     * 讀檔中（票 #527）
+     * ```
+     *
+     * `.missy.v2.ChatFileState file_state = 4 [json_name = "fileState"];`
+     * @return Whether the fileState field is set.
+     */
+    public fun hasFileState(): kotlin.Boolean {
+      return _builder.hasFileState()
+    }
     public val eventCase: com.toptomcruise.missy.v2.ChatTurnEvent.EventCase
     @kotlin.jvm.JvmName("getEventCase")
       get() = _builder.getEventCase()

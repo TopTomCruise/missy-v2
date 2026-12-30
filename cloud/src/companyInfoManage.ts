@@ -216,5 +216,5 @@ export function withoutRetiredCompanyInfo(sql: SqlExecutor, turns: readonly Spok
   };
   return turns
     .filter((turn, index) => index === turns.length - 1 || !mentionsRetired(turn))
-    .map((turn) => ({ role: turn.role, text: turn.text }));
+    .map((turn) => ({ role: turn.role, text: turn.text, ...(turn.fromFile === true ? { fromFile: true } : {}) }));
 }

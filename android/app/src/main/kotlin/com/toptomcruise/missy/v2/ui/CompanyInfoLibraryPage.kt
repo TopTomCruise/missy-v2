@@ -89,8 +89,23 @@ internal fun companyInfoSpans(content: String, choices: List<CompanyInfoChoice>)
     return spans.takeIf { found -> found.sortedBy { it.first }.zipWithNext().none { (a, b) -> b.first <= a.last } }
 }
 
+/**
+ * 票 #527：雲端每個選項都帶了「選了以後的完整內容」，就整段換上，不在文字裡找要改哪個數字。
+ * 第一個選項要等於現在的內容（內容改過就不算數）。
+ */
+private fun wholeContents(content: String, choices: List<CompanyInfoChoice>): CompanyInfoChoice? =
+    choices.singleOrNull()?.takeIf { it.contentsCount == it.optionsCount && it.contentsList.firstOrNull() == content }
+
+/** 這幾組能不能直接按選項改。 */
+internal fun companyInfoPickable(content: String, choices: List<CompanyInfoChoice>): Boolean =
+    wholeContents(content, choices) != null || companyInfoSpans(content, choices) != null
+
 /** 把選好的值換進內容；定不出位置回 null。 */
 internal fun applyCompanyInfoPicks(content: String, choices: List<CompanyInfoChoice>, picks: Map<Int, String>): String? {
+    wholeContents(content, choices)?.let { whole ->
+        val index = whole.optionsList.indexOf(picks[0])
+        return if (index < 0) null else whole.getContents(index)
+    }
     val spans = companyInfoSpans(content, choices) ?: return null
     val result = StringBuilder(content)
     spans.indices.sortedByDescending { spans[it].first }.forEach { group ->

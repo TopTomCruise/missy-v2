@@ -81,6 +81,14 @@ data class ChatCard(val kind: String, val id: String) {
         const val PROFILE = "profile"
         /** 公司與產品資料（票 #463）。 */
         const val COMPANY_INFO = "company_info"
+        /** 票 #527：他那一句夾著檔案（[id] 是檔案編號）；按了快捷鈕的記在種類裡，重送不用猜。 */
+        const val FILE = "file"
+        const val FILE_ANSWER = "file_answer"
+        const val FILE_SAVE = "file_save"
+        /** 選到的檔案收不下（[id] 是原因），沒有存任何檔案。 */
+        const val FILE_REJECTED = "file_rejected"
+        /** Missy 看過檔案講的那一則：重點、看不清楚的值、或問他要怎麼用。只留一天。 */
+        const val FILE_REPLY = "file_reply"
     }
 }
 
@@ -102,9 +110,20 @@ class ChatLog(private val vault: Vault, private val workspaceId: String) {
     fun entry(id: String): ChatEntry? = vault.chatEntry(id)
 
     /** 同一個 id 只會有一筆：同一份回應收到兩次不會多一張卡。 */
-    fun add(entry: ChatEntry) = vault.insertChatEntry(workspaceId, entry, entry.createdAtMs + Retention.TRANSCRIPT_MS)
+    fun add(entry: ChatEntry, keepMs: Long = Retention.TRANSCRIPT_MS) = vault.insertChatEntry(workspaceId, entry, entry.createdAtMs + keepMs)
+
+    /** 票 #527：從檔案讀出來的那幾則只留一天；打開對話時順手清掉到期的。 */
+    fun prune(nowMs: Long) = vault.deleteExpiredChatEntries(nowMs)
 
     fun update(entry: ChatEntry) = vault.updateChatEntry(entry)
+
+    /** 票 #527：雲端說要看檔案才答得了，這句話從此掛著那一份。 */
+    fun link(id: String, card: ChatCard) = vault.linkChatEntryCard(id, card)
+
+    /** 票 #527：「一天後清掉」那一行只在第一次用到時掛在哪一則下面。 */
+    var fileNoteAt: String?
+        get() = vault.setting("chat_file_note:$workspaceId")
+        set(value) { value?.let { vault.putSetting("chat_file_note:$workspaceId", it) } }
 
     fun remove(id: String) = vault.deleteChatEntry(id)
 }

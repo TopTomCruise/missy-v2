@@ -1,7 +1,7 @@
 import { ApiError } from "../errors";
 import type { Env } from "../env";
 import type { ChatWeb } from "../chatWeb";
-import type { LlmClient, PlanAttachment, PlanRecipient } from "./llm";
+import type { FileReaderClient, LlmClient, PlanAttachment, PlanRecipient } from "./llm";
 import { createWebPageReader } from "./webPage";
 import type { SttClient } from "./stt";
 import {
@@ -30,6 +30,8 @@ export interface Providers {
   readonly llm: LlmClient;
   /** 票 #530：抓公開網頁＋讀網頁的模型（Muse Ember）；沒設定 OpenKodo 金鑰就沒有，其他照常。 */
   readonly web?: ChatWeb;
+  /** 票 #527：讀他傳的檔案（同一個 Muse Ember）；沒設定 OpenKodo 金鑰就沒有。 */
+  readonly files?: FileReaderClient;
   readonly judgement: CallJudgementClient;
   /** 票 #495：只給自我介紹錄音。 */
   readonly profileAudio?: ProfileAudioClient;
@@ -98,6 +100,18 @@ export function createConfiguredLlmClient(
   return createOpenkodoLlmClient(ZdrEndpoint.approve(llmSpecOf(provider)), { ...options, apiKey });
 }
 
+/** 讀網頁與讀檔同一個模型（Muse Ember）。沒設定 OpenKodo 金鑰就兩個都沒有。 */
+function openkodoReaders(env: Env, fetchImpl: typeof fetch | undefined): Pick<Providers, "web" | "files"> {
+  const apiKey = env.OPENKODO_API_KEY ?? "";
+  if (apiKey === "") return {};
+  const reader = createOpenkodoLlmClient(endpointOf("web_reader"), {
+    apiKey,
+    reasoningEffort: "low",
+    ...(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
+  });
+  return { web: { pages: createWebPageReader(fetchImpl === undefined ? {} : { fetch: fetchImpl }), reader }, files: reader };
+}
+
 /**
  * 正式供應商：只從 `ZdrEndpoint`（已驗證 endpoint × model × region）建 client。
  * 白名單有 `trust` 分級，但建構路徑完全相同：`owner-accepted-risk` 不是執行期分支，
@@ -114,18 +128,7 @@ export function createProviders(env: Env, fetchImpl?: typeof fetch, workspaceId?
       ...(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
     }),
     llm: createConfiguredLlmClient(env, fetchImpl === undefined ? {} : { fetch: fetchImpl }),
-    ...((env.OPENKODO_API_KEY ?? "") === ""
-      ? {}
-      : {
-          web: {
-            pages: createWebPageReader(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
-            reader: createOpenkodoLlmClient(endpointOf("web_reader"), {
-              apiKey: env.OPENKODO_API_KEY!,
-              reasoningEffort: "low",
-              ...(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
-            }),
-          },
-        }),
+    ...openkodoReaders(env, fetchImpl),
     // 沒設定 GEMINI_API_KEY 不會讓其他供應商建立失敗；只有通話判斷端點回明確的未設定錯誤。
     judgement: createGeminiCallJudgementClient(endpointOf("call_judgement"), {
       apiKey: env.GEMINI_API_KEY ?? "",

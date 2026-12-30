@@ -65,6 +65,8 @@ interface T1Actions {
     /** 票 #374：和 Missy 的對話。 */
     fun setChatDraft(text: String) = Unit
     fun sendChat(text: String) = Unit
+    /** 票 #527：對話裡的圖檔與「用說的」。 */
+    val chatFiles: ChatFileActions get() = ChatFileActions.None
     fun retryChat(entryId: String) = Unit
     fun undoChatCard(entryId: String) = Unit
     /** 票 #495：「Missy 記得你什麼」。[values] 依序是公司、賣什麼、最適合的客戶、其他。 */

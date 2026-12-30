@@ -329,6 +329,7 @@ internal class ChatCompanyInfo(
                 edited = item.edited,
                 clickable = editable && item.infoId.isNotBlank() && item.state != CompanyInfoState.COMPANY_INFO_STATE_DELETED,
                 status = when (item.state) {
+                    CompanyInfoState.COMPANY_INFO_STATE_REVIEW -> "看不太清楚"
                     CompanyInfoState.COMPANY_INFO_STATE_DISABLED -> "已停用"
                     CompanyInfoState.COMPANY_INFO_STATE_DELETED -> "已刪除"
                     else -> null
@@ -336,8 +337,10 @@ internal class ChatCompanyInfo(
             )
         }
         val sourceLabel = stored.items.firstOrNull()?.source?.let(::headerSource)
+        // 票 #527：從他傳的檔案記的，字照那一份核定示意稿。
+        val fromFile = stored.items.firstOrNull()?.source?.kind == CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_FILE
         val title = when (entry.state) {
-            ChatState.COMPANY_INFO_UNDONE -> "已復原公司資料"
+            ChatState.COMPANY_INFO_UNDONE -> if (fromFile) "已取消儲存" else "已復原公司資料"
             ChatState.COMPANY_INFO_FAILED -> if (stored.mode == "update") "沒改好公司資料" else "沒記成公司資料"
             ChatState.COMPANY_INFO_CONFLICT -> "沒有修改公司資料"
             ChatState.COMPANY_INFO_SENDING -> if (stored.mode == "update") "正在更新公司資料" else "正在記成公司資料"
@@ -346,7 +349,7 @@ internal class ChatCompanyInfo(
         val badge = if (editable && savedRows.isNotEmpty()) numberWithUnit(savedRows.size, "則") else null
         val note = when (entry.state) {
             ChatState.COMPANY_INFO_SENDING -> "正在記成公司資料…"
-            ChatState.COMPANY_INFO_UNDONE -> "已復原"
+            ChatState.COMPANY_INFO_UNDONE -> "已復原".takeUnless { fromFile }
             ChatState.COMPANY_INFO_KEPT -> entry.text.ifBlank { "沒有復原：這則資料後面已經改過。" }
             ChatState.COMPANY_INFO_CONFLICT -> entry.text.ifBlank { "這則公司資料剛在別處改過，沒有改。" }
             ChatState.COMPANY_INFO_FAILED -> entry.text.takeIf(String::isNotBlank)
@@ -358,7 +361,8 @@ internal class ChatCompanyInfo(
             badge = badge,
             sourceLabel = sourceLabel,
             rows = if (entry.state == ChatState.COMPANY_INFO_UNDONE) emptyList() else savedRows,
-            hint = "點任一列可查看或修改".takeIf { editable && savedRows.isNotEmpty() },
+            hint = (if (fromFile) "點任一列可修改" else "點任一列可查看或修改")
+                .takeIf { editable && savedRows.isNotEmpty() },
             note = note,
             canUndo = entry.state == ChatState.COMPANY_INFO_SAVED && savedRows.isNotEmpty(),
             succeeded = editable,

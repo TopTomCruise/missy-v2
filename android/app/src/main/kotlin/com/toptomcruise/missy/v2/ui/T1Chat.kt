@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,7 +85,7 @@ import com.toptomcruise.missy.v2.designsystem.rememberMissyReducedMotion
  */
 
 /** 空白時只有這一句招呼（V0 `MISSY_IDLE_LINE`）。 */
-internal const val MISSY_IDLE_LINE = "想讓 Missy 做什麼，直接說"
+internal const val MISSY_IDLE_LINE = "想讓 Missy 做什麼，直接說，或傳檔案給我。"
 
 /** 票 #514：正在問選哪一筆時，整張卡片就是那個選項；[label] 讀屏念的動作、[onPick] 跟下面的選項按鈕同一個動作。 */
 internal data class ChoicePick(
@@ -156,6 +155,9 @@ internal fun MissyChatSheet(chat: ChatView, actions: T1Actions, notice: @Composa
     chat.profileEditor?.let { ProfileEditorSheet(it, actions) }
     chat.profileRecorder?.let { ProfileRecordingScreen(it, actions) }
     chat.companyInfoCitation?.let { CompanyInfoCitationSheet(it, actions) }
+    if (chat.file.picking) ChatPickerSheet(actions.chatFiles)
+    chat.file.unclear?.let { ChatUnclearSheet(it, actions.chatFiles) }
+    chat.file.voice?.let { ChatRecordingScreen(it, chat.file.attached, actions.chatFiles) }
 }
 
 @Composable
@@ -270,16 +272,21 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions, notice: @Composab
         }
         // 完成、移除、改字的「復原」。
         Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { notice() }
-        val note = if (!chat.online) "沒有網路，連上後再試" else chat.notice
-        MissyComposer(
+        val attached = chat.file.attached
+        val note = if (!chat.online) (if (attached != null) "沒有網路，連上後再送" else "沒有網路，連上後再試") else chat.notice
+        ChatComposer(
             text = text,
             onTextChange = {
                 text = it
                 actions.setChatDraft(it)
             },
             note = note,
-            canSend = chat.online && !chat.busy && text.isNotBlank(),
+            attached = attached,
+            online = chat.online && !chat.busy,
+            // 夾著檔案時不打字也能送。
+            canSend = chat.online && !chat.busy && (text.isNotBlank() || attached != null),
             onSend = { actions.sendChat(text) },
+            files = actions.chatFiles,
         )
     }
 }
@@ -298,15 +305,17 @@ private fun ChatItem(item: ChatItemView, canAct: Boolean, online: Boolean, actio
         }
     }
     if (item.mine) {
-        TomSaid(item.text, item.failure, retry)
+        TomSaid(item.text, item.fileChip, item.failure, retry)
     } else {
         MissySaid {
             if (item.text.isNotBlank()) MissySentence(item.text)
+            item.fileBlock?.let { ChatFileBlockView(it, online, actions) }
             if (item.points.isNotEmpty()) ChatPoints(item.id, item.points, actions)
             if (item.companyCitations.isNotEmpty()) ChatCompanyCitations(item.id, item.companyCitations, actions)
             ChatCards(item, canAct, online, actions)
             if (item.choices.isNotEmpty()) ChatChoiceList(item.choices, canAct, online, actions)
             retry?.invoke()
+            item.fileNote?.let { ChatOnceNote(it) }
         }
     }
 }
@@ -626,7 +635,7 @@ private fun MissyReveal(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun TomSaid(text: String, status: String?, action: (@Composable () -> Unit)?) {
+private fun TomSaid(text: String, file: ChatFileChip?, status: String?, action: (@Composable () -> Unit)?) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         // The bubble wraps its text and never takes more than 82% of the row.
         Column(
@@ -634,11 +643,15 @@ private fun TomSaid(text: String, status: String?, action: (@Composable () -> Un
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Column(
-                Modifier.background(MissyColors.textPrimary, RoundedCornerShape(20.dp, 20.dp, 8.dp, 20.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                Text(noOrphan(text), style = MissyType.body, color = MissyColors.textInverse)
+            if (file != null || text.isNotEmpty()) {
+                Column(
+                    Modifier.background(MissyColors.textPrimary, RoundedCornerShape(20.dp, 20.dp, 8.dp, 20.dp))
+                        .padding(horizontal = if (file != null) 12.dp else 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    file?.let { ChatFileRow(it) }
+                    if (text.isNotEmpty()) Text(noOrphan(text), style = MissyType.body, color = MissyColors.textInverse)
+                }
             }
             status?.let { Text(it, style = MissyType.meta, color = MissyColors.textSecondary) }
             action?.invoke()
@@ -662,45 +675,6 @@ private fun MissySaid(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun MissySentence(text: String) {
     Text(noOrphan(text), style = MissyType.body, color = MissyColors.textPrimary, modifier = Modifier.padding(top = 4.dp))
-}
-
-@Composable
-private fun MissyComposer(text: String, onTextChange: (String) -> Unit, note: String?, canSend: Boolean, onSend: () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(MissyColors.raised)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(MissyColors.borderSubtle))
-        Column(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            note?.let {
-                Text(noOrphan(it), style = MissyType.meta, color = MissyColors.textSecondary, modifier = Modifier.testTag("chat-composer-note"))
-            }
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = onTextChange,
-                    placeholder = { Text("跟 Missy 說", style = MissyType.body, color = MissyColors.textSecondary) },
-                    modifier = Modifier.weight(1f).testTag("chat-input"),
-                    shape = RoundedCornerShape(24.dp),
-                    maxLines = 4,
-                )
-                SendCircle(enabled = canSend, onClick = onSend)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SendCircle(enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.padding(bottom = 4.dp).size(48.dp).clip(CircleShape)
-            .background(if (enabled) MissyColors.textPrimary else MissyColors.borderStrong, CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .testTag("chat-send"),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "送出", tint = MissyColors.textInverse, modifier = Modifier.size(20.dp))
-    }
 }
 
 /**

@@ -7,7 +7,9 @@ import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import type { ChatAskedEntry } from "../src/chatProtocol";
 import { migrate, type SqlExecutor } from "../src/migrations";
 import { createFakeProviders } from "../src/providers/index";
+import type { FileReaderClient } from "../src/providers/llm";
 import { createTodoAsk } from "../src/todoAsk";
+import { scriptedFileReader, testPage } from "./file-reader-model";
 import { call, makeApp, tokenFor, uniqueWorkspace } from "./support";
 
 interface AnswerJson {
@@ -27,7 +29,7 @@ const taipei = (days: number): string =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date(Date.now() + days * 86_400_000));
 
 /** 一件已經拿出來問的待辦（寄報價）與一件一般待辦（寄樣品）。 */
-async function setup(say: (asked: readonly ChatAskedEntry[], shown: readonly { code?: string }[]) => unknown) {
+async function setup(say: (asked: readonly ChatAskedEntry[], shown: readonly { code?: string }[]) => unknown, files?: FileReaderClient) {
   const workspace = uniqueWorkspace();
   const token = await tokenFor(workspace);
   const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
@@ -114,7 +116,7 @@ async function setup(say: (asked: readonly ChatAskedEntry[], shown: readonly { c
   let sent = "";
   let listed: readonly ChatAskedEntry[] = [];
   const app = makeApp({
-    providers: createFakeProviders({
+    providers: { ...createFakeProviders({
       llm: {
         chat: (request) => {
           const first = request.messages[0];
@@ -123,9 +125,9 @@ async function setup(say: (asked: readonly ChatAskedEntry[], shown: readonly { c
           return say(listed, (JSON.parse(sent) as { shown?: { code?: string }[] }).shown ?? []);
         },
       },
-    }),
+    }), ...(files === undefined ? {} : { files }) },
   });
-  const send = (text: string, acceptsTodoAnswers = true, showing: readonly string[] = []) =>
+  const send = (text: string, acceptsTodoAnswers = true, showing: readonly string[] = [], extra: Record<string, unknown> = {}) =>
     call<ChatJson>(app, "POST", "/v1/chat/turns", {
       token,
       json: {
@@ -133,6 +135,7 @@ async function setup(say: (asked: readonly ChatAskedEntry[], shown: readonly { c
         messages: [{ role: "CHAT_ROLE_USER", text }],
         accepts_todo_answers: acceptsTodoAnswers,
         recent_cards: showing.map((id) => ({ kind: "CHAT_CARD_KIND_TODO", id, turns_ago: 1 })),
+        ...extra,
       },
     });
   return { send, askedTodoId, sent: () => sent, listed: () => listed };
@@ -221,5 +224,46 @@ describe("打字回答 Missy 拿出來的待辦（票 #543）", () => {
     const result = await send("寄出去了", true, ["todo_plain"]);
     expect(result.body.actions ?? []).toEqual([]);
     expect(result.body.reply).toBe("你要回報哪一件待辦？");
+  });
+});
+
+/** 模型把這一句誤當成回答正在問的那件（照上一輪看過的代號）。 */
+const misread = (code: () => string | undefined, words: string, extra: Record<string, unknown> = {}) => ({
+  reply: "好，記下了。",
+  actions: [{ action: "todoAsk.answer", fields: { target: code(), answer: "done", words } }],
+  ...extra,
+});
+
+describe("Missy 正在問一件待辦時傳檔案（票 #527、#543）", () => {
+  const WARRANTY = () => scriptedFileReader({}, () => ({ status: "ok", reply: "保固 3 年。" })).reader;
+  const PHOTO = { name: "型錄.png", pages: [testPage("482913")] };
+
+  it("附了檔案的那一句：照常回答檔案，模型誤當成回答也不算數，那件還在問", async () => {
+    let code: string | undefined;
+    const world = await setup((asked) => {
+      code ??= asked[0]?.code;
+      return misread(() => code, "保固幾年", { file: { use: "answer" } });
+    }, WARRANTY());
+    await world.send("嗨");
+
+    const { body } = await world.send("保固幾年", true, [], { file: PHOTO });
+
+    expect(body.actions ?? []).toEqual([]);
+    expect(body.reply).toBe("保固 3 年。");
+    await world.send("嗨");
+    expect(world.listed().map((entry) => entry.name)).toEqual(["寄擴點報價給林經理"]);
+  });
+
+  it("接著問先前那份檔案：先請手機帶上檔案，不順便回答那件", async () => {
+    let code: string | undefined;
+    const world = await setup((asked) => {
+      code ??= asked[0]?.code;
+      return misread(() => code, "那保固呢", { file: { use: "answer" } });
+    });
+
+    const { body } = await world.send("那保固呢", true, [], { has_file: true });
+
+    expect(body.actions ?? []).toEqual([]);
+    expect((body as { file?: { outcome?: string } }).file?.outcome).toBe("CHAT_FILE_OUTCOME_NEEDED");
   });
 });

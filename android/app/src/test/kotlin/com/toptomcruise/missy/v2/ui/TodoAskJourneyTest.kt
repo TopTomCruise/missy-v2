@@ -17,10 +17,14 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.testing.WorkManagerTestInitHelper
 import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.ChatAction
 import com.toptomcruise.missy.v2.ChatCardRef
 import com.toptomcruise.missy.v2.ChatCardKind
+import com.toptomcruise.missy.v2.ChatFileOutcome
+import com.toptomcruise.missy.v2.ChatFileReply
+import com.toptomcruise.missy.v2.ChatFileUse
 import com.toptomcruise.missy.v2.ChatTodoAskAnswer
 import com.toptomcruise.missy.v2.ChatTodoAskAnswerKind
 import com.toptomcruise.missy.v2.ChatTurnResponse
@@ -53,6 +57,8 @@ import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import java.time.Duration
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -655,6 +661,46 @@ class TodoAskJourneyTest {
         }
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
         compose.waitForIdle()
+    }
+
+    @Test
+    fun 正在問的時候附檔案再接著問_檔案照常回答_那件沒被回答也沒不見() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        java.io.File(context.filesDir, "chat-files").deleteRecursively()
+        arrive(todo())
+        api.base.base.chatModel = { request ->
+            val reply = ChatFileReply.newBuilder().setUse(ChatFileUse.CHAT_FILE_USE_ANSWER)
+            if (request.hasFile()) {
+                val said = if (request.messagesList.last().text.contains("交期")) "交期 14 天。" else "保固 3 年。"
+                ChatTurnResponse.newBuilder().setReply(said).setFile(reply.setOutcome(ChatFileOutcome.CHAT_FILE_OUTCOME_READ)).build()
+            } else {
+                ChatTurnResponse.newBuilder().setFile(reply.setOutcome(ChatFileOutcome.CHAT_FILE_OUTCOME_NEEDED)).build()
+            }
+        }
+        show()
+        openChat()
+        settle { exists("todo-ask:$TODO") }
+        val image = ByteArrayOutputStream().also {
+            Bitmap.createBitmap(600, 400, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        val files = presenter.value.chatFilePlatform
+        files.photos = { files.take("型錄.png", image.size.toLong(), { ByteArrayInputStream(image) }) }
+        compose.onNodeWithTag("chat-attach").performClick()
+        settle { exists("chat-pick-photo") }
+        compose.onNodeWithTag("chat-pick-photo").performClick()
+        settle { exists("chat-attached") }
+
+        type("保固幾年？")
+        settle { count("保固 3 年。") > 0 }
+        type("那交期呢？")
+        settle { count("交期 14 天。") > 0 }
+        flush()
+
+        listOf("todo-ask:$TODO", "todo-ask-done:$TODO", "todo-ask-not_yet:$TODO", "todo-ask-skip:$TODO")
+            .forEach { assertTrue("提問卡少了：$it", exists(it)) }
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO)!!.state)
+        assertEquals(0, api.base.base.sentMutations.size)
+        assertTrue(api.base.base.chatCalls.all { it.acceptsTodoAnswers })
     }
 
     private fun show() {
