@@ -241,14 +241,18 @@ export function listedTodoAskRows(sql: SqlExecutor, nowMs: number): unknown[] {
   const since = nowMs - ANSWERED_VISIBLE_MS;
   return sql
     .exec(
-      `SELECT * FROM todo WHERE ask_json IS NOT NULL
-          AND (state = ? OR (state = ? AND done_ms >= ?) OR (state = ? AND removed_at >= ?))
+      // 後半段是 Missy 依會議收掉的：那件多半是舊會議的，手機只靠這份清單知道它完成了。
+      `SELECT * FROM todo WHERE (ask_json IS NOT NULL
+          AND (state = ? OR (state = ? AND done_ms >= ?) OR (state = ? AND removed_at >= ?)))
+        OR (state = ? AND done_ms >= ? AND json_extract(close_source_json, '$.suggestionId') LIKE 'missy:%')
         ORDER BY rowid`,
       TodoState.ADDED,
       TodoState.DONE,
       since,
       TodoState.DISMISSED,
       new Date(since).toISOString(),
+      TodoState.DONE,
+      since,
     )
     .toArray();
 }
@@ -276,13 +280,28 @@ export function todoAskDueChanging(sql: SqlExecutor, todoId: string): void {
   sql.exec("UPDATE todo SET ask_show = ? WHERE todo_id = ?", SHOW_WHEN_DUE, todoId);
 }
 
+/** 回「還沒」改了日期之後：留一句結果給對話框那張卡。 */
+export function todoAskReplied(sql: SqlExecutor, todoId: string, dueDate: string, nowMs: number): void {
+  const row = rowOf(sql, todoId);
+  const ask = row === undefined ? null : readAsk(row);
+  if (ask === null) return;
+  const [, month, day] = dueDate.split("-").map(Number);
+  writeAsk(sql, todoId, {
+    ...ask,
+    resultText: month && day ? `好，${month}月${day}日再拿出來。` : "好，改天再拿出來。",
+    answeredAt: new Date(nowMs).toISOString(),
+    deferredUntil: dueDate,
+  });
+}
+
 /**
  * 待辦動作寫完後呼叫（`before` 是動作前那一列），跟那次寫入同一個交易。
  * 不管從對話框、首頁還是商機頁按，結果都一樣。
  */
 export function todoAskAfterAction(sql: SqlExecutor, before: unknown, kind: TodoActionKind, nowMs: number): void {
-  const ask = readAsk(before);
-  if (ask === null) return;
+  const stored = readAsk(before);
+  if (stored === null) return;
+  const { answeredAt: _, deferredUntil: __, ...ask } = stored; // 任何新的回答都蓋掉上一次的「還沒」
   const todoId = text(before, "todo_id");
   const show = num(before, "ask_show");
   const state = num(before, "state");

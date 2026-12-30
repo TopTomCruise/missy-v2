@@ -54,7 +54,7 @@ export function insertTodoRow(sql: SqlExecutor, input: InsertTodoInput): void {
   if (input.imported) sql.exec("INSERT INTO imported_todo (todo_id) VALUES (?)", input.todoId);
 }
 
-export function todoCardMessage(workspaceId: string, sql: SqlExecutor, row: unknown, draftId: string): TodoCard {
+export function todoCardMessage(workspaceId: string, sql: SqlExecutor, row: unknown, draftId: string, nowMs?: number): TodoCard {
   const dueAt = maybeText(row, "due_at");
   const sourceRef = sourceRefFrom(maybeText(row, "source_ref_json"));
   const snoozedUntil = maybeText(row, "snoozed_until");
@@ -66,7 +66,7 @@ export function todoCardMessage(workspaceId: string, sql: SqlExecutor, row: unkn
       ? ""
       : (maybeText(sql.exec("SELECT short_name FROM deal WHERE deal_id = ?", dealId).toArray()[0] ?? {}, "short_name") ?? "");
   const closeSourceJson = maybeText(row, "close_source_json");
-  const ask = todoAskMessage(sql, row);
+  const ask = todoAskMessage(sql, row, nowMs);
   return create(TodoCardSchema, {
     workspaceId,
     todoId: text(row, "todo_id"),

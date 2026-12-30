@@ -318,7 +318,7 @@ describe("Missy 要拿出來問的事就是待辦（票 #543）", () => {
 
   it("還沒（改日期）後到期前不再拿出來；復原把日期改回去", async () => {
     const { token, workspace } = await workspaceWithDeals(["擴點"]);
-    const { app } = harness((input) => askFor(input.deal.dealName, { notYetDueDate: "2027-01-03" }));
+    const { app, clock } = harness((input) => askFor(input.deal.dealName, { notYetDueDate: "2027-01-03" }));
     await meeting(app, token, "rec_1", "擴點");
     const first = only(await asks(app, token));
     expect(first.ask?.notYetDueDate).toBe("2027-01-03");
@@ -327,6 +327,12 @@ describe("Missy 要拿出來問的事就是待辦（票 #543）", () => {
     const later = only(await asks(app, token));
     expect(later.due?.dueDate).toBe("2027-01-03");
     expect(later.ask?.surfacedDate).toBe("");
+    // 對話框那張卡要能顯示「回過了」：兩天內帶一句結果，之後就不再帶。
+    expect(later.ask?.resultText).toBe("好，1月3日再拿出來。");
+    clock.now = MONDAY + 3 * DAY;
+    const week = await tokenFor(workspace, undefined, 7 * 24 * 60 * 60);
+    expect(only(await asks(app, week)).ask?.resultText).toBe("");
+    clock.now = MONDAY;
 
     await act(app, token, workspace, later, TodoActionKind.ADD);
     const back = only(await asks(app, token));
@@ -395,7 +401,11 @@ describe("Missy 要拿出來問的事就是待辦（票 #543）", () => {
     expect(closed.state).toBe(TodoState.DONE);
     expect(closed.close_source_json).toContain("下週三再對欄位");
     expect(await stageOf(workspace, "擴點")).toBe(DealStage.PROPOSAL);
-    expect(await asks(app, token)).toHaveLength(0);
+    // 手機只靠這份清單知道舊會議那件被收掉了：首頁才不會還列著它。
+    const listed = only(await asks(app, token));
+    expect(listed).toMatchObject({ todoId: "todo_mine", state: TodoState.DONE });
+    expect(listed.closeSource?.suggestionId).toMatch(/^missy:/);
+    expect(listed.ask).toBeUndefined();
 
     await act(app, token, workspace, { todoId: "todo_mine", revision: BigInt(closed.revision) }, TodoActionKind.ADD);
     expect(await state()).toMatchObject({ state: TodoState.ADDED, close_source_json: null });

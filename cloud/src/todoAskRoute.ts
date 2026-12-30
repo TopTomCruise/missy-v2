@@ -49,7 +49,7 @@ export function draftIdFromJson(json: string): string {
 /** 手機要拿出來問的待辦（含還沒到期的，手機存起來才排得了到期提醒）。 */
 export function todoAskListJson(sql: SqlExecutor, workspaceId: string, nowMs: number): string {
   const todos = listedTodoAskRows(sql, nowMs).map((row) =>
-    todoCardMessage(workspaceId, sql, row, maybeText(row, "draft_id") ?? ""),
+    todoCardMessage(workspaceId, sql, row, maybeText(row, "draft_id") ?? "", nowMs),
   );
   return JSON.stringify(toJson(TodoAskListSchema, create(TodoAskListSchema, { todos })));
 }

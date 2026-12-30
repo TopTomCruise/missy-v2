@@ -1738,7 +1738,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         // 看不出期限是使用者要處理的（改個說法），不是伺服器壞了：4xx、不改任何狀態。
         throw ApiError.badRequest("看不出回覆裡的期限，換句話說再送一次");
       }
-      const receipt = await stub.finishTodoReply(ctx, todoId, raw, parsed.value, claimed.claim);
+      const receipt = await stub.finishTodoReply(ctx, todoId, raw, parsed.value, claimed.claim, deps.now());
       finished = true;
       await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
       return jsonResponse(JSON.parse(receipt), 200);

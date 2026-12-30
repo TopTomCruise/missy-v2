@@ -33,7 +33,21 @@ export interface StoredAsk {
   readonly quoteExpiresAt: string;
   resultText: string;
   needsWonConfirm: boolean;
+  /** 回過「還沒」並改了日期：什麼時候回的、改到哪天；那句結果只帶到兩天內、且還沒到那天。 */
+  answeredAt?: string;
+  deferredUntil?: string;
 }
+
+const REPLY_VISIBLE_MS = 48 * 60 * 60 * 1000;
+const taipeiDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** 「好，X 再拿出來」過期了就不再帶；其他結果照原樣。 */
+const resultTextAt = (ask: StoredAsk, nowMs: number): string => {
+  if (ask.answeredAt === undefined) return ask.resultText;
+  const stale = nowMs - Date.parse(ask.answeredAt) > REPLY_VISIBLE_MS;
+  const reached = ask.deferredUntil !== undefined && ask.deferredUntil !== "" && ask.deferredUntil <= taipeiDay.format(nowMs);
+  return stale || reached ? "" : ask.resultText;
+};
 
 export const readAsk = (row: unknown): StoredAsk | null => {
   const json = maybeText(row, "ask_json");
@@ -62,7 +76,7 @@ export function todoAskMessage(sql: SqlExecutor, row: unknown, nowMs = Date.now(
     quote,
     ...(quote === "" || ask.quoteOccurredAt === "" ? {} : { quoteOccurredAt: timestampFromDate(new Date(ask.quoteOccurredAt)) }),
     quoteDraftId: ask.draftId,
-    resultText: won ? "已記下完成，已標成成交。" : ask.resultText,
+    resultText: won ? "已記下完成，已標成成交。" : resultTextAt(ask, nowMs),
     needsWonConfirm: ask.needsWonConfirm && !won,
   });
 }
