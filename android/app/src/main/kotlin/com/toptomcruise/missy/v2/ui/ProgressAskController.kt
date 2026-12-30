@@ -188,8 +188,8 @@ internal fun ProgressAsk.toView(): ProgressAskView {
     } else ""
     val sourceQuote = if (hasSource()) source.quote else ""
     val sourceTimecode = when {
-        sourceQuote.isNotBlank() || draftId.isNotBlank() ->
-            if (sourceDate.isNotBlank()) "$sourceDate 原話" else "看來源"
+        sourceQuote.isNotBlank() -> if (sourceDate.isNotBlank()) "$sourceDate 原話" else "看原話"
+        draftId.isNotBlank() -> "看會議"
         else -> ""
     }
     val dateLabel = when {

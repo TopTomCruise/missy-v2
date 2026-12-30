@@ -3,6 +3,7 @@
 import { create, toJson } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { parseJson, parseMessage } from "./body";
+import { scrubReceiptQuotesForDrafts } from "./receiptQuotes";
 
 import catalog from "../../contract/deal-progress-catalog.json";
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
@@ -104,7 +105,8 @@ const rowToProgressAsk = (sql: SqlExecutor, row: unknown, nowIso: string): Progr
   const dealId = maybeText(row, "deal_id") ?? "";
   const brandId = maybeText(row, "brand_id") ?? "";
   const draftId = maybeText(row, "draft_id") ?? "";
-  const dealRow = sql.exec("SELECT short_name FROM deal WHERE deal_id = ?", dealId).toArray()[0];
+  const dealRow = sql.exec("SELECT short_name, stage FROM deal WHERE deal_id = ?", dealId).toArray()[0];
+  const dealStage = dealRow === undefined ? 0 : num(dealRow, "stage");
   const brandRow = sql.exec("SELECT display_name FROM brand WHERE brand_id = ?", brandId).toArray()[0];
   const quote = quoteAlive(maybeText(row, "source_quote") ?? "", maybeText(row, "source_expires_at"), nowIso);
   const occurredAt = maybeText(row, "source_occurred_at");
@@ -140,7 +142,7 @@ const rowToProgressAsk = (sql: SqlExecutor, row: unknown, nowIso: string): Progr
     answerIntent: num(row, "answer_intent") as ProgressAskIntent,
     answerText: maybeText(row, "answer_text") ?? "",
     todoId: maybeText(row, "todo_id") ?? "",
-    needsWonConfirm: num(row, "needs_won_confirm") === 1,
+    needsWonConfirm: num(row, "needs_won_confirm") === 1 && dealStage !== DealStage.WON,
     previousStage: num(row, "previous_stage"),
     appliedStage: num(row, "applied_stage"),
     askedDate: maybeText(row, "asked_date") ?? "",
@@ -360,7 +362,11 @@ export function answerProgressAsk(
     if (row === undefined) throw ApiError.notFound("找不到這一題");
     const currentRevision = num(row, "revision");
     const status = num(row, "status") as ProgressAskStatus;
-    if (mutation.baseRevision !== BigInt(currentRevision) || status !== ProgressAskStatus.ASKED) {
+    const dealId = maybeText(row, "deal_id") ?? "";
+    const draftId = maybeText(row, "draft_id") ?? "";
+    const draftRow = draftId === "" ? undefined : sql.exec("SELECT deal_id FROM draft WHERE draft_id = ?", draftId).toArray()[0];
+    const draftMovedAway = draftId !== "" && (draftRow === undefined || maybeText(draftRow, "deal_id") !== dealId);
+    if (mutation.baseRevision !== BigInt(currentRevision) || status !== ProgressAskStatus.ASKED || draftMovedAway) {
       const current = rowToProgressAsk(sql, row, resolved.nowIso);
       return host.save(
         "progress_ask_answer",
@@ -368,7 +374,6 @@ export function answerProgressAsk(
         resultJson(host.receipt(mutation, false, currentRevision), current, "", current.needsWonConfirm, sql),
       );
     }
-    const dealId = maybeText(row, "deal_id") ?? "";
     const itemId = maybeText(row, "item_id") ?? "";
     const topicKey = maybeText(row, "topic_key") ?? "";
     const targetStage = num(row, "target_stage");
@@ -591,12 +596,45 @@ export function undoProgressAsk(
   });
 }
 
-/** 逐字稿到期：只清原句，題目與回答照留。 */
+/** 逐字稿到期：主表與回執內的原句一起清，題目與回答照留。 */
 export function purgeExpiredProgressAskQuotes(sql: SqlExecutor, nowIso: string): void {
+  const expired = sql
+    .exec(
+      "SELECT draft_id FROM progress_ask WHERE source_expires_at IS NOT NULL AND source_expires_at <= ?",
+      nowIso,
+    )
+    .toArray();
   sql.exec(
     "UPDATE progress_ask SET source_quote = '' WHERE source_quote <> '' AND source_expires_at IS NOT NULL AND source_expires_at <= ?",
     nowIso,
   );
+  const draftIds = new Set(expired.map((r) => maybeText(r, "draft_id") ?? "").filter((id) => id !== ""));
+  if (draftIds.size > 0) scrubReceiptQuotesForDrafts(sql, draftIds);
+}
+
+/** 改歸商機時清掉原商機尚未回答的舊題；已回答的歷史紀錄保留。 */
+export function retireDraftProgressAsksForMove(sql: SqlExecutor, draftId: string, newDealId: string): void {
+  sql.exec(
+    "DELETE FROM progress_ask WHERE draft_id = ? AND status = ? AND deal_id <> ?",
+    draftId,
+    ProgressAskStatus.ASKED,
+    newDealId,
+  );
+}
+
+/** 查同一個 clientMutationId 的既有回執，避免重送時重複呼叫模型。 */
+export function lookupProgressAskReceipt(sql: SqlExecutor, clientMutationId: string): string | null {
+  if (clientMutationId === "") return null;
+  const row = sql.exec("SELECT receipt_json FROM receipt WHERE client_mutation_id = ?", clientMutationId).toArray()[0];
+  return row === undefined ? null : maybeText(row, "receipt_json");
+}
+
+/** 這場草稿在這個商機是否已經建過提問（避免重複評估耗額度）。 */
+export function hasProgressAskForDraftDeal(sql: SqlExecutor, draftId: string, dealId: string): boolean {
+  const row = sql
+    .exec("SELECT 1 AS hit FROM progress_ask WHERE draft_id = ? AND deal_id = ? LIMIT 1", draftId, dealId)
+    .toArray()[0];
+  return row !== undefined;
 }
 
 export function nextProgressAskQuoteExpiryMs(sql: SqlExecutor): number | null {

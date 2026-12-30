@@ -18,7 +18,7 @@ import {
   saveProgressAsk,
 } from "../src/progressAsk";
 import { buildProgressAskDecisionUser, PROGRESS_ASK_DECISION_SYSTEM } from "../src/progressAskPrompt";
-import { evaluateDraftProgressAsk, type ProgressAskRouteDeps } from "../src/progressAskRoute";
+import { evaluateDraftProgressAsk, tryAutoEvaluateDraftInDo, type ProgressAskRouteDeps } from "../src/progressAskRoute";
 import { loadProgressAskEvalContext } from "../src/progressAskSql";
 import { estimateTextTokens } from "../src/draftProtocol";
 import { AssignDraftSchema, DraftAssignmentTarget } from "../../contract/gen/ts/missy/v2/deal_pb.js";
@@ -159,6 +159,8 @@ describe("progress_ask (ticket #543)", () => {
       migrate(sql);
       seedBrandAndDeal(sql, "brand_a", "deal_quote", DealStage.PROPOSAL, "五店擴點");
       seedBrandAndDeal(sql, "brand_a", "deal_won", DealStage.NEGOTIATION, "合約簽回案");
+      sql.exec("INSERT INTO draft (draft_id,recording_id,brand_id,deal_id,state,framework_json,transcript_meta_json,revision,created_at) VALUES ('draft_q','rec_q','brand_a','deal_quote',1,'{}','{}',1,'2026-12-29T03:00:00.000Z')");
+      sql.exec("INSERT INTO draft (draft_id,recording_id,brand_id,deal_id,state,framework_json,transcript_meta_json,revision,created_at) VALUES ('draft_w','rec_w','brand_a','deal_won',1,'{}','{}',1,'2026-12-29T04:00:00.000Z')");
       saveProgressAsk(sql, {
         questionId: "ask_quote",
         dealId: "deal_quote",
@@ -532,6 +534,8 @@ describe("progress_ask (ticket #543)", () => {
         undoProgressAsk: async () => "{}",
         progressAskEvalContext: async () => evalCtx,
         saveProgressAsk: async () => { throw new Error("db write failed after settle"); },
+        progressAskReceipt: async () => null,
+        hasProgressAskForDraft: async () => false,
       }),
       llm: () => createFakeProviders({
         llm: {
@@ -576,5 +580,159 @@ describe("progress_ask (ticket #543)", () => {
     expect(resB).toEqual({ saved: false, reason: "judge_failed" });
     expect(settledB).toBe(0);
     expect(refundedB).toBe(1);
+  });
+
+  async function reviewSetup(targetStage = DealStage.NEGOTIATION, fromMail = false) {
+    const ws = uniqueWorkspace();
+    const token = await tokenFor(ws);
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(ws));
+    let judges = 0, interpretations = 0;
+    const app = makeApp({
+      providers: createFakeProviders({
+        llm: {
+          judgeProgressAsk: () => {
+            judges++;
+            return {
+              ask: true, trigger: "post_meeting", itemId: "proposal_and_quote_sent",
+              topicKey: "quote", question: "報價送了嗎？", reason: "送審",
+              options: { done: "送了", notYet: "還沒", skip: "不用" },
+              targetStage, sourceExcerpt: fromMail ? "報價要附在信裡" : "下週送審",
+              todoText: "寄報價", todoDueDate: "2027-01-04",
+            };
+          },
+          interpretProgressAsk: () => {
+            interpretations++;
+            return { intent: "done", note: "已寄", todoDueDate: "", reply: "" };
+          },
+        },
+      }),
+    });
+    await runInDurableObject(stub, (_, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      migrate(sql);
+      for (const id of ["deal_a", "deal_b"]) seedBrandAndDeal(sql, "brand_a", id, DealStage.PROPOSAL, id);
+      sql.exec(`INSERT INTO draft (draft_id,recording_id,brand_id,deal_id,state,framework_json,transcript_meta_json,revision,created_at)
+        VALUES ('draft_a','rec_a','brand_a',NULL,1,'{}','{}',1,'2026-12-29T03:00:00.000Z')`);
+      sql.exec("INSERT INTO summary (draft_id, conclusion) VALUES ('draft_a','下週送審')");
+      if (fromMail) {
+        sql.exec("INSERT INTO mail_record (message_id,brand_id,deal_id,sender_email,sender_name,received_ms,day,excerpt) VALUES ('m1','brand_a','deal_a','a@example.test','A',1,'2026-12-27','報價要附在信裡')");
+      }
+    });
+    const assign = (dealId: string, rev: bigint) => call<{ receipt: { status: string } }>(
+      app, "POST", "/v1/drafts/draft_a/assignments",
+      {
+        token,
+        json: toJson(AssignDraftSchema, create(AssignDraftSchema, {
+          mutation: { workspaceId: ws, entityId: "draft_a", baseRevision: rev, clientMutationId: "assign_" + rev },
+          target: DraftAssignmentTarget.EXISTING_DEAL, dealId,
+        })),
+      },
+    );
+    const list = async () => (await call<{ questions?: { questionId: string; dealId: string; needsWonConfirm?: boolean; source?: { draftId?: string; quote?: string } }[] }>(
+      app, "GET", "/v1/progress-asks", { token },
+    )).body.questions ?? [];
+    expect((await assign("deal_a", 1n)).body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    const [q] = await list();
+    expect(q?.dealId).toBe("deal_a");
+    const answer = () => call(app, "POST", "/v1/progress-asks/" + q!.questionId + "/answer", {
+      token,
+      json: toJson(AnswerProgressAskRequestSchema, create(AnswerProgressAskRequestSchema, {
+        mutation: { workspaceId: ws, entityId: q!.questionId, baseRevision: 1n, clientMutationId: "answer_a" },
+        answerText: "昨天已經寄了",
+      })),
+    });
+    return { app, token, ws, stub, assign, list, answer, judges: () => judges, interpretations: () => interpretations };
+  }
+
+  it("review reassignment retires pending question on old deal", async () => {
+    const r = await reviewSetup();
+    expect((await r.assign("deal_b", 2n)).body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect((await r.list()).map((q) => q.dealId)).not.toContain("deal_a");
+  });
+
+  it("review assignment receipt replay consumes one judgement", async () => {
+    const r = await reviewSetup();
+    expect((await r.assign("deal_a", 1n)).body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(r.judges()).toBe(1);
+  });
+
+  it("review answer receipt replay consumes one interpretation", async () => {
+    const r = await reviewSetup();
+    const first = await r.answer();
+    expect(first.status).toBe(200);
+    expect((await r.answer()).body).toEqual(first.body);
+    expect(r.interpretations()).toBe(1);
+  });
+
+  it("review reopened chat stops asking after confirmed win", async () => {
+    const r = await reviewSetup(DealStage.WON);
+    expect((await r.answer()).status).toBe(200);
+    expect((await r.list())[0]?.needsWonConfirm).toBe(true);
+    const changed = await call<{ deal: { stage: string } }>(r.app, "POST", "/v1/deals/deal_a/stage", {
+      token: r.token,
+      json: { mutation: { workspaceId: r.ws, entityId: "deal_a", clientMutationId: "confirm_win", baseRevision: "1" }, stage: "DEAL_STAGE_WON" },
+    });
+    expect(changed.body.deal.stage).toBe("DEAL_STAGE_WON");
+    expect((await r.list())[0]?.needsWonConfirm ?? false).toBe(false);
+  });
+
+  it("review expired quote absent from answer receipt replay", async () => {
+    const r = await reviewSetup();
+    expect(JSON.stringify((await r.answer()).body)).toContain("下週送審");
+    await runInDurableObject(r.stub, (_, state) => {
+      purgeExpiredProgressAskQuotes(state.storage.sql as unknown as SqlExecutor, "2099-01-01T00:00:00.000Z");
+    });
+    expect(JSON.stringify(await r.list())).not.toContain("下週送審");
+    expect(JSON.stringify((await r.answer()).body)).not.toContain("下週送審");
+  });
+
+  it("review mail excerpt is not a meeting quote", async () => {
+    const r = await reviewSetup(DealStage.NEGOTIATION, true);
+    const [q] = await r.list();
+    expect(q?.source).not.toMatchObject({ draftId: "draft_a", quote: "報價要附在信裡" });
+  });
+
+  it("review v42 retains profile and progress", async () => {
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(uniqueWorkspace()));
+    const data = await runInDurableObject(stub, (_, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      for (const row of sql.exec("SELECT name FROM sqlite_master WHERE type='table'").toArray() as { name: string }[]) {
+        sql.exec(`DROP TABLE "${row.name}"`);
+      }
+      const before = migrate(sql, 42);
+      seedBrandAndDeal(sql, "brand_a", "deal_a", DealStage.PROPOSAL);
+      sql.exec("INSERT INTO user_profile(id,company,updated_at) VALUES (1,'example','2026-12-28')");
+      sql.exec("INSERT INTO deal_progress(deal_id,item_id,done,note,revision,recorded_at) VALUES ('deal_a','proposal_and_quote_sent',1,'舊筆記',2,'2026-12-28T00:00:00.000Z')");
+      const after = migrate(sql);
+      return [before, after, sql.exec("SELECT company FROM user_profile").one(), dealProgress(sql, "deal_a").entries[0]?.note];
+    });
+    expect(data).toEqual([42, 43, { company: "example" }, "舊筆記"]);
+  });
+
+  it("review async quota settles and denial prevents model usage", async () => {
+    const r = await reviewSetup();
+    const events = await runInDurableObject(r.stub, async (_, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const log: string[] = [];
+      sql.exec("INSERT INTO draft (draft_id,recording_id,brand_id,deal_id,state,framework_json,transcript_meta_json,revision,created_at) VALUES ('draft_b','rec_b','brand_a','deal_b',1,'{}','{}',1,'2026-12-29T03:00:00.000Z')");
+      for (const ok of [false, true]) {
+        await tryAutoEvaluateDraftInDo({
+          sql, workspaceId: WorkspaceId.parse(r.ws)!, draftId: "draft_b", nowMs: Date.now(),
+          transaction: (f) => state.storage.transactionSync(f),
+          llm: createFakeProviders({
+            llm: {
+              usage: { promptTokens: 100, completionTokens: 50, totalTokens: 150 },
+              judgeProgressAsk: () => { log.push("judge"); return { ask: false, reasonCode: "already_covered" }; },
+            },
+          }).llm,
+          quota: {
+            spend: async (tokens) => { log.push(tokens > 0 ? "spend" : "zero"); return ok ? "2026-12-30" : null; },
+            settle: async (_, __, actual) => { log.push("settle:" + actual); },
+          },
+        });
+      }
+      return log;
+    });
+    expect(events).toEqual(["spend", "spend", "judge", "settle:150"]);
   });
 });

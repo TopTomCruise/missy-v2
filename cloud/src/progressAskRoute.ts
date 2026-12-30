@@ -21,7 +21,7 @@ import {
   PROGRESS_ASK_DECISION_SYSTEM,
   PROGRESS_ASK_INTERPRET_SYSTEM,
 } from "./progressAskPrompt";
-import { saveProgressAsk, type SaveProgressAskInput } from "./progressAsk";
+import { hasProgressAskForDraftDeal, saveProgressAsk, type SaveProgressAskInput } from "./progressAsk";
 import { loadProgressAskEvalContext } from "./progressAskSql";
 import type { LlmClient } from "./providers/llm";
 
@@ -37,6 +37,8 @@ export interface ProgressAskDoHandle {
   undoProgressAsk(ctx: WorkspaceCtx, questionId: string, raw: CheckedBody<typeof UndoProgressAskRequestSchema>): Promise<string>;
   progressAskEvalContext(ctx: WorkspaceCtx, draftId: string): Promise<ProgressAskEvalContext | null>;
   saveProgressAsk(ctx: WorkspaceCtx, input: SaveProgressAskInput): Promise<string>;
+  progressAskReceipt(ctx: WorkspaceCtx, clientMutationId: string): Promise<string | null>;
+  hasProgressAskForDraft(ctx: WorkspaceCtx, draftId: string, dealId: string): Promise<boolean>;
 }
 
 export interface ProgressAskEvalContext {
@@ -99,7 +101,16 @@ export async function handleAnswerProgressAsk(c: AnyCtx, deps: ProgressAskRouteD
   const questionId = c.req.param("questionId") ?? "";
   if (!isSafeIdPart(questionId)) throw ApiError.badRequest("question_id 格式不正確");
   const raw = await deps.checkedBody(c, AnswerProgressAskRequestSchema);
-  const parsed = parseObject(raw) as { chosenIntent?: string | number; answerText?: string };
+  const parsed = parseObject(raw) as {
+    chosenIntent?: string | number;
+    answerText?: string;
+    mutation?: { clientMutationId?: string; baseRevision?: string | number };
+  };
+  const mutId = typeof parsed.mutation?.clientMutationId === "string" ? parsed.mutation.clientMutationId : "";
+  if (mutId !== "") {
+    const replayed = await deps.durableObject(c).progressAskReceipt(ctx, mutId);
+    if (replayed !== null) return deps.jsonResponse(parseJson(replayed), 200);
+  }
   const chosen = parsed.chosenIntent;
   const isButtonTap =
     chosen === "PROGRESS_ASK_INTENT_DONE" ||
@@ -118,8 +129,17 @@ export async function handleAnswerProgressAsk(c: AnyCtx, deps: ProgressAskRouteD
     const current = parseObject(currentJson) as {
       question?: string;
       reason?: string;
+      status?: string;
+      revision?: string | number;
       options?: { intent?: string; label?: string }[];
     };
+    const stale =
+      current.status !== "PROGRESS_ASK_STATUS_ASKED" ||
+      (parsed.mutation?.baseRevision !== undefined && String(current.revision ?? "") !== String(parsed.mutation.baseRevision));
+    if (stale) {
+      const conflict = await deps.durableObject(c).answerProgressAsk(ctx, questionId, raw);
+      return deps.jsonResponse(parseJson(conflict), 200);
+    }
     const llm = deps.llm(c);
     if (!llm.interpretProgressAsk) {
       throw ApiError.badRequest("目前無法判讀自由文字回答，請點選選項按鈕");
@@ -211,6 +231,53 @@ function toJudgeInput(ctx: WorkspaceCtx, traceId: TraceId, now: Date, evalCtx: P
   };
 }
 
+function verifiedDraftQuote(excerpt: string, evalCtx: ProgressAskEvalContext): string {
+  const compact = (text: string): string => text.replace(/\s+/g, "");
+  const needle = compact(excerpt.trim());
+  if (needle === "") return "";
+  const haystack = compact([evalCtx.summary, ...evalCtx.highlights, ...evalCtx.transcriptLines.map((l) => l.text)].join(""));
+  return haystack.includes(needle) ? excerpt.trim() : "";
+}
+
+function toSaveProgressAskInput(
+  draftId: string,
+  evalCtx: ProgressAskEvalContext,
+  ask: {
+    readonly itemId: string;
+    readonly topicKey: string;
+    readonly trigger: SaveProgressAskInput["trigger"];
+    readonly question: string;
+    readonly reason: string;
+    readonly options: SaveProgressAskInput["options"];
+    readonly sourceExcerpt: string;
+    readonly targetStage: number;
+    readonly todoText: string;
+    readonly todoDueDate: string;
+  },
+  askedDate: string,
+  askedAt: string,
+): SaveProgressAskInput {
+  return {
+    questionId: `ask_${draftId}`,
+    dealId: evalCtx.dealId,
+    brandId: evalCtx.brandId,
+    draftId,
+    itemId: ask.itemId,
+    topicKey: ask.topicKey,
+    trigger: ask.trigger,
+    question: ask.question,
+    reason: ask.reason,
+    options: ask.options,
+    sourceQuote: verifiedDraftQuote(ask.sourceExcerpt, evalCtx),
+    sourceOccurredAt: evalCtx.occurredAt,
+    targetStage: ask.targetStage,
+    suggestedTodoText: ask.todoText,
+    suggestedTodoDue: ask.todoDueDate,
+    askedDate,
+    askedAt,
+  };
+}
+
 /** 評估一份草稿要不要問一題並存下；預扣涵蓋系統提示與完整輸入，結算後拋錯不重複退款。 */
 export async function evaluateDraftProgressAsk(
   c: AnyCtx,
@@ -224,6 +291,9 @@ export async function evaluateDraftProgressAsk(
   const today = /^\d{4}-\d{2}-\d{2}$/.test(todayRaw) ? todayRaw : isoDateInTaipei(now);
   const evalCtx = await deps.durableObject(c).progressAskEvalContext(ctx, draftId);
   if (evalCtx === null) return { saved: false, reason: "no_deal_or_draft" };
+  if (await deps.durableObject(c).hasProgressAskForDraft(ctx, draftId, evalCtx.dealId)) {
+    return { saved: false, reason: "already_evaluated" };
+  }
   const llm = deps.llm(c);
   if (!llm.judgeProgressAsk) return { saved: false, reason: "llm_unavailable" };
   const judgeInput = toJudgeInput(ctx, deps.traceId(c), now, evalCtx);
@@ -242,30 +312,35 @@ export async function evaluateDraftProgressAsk(
     await deps.settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
     settled = true;
     if (!judged.value.ask) return { saved: false, reason: judged.value.reasonCode };
-    const saved = await deps.durableObject(c).saveProgressAsk(ctx, {
-      questionId: `ask_${draftId}`,
-      dealId: evalCtx.dealId,
-      brandId: evalCtx.brandId,
-      draftId,
-      itemId: judged.value.itemId,
-      topicKey: judged.value.topicKey,
-      trigger: judged.value.trigger,
-      question: judged.value.question,
-      reason: judged.value.reason,
-      options: judged.value.options,
-      sourceQuote: judged.value.sourceExcerpt,
-      sourceOccurredAt: evalCtx.occurredAt,
-      targetStage: judged.value.targetStage,
-      suggestedTodoText: judged.value.todoText,
-      suggestedTodoDue: judged.value.todoDueDate,
-      askedDate: today,
-      askedAt: now.toISOString(),
-    });
+    const saved = await deps.durableObject(c).saveProgressAsk(
+      ctx,
+      toSaveProgressAskInput(draftId, evalCtx, judged.value, today, now.toISOString()),
+    );
     return parseJson(saved);
   } catch (error) {
     if (!settled) await deps.refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
     throw error;
   }
+}
+
+/** 歸案後才觸發評估：若為回執重播或衝突則不重複呼叫模型。 */
+export async function runAssignAndAutoEvaluate(
+  c: unknown,
+  draftId: string,
+  raw: unknown,
+  assign: () => Promise<string>,
+  deps: ProgressAskRouteDeps,
+): Promise<string> {
+  const ctx = deps.workspace(c as AnyCtx);
+  const parsed = parseObject(raw as string) as { mutation?: { clientMutationId?: string } };
+  const mutId = typeof parsed.mutation?.clientMutationId === "string" ? parsed.mutation.clientMutationId : "";
+  const isNew = mutId === "" || (await deps.durableObject(c as AnyCtx).progressAskReceipt(ctx, mutId)) === null;
+  const result = await assign();
+  if (isNew) {
+    const body = parseJson(result) as { receipt?: { status?: string } };
+    if (body.receipt?.status === "RECEIPT_STATUS_APPLIED") await tryAutoEvaluateProgressAsk(c, draftId, deps);
+  }
+  return result;
 }
 
 /** 會議/通話整理完或後來才歸到商機時呼叫：失敗絕不影響主流程。 */
@@ -294,7 +369,7 @@ export async function tryAutoEvaluateDraftInDo(input: {
   if (input.draftId === "" || !isSafeIdPart(input.draftId) || !input.llm.judgeProgressAsk) return;
   try {
     const evalCtx = loadProgressAskEvalContext(input.sql, input.draftId);
-    if (evalCtx === null) return;
+    if (evalCtx === null || hasProgressAskForDraftDeal(input.sql, input.draftId, evalCtx.dealId)) return;
     const now = new Date(input.nowMs);
     const judgeInput = toJudgeInput({ workspaceId: input.workspaceId }, mintTraceId(), now, evalCtx);
     const reservedTokens = estimateTextTokens(PROGRESS_ASK_DECISION_SYSTEM + buildProgressAskDecisionUser(judgeInput));
@@ -310,27 +385,9 @@ export async function tryAutoEvaluateDraftInDo(input: {
         settled = true;
       }
       if (!judged.ok || !judged.value.ask) return;
-      const ask = judged.value;
+      const saveInput = toSaveProgressAskInput(input.draftId, evalCtx, judged.value, isoDateInTaipei(now), now.toISOString());
       input.transaction(() => {
-        saveProgressAsk(input.sql, {
-          questionId: `ask_${input.draftId}`,
-          dealId: evalCtx.dealId,
-          brandId: evalCtx.brandId,
-          draftId: input.draftId,
-          itemId: ask.itemId,
-          topicKey: ask.topicKey,
-          trigger: ask.trigger,
-          question: ask.question,
-          reason: ask.reason,
-          options: ask.options,
-          sourceQuote: ask.sourceExcerpt,
-          sourceOccurredAt: evalCtx.occurredAt,
-          targetStage: ask.targetStage,
-          suggestedTodoText: ask.todoText,
-          suggestedTodoDue: ask.todoDueDate,
-          askedDate: isoDateInTaipei(now),
-          askedAt: now.toISOString(),
-        });
+        saveProgressAsk(input.sql, saveInput);
       });
     } catch {
       if (!settled && input.quota !== undefined && quotaDay !== null) {

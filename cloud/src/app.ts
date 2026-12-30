@@ -44,7 +44,7 @@ import { UpdateUserProfileRequestSchema } from "../../contract/gen/ts/missy/v2/p
 import { profileWire } from "./userProfile";
 import { handleProfileAudio } from "./profileAudioRoute";
 import { handleMeetingPrep } from "./meetingPrepRoute";
-import { draftIdFromJson, handleAnswerProgressAsk, handleEvaluateDraftProgressAsk, handleListProgressAsks, handleUndoProgressAsk, tryAutoEvaluateProgressAsk, type ProgressAskRouteDeps } from "./progressAskRoute";
+import { draftIdFromJson, handleAnswerProgressAsk, handleEvaluateDraftProgressAsk, handleListProgressAsks, handleUndoProgressAsk, runAssignAndAutoEvaluate, tryAutoEvaluateProgressAsk, type ProgressAskRouteDeps } from "./progressAskRoute";
 import { checkBody, openBody, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
@@ -1585,8 +1585,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   /** 歸案：確認、改選、開新案都是同一個指令；改選失敗（含版本被別人推進）就全部不動。 */
   registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/assignments", name: "draft_assign" }, async (c) => {
     const raw = await checkedBody(c, AssignDraftSchema);
-    const result = await durableObject(c).assignDraft(workspace(c), c.req.param("draftId"), raw);
-    await tryAutoEvaluateProgressAsk(c, c.req.param("draftId"), askDeps);
+    const result = await runAssignAndAutoEvaluate(c, c.req.param("draftId"), raw, () => durableObject(c).assignDraft(workspace(c), c.req.param("draftId"), raw), askDeps);
     return jsonResponse(JSON.parse(result), 200);
   });
   registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/auto-actions/undo", name: "draft_auto_undo" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).undoDraftAutoActions(workspace(c), c.req.param("draftId"), await checkedBody(c, UndoDraftAutoActionsSchema))), 200));
