@@ -1200,22 +1200,7 @@ class DealCoordinator(
             }
             // 回執的狀態就是雲端現在的狀態：有案子是已歸到，沒有案子（例如復原到原本未歸）
             // 就是未歸案；照它寫，不一律寫 CONFIRMED，也不在這裡另外看字串猜。
-            val placement = action.placement
-            vault.updateDraftDeal(
-                draftId = action.draftId,
-                dealId = placement.dealId,
-                dealShortName = placement.dealShortName,
-                assignmentStatus = placement.status,
-                assignmentSource = placement.source,
-                revision = receipt.revision,
-                suggestedShortName = "",
-                brandId = brandId,
-                brandDisplayName = brandName,
-                brandAssignmentStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
-                brandAssignmentSource = DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_HUMAN,
-            )
-            // 雲端同時重算了信稿收件人（票 #314）：整份重抓，手機不能還寄給原品牌的人。
-            vault.setSetting(draftRefreshKey(action.draftId), "1")
+            vault.writeBrandReceipt(action.draftId, action.placement, brandId, brandName, receipt.revision)
         }
         if (brandId != previousBrandId) {
             val previousName = if (previousBrandId == action.previousBrandId) action.previousBrandDisplayName else vault.brandNameOf(previousBrandId).orEmpty()

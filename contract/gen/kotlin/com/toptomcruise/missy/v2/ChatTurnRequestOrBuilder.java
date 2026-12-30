@@ -186,4 +186,58 @@ public interface ChatTurnRequestOrBuilder extends
    * @return The acceptsCompanyInfo.
    */
   boolean getAcceptsCompanyInfo();
+
+  /**
+   * <pre>
+   * 手機能照 Missy 的回答把一場會議歸到品牌（票 #577 第 4 點）。沒帶（舊手機）時雲端不看未歸的會議。
+   * </pre>
+   *
+   * <code>bool accepts_draft_brand = 9 [json_name = "acceptsDraftBrand"];</code>
+   * @return The acceptsDraftBrand.
+   */
+  boolean getAcceptsDraftBrand();
+
+  /**
+   * <pre>
+   * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.ChatDraftAsk> 
+      getDraftAsksList();
+  /**
+   * <pre>
+   * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatDraftAsk getDraftAsks(int index);
+  /**
+   * <pre>
+   * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+   */
+  int getDraftAsksCount();
+  /**
+   * <pre>
+   * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.ChatDraftAskOrBuilder> 
+      getDraftAsksOrBuilderList();
+  /**
+   * <pre>
+   * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatDraftAskOrBuilder getDraftAsksOrBuilder(
+      int index);
 }

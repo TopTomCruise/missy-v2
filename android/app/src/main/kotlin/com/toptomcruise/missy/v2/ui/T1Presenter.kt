@@ -43,6 +43,7 @@ import com.toptomcruise.missy.v2.data.deal.DealUpdateFailure
 import com.toptomcruise.missy.v2.data.deal.DealUpdateSubmitResult
 import com.toptomcruise.missy.v2.data.deal.FactActionKind
 import com.toptomcruise.missy.v2.data.deal.NewBrandStart
+import com.toptomcruise.missy.v2.data.deal.moveDraftBrand
 import com.toptomcruise.missy.v2.data.deal.dealUpdateRequestId
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.state.DealFactState
@@ -399,7 +400,7 @@ class T1Presenter(
         currentBrandId = { brandId.value?.takeIf { _ui.value.screen == T1Screen.Brand || _ui.value.screen == T1Screen.Deal } },
         startRecording = { (_ui.value.home.run { recording != null || interrupted != null } || this.repository.canStartRecording()).also { missyRecord() } },
         updateStatus = { dealId -> updateStatusFor(this.repository?.brandsWithDeals().orEmpty(), dealId, ::missyPickDeal, ::missyUpdateStatus) },
-        profile = profile, companyInfo = companyInfo, attended = { missyStep != null && foreground }, online = { sync.online },
+        profile = profile, companyInfo = companyInfo, moveDraftBrand = MissyRepository::moveDraftBrand, attended = { missyStep != null && foreground }, online = { sync.online },
         launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, clock = { clock.nowMs() },
     )
     init {
