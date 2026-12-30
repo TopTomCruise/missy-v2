@@ -56,6 +56,20 @@ message DraftSimilarCandidate {
   string brand_display_name = 4; // 商機候選所屬品牌名稱；品牌候選留空
 }
 
+// 票 #541：模型從逐字稿與（僅 LINE 通話）LINE 名稱推測的對方姓名／稱呼與把握程度。
+// 不含電話號碼或原始 LINE 名稱；聯絡人由手機用既有路徑建立。
+enum CounterpartConfidence {
+  COUNTERPART_CONFIDENCE_UNSPECIFIED = 0;
+  COUNTERPART_CONFIDENCE_HIGH = 1; // 清楚聽到且無矛盾，手機可直接預填／建立
+  COUNTERPART_CONFIDENCE_LOW = 2; // 沒把握、只有暱稱或與內容矛盾，不自動建
+}
+
+message SuggestedCounterpart {
+  string name = 1; // 聽到的姓名或稱呼（如「陳怡君」「林經理」），不補猜全名，上限 40 字
+  CounterpartConfidence confidence = 2;
+  repeated string options = 3; // 矛盾或有多個可能稱呼時給的可按選項，最多 4 個
+}
+
 message Draft {
   string workspace_id = 1;
   string draft_id = 2;
@@ -100,4 +114,5 @@ message Draft {
   repeated DraftAutoAction auto_actions = 30; // 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
   repeated DraftSimilarCandidate similar_brands = 31; // 票 #510：名稱相近的既有品牌候選（不自動建立）
   repeated DraftSimilarCandidate similar_deals = 32; // 票 #510：名稱相近的既有商機候選（不自動建立）
+  SuggestedCounterpart suggested_counterpart = 33; // 票 #541：模型聽出的對方姓名／稱呼與把握程度（不含電話或 LINE 名稱）
 }

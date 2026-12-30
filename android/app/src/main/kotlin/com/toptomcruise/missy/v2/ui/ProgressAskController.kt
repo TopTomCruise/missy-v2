@@ -47,6 +47,8 @@ internal class ProgressAskController(
     fun views(): List<ProgressAskView> = items
     fun isBusy(): Boolean = busy
     fun currentNotice(): String? = notice
+    fun mergeInto(base: ChatView): ChatView =
+        base.copy(progressAsks = items, busy = base.busy || busy, notice = notice ?: base.notice)
 
     fun refresh() {
         val data = repository() ?: return

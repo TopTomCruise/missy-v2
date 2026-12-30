@@ -485,6 +485,33 @@ public object CreateDraftRequestKt {
     public fun clearDealId() {
       _builder.clearDealId()
     }
+
+    /**
+     * ```
+     * 票 #541：僅在 source = DRAFT_SOURCE_LINE_CALL、非私人且本機聯絡人比對不到時帶上。
+     * 只在這次整理請求給模型判斷一次，不落地到聯絡人／草稿、不進日誌或錯誤訊息。電話號碼永不放在這裡。
+     * ```
+     *
+     * `string counterpart_line_name = 12 [json_name = "counterpartLineName"];`
+     */
+    public var counterpartLineName: kotlin.String
+      @kotlin.jvm.JvmName("getCounterpartLineName")
+        get() = _builder.counterpartLineName
+      @kotlin.jvm.JvmName("setCounterpartLineName")
+        set(value) {
+        _builder.counterpartLineName = value
+      }
+    /**
+     * ```
+     * 票 #541：僅在 source = DRAFT_SOURCE_LINE_CALL、非私人且本機聯絡人比對不到時帶上。
+     * 只在這次整理請求給模型判斷一次，不落地到聯絡人／草稿、不進日誌或錯誤訊息。電話號碼永不放在這裡。
+     * ```
+     *
+     * `string counterpart_line_name = 12 [json_name = "counterpartLineName"];`
+     */
+    public fun clearCounterpartLineName() {
+      _builder.clearCounterpartLineName()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

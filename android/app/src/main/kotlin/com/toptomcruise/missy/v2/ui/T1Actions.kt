@@ -205,6 +205,11 @@ interface T1Actions {
     fun rememberCallContact(draftId: String) = Unit
     fun declineRememberCall(draftId: String) = Unit
     fun saveCallContactName(draftId: String, name: String) = Unit
+    /** 票 #541：復原 Missy 填的聯絡人與品牌歸屬；確認同名候選／另建／點矛盾選項。 */
+    fun undoCallPrefill(draftId: String) = Unit
+    fun confirmDisambiguatedContact(draftId: String, contactId: String) = Unit
+    fun createSeparateCallContact(draftId: String, name: String) = Unit
+    fun pickSuggestedCounterpartOption(draftId: String, optionName: String) = Unit
     /** 用打的字建立新品牌並歸到它：不合格、沒網路、重複點都在這裡回同一個結果。 */
     fun createBrandForDraft(draftId: String, rawName: String): NewBrandStart =
         NewBrandStart.Failed("這個版本還不能新增品牌")

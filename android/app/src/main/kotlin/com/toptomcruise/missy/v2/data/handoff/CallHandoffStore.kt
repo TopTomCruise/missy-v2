@@ -255,7 +255,9 @@ class CallHandoffStore(
             rawLineName = if (source == com.toptomcruise.missy.v2.data.contact.CallSource.LINE_CALL) verifiedLineName else null,
             liveBrandIds = vault.liveBrandIds(),
         ) ?: return null
-        return com.toptomcruise.missy.v2.data.contact.CallMatchRules.toRecord(recordingId, outcome)
+        val corrected = com.toptomcruise.missy.v2.data.contact.CallMatchRules
+            .correctedBrand(vault.allLocalCallMatches(), outcome.matchedContactId)
+        return com.toptomcruise.missy.v2.data.contact.CallMatchRules.toRecord(recordingId, outcome, corrected)
     }
 
     /**

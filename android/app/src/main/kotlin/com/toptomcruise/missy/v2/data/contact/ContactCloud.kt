@@ -26,7 +26,8 @@ class ContactCloud(
         workspaceId = workspaceId,
         isOnline = isOnline,
         stillOwnsAccount = stillOwnsAccount,
-        heldByRefresh = { heldByRefresh() + deletes.heldCloudIds() },
+        heldByRefresh = { heldByRefresh() + deletes.heldCloudIds() + edits.unsentCloudIds() },
+        ignoredCloudIds = { edits.orphanDeleteCloudIds() + edits.unsentCloudIds() },
         gate = gate,
     )
 

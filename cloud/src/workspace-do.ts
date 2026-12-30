@@ -16,7 +16,14 @@ import {
   type DealUpdateSuggestion,
 } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { applySkipReason, dealUpdateItemMessage } from "./dealUpdateMessages";
-import { DraftItemKind, DraftSchema, DraftState } from "../../contract/gen/ts/missy/v2/draft_pb.js";
+import {
+  CounterpartConfidence,
+  DraftItemKind,
+  DraftSchema,
+  DraftState,
+  SuggestedCounterpartSchema,
+  type SuggestedCounterpart,
+} from "../../contract/gen/ts/missy/v2/draft_pb.js";
 import { assignDraftTodoDealResult, AssignDraftTodoDealSchema, autoAddTodosOnAssign, createTodoAutoPlan, draftAutoAssignmentStateMessage, undoDraftAutoActionsResult, UndoDraftAutoActionsSchema } from "./draftAutoActions";
 import { insertTodoRow, todoCardMessage, type InsertTodoInput } from "./workspaceTodos";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
@@ -215,11 +222,8 @@ import { dealAutoActions, draftAutoActions } from "./dealAutoActions";
 import { loadSimilarCandidates, recordDraftAutoEntityFacts, resolveAndCreateDraftEntities } from "./entityAutoSql";
 import { autoUndoExtras } from "./dealAutoUndo";
 import { dealStageHistoryMessages } from "./dealRead";
-import {
-  answerProgressAsk as execAnswerProgressAsk, getProgressAsk as execGetProgressAsk, listProgressAsks as execListProgressAsks, nextProgressAskQuoteExpiryMs, purgeExpiredProgressAskQuotes, saveProgressAsk as execSaveProgressAsk, undoProgressAsk as execUndoProgressAsk, type ProgressAskOperation, type SaveProgressAskInput,
-} from "./progressAsk";
-import { loadProgressAskEvalContext } from "./progressAskSql";
-import { AnswerProgressAskRequestSchema, ListProgressAsksResponseSchema, ProgressAskSchema, UndoProgressAskRequestSchema, type ProgressAskIntent, type ProgressAskStatus } from "../../contract/gen/ts/missy/v2/progress_ask_pb.js";
+import { answerProgressAsk as execAnswerProgressAsk, getProgressAsk as execGetProgressAsk, listProgressAsks as execListProgressAsks, nextProgressAskQuoteExpiryMs, purgeExpiredProgressAskQuotes, saveProgressAsk as execSaveProgressAsk, undoProgressAsk as execUndoProgressAsk, type ProgressAskOperation, type SaveProgressAskInput } from "./progressAsk";
+import { loadProgressAskEvalContext } from "./progressAskSql"; import { AnswerProgressAskRequestSchema, ListProgressAsksResponseSchema, ProgressAskSchema, UndoProgressAskRequestSchema, type ProgressAskIntent, type ProgressAskStatus } from "../../contract/gen/ts/missy/v2/progress_ask_pb.js";
 import { moveDraftStage, nextStageQuoteExpiryMs, purgeExpiredStageQuotes, recordDraftStage, recordHumanStageChange } from "./dealStageAuto";
 import type { DealWriteHost } from "./dealWriteHost";
 import { writeExpectedClose, type CloseEdit, type CloseOperation } from "./dealExpectedCloseWrites";
@@ -1931,6 +1935,19 @@ export class WorkspaceDO extends DurableObject<Env> {
         resolved.autoAssignmentState,
       );
       recordDraftAutoEntityFacts(this.sql(), draftId, resolved);
+      if (input.plan.isBusiness !== false && input.plan.suggestedCounterpart !== undefined) {
+        const sc = input.plan.suggestedCounterpart;
+        const message = create(SuggestedCounterpartSchema, {
+          name: sc.name,
+          confidence: sc.confidence === "high" ? CounterpartConfidence.HIGH : CounterpartConfidence.LOW,
+          ...(sc.options === undefined || sc.options.length === 0 ? {} : { options: [...sc.options] }),
+        });
+        this.sql().exec(
+          "INSERT OR REPLACE INTO draft_suggested_counterpart (draft_id, payload_json) VALUES (?, ?)",
+          draftId,
+          JSON.stringify(toJson(SuggestedCounterpartSchema, message)),
+        );
+      }
       this.sql().exec("INSERT INTO summary (draft_id, conclusion) VALUES (?, ?)", draftId, input.plan.summary.conclusion);
       dealClose.recordPlannedClose(this.sql(), draftId, guess, input);
       recordDraftProgress(this.sql(), draftId, guess, input);
@@ -3597,32 +3614,12 @@ export class WorkspaceDO extends DurableObject<Env> {
     const { mutation, completedItemIds } = openBody(DismissDealStageSuggestionSchema, raw);
     return dismissStageSuggestion(this.dealWriteHost("progress"), dealIdRaw, this.mutationOf(mutation), completedItemIds);
   }
-  async listProgressAsks(ctx: WorkspaceContext, filter: { dealId?: string; status?: ProgressAskStatus } = {}): Promise<string> {
-    this.authorize(ctx);
-    return JSON.stringify(toJson(ListProgressAsksResponseSchema, create(ListProgressAsksResponseSchema, { questions: execListProgressAsks(this.sql(), filter) })));
-  }
-  async getProgressAsk(ctx: WorkspaceContext, questionId: string): Promise<string | null> {
-    this.authorize(ctx);
-    const found = execGetProgressAsk(this.sql(), questionId);
-    return found === null ? null : JSON.stringify(toJson(ProgressAskSchema, found));
-  }
+  async listProgressAsks(ctx: WorkspaceContext, filter: { dealId?: string; status?: ProgressAskStatus } = {}): Promise<string> { this.authorize(ctx); return JSON.stringify(toJson(ListProgressAsksResponseSchema, create(ListProgressAsksResponseSchema, { questions: execListProgressAsks(this.sql(), filter) }))); }
+  async getProgressAsk(ctx: WorkspaceContext, questionId: string): Promise<string | null> { this.authorize(ctx); const found = execGetProgressAsk(this.sql(), questionId); return found === null ? null : JSON.stringify(toJson(ProgressAskSchema, found)); }
   async progressAskEvalContext(ctx: WorkspaceContext, draftId: string) { this.authorize(ctx); return loadProgressAskEvalContext(this.sql(), draftId); }
-  async saveProgressAsk(ctx: WorkspaceContext, input: SaveProgressAskInput): Promise<string> {
-    this.authorize(ctx);
-    const saved = this.ctx.storage.transactionSync(() => execSaveProgressAsk(this.sql(), input));
-    return JSON.stringify(saved.saved ? { saved: true, question: toJson(ProgressAskSchema, saved.question) } : saved);
-  }
-  async answerProgressAsk(ctx: WorkspaceContext, questionId: string, raw: CheckedBody<typeof AnswerProgressAskRequestSchema>, interpreted?: { intent: ProgressAskIntent; note: string; todoDueDate: string; nowIso: string }): Promise<string> {
-    this.authorize(ctx);
-    const request = openBody(AnswerProgressAskRequestSchema, raw);
-    return execAnswerProgressAsk(this.dealWriteHost("progress_ask"), questionId, this.mutationOf(request.mutation), {
-      intent: interpreted?.intent ?? request.chosenIntent, answerText: request.answerText, ...(interpreted === undefined ? {} : { note: interpreted.note, todoDueDate: interpreted.todoDueDate }), nowIso: interpreted?.nowIso ?? new Date().toISOString(),
-    });
-  }
-  async undoProgressAsk(ctx: WorkspaceContext, questionId: string, raw: CheckedBody<typeof UndoProgressAskRequestSchema>): Promise<string> {
-    this.authorize(ctx);
-    return execUndoProgressAsk(this.dealWriteHost("progress_ask"), questionId, this.mutationOf(openBody(UndoProgressAskRequestSchema, raw).mutation));
-  }
+  async saveProgressAsk(ctx: WorkspaceContext, input: SaveProgressAskInput): Promise<string> { this.authorize(ctx); const saved = this.ctx.storage.transactionSync(() => execSaveProgressAsk(this.sql(), input)); return JSON.stringify(saved.saved ? { saved: true, question: toJson(ProgressAskSchema, saved.question) } : saved); }
+  async answerProgressAsk(ctx: WorkspaceContext, questionId: string, raw: CheckedBody<typeof AnswerProgressAskRequestSchema>, interpreted?: { intent: ProgressAskIntent; note: string; todoDueDate: string; nowIso: string }): Promise<string> { this.authorize(ctx); const request = openBody(AnswerProgressAskRequestSchema, raw); return execAnswerProgressAsk(this.dealWriteHost("progress_ask"), questionId, this.mutationOf(request.mutation), { intent: interpreted?.intent ?? request.chosenIntent, answerText: request.answerText, ...(interpreted === undefined ? {} : { note: interpreted.note, todoDueDate: interpreted.todoDueDate }), nowIso: interpreted?.nowIso ?? new Date().toISOString() }); }
+  async undoProgressAsk(ctx: WorkspaceContext, questionId: string, raw: CheckedBody<typeof UndoProgressAskRequestSchema>): Promise<string> { this.authorize(ctx); return execUndoProgressAsk(this.dealWriteHost("progress_ask"), questionId, this.mutationOf(openBody(UndoProgressAskRequestSchema, raw).mutation)); }
   // ---------------------------------------------------------------- 往來紀錄（票 #396）
 
   async createDealNote(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof CreateDealNoteSchema>): Promise<string> {
@@ -4636,6 +4633,13 @@ export class WorkspaceDO extends DurableObject<Env> {
     const brand = this.loadBrand(brandId);
     const suggestedBrandName = maybeText(row, "suggested_brand_name");
     const terminologySuggestions = parseStoredTerminologySuggestions(maybeText(row, "terminology_suggestions_json"));
+    const counterpartRow = this.sql()
+      .exec("SELECT payload_json FROM draft_suggested_counterpart WHERE draft_id = ?", draftId)
+      .toArray()[0];
+    const suggestedCounterpart: SuggestedCounterpart | undefined =
+      counterpartRow === undefined
+        ? undefined
+        : fromJson(SuggestedCounterpartSchema, JSON.parse(text(counterpartRow, "payload_json")) as JsonValue);
 
     return JSON.stringify(
       toJson(
@@ -4676,6 +4680,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           ...(terminologySuggestions.length === 0 ? {} : { terminologySuggestions }),
           autoActions: draftAutoActions(this.sql(), draftId),
           ...loadSimilarCandidates(this.sql(), draftId),
+          ...(suggestedCounterpart === undefined ? {} : { suggestedCounterpart }),
         }),
       ),
     );

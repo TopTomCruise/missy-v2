@@ -156,6 +156,13 @@ class ApiClient(
                 .header("x-segment-count", draftContext.segmentCount.toString())
                 .header("x-brand-id", draftContext.brandId)
             if (draftContext.dealId.isNotEmpty()) builder.header("x-deal-id", draftContext.dealId)
+            if (draftContext.source.isNotEmpty()) builder.header("x-recording-source", draftContext.source)
+            // 票 #541：LINE 顯示名稱只在 line_call 以 base64url UTF-8 暫送，電話號碼永不送出。
+            if (draftContext.source == "line_call" && draftContext.counterpartLineName.isNotEmpty()) {
+                val encoded = java.util.Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(draftContext.counterpartLineName.toByteArray(Charsets.UTF_8))
+                if (encoded.length <= 256) builder.header("x-line-name", encoded)
+            }
         }
         val response = execute(builder)
         SegmentUploadResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
@@ -274,6 +281,8 @@ class ApiClient(
         rememberedTerms: List<String>,
         revokePrivateDeletionId: String,
         dealId: String,
+        source: String,
+        counterpartLineName: String,
     ): Draft = withContext(Dispatchers.IO) {
         val ranges = JSONArray()
         for (range in missingRanges) ranges.put(JSONObject().put("startMs", range.startMs).put("endMs", range.endMs))
@@ -302,6 +311,13 @@ class ApiClient(
         }
         if (revokePrivateDeletionId.isNotEmpty()) body.put("revokePrivateDeletionId", revokePrivateDeletionId)
         if (dealId.isNotEmpty()) body.put("dealId", dealId)
+        when (source) {
+            "phone_call" -> body.put("source", "DRAFT_SOURCE_PHONE_CALL")
+            "line_call" -> {
+                body.put("source", "DRAFT_SOURCE_LINE_CALL")
+                if (counterpartLineName.isNotEmpty()) body.put("counterpartLineName", counterpartLineName)
+            }
+        }
         val response = execute(
             request("/v1/recordings/$recordingId/draft").post(body.toString().toRequestBody(jsonMedia)),
             longReadHttp,

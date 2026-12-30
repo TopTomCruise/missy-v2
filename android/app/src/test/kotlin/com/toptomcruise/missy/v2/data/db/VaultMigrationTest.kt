@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.db
 
+import com.toptomcruise.missy.v2.data.dropCallPrefillColumns
 import com.toptomcruise.missy.v2.data.dropDealStageColumns
 import com.toptomcruise.missy.v2.data.resetLegacyWriteToMutationTable
 import app.cash.sqldelight.db.QueryResult
@@ -107,6 +108,7 @@ class VaultMigrationTest {
         driver.execute(null, "DROP TABLE deal_snapshot", 0)
         driver.execute(null, "ALTER TABLE deleted_draft DROP COLUMN cloud_state", 0)
         driver.execute(null, "ALTER TABLE deleted_draft DROP COLUMN deletion_kind", 0)
+        driver.dropCallPrefillColumns()
         driver.resetLegacyWriteToMutationTable()
         driver.execute(null, "PRAGMA user_version = 2", 0)
         assertFalse(hasTable(driver, "deal"))

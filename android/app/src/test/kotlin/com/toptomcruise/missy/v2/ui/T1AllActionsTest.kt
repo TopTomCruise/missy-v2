@@ -281,6 +281,10 @@ class T1AllActionsTest {
         override fun rememberCallContact(draftId: String) = record("rememberCallContact")
         override fun declineRememberCall(draftId: String) = record("declineRememberCall")
         override fun saveCallContactName(draftId: String, name: String) = record("saveCallContactName:$name")
+        override fun undoCallPrefill(draftId: String) = record("undoCallPrefill")
+        override fun confirmDisambiguatedContact(draftId: String, contactId: String) = record("confirmDisambiguatedContact:$contactId")
+        override fun createSeparateCallContact(draftId: String, name: String) = record("createSeparateCallContact:$name")
+        override fun pickSuggestedCounterpartOption(draftId: String, optionName: String) = record("pickSuggestedCounterpartOption:$optionName")
 
         override fun createBrandForDraft(draftId: String, rawName: String): com.toptomcruise.missy.v2.data.deal.NewBrandStart {
             record("createBrandForDraft:$rawName")

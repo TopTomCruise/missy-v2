@@ -35,6 +35,7 @@ export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
   draft_auto_brand: "delete", // 票 #510：這場自動新建品牌的事實紀錄
   draft_auto_deal: "delete", // 票 #510：這場自動新建商機的事實紀錄
   draft_similar_candidate: "delete", // 票 #510：這場名稱相近的既有品牌／商機候選
+  draft_suggested_counterpart: "delete", // 票 #541：這場模型聽出的對方聯絡人建議（不含電話或 LINE 名稱）
   deal_stage_change: "keep", // 階段紀錄只增不改；自動改的那一列復原時刪，私人刪除只清原句與出處
   progress_ask: "keep", // 票 #543：未回答的刪除，已回答的只清原句（保留復原紀錄）
   transcription_job: "delete", // 票 #486：非同步轉錄工作列記了 draft_id，草稿刪除時一起清
@@ -89,6 +90,8 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: Dele
   // 票 #486：私人通話的暫存逐字稿與進行中的非同步轉錄也一起清掉。
   sql.exec("DELETE FROM pending_transcript WHERE recording_id = ?", recordingId);
   sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ?", recordingId);
+  // 票 #541：私人刪除必須立刻清掉排隊中暫存的 LINE 名稱，避免草稿還沒產出就提早返回而永久殘留。
+  sql.exec("UPDATE transcription_job SET draft_context_json = NULL WHERE recording_id = ?", recordingId);
   const draft = rows(sql, "SELECT draft_id, brand_id, deal_id, created_at FROM draft WHERE recording_id = ?", recordingId)[0];
   if (draft === undefined) return;
   const draftId = String(draft["draft_id"]);

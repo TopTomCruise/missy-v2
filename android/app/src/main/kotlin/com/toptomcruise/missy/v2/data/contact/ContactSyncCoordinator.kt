@@ -14,7 +14,9 @@ import kotlinx.coroutines.flow.asStateFlow
 sealed interface ContactCreateOutcome {
     data class Saved(val contact: Contact) : ContactCreateOutcome
     data class Existing(val contact: Contact) : ContactCreateOutcome
-    data class Failed(val message: String) : ContactCreateOutcome
+
+    /** @param rejected 雲端明確不收（不是斷線、逾時或暫時失敗）：同一份內容重送也不會成功。 */
+    data class Failed(val message: String, val rejected: Boolean = false) : ContactCreateOutcome
     data object Abandoned : ContactCreateOutcome
 }
 
@@ -26,6 +28,7 @@ class ContactSyncCoordinator(
     private val isOnline: () -> Boolean,
     private val stillOwnsAccount: () -> Boolean = { true },
     private val heldByRefresh: () -> Set<String> = { emptySet() },
+    private val ignoredCloudIds: () -> Set<String> = { emptySet() },
     private val gate: ContactWriteGate = ContactWriteGate(),
 ) {
     private val _revision = MutableStateFlow(0L)
@@ -58,10 +61,14 @@ class ContactSyncCoordinator(
                 throw cancelled
             } catch (_: Exception) { return false }
             if (!stillOwnsAccount()) return false
-            val clouds = list.contactsList
-                .filter { it.state == ContactState.CONTACT_STATE_ACTIVE }
-                .map { it.toCloudContact() }
-            val merged = gate.unlessWrittenSince(mark) { vault.mergeCloudContacts(clouds, heldByRefresh()) }
+            val merged = gate.unlessWrittenSince(mark) {
+                // 在同一道寫入順序裡才看哪些要讓開：清單路上剛改好的那一位也算（票 #541）。
+                val ignored = ignoredCloudIds()
+                val clouds = list.contactsList
+                    .filter { it.state == ContactState.CONTACT_STATE_ACTIVE && it.contactId !in ignored }
+                    .map { it.toCloudContact() }
+                vault.mergeCloudContacts(clouds, heldByRefresh())
+            }
             if (merged != null) {
                 if (merged) changed()
                 return true
@@ -95,7 +102,10 @@ class ContactSyncCoordinator(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: ApiException) {
-            return ContactCreateOutcome.Failed(failureMessage(error))
+            return ContactCreateOutcome.Failed(
+                failureMessage(error),
+                rejected = error.status in 400..499 && !error.retryable && !error.isUnauthorized && !error.isQuota,
+            )
         } catch (_: Exception) { return ContactCreateOutcome.Failed(UNAVAILABLE) }
         if (!stillOwnsAccount()) return ContactCreateOutcome.Abandoned
         if (!result.hasReceipt()) return ContactCreateOutcome.Failed(UNAVAILABLE)
@@ -129,7 +139,7 @@ class ContactSyncCoordinator(
                         ?: Contact(id = existing.contactId, name = existing.name, brandIds = existing.brandIdsList, email = existing.email.takeIf { it.isNotBlank() }, title = existing.title.takeIf { it.isNotBlank() }, cloudContactId = existing.contactId, cloudRevision = existing.revision)
                     return ContactCreateOutcome.Existing(local)
                 }
-                return ContactCreateOutcome.Failed(UNAVAILABLE)
+                return ContactCreateOutcome.Failed(UNAVAILABLE, rejected = true)
             }
             else -> return ContactCreateOutcome.Failed(UNAVAILABLE)
         }
