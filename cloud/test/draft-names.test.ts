@@ -674,6 +674,7 @@ describe("模型給的換名清單只收得住的那幾筆（票 #575）", () =>
       { heard: "陳宜君", correct: "王小明", contactId: ids["ming"]! },
     ]],
     ["只有一個字", (ids: Record<string, string>) => [{ heard: "程", correct: "陳", contactId: ids["yi"]! }]],
+    ["只靠姓稱呼，而聽到的姓本來就有人", (ids: Record<string, string>) => [{ heard: "王經理", correct: "陳經理", contactId: ids["yi"]! }]],
   ])("%s：照聽到的寫", async (_label, fixes) => {
     expect(await renamed(fixes)).toBe(TEXT);
   });

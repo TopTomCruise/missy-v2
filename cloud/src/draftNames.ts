@@ -33,6 +33,15 @@ function spelledFromName(heard: string, correct: string, name: string): boolean 
   return before.length === after.length && after.every((char, index) => char === before[index] || name.includes(char));
 }
 
+/** 只靠姓認人（「王總」換成「黃總」），而聽到的那個姓本來就另有其人：分不出是誰。 */
+function surnameOnlyAmbiguous(heard: string, correct: string, contact: NamedContact, contacts: readonly NamedContact[]): boolean {
+  const [surname = "", ...rest] = [...heard];
+  if (LATIN.test(correct) || correct.startsWith(surname)) return false;
+  const given = [...contact.name].slice(1);
+  if (rest.some((char) => given.includes(char))) return false;
+  return contacts.some((item) => item.contactId !== contact.contactId && item.name.startsWith(surname));
+}
+
 /**
  * 模型給的換名清單逐筆過濾。
  * `contacts` 是這份草稿的品牌仍在的全部聯絡人；`texts` 是這次可以改的文字。
@@ -42,21 +51,23 @@ export function acceptNameFixes(
   contacts: readonly NamedContact[],
   texts: readonly string[],
 ): AcceptedNameFix[] {
-  const accepted = new Map<string, string | null>();
+  const accepted = new Map<string, string>();
   for (const { heard, correct, contactId } of fixes) {
+    // 模型對同一個寫法給了兩種答案：分不出來。
+    if (fixes.some((other) => other.heard === heard && other.correct !== correct)) continue;
     const contact = contacts.find((item) => item.contactId === contactId);
     if (contact === undefined) continue;
     const length = [...heard].length;
     if (length < 2 || length > MAX_HEARD_CHARS || heard === correct || heard === contact.title) continue;
     if (!spelledFromName(heard, correct, contact.name)) continue;
+    if (surnameOnlyAmbiguous(heard, correct, contact, contacts)) continue;
     // 聽到的字本來就是另一位的名字：分不出來，照聽到的寫。
     if (contacts.some((item) => item.contactId !== contactId && item.name.includes(heard) && !contact.name.includes(heard))) continue;
     const found = new RegExp(pattern(heard), "u");
     if (!texts.some((value) => found.test(value))) continue;
-    const previous = accepted.get(heard);
-    accepted.set(heard, previous === undefined || previous === correct ? correct : null);
+    accepted.set(heard, correct);
   }
-  return [...accepted].flatMap(([heard, correct]) => (correct === null ? [] : [{ heard, correct }]));
+  return [...accepted].map(([heard, correct]) => ({ heard, correct }));
 }
 
 /** 一次掃過、長的先比；原本就寫對的地方先佔住，不會被短的那一筆再改一次。 */
