@@ -217,7 +217,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                 modifier = Modifier.heightIn(max = 360.dp).testTag("letter-body-input:${email.id}"),
             )
         } else {
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().editableFrame(email.id)) {
                 email.paragraphs.forEach { paragraph ->
                     if (paragraph.text.isNotBlank()) {
                         Column(
@@ -681,6 +681,11 @@ private fun AttachmentPicker(
     }
 }
 
+/** 票 #575：內文框得像一個欄位，看得出點下去就能改；動作仍是原本的點內文，不另加按鈕。 */
+private fun Modifier.editableFrame(letterId: String): Modifier = testTag("letter-frame:$letterId")
+    .border(MissyBorders.glass, MissyColors.borderUi, RoundedCornerShape(MissyRadii.compactMin))
+    .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x4)
+
 @Composable
 private fun LineLetterCard(letter: LetterView, sync: MutationSyncView, online: Boolean, session: DraftSession, actions: T1Actions) {
     val shape = RoundedCornerShape(MissyRadii.card)
@@ -722,16 +727,18 @@ private fun LineLetterCard(letter: LetterView, sync: MutationSyncView, online: B
                 )
             }
         } else {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = MissySizes.minTouch)
-                    .testTag("letter-open:BODY:${letter.id}")
-                    .clickable(role = Role.Button) {
-                        session.editor.open(actions, letter, LetterField.LETTER_FIELD_BODY)
-                    }
-                    .padding(vertical = MissySpacing.x8),
-            ) { Body(letterBody(letter)) }
+            Box(Modifier.fillMaxWidth().editableFrame(letter.id)) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MissySizes.minTouch)
+                        .testTag("letter-open:BODY:${letter.id}")
+                        .clickable(role = Role.Button) {
+                            session.editor.open(actions, letter, LetterField.LETTER_FIELD_BODY)
+                        }
+                        .padding(vertical = MissySpacing.x8),
+                ) { Body(letterBody(letter)) }
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
             Icon(Icons.Rounded.Email, contentDescription = null, tint = MissyColors.iconMuted, modifier = Modifier.size(18.dp))

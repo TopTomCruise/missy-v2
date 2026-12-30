@@ -1,6 +1,8 @@
 package com.toptomcruise.missy.v2.ui
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +14,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -48,6 +52,7 @@ import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.testDatabase
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.letterAttachment
 import com.toptomcruise.missy.v2.letterParagraph
@@ -158,6 +163,71 @@ class LetterOnlineUiTest {
             api.draft!!.lettersList.single().paragraphsList.single().text,
         )
         awaitPresenter { repository.letterDraftText(letterId, LetterField.LETTER_FIELD_BODY) == null }
+    }
+
+    /** 票 #575：剛歸完品牌，雲端還在把名字換成聯絡人的寫法；手機自己再抓，抓不到照舊顯示原字。 */
+    @Test
+    fun 雲端換好名字後信稿頁自己更新中間抓失敗也照舊可改() {
+        seed()
+        openMail()
+        serverBody("宜君您好，", namesPending = true)
+        runBlocking { repository.refreshDraft(draftId) }
+        compose.waitUntilAtLeastOneExists(hasText("宜君您好"), 10_000)
+        // App 中途被關掉，下次開稿靠這個記號再抓。
+        assertTrue(editor.needsRefresh(draftId))
+
+        serverBody("怡君您好，", namesPending = false)
+        api.getDraftFailure = true
+        val fetched = api.getDraftCalls
+        awaitPresenter { api.getDraftCalls > fetched }
+        openBody()
+        assertEquals("宜君您好，", bodyInput().fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text)
+        compose.onAllNodesWithTag(ACTION_BODY)[0].performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag(OPEN_BODY), 10_000)
+
+        api.getDraftFailure = false
+        compose.waitUntilAtLeastOneExists(hasText("怡君您好"), 30_000)
+        awaitPresenter { !editor.needsRefresh(draftId) }
+    }
+
+    /** 票 #575 第 4 點：內文框得像欄位，看得出可以點進去改；不另加按鈕。 */
+    @Test
+    fun 信稿與LINE內文有欄位外框() {
+        seed()
+        val line = Letter.newBuilder()
+            .setWorkspaceId(workspace)
+            .setDraftId(draftId)
+            .setLetterId(LINE_ID)
+            .setChannel(LetterChannel.LETTER_CHANNEL_LINE)
+            .setRevision(1)
+            .addParagraphs(letterParagraph { text = "週五寄報價給您。" })
+            .build()
+        val draft = api.draft!!.toBuilder().addLetters(line).build()
+        vault.saveDraft(draft)
+        api.draft = draft
+        openMail()
+
+        assertFramed(letterId)
+        compose.onNode(hasText("LINE") and hasClickAction()).performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("letter-open:BODY:$LINE_ID"), 10_000)
+        assertFramed(LINE_ID)
+    }
+
+    private fun assertFramed(id: String) {
+        val node = compose.onNodeWithTag("letter-frame:$id").performScrollTo()
+        compose.waitForIdle()
+        val box = node.fetchSemanticsNode().boundsInWindow
+        val view = compose.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+        // 框的左緣中點就是 border.ui。
+        assertEquals(MissyColors.borderUi.toArgb(), bitmap.getPixel(box.left.toInt(), box.center.y.toInt()))
+    }
+
+    private fun serverBody(body: String, namesPending: Boolean) {
+        val current = api.draft!!
+        val letter = current.lettersList.first().toBuilder().setParagraphs(0, letterParagraph { text = body })
+        api.draft = current.toBuilder().setLetters(0, letter).setNamesPending(namesPending).build()
     }
 
     @Test
@@ -441,6 +511,7 @@ class LetterOnlineUiTest {
     }
 
     private companion object {
+        const val LINE_ID = "letter_ui_line"
         const val OPEN_BODY = "letter-open:BODY:letter_ui"
         const val ACTION_BODY = "letter-action:BODY:letter_ui"
         const val ACTION_ADD = "letter-action:ATTACHMENT_ADD:letter_ui"
