@@ -640,6 +640,7 @@ class ApiClient(
         com.toptomcruise.missy.v2.UserProfileAudioResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
     override suspend fun cloudCall(path: String, bodyJson: String?): String = withContext(Dispatchers.IO) { execute(request(path).apply { bodyJson?.let { post(it.toRequestBody(jsonMedia)) } }) }
+    override suspend fun cloudCallOnce(path: String, bodyJson: String): String = withContext(Dispatchers.IO) { execute(request(path).post(bodyJson.toRequestBody(jsonMedia).sendOnce()), noRedirectHttp) }
     private fun request(path: String): Request.Builder {
         // 規則：拿不到這一組的 token 就不送。帶音檔或草稿的請求不能以「沒帶身分」的
         // 形式出去（雲端只會 401，但內容已在路上了）。

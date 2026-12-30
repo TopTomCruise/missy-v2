@@ -6,7 +6,6 @@ import com.toptomcruise.missy.v2.TermEditKind
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +48,7 @@ sealed interface TermNews {
  * 是不是聽錯字由雲端的模型判斷；沒網路或判斷失敗就這次不記，不排隊、不重試、不跳錯。
  * 自動學到的每一個詞在手機記下是哪一次改動來的：那次改動之後被改回去（重開 App 後也一樣）就收回；
  * 使用者自己後來改過或手動記住的詞不再碰。
+ * 每個東西改過哪些寫法另外記，與詞表無關：詞是誰的、記了沒、判斷回來沒，改回去都認得出、不學反方向。
  */
 class TermLearning(
     private val vault: Vault,
@@ -69,8 +69,6 @@ class TermLearning(
     private val lock = Any()
     /** 一次只判斷一件：同一個詞連續改，照改的順序落地。 */
     private val judging = Mutex()
-    /** 每個東西最後改成什麼：判斷還沒回來就改回去的，回來也不記。 */
-    private val latest = ConcurrentHashMap<String, String>()
     /** 快訊上的「復原」：這一次動到的詞原本長什麼樣。快訊只有幾秒，不必落地。 */
     private val undoable = HashMap<String, List<Pair<Learned?, Learned>>>()
     /** 使用者自己動過哪個詞、第幾次動的：之前送出的判斷回來不能蓋掉它。 */
@@ -79,8 +77,7 @@ class TermLearning(
 
     fun edited(edit: UserEdit) {
         if (edit.before.trim() == edit.after.trim()) return
-        latest[edit.entityId] = edit.after
-        if (retractReverted(edit)) return
+        if (rewind(edit)) return
         if (!edit.learn || edit.before.isBlank() || edit.after.isBlank()) return
         if (edit.before.length > MAX_EDIT_CHARS || edit.after.length > MAX_EDIT_CHARS) return
         if (!isOnline()) return
@@ -128,11 +125,36 @@ class TermLearning(
         undone
     }
 
-    /** 這一次把先前學到詞的那次改動改回去了：退回那一步之前，而且不把反方向學起來。 */
-    private fun retractReverted(edit: UserEdit): Boolean = synchronized(lock) {
+    /**
+     * 接上這個東西的修改歷史。回到先前出現過的寫法，或把學到的詞換回原字，都是收回：
+     * 退掉之後那幾步學到的詞，這一次不拿去判斷。
+     */
+    private fun rewind(edit: UserEdit): Boolean = synchronized(lock) {
+        val before = edit.before.trim()
+        val after = edit.after.trim()
+        val known = versions(edit.entityId)
+        // 接不上（中間被別處改過）就從這次重新算。
+        val chain = known.take(known.lastIndexOf(before) + 1).ifEmpty { listOf(before) }
+        val back = chain.lastIndexOf(after)
+        val undone = if (back < 0) emptySet() else chain.drop(back).toSet()
+        val next = if (back < 0) chain + after else chain.take(back + 1)
+        vault.setSetting(HISTORY_PREFIX + edit.entityId, JSONArray(next.takeLast(MAX_STEPS + 1)).toString())
+        val retracted = retractReverted(edit, undone)
+        back >= 0 || retracted
+    }
+
+    private fun versions(entityId: String): List<String> = runCatching {
+        val rows = JSONArray(vault.setting(HISTORY_PREFIX + entityId).orEmpty())
+        List(rows.length(), rows::getString)
+    }.getOrDefault(emptyList())
+
+    /** [undone] 是這次被退掉的那幾步各自「改之前」的寫法。 */
+    private fun retractReverted(edit: UserEdit, undone: Set<String>): Boolean {
         var reverted = false
         for (record in read().values) {
-            val index = record.steps.indexOfFirst { it.entityId == edit.entityId && reverts(edit.before, edit.after, it, record.replacement) }
+            val index = record.steps.indexOfFirst {
+                it.entityId == edit.entityId && (it.before.trim() in undone || reverts(edit.before, edit.after, it, record.replacement))
+            }
             if (index < 0) continue
             reverted = true
             val was = record.steps[index].was
@@ -148,7 +170,7 @@ class TermLearning(
                 }
             }
         }
-        reverted
+        return reverted
     }
 
     private fun learn(edit: UserEdit, terms: List<RememberedTerm>, since: Long) {
@@ -156,14 +178,18 @@ class TermLearning(
         val full = mutableListOf<String>()
         val token = UUID.randomUUID().toString()
         synchronized(lock) {
+            // 那一步已經被改回去（或那一場刪掉、歷史跟著清了）就整筆不記。
+            val chain = versions(edit.entityId)
+            val after = edit.after.trim()
+            if (after !in chain) return
+            val now = chain.last()
             val records = read()
             val changes = mutableListOf<Pair<Learned?, Learned>>()
-            val now = latest[edit.entityId] ?: edit.after
             for (term in terms) {
                 val from = term.original.trim()
                 val to = term.replacement.trim()
                 if (from.isEmpty() || to.isEmpty() || from == to) continue
-                if (now != edit.after && reverts(edit.after, now, Step(edit.entityId, edit.before, from, was = null), to)) continue
+                if (now != after && reverts(after, now, Step(edit.entityId, edit.before, from, was = null), to)) continue
                 // 同一個詞連續改：先前自動記成「這次的錯字」的那幾個，直接改指最後的寫法。
                 val chained = records.values.filter { it.replacement == from && current(it.original) == from }
                 for (original in chained.map { it.original }.ifEmpty { listOf(from) }) {
@@ -274,6 +300,8 @@ class TermLearning(
 
     private companion object {
         const val KEY_PREFIX = "term_learned:"
+        /** 一個東西一筆；鍵帶著它的 id，私人刪除那一場時跟著清掉。 */
+        const val HISTORY_PREFIX = "term_history:"
         /** 與雲端同一個上限。 */
         const val MAX_EDIT_CHARS = 2_000
         const val MAX_TRANSCRIPT_CHARS = 12_000

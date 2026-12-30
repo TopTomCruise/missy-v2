@@ -41,6 +41,7 @@ import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.deleteDraft
 import com.toptomcruise.missy.v2.data.testDatabase
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
@@ -316,8 +317,11 @@ class TermLearningJourneyTest {
         cloud.judged = { emptyList() }
 
         rename("山霧設計")
+        editTodo("寄給王小明報價")
+        sendTodos()
 
         awaitCalls(2)
+        assertTrue("改回去不送判斷", cloud.judgeCalls.none { it.after == "山霧設計" })
         assertEquals(listOf("山霧" to "杉霧"), terms())
     }
 
@@ -436,9 +440,91 @@ class TermLearningJourneyTest {
         awaitCalls(1)
         rename("山霧設計")
         gate.complete(Unit)
+        editTodo("寄給王小明報價")
+        sendTodos()
 
         awaitCalls(2)
+        assertTrue("改回去不送判斷", cloud.judgeCalls.none { it.after == "山霧設計" })
         assertEquals(emptyList<Pair<String, String>>(), terms())
+    }
+
+    @Test
+    fun 判斷中把品牌改回原名_不反向記詞() {
+        val gate = CompletableDeferred<Unit>()
+        cloud.judgeGate = gate
+        cloud.judged = { if (it.after == "杉霧設計") listOf("山霧" to "杉霧") else if (it.after == "山霧設計") listOf("杉霧" to "山霧") else emptyList() }
+        rename("杉霧設計")
+        awaitCalls(1)
+        rename("山霧設計")
+        gate.complete(Unit)
+        editTodo("寄給王小明報價")
+        sendTodos()
+        awaitCondition { cloud.judgeCalls.any { it.after == "寄給王小明報價" } }
+        assertEquals(emptyList<Pair<String, String>>(), terms())
+    }
+
+    @Test
+    fun 手動記住後改回原名_不建立反向詞() {
+        cloud.judged = { listOf("山霧" to "杉霧") }
+        rename("杉霧設計")
+        awaitTerms("山霧" to "杉霧")
+        repository.rememberTerm("山霧", "杉霧")
+        repository = newRepository()
+        cloud.judged = { if (it.after == "山霧設計") listOf("杉霧" to "山霧") else emptyList() }
+        rename("山霧設計")
+        editTodo("寄給王小明報價")
+        sendTodos()
+        awaitCondition { cloud.judgeCalls.any { it.after == "寄給王小明報價" } }
+        assertEquals(listOf("山霧" to "杉霧"), terms())
+    }
+
+    @Test
+    fun 快訊復原後改回原名_不建立反向詞() {
+        cloud.judged = { listOf("山霧" to "杉霧") }
+        rename("杉霧設計")
+        awaitText("記住「杉霧」")
+        presenter.undo(requireNotNull(presenter.ui.value.notice?.undo).clientMutationId)
+        awaitTerms()
+        cloud.judged = { if (it.after == "山霧設計") listOf("杉霧" to "山霧") else emptyList() }
+        rename("山霧設計")
+        editTodo("寄給王小明報價")
+        sendTodos()
+        awaitCondition { cloud.judgeCalls.any { it.after == "寄給王小明報價" } }
+        assertEquals(emptyList<Pair<String, String>>(), terms())
+    }
+
+    @Test
+    fun 連改兩次_第二次判斷中直接退回原名_詞表清空() {
+        cloud.judged = { listOf("山霧" to "杉霧") }
+        rename("杉霧設計")
+        awaitTerms("山霧" to "杉霧")
+        val gate = CompletableDeferred<Unit>()
+        cloud.judgeGate = gate
+        cloud.judged = { if (it.after == "杉物設計") listOf("杉霧" to "杉物") else emptyList() }
+        rename("杉物設計")
+        awaitCalls(2)
+        rename("山霧設計")
+        gate.complete(Unit)
+        editTodo("寄給王小明報價")
+        sendTodos()
+        awaitCondition { cloud.judgeCalls.any { it.after == "寄給王小明報價" } }
+        assertEquals(emptyList<Pair<String, String>>(), terms())
+    }
+
+    @Test
+    fun 刪掉那份草稿_待辦改過的文字不留在手機() {
+        editTodo("寄給王小明報價")
+        sendTodos()
+        awaitCalls(1)
+        assertTrue("刪之前記著改過的寫法", vault.settings().values.any { "王小明報價" in it })
+
+        assertTrue(repository.deleteDraft(draftId) != null)
+        settle()
+
+        assertTrue(
+            "刪掉的那一場還有文字留在設定裡：${vault.settings()}",
+            vault.settings().values.none { "王小明報價" in it },
+        )
     }
 
     @Test
