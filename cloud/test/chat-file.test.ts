@@ -519,6 +519,59 @@ describe("上游出事", () => {
     expect((events.at(-1)?.["response"] as ChatResp).reply).toBe("保固 3 年。");
   });
 
+  /** OpenKodo 每週額度用完時實際回的（票 #527）：429，但要等好幾天。 */
+  const weeklyLimit = () => ({
+    upstream: {
+      status: 429,
+      headers: { "retry-after": "236540" },
+      json: { error: { code: "weekly_credit_limit", type: "rate_limit_error", message: "上游的祕密訊息" } },
+    },
+  });
+
+  it("要等的時間超過這一句：只叫上游一次、不排隊，馬上照實回", async () => {
+    const written: string[] = [];
+    for (const level of ["log", "info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation((...parts) => void written.push(parts.join(" ")));
+    const world = await setup({ attempts: 3, reader: [weeklyLimit] });
+
+    const { text } = await callRaw(world.app, "POST", "/v1/chat/turns", {
+      token: world.token,
+      headers: { accept: "text/event-stream" },
+      json: { request_id: "req_week", messages: [user("整理重點")], file: PHOTO, file_use: "CHAT_FILE_USE_ANSWER" },
+    });
+    const events = text.split("\n\n").filter(Boolean).map((line) => JSON.parse(line.slice(6)) as Record<string, unknown>);
+
+    expect(events.map((event) => event["fileState"] ?? Object.keys(event)[0])).toEqual(["CHAT_FILE_STATE_READING", "failure"]);
+    expect(events.at(-1)?.["failure"]).toEqual({
+      code: "reader_unavailable",
+      status: 503,
+      message: "現在讀不了檔案，過一陣子再試。檔案一天後會清掉，超過一天要重傳。",
+    });
+    expect(world.muse.seen).toHaveLength(1);
+    // 上游的錯誤內容不進日誌，只記分類。
+    const log = written.join("\n");
+    expect(log).toContain('"endReason":"exhausted"');
+    for (const upstream of ["weekly_credit_limit", "上游的祕密訊息", "236540"]) expect(log).not.toContain(upstream);
+  }, 5_000);
+
+  it("Retry-After 很短：照舊排隊，輪到就讀", async () => {
+    let calls = 0;
+    const world = await setup({ reader: [() => (calls++ < 1 ? { upstream: { status: 429, headers: { "retry-after": "2" } } } : { status: "ok", reply: "保固 3 年。" })] });
+
+    const { body } = await world.send([user("保固幾年？")], { file: PHOTO, file_use: "CHAT_FILE_USE_ANSWER" });
+
+    expect(body.reply).toBe("保固 3 年。");
+    expect(world.muse.seen).toHaveLength(2);
+  });
+
+  it("讀不了檔案的那陣子，打字的對話照常", async () => {
+    const world = await setup({ model: [justSays("好的。")], reader: [weeklyLimit] });
+    await world.send([user("整理重點")], { file: PHOTO, file_use: "CHAT_FILE_USE_ANSWER" });
+
+    const { status, body } = await world.send([user("幫我記一下")]);
+
+    expect([status, body.reply]).toEqual([200, "好的。"]);
+  });
+
   it("內容與檔名不進日誌", async () => {
     const written: string[] = [];
     for (const level of ["log", "info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation((...parts) => void written.push(parts.join(" ")));

@@ -367,6 +367,27 @@ class ChatFileJourneyTest : CompanyInfoUiHarness() {
     }
 
     @Test
+    fun 供應商這陣子讀不了_說實話_晚點按再試一次() {
+        val later = "現在讀不了檔案，過一陣子再試。檔案一天後會清掉，超過一天要重傳。"
+        cloud.chatFailure = ApiException("reader_unavailable", 503, later)
+        cloud.chatModel = { answer("交期 14 天。") }
+        open()
+        attach()
+        say("交期多久？")
+        settle { count(later) > 0 }
+        assertEquals(0, count("沒送到"))
+        assertEquals(0, count("現在排在前面的人比較多，這份正在排隊，輪到就開始讀。你一樣可以先聊別的事。"))
+        assertEquals(1, storedFiles().count { it.name == "page.jpg" })
+
+        assertTrue(count("再試一次") > 0)
+        compose.onNode(hasTag("chat-retry:")).performScrollTo().performClick()
+
+        settle { count("交期 14 天。") > 0 }
+        assertEquals(0, count(later))
+        assertTrue(cloud.chatCalls.last().hasFile())
+    }
+
+    @Test
     fun 追問失敗放回輸入列再拿掉_前一題和檔案還在() {
         cloud.chatModel = { if (it.hasFile()) answer("交期 14 天。") else needed() }
         open()

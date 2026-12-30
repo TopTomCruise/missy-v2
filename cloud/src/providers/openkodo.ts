@@ -1,5 +1,5 @@
 import { readingOf, WEB_READ_SYSTEM, webReadUser } from "../webReading";
-import { fileReadCall, queuedWhileBusy, withImages } from "../fileReading";
+import { fileReadCall, queuedWhileBusy, throttled, withImages } from "../fileReading";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { buildDealUpdateUserMessage, dealUpdateSystemPrompt, materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import { BRIEF_SYSTEM, buildBriefUserMessage, readBriefPicks } from "../briefPlan";
@@ -195,6 +195,7 @@ type StreamAttempt = {
 function finalFailure(code: DraftCallFailure): LlmFailure | null {
   if (code === "input_rejected") return SummarizeFailure.INPUT_REJECTED;
   if (code === "model_config") return "model_config";
+  if (code === "exhausted") return "reader_exhausted";
   return code === "redirect" ? SummarizeFailure.UPSTREAM_UNAVAILABLE : null;
 }
 
@@ -362,7 +363,8 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
       }
       if (!response.ok) {
         await response.body?.cancel();
-        return attempt({ ok: false, code: response.status === 429 && endpoint.kind === "web_reader" ? "busy" : "http_error" });
+        const limited = response.status === 429 && endpoint.kind === "web_reader";
+        return attempt({ ok: false, code: limited ? throttled(response.headers, startedAt + totalMs) : "http_error" });
       }
       receivedHeaders = true;
       if (response.body === null) return attempt({ ok: false, code: "empty_content" });

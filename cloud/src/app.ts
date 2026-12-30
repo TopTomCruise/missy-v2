@@ -53,7 +53,7 @@ import { chatSystemPrompt } from "./chatPrompt";
 import { buildChatUserMessage, chatTurns, type ChatContext } from "./chatProtocol";
 import { CreateWatchRequestSchema, TriggerMeetingWatchRequestSchema, UpdateWatchRequestSchema, WatchMutationRequestSchema } from "../../contract/gen/ts/missy/v2/watch_pb.js";
 import { chatResponse, shownCard, shownCards } from "./chatWire";
-import { chatFileContext, estimateFileTokens, type ChatFileHooks } from "./chatFile";
+import { chatFileContext, estimateFileTokens, FILE_LATER_REPLY, type ChatFileHooks } from "./chatFile";
 import { checkedDeletionBody } from "./privateDeletion";
 import {
   MAX_EVENT_JUDGEMENT_EVENTS,
@@ -235,12 +235,11 @@ function activeLlmKeyName(env: Env): string {
 }
 
 function mapSummarizeFailure(failure: LlmFailure, env: Env): ApiError {
+  if (failure === "reader_exhausted") return new ApiError("reader_unavailable", FILE_LATER_REPLY);
   if (failure === "model_config") {
     return new ApiError("internal", `伺服器設定錯誤：${activeLlmKeyName(env)} 或模型設定有誤`, { status: 500 });
   }
-  return failure === SummarizeFailure.INPUT_REJECTED
-    ? new ApiError("bad_request", "上游拒絕了這份輸入")
-    : new ApiError("upstream_unavailable", "摘要服務暫時不可用");
+  return failure === SummarizeFailure.INPUT_REJECTED ? new ApiError("bad_request", "上游拒絕了這份輸入") : new ApiError("upstream_unavailable", "摘要服務暫時不可用");
 }
 
 function callJudgementEnum(outcome: CallJudgementOutcome): CallJudgementResult {

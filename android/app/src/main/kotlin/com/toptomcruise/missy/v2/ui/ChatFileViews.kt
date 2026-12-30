@@ -32,8 +32,8 @@ sealed interface ChatFileBlock {
     data class Points(val entryId: String, val points: List<String>, val canSave: Boolean) : ChatFileBlock
     data class Unclear(val entryId: String, val name: String, val rows: List<ChatUnclearValue>) : ChatFileBlock
     data class Ask(val entryId: String) : ChatFileBlock
-    /** 檔案沒送到模型。 */
-    data class Unsent(val entryId: String) : ChatFileBlock
+    /** 這一份還沒讀成；[again]＝重來那顆鈕的字。 */
+    data class Unsent(val entryId: String, val again: String = "再送一次") : ChatFileBlock
     /** 選到的檔案收不下；[retake]＝可以改用拍照。 */
     data class Rejected(val entryId: String, val retake: Boolean) : ChatFileBlock
 }

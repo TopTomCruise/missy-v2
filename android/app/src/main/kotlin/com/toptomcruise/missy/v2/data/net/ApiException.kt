@@ -30,6 +30,9 @@ class ApiException(
         /** 斷網是整台手機的事：佇列要整批停下來，不是只停某個實體。 */
         const val CODE_NETWORK = "network_unavailable"
 
+        /** 讀檔供應商這陣子讀不了（票 #527）：不是沒送到。 */
+        const val CODE_READER_UNAVAILABLE = "reader_unavailable"
+
         /** 目前登入的不是這個帳號：不送，佇列原封不動留給它回來。 */
         const val CODE_UNAUTHORIZED = "unauthorized"
 

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeProviders } from "../src/providers/index";
 import { callTool, scriptedModel, type Turn as ModelTurn } from "./chat-model";
 import { call, makeApp, quotaUsage, resetGlobalUsage, tokenFor, uniqueWorkspace } from "./support";
-import { scriptedReader, type ReaderTurn } from "./web-reader-model";
+import { scriptedReaderWith, type ReaderTurn } from "./web-reader-model";
 import { fakeSite, html, redirect, type FakePage } from "./web-site";
 
 /** 票 #530：在對話貼網址，Missy 讀完回答，或整理成公司資料。 */
@@ -54,11 +54,12 @@ interface Setup {
   readonly pages?: Record<string, FakePage>;
   readonly dns?: (host: string, count: number) => readonly string[];
   readonly timeoutMs?: number;
+  readonly attempts?: number;
 }
 
 async function setup(options: Setup = {}) {
   const model = scriptedModel(...(options.model ?? []));
-  const muse = scriptedReader(...(options.reader ?? []));
+  const muse = scriptedReaderWith(options.attempts === undefined ? {} : { attempts: options.attempts }, ...(options.reader ?? []));
   const site = fakeSite(options.pages ?? { [HOME]: HOME_PAGE, [PRODUCTS]: PRODUCTS_PAGE }, {
     ...(options.dns === undefined ? {} : { dns: options.dns }),
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
@@ -315,6 +316,17 @@ describe("讀不到時說清楚，對話其他功能照常", () => {
 
     expect(status).toBe(200);
     expect(body.reply).toBe("網頁讀到了，但我現在整理不出來。稍後再貼一次。");
+  });
+
+  it("要等好幾天的額度上限：讀網頁的模型只叫一次，不空等", async () => {
+    const limit = () => ({ upstream: { status: 429, headers: { "retry-after": "236540" } } });
+    const world = await setup({ attempts: 3, model: [wantsWeb(HOME, "answer")], reader: [limit, limit, limit] });
+
+    const { status, body } = await world.send([user(`${HOME} 在做什麼`)]);
+
+    expect(status).toBe(200);
+    expect(body.reply).toBe("網頁讀到了，但我現在整理不出來。稍後再貼一次。");
+    expect(world.muse.requests).toHaveLength(1);
   });
 
   it("讀網頁的模型回看不懂的格式：同上", async () => {

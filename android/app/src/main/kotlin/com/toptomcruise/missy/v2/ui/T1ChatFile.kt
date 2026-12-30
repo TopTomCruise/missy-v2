@@ -132,7 +132,7 @@ internal fun ChatFileBlockView(block: ChatFileBlock, online: Boolean, actions: T
             SecondaryPillButton("只看這次", { files.choose(block.entryId, save = false) }, enabled = online, modifier = Modifier.testTag("chat-file-once:${block.entryId}"))
         }
         is ChatFileBlock.Unsent -> Buttons {
-            PrimaryPillButton("再送一次", { actions.retryChat(block.entryId) }, enabled = online, modifier = Modifier.testTag("chat-retry:${block.entryId}"))
+            PrimaryPillButton(block.again, { actions.retryChat(block.entryId) }, enabled = online, modifier = Modifier.testTag("chat-retry:${block.entryId}"))
             SecondaryPillButton("移掉這份", { files.discard(block.entryId) }, modifier = Modifier.testTag("chat-file-discard:${block.entryId}"))
         }
         is ChatFileBlock.Rejected -> Buttons {

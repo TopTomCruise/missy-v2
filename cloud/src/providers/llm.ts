@@ -52,7 +52,8 @@ export type {
 export { MAX_DEAL_FACTS, MAX_DISMISSED_TODOS, MAX_SOURCE_EXCERPT_CHARS } from "../draftProtocol";
 
 /** `model_config` 是上游 401／403：金鑰或模型設定有誤，不是暫時故障，不重試。 */
-export type LlmFailure = SummarizeFailure | "model_config";
+/** `reader_exhausted`：讀檔／讀網頁的供應商要等很久（例如每週額度用完），這一句等不到。 */
+export type LlmFailure = SummarizeFailure | "model_config" | "reader_exhausted";
 
 export type LlmResult<T> =
   | { readonly ok: true; readonly value: T; readonly usage?: TokenUsage }
@@ -71,6 +72,8 @@ export type DraftCallFailure =
   | "http_error"
   /** 讀檔供應商回 429：同時請求滿了，排隊再打（票 #527）。 */
   | "busy"
+  /** 同樣是 429，但要等的時間超過這一句剩下的：不排隊、不重送。 */
+  | "exhausted"
   | "redirect"
   | "input_rejected"
   | "model_config"

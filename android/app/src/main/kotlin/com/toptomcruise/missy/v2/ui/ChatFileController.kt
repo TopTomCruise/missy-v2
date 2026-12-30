@@ -37,6 +37,7 @@ private val USER_FILE = setOf(ChatCard.FILE, ChatCard.FILE_ANSWER, ChatCard.FILE
 
 private const val PICTURE = "圖片"
 private const val ASK_TEXT = "收到這份了。要記成公司資料，還是只看這次？"
+private const val LATER_TEXT = "現在讀不了檔案，過一陣子再試。檔案一天後會清掉，超過一天要重傳。"
 private const val CLEARED_TEXT = "那份檔案一天後已經清掉了，要看請再傳一次。"
 private const val SUMMARY_WORDS = "整理重點"
 private const val SAVE_WORDS = "記成公司資料"
@@ -197,10 +198,14 @@ internal class ChatFileController(
 
     // ---------------------------------------------------------------- 送出
 
-    /** 輸入列上夾著檔案時的送出；沒夾回 false。 */
-    fun sendAttached(data: MissyRepository, said: String, use: String = ChatCard.FILE): Boolean {
+    /**
+     * 輸入列上夾著檔案時的送出；沒夾回 false。[clear] 清輸入列，要在開始讀之前：
+     * 讀檔失敗有時在送出當下就回來，之後才清會把提示和放回去的字蓋掉。
+     */
+    fun sendAttached(data: MissyRepository, said: String, use: String = ChatCard.FILE, clear: () -> Unit = {}): Boolean {
         val file = data.chat.files.attached() ?: return false
         data.chat.files.attach(null)
+        clear()
         val card = ChatCard(use, file.id)
         if (said.isEmpty()) {
             // 什麼都沒說：直接問他要怎麼用，還不用送出去。
@@ -383,6 +388,10 @@ internal class ChatFileController(
 
     /** 重送也不會成功的（額度用完、被擋下）：說原因；輸入列空著就把檔案和字放回去，其他停在「沒送到」。 */
     private fun failed(data: MissyRepository, entry: ChatEntry, error: ApiException) {
+        if (error.code == ApiException.CODE_READER_UNAVAILABLE) {
+            data.chat.log.update(entry.copy(state = ChatState.FILE_LATER, actions = null))
+            return
+        }
         val fileId = entry.card?.id
         val final = error.isQuota || !error.retryable
         if (final) host.composerNote(error.message)
@@ -482,7 +491,8 @@ internal class ChatFileController(
         } else {
             null
         }
-        val stuck = entry.state != ChatState.DONE && entry.id !in running
+        val later = entry.state == ChatState.FILE_LATER && entry.id !in running
+        val stuck = entry.state != ChatState.DONE && !later && entry.id !in running
         val own = ChatItemView(entry.id, mine = true, text = entry.text, fileChip = chip, failure = "沒送到".takeIf { stuck })
         val name = meta?.name.orEmpty()
         return when {
@@ -495,6 +505,7 @@ internal class ChatFileController(
                 ),
             )
             entry.id in running -> listOf(own, ChatItemView("${entry.id}:reading", mine = false, text = "", fileBlock = ChatFileBlock.Reading(entry.id, name)))
+            later -> listOf(own, ChatItemView("${entry.id}:later", mine = false, text = LATER_TEXT, fileBlock = ChatFileBlock.Unsent(entry.id, "再試一次")))
             stuck -> listOf(
                 own,
                 ChatItemView(

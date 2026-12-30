@@ -16,6 +16,7 @@ export interface RecordedRequest {
 
 export interface FakeReply {
   readonly status?: number;
+  readonly headers?: Record<string, string>;
   readonly json?: unknown;
   /** 直接回純文字 body（模擬 200 但截斷或壞掉的 JSON）。 */
   readonly text?: string;
@@ -147,7 +148,7 @@ export function fakeUpstream(handler: (request: RecordedRequest, index: number) 
     }
     return new Response(reply.json === undefined ? null : JSON.stringify(reply.json), {
       status: reply.status ?? 200,
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...reply.headers },
     });
   };
   return { fetch: fake as typeof fetch, requests };
