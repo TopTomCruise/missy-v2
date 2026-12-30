@@ -11,3 +11,5 @@ lint:
 breaking:
   use:
     - WIRE_JSON
+  ignore:
+    - proto/missy/v2/progress_ask.proto # 票 #543：第一階段沒上過 staging，整個拿掉

@@ -27,6 +27,12 @@ import {
 import { assignDraftTodoDealResult, AssignDraftTodoDealSchema, autoAddTodosOnAssign, createTodoAutoPlan, draftAutoAssignmentStateMessage, undoDraftAutoActionsResult, UndoDraftAutoActionsSchema } from "./draftAutoActions";
 import { applyCustomerHopes, buildBrandFactMessage, careItemDraftIds, nextCareItemSeq, reassignDraftCareItems, recordHumanAddedFact, recordHumanPendingAnswer, recordHumanSupplementEdit } from "./careItemSql";
 import { insertTodoRow, todoCardMessage, type InsertTodoInput } from "./workspaceTodos";
+import type { AskedTodo } from "./chatProtocol";
+import { detachTodoAsksForMove, markTodoAskTouched } from "./todoAskCard";
+import { askedTodos, hasTodoAskForDraft, nextTodoAskQuoteExpiryMs, purgeExpiredTodoAskQuotes, todoAskAfterAction, todoAskDueChanging, todoAskReplied } from "./todoAsk";
+import { loadTodoAskEvalContext, type TodoAskEvalContext } from "./todoAskContext";
+import type { TodoAskDecisionOutput } from "./todoAskPrompt";
+import { todoAskListJson, writeTodoAskDecision } from "./todoAskRoute";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import {
   ContactListSchema,
@@ -224,7 +230,6 @@ import { dealAutoActions, draftAutoActions } from "./dealAutoActions";
 import { loadSimilarCandidates, recordDraftAutoEntityFacts, resolveAndCreateDraftEntities } from "./entityAutoSql";
 import { autoUndoExtras } from "./dealAutoUndo";
 import { dealStageHistoryMessages } from "./dealRead";
-import { answerProgressAsk as execAnswerProgressAsk, getProgressAsk as execGetProgressAsk, hasProgressAskForDraftDeal, listProgressAsks as execListProgressAsks, lookupProgressAskReceipt, nextProgressAskQuoteExpiryMs, purgeExpiredProgressAskQuotes, retireDraftProgressAsksForMove, saveProgressAsk as execSaveProgressAsk, undoProgressAsk as execUndoProgressAsk, type ProgressAskOperation, type SaveProgressAskInput } from "./progressAsk"; import { loadProgressAskEvalContext } from "./progressAskSql"; import { AnswerProgressAskRequestSchema, ListProgressAsksResponseSchema, ProgressAskSchema, UndoProgressAskRequestSchema, type ProgressAskIntent, type ProgressAskStatus } from "../../contract/gen/ts/missy/v2/progress_ask_pb.js";
 import { moveDraftStage, nextStageQuoteExpiryMs, purgeExpiredStageQuotes, recordDraftStage, recordHumanStageChange } from "./dealStageAuto";
 import type { DealWriteHost } from "./dealWriteHost";
 import { writeExpectedClose, type CloseEdit, type CloseOperation } from "./dealExpectedCloseWrites";
@@ -593,7 +598,7 @@ type ReceiptOperation =
   | "todo_create"
   | "deal_rename"
   | "deal_stage"
-  | CloseOperation | ProgressOperation | ProgressAskOperation
+  | CloseOperation | ProgressOperation
   | "deal_note_create"
   | "deal_note_edit"
   | "deal_note_delete"
@@ -616,7 +621,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "deal_create",
   "deal_rename",
   "deal_stage",
-  "deal_close_set", "deal_close_undo", "deal_close_decide", "deal_progress_set", "deal_progress_dismiss", "deal_progress_decide", "progress_ask_answer", "progress_ask_undo",
+  "deal_close_set", "deal_close_undo", "deal_close_decide", "deal_progress_set", "deal_progress_dismiss", "deal_progress_decide",
   "deal_note_create",
   "deal_note_edit",
   "deal_note_delete",
@@ -937,7 +942,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.expireDealUpdateSuggestions(nowMs);
     dealClose.purgeAllExpiredCloseQuotes(this.sql(), nowIso); // 票 #412：逐字稿到期的那句話
     purgeExpiredProgressQuotes(this.sql(), nowIso); // 票 #413：同上
-    purgeExpiredStageQuotes(this.sql(), nowIso); purgeExpiredProgressAskQuotes(this.sql(), nowIso); // 票 #509／#543：階段與提問原句到期
+    purgeExpiredStageQuotes(this.sql(), nowIso); purgeExpiredTodoAskQuotes(this.sql(), nowIso); // 票 #509／#543：階段與提問原句到期
     purgeExpiredOpportunities(this.sql(), nowMs); this.ctx.storage.transactionSync(() => purgeExpiredCompanyInfo(this.sql(), nowMs)); // 票 #444：7 天後自動收掉；票 #526：公司資料刪除滿 30 天
     const rows = this.sql().exec("SELECT * FROM pending_cleanup ORDER BY created_at, resource").toArray();
     let failed = 0;
@@ -1713,7 +1718,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 票 #433：連著 Gmail 就定時看信（含待處理清單）；等你決定的信到期要刪。
     const connected = loadGmailConnection(this.sql(), this.#workspaceId)?.state === GmailConnectionState.CONNECTED;
     const mailNext = nextMailAlarmMs(sql, connected, nowMs);
-    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextStageQuoteExpiryMs(sql), nextProgressAskQuoteExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs), nextAsyncAlarmMs(sql, nowMs), nextCompanyInfoPurgeMs(sql)]) {
+    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextStageQuoteExpiryMs(sql), nextTodoAskQuoteExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs), nextAsyncAlarmMs(sql, nowMs), nextCompanyInfoPurgeMs(sql)]) {
       if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
     if (earliest === null) {
@@ -2328,34 +2333,43 @@ export class WorkspaceDO extends DurableObject<Env> {
       case TodoActionKind.ADD: {
         const draftRow = maybeText(row, "draft_id") === null ? undefined : this.sql().exec("SELECT deal_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).toArray()[0];
         const addedDeal = maybeText(row, "deal_id") ?? (draftRow === undefined ? null : maybeText(draftRow, "deal_id"));
-        this.sql().exec(
-          "UPDATE todo SET state = ?, deal_id = ?, deal_follows_draft = CASE WHEN deal_id IS NULL THEN 1 ELSE deal_follows_draft END, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = 0, revision = ? WHERE todo_id = ?",
-          TodoState.ADDED,
-          addedDeal,
-          next,
-          todoId,
-        );
-        return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+        return this.ctx.storage.transactionSync(() => {
+          this.sql().exec(
+            "UPDATE todo SET state = ?, deal_id = ?, deal_follows_draft = CASE WHEN deal_id IS NULL THEN 1 ELSE deal_follows_draft END, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = 0, revision = ? WHERE todo_id = ?",
+            TodoState.ADDED,
+            addedDeal,
+            next,
+            todoId,
+          );
+          todoAskAfterAction(this.sql(), row, TodoActionKind.ADD, nowMs);
+          return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+        });
       }
       case TodoActionKind.SNOOZE: {
         if (!action.snoozeUntil) throw ApiError.badRequest("稍後需要真實的喚回時間");
         // 已加入的維持已加入、只記喚回時間（手機清單先收起來，期限提醒照響）；手機同一條規則（票 #329）。
-        this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = ?, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = 0, revision = ? WHERE todo_id = ?",
-          num(row, "state") === TodoState.ADDED ? TodoState.ADDED : TodoState.SNOOZED,
-          toJson(TimestampSchema, action.snoozeUntil),
-          next,
-          todoId,
-        );
-        return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+        return this.ctx.storage.transactionSync(() => {
+          this.sql().exec(
+            "UPDATE todo SET state = ?, snoozed_until = ?, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = 0, revision = ? WHERE todo_id = ?",
+            num(row, "state") === TodoState.ADDED ? TodoState.ADDED : TodoState.SNOOZED,
+            toJson(TimestampSchema, action.snoozeUntil!),
+            next,
+            todoId,
+          );
+          todoAskAfterAction(this.sql(), row, TodoActionKind.SNOOZE, nowMs);
+          return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+        });
       }
       case TodoActionKind.COMPLETE:
         // 完成就是 DONE；業務自己按完成的待辦不帶「被更新收掉」的來源，也不寫 Suppression。
-        this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = ?, revision = ? WHERE todo_id = ?",
-          TodoState.DONE, nowMs, next, todoId,
-        );
-        return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+        return this.ctx.storage.transactionSync(() => {
+          this.sql().exec(
+            "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = ?, revision = ? WHERE todo_id = ?",
+            TodoState.DONE, nowMs, next, todoId,
+          );
+          todoAskAfterAction(this.sql(), row, TodoActionKind.COMPLETE, nowMs);
+          return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+        });
       case TodoActionKind.REMOVE: {
         const reason = action.removalReason;
         if (
@@ -2393,6 +2407,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             `projection:todo:${todoId}`,
             removedAt,
           );
+          todoAskAfterAction(this.sql(), row, TodoActionKind.REMOVE, nowMs);
           return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next, nowMs));
         });
       }
@@ -2402,6 +2417,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         if (state === TodoState.DONE || state === TodoState.DISMISSED) return this.saveReceipt("todo_action", mutation, this.staleReceipt(mutation, "state", revision));
         return this.ctx.storage.transactionSync(() => {
           this.updateTodoDue(todoId, { ...resolved.due, state: resolved.dueState }, TodoDueSource.AGENT_FROM_USER_REPLY, next);
+          todoAskReplied(this.sql(), todoId, resolved.due.dueDate ?? "");
           return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
         });
       }
@@ -2559,6 +2575,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     raw: CheckedBody<typeof TodoActionSchema>,
     due: { readonly dueDate?: string; readonly dueAt?: string },
     claim: ClaimHandover,
+    nowMs: number,
   ): Promise<string> {
     this.authorize(ctx);
     const action = openBody(TodoActionSchema, raw);
@@ -2584,6 +2601,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.ctx.storage.transactionSync(() => {
       // 只換期限與來源；待辦文字與 state 不動（回覆不是重新命名，也不是加入／稍後）。
       this.updateTodoDue(todoId, due, TodoDueSource.AGENT_FROM_USER_REPLY, next);
+      todoAskReplied(this.sql(), todoId, due.dueDate ?? "");
       const receipt = this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       this.complete(claim, receipt);
       return receipt;
@@ -2641,6 +2659,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             todoId,
             dealId,
           );
+    markTodoAskTouched(this.sql(), todoId); // 票 #543：改過字的不能當沒碰過收掉
     return updated.rowsWritten;
   }
   /**
@@ -2654,6 +2673,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     nextRevision: number,
     dealId?: DealId,
   ): number {
+    todoAskDueChanging(this.sql(), todoId); // 票 #543：改了日期就等到那天再出現
     const dueState = due.state ?? TodoDueState.FIXED;
     const updated =
       dealId === undefined
@@ -2986,6 +3006,12 @@ export class WorkspaceDO extends DurableObject<Env> {
   async undoCompanyInfoBatch(ctx: WorkspaceContext, raw: Parameters<typeof companyInfoUndoRequest>[0], nowIso?: string): Promise<string> { this.authorize(ctx); const { clientMutationId, items } = companyInfoUndoRequest(raw); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId, entityId: "company_info" }); return this.replayReceipt("company_info_undo", m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt("company_info_undo", m, undoCompanyInfoBatch(this.sql(), m, items, nowIso))); }
 
   /** 票 #419：對話的查詢（只讀）；查法在 chatDirectory.ts 與 chatLookups.ts。 */
+  /** 票 #543：打字回答時給模型看的「正在問的待辦」。 */
+  async askedTodos(ctx: WorkspaceContext): Promise<AskedTodo[]> {
+    this.authorize(ctx);
+    return askedTodos(this.sql(), Date.now());
+  }
+
   async chatLookup(ctx: WorkspaceContext, request: ChatLookupRequest): Promise<ChatLookupHits> {
     this.authorize(ctx);
     return runChatLookup(this.sql(), this.brandRefs(), request);
@@ -3191,7 +3217,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (num(draftRow, "auto_assignment_state") === 1) this.sql().exec("UPDATE draft SET auto_assignment_state = 3 WHERE draft_id = ?", draftId);
       dealClose.moveDraftEstimate(this.sql(), draftId, previousDealId, dealNow);
       moveDraftProgress(this.sql(), draftId, previousDealId, dealNow);
-      moveDraftStage(this.sql(), draftId, previousDealId, dealNow); if (dealNow !== previousDealId) retireDraftProgressAsksForMove(this.sql(), draftId, dealNow ?? "");
+      moveDraftStage(this.sql(), draftId, previousDealId, dealNow); if (dealNow !== previousDealId) detachTodoAsksForMove(this.sql(), draftId, dealNow ?? "");
       return this.saveReceipt(
         "draft_brand_assign",
         mutation,
@@ -3587,7 +3613,12 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.authorize(ctx);
     const { mutation, completedItemIds } = openBody(DismissDealStageSuggestionSchema, raw);
     return dismissStageSuggestion(this.dealWriteHost("progress"), dealIdRaw, this.mutationOf(mutation), completedItemIds);
-  } async listProgressAsks(ctx: WorkspaceContext, filter: { dealId?: string; status?: ProgressAskStatus } = {}): Promise<string> { this.authorize(ctx); return JSON.stringify(toJson(ListProgressAsksResponseSchema, create(ListProgressAsksResponseSchema, { questions: execListProgressAsks(this.sql(), filter) }))); } async getProgressAsk(ctx: WorkspaceContext, questionId: string): Promise<string | null> { this.authorize(ctx); const found = execGetProgressAsk(this.sql(), questionId); return found === null ? null : JSON.stringify(toJson(ProgressAskSchema, found)); } async progressAskEvalContext(ctx: WorkspaceContext, draftId: string) { this.authorize(ctx); return loadProgressAskEvalContext(this.sql(), draftId); } async saveProgressAsk(ctx: WorkspaceContext, input: SaveProgressAskInput): Promise<string> { this.authorize(ctx); const saved = this.ctx.storage.transactionSync(() => execSaveProgressAsk(this.sql(), input)); return JSON.stringify(saved.saved ? { saved: true, question: toJson(ProgressAskSchema, saved.question) } : saved); } async answerProgressAsk(ctx: WorkspaceContext, questionId: string, raw: CheckedBody<typeof AnswerProgressAskRequestSchema>, interpreted?: { intent: ProgressAskIntent; note: string; todoDueDate: string; nowIso: string }): Promise<string> { this.authorize(ctx); const request = openBody(AnswerProgressAskRequestSchema, raw); return execAnswerProgressAsk(this.dealWriteHost("progress_ask"), questionId, this.mutationOf(request.mutation), { intent: interpreted?.intent ?? request.chosenIntent, answerText: request.answerText, ...(interpreted === undefined ? {} : { note: interpreted.note, todoDueDate: interpreted.todoDueDate }), nowIso: interpreted?.nowIso ?? new Date().toISOString() }); } async undoProgressAsk(ctx: WorkspaceContext, questionId: string, raw: CheckedBody<typeof UndoProgressAskRequestSchema>): Promise<string> { this.authorize(ctx); return execUndoProgressAsk(this.dealWriteHost("progress_ask"), questionId, this.mutationOf(openBody(UndoProgressAskRequestSchema, raw).mutation)); } async progressAskReceipt(ctx: WorkspaceContext, op: "progress_ask_answer" | "draft_assign", entityId: string, id: string): Promise<string | null> { this.authorize(ctx); return lookupProgressAskReceipt(this.sql(), op, entityId, id); } async hasProgressAskForDraft(ctx: WorkspaceContext, draftId: string, dealId: string): Promise<boolean> { this.authorize(ctx); return hasProgressAskForDraftDeal(this.sql(), draftId, dealId); }
+  } async listTodoAsks(ctx: WorkspaceContext, nowMs: number): Promise<string> { this.authorize(ctx); return this.ctx.storage.transactionSync(() => todoAskListJson(this.sql(), this.#workspaceId, nowMs)); }
+  async todoAskEvalContext(ctx: WorkspaceContext, draftId: string) { this.authorize(ctx); return loadTodoAskEvalContext(this.sql(), draftId); }
+  async applyTodoAskDecision(ctx: WorkspaceContext, evalCtx: TodoAskEvalContext, decision: TodoAskDecisionOutput, nowMs: number): Promise<void> { this.authorize(ctx); this.ctx.storage.transactionSync(() => writeTodoAskDecision(this.sql(), evalCtx, decision, nowMs)); }
+  async hasTodoAskForDraft(ctx: WorkspaceContext, draftId: string, dealId: string): Promise<boolean> { this.authorize(ctx); return hasTodoAskForDraft(this.sql(), draftId, dealId); }
+  async hasReceipt(ctx: WorkspaceContext, operation: "draft_assign", clientMutationId: string): Promise<boolean> { this.authorize(ctx); return this.sql().exec("SELECT 1 AS hit FROM receipt WHERE client_mutation_id = ? AND operation = ?", clientMutationId, operation).toArray().length > 0; }
+
   // ---------------------------------------------------------------- 往來紀錄（票 #396）
 
   async createDealNote(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof CreateDealNoteSchema>): Promise<string> {
@@ -3756,7 +3787,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       // 這一場的待辦與事實跟著草稿走：只搬草稿會在原案留下殘影（改選要一次搬完）。
       dealClose.moveDraftEstimate(this.sql(), draftId, currentDeal, deal.dealId);
       moveDraftProgress(this.sql(), draftId, currentDeal, deal.dealId);
-      moveDraftStage(this.sql(), draftId, currentDeal, deal.dealId); retireDraftProgressAsksForMove(this.sql(), draftId, deal.dealId);
+      moveDraftStage(this.sql(), draftId, currentDeal, deal.dealId); detachTodoAsksForMove(this.sql(), draftId, deal.dealId);
       this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ? AND deal_follows_draft = 1", deal.dealId, draftId);
       if (currentDeal !== deal.dealId || brandId !== deal.brandId) {
         reassignDraftCareItems(this.sql(), { draftId, brandId: deal.brandId, dealId: deal.dealId });

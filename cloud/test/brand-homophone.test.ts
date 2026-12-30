@@ -5,7 +5,7 @@ import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { DRAFT_SYSTEM } from "../src/draftProtocol";
 import { planAutoEntityCreation } from "../src/entityAutoFacts";
 import type { SqlExecutor } from "../src/migrations";
-import { saveProgressAsk } from "../src/progressAsk";
+import { createTodoAsk } from "../src/todoAsk";
 import { createFakeProviders } from "../src/providers/index";
 import { FIXED_DRAFT_PLAN, type DraftPlan } from "../src/providers/llm";
 import {
@@ -815,7 +815,7 @@ describe("票 #577 第 2、3 點：同音錯字唯一既有品牌直接歸，兩
     expect(await w.cards()).toEqual([]);
   });
 
-  it("解除歸屬時，Missy 為這一場在原商機問的問題一起收掉", async () => {
+  it("解除歸屬時，Missy 為這一場在原商機拿出來問的提問一起收掉", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const deal = await createDeal(makeApp(), token, workspace, "cm_ask_deal", "門市POS");
@@ -824,29 +824,32 @@ describe("票 #577 第 2、3 點：同音錯字唯一既有品牌直接歸，兩
     const draft = await createHomophoneDraft(app, token, "rec_ask");
     const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
     await runInDurableObject(stub, (_instance, state) => {
-      const saved = saveProgressAsk(state.storage.sql as unknown as SqlExecutor, {
-        questionId: "ask_detach",
+      const saved = createTodoAsk(state.storage.sql as unknown as SqlExecutor, {
         dealId: deal.dealId,
         brandId: BRAND_QINGHE,
         draftId: draft.draftId,
-        itemId: "proposal_and_quote_sent",
-        topicKey: "quote",
-        trigger: "post_meeting",
-        question: "晴禾的報價送出去了嗎？",
-        reason: "下週一送審",
-        options: { done: "送了", notYet: "還沒", skip: "不用送" },
-        sourceQuote: "下週一預算要送審",
-        sourceOccurredAt: "2026-12-11T06:00:00.000Z",
-        targetStage: DealStage.NEGOTIATION,
-        suggestedTodoText: "寄報價",
-        suggestedTodoDue: "",
-        askedDate: "2026-12-11",
-        askedAt: "2026-12-11T07:00:00.000Z",
+        quote: "",
+        occurredAt: "2026-12-11T06:00:00.000Z",
+        nowMs: Date.now(),
+        decision: {
+          ask: true,
+          trigger: "post_meeting",
+          existingTodoId: "",
+          itemId: "proposal_and_quote_sent",
+          topicKey: "quote",
+          reason: "下週一送審",
+          options: { done: "送了", notYet: "還沒", skip: "不用送" },
+          targetStage: DealStage.NEGOTIATION,
+          sourceExcerpt: "",
+          todoText: "寄報價",
+          todoDueDate: "",
+          notYetDueDate: "",
+        },
       });
       expect(saved.saved).toBe(true);
     });
     const asks = async () =>
-      (await call<{ questions?: unknown[] }>(app, "GET", `/v1/progress-asks?dealId=${deal.dealId}`, { token })).body.questions ?? [];
+      (await call<{ todos?: unknown[] }>(app, "GET", "/v1/todos/asks", { token })).body.todos ?? [];
     expect(await asks()).toHaveLength(1);
     await undoAuto(app, token, workspace, draft.draftId, draft.revision, "cm_ask_undo");
     expect(await asks()).toEqual([]);

@@ -64,6 +64,7 @@ private static final long serialVersionUID = 0L;
     COMPANY_INFO_SAVE(13),
     COMPANY_INFO_UPDATE(14),
     DRAFT_ASSIGN_BRAND(15),
+    TODO_ASK_ANSWER(16),
     FIELDS_NOT_SET(0);
     private final int value;
     private FieldsCase(int value) {
@@ -95,6 +96,7 @@ private static final long serialVersionUID = 0L;
         case 13: return COMPANY_INFO_SAVE;
         case 14: return COMPANY_INFO_UPDATE;
         case 15: return DRAFT_ASSIGN_BRAND;
+        case 16: return TODO_ASK_ANSWER;
         case 0: return FIELDS_NOT_SET;
         default: return null;
       }
@@ -591,6 +593,37 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.ChatDraftAssignBrand.getDefaultInstance();
   }
 
+  public static final int TODO_ASK_ANSWER_FIELD_NUMBER = 16;
+  /**
+   * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
+   * @return Whether the todoAskAnswer field is set.
+   */
+  @java.lang.Override
+  public boolean hasTodoAskAnswer() {
+    return fieldsCase_ == 16;
+  }
+  /**
+   * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
+   * @return The todoAskAnswer.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatTodoAskAnswer getTodoAskAnswer() {
+    if (fieldsCase_ == 16) {
+       return (com.toptomcruise.missy.v2.ChatTodoAskAnswer) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatTodoAskAnswer.getDefaultInstance();
+  }
+  /**
+   * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatTodoAskAnswerOrBuilder getTodoAskAnswerOrBuilder() {
+    if (fieldsCase_ == 16) {
+       return (com.toptomcruise.missy.v2.ChatTodoAskAnswer) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatTodoAskAnswer.getDefaultInstance();
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -649,6 +682,9 @@ private static final long serialVersionUID = 0L;
     }
     if (fieldsCase_ == 15) {
       output.writeMessage(15, (com.toptomcruise.missy.v2.ChatDraftAssignBrand) fields_);
+    }
+    if (fieldsCase_ == 16) {
+      output.writeMessage(16, (com.toptomcruise.missy.v2.ChatTodoAskAnswer) fields_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -717,6 +753,10 @@ private static final long serialVersionUID = 0L;
     if (fieldsCase_ == 15) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(15, (com.toptomcruise.missy.v2.ChatDraftAssignBrand) fields_);
+    }
+    if (fieldsCase_ == 16) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(16, (com.toptomcruise.missy.v2.ChatTodoAskAnswer) fields_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -793,6 +833,10 @@ private static final long serialVersionUID = 0L;
         if (!getDraftAssignBrand()
             .equals(other.getDraftAssignBrand())) return false;
         break;
+      case 16:
+        if (!getTodoAskAnswer()
+            .equals(other.getTodoAskAnswer())) return false;
+        break;
       case 0:
       default:
     }
@@ -865,6 +909,10 @@ private static final long serialVersionUID = 0L;
       case 15:
         hash = (37 * hash) + DRAFT_ASSIGN_BRAND_FIELD_NUMBER;
         hash = (53 * hash) + getDraftAssignBrand().hashCode();
+        break;
+      case 16:
+        hash = (37 * hash) + TODO_ASK_ANSWER_FIELD_NUMBER;
+        hash = (53 * hash) + getTodoAskAnswer().hashCode();
         break;
       case 0:
       default:
@@ -1043,6 +1091,9 @@ private static final long serialVersionUID = 0L;
       if (draftAssignBrandBuilder_ != null) {
         draftAssignBrandBuilder_.clear();
       }
+      if (todoAskAnswerBuilder_ != null) {
+        todoAskAnswerBuilder_.clear();
+      }
       fieldsCase_ = 0;
       fields_ = null;
       return this;
@@ -1143,6 +1194,10 @@ private static final long serialVersionUID = 0L;
           draftAssignBrandBuilder_ != null) {
         result.fields_ = draftAssignBrandBuilder_.build();
       }
+      if (fieldsCase_ == 16 &&
+          todoAskAnswerBuilder_ != null) {
+        result.fields_ = todoAskAnswerBuilder_.build();
+      }
     }
 
     @java.lang.Override
@@ -1217,6 +1272,10 @@ private static final long serialVersionUID = 0L;
         }
         case DRAFT_ASSIGN_BRAND: {
           mergeDraftAssignBrand(other.getDraftAssignBrand());
+          break;
+        }
+        case TODO_ASK_ANSWER: {
+          mergeTodoAskAnswer(other.getTodoAskAnswer());
           break;
         }
         case FIELDS_NOT_SET: {
@@ -1352,6 +1411,13 @@ private static final long serialVersionUID = 0L;
               fieldsCase_ = 15;
               break;
             } // case 122
+            case 130: {
+              input.readMessage(
+                  internalGetTodoAskAnswerFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              fieldsCase_ = 16;
+              break;
+            } // case 130
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -3462,6 +3528,148 @@ private static final long serialVersionUID = 0L;
       fieldsCase_ = 15;
       onChanged();
       return draftAssignBrandBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatTodoAskAnswer, com.toptomcruise.missy.v2.ChatTodoAskAnswer.Builder, com.toptomcruise.missy.v2.ChatTodoAskAnswerOrBuilder> todoAskAnswerBuilder_;
+    /**
+     * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
+     * @return Whether the todoAskAnswer field is set.
+     */
+    @java.lang.Override
+    public boolean hasTodoAskAnswer() {
+      return fieldsCase_ == 16;
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
+     * @return The todoAskAnswer.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatTodoAskAnswer getTodoAskAnswer() {
+      if (todoAskAnswerBuilder_ == null) {
+        if (fieldsCase_ == 16) {
+          return (com.toptomcruise.missy.v2.ChatTodoAskAnswer) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatTodoAskAnswer.getDefaultInstance();
+      } else {
+        if (fieldsCase_ == 16) {
+          return todoAskAnswerBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.ChatTodoAskAnswer.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
+     */
+    public Builder setTodoAskAnswer(com.toptomcruise.missy.v2.ChatTodoAskAnswer value) {
+      if (todoAskAnswerBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        fields_ = value;
+        onChanged();
+      } else {
+        todoAskAnswerBuilder_.setMessage(value);
+      }
+      fieldsCase_ = 16;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
+     */
+    public Builder setTodoAskAnswer(
+        com.toptomcruise.missy.v2.ChatTodoAskAnswer.Builder builderForValue) {
+      if (todoAskAnswerBuilder_ == null) {
+        fields_ = builderForValue.build();
+        onChanged();
+      } else {
+        todoAskAnswerBuilder_.setMessage(builderForValue.build());
+      }
+      fieldsCase_ = 16;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
+     */
+    public Builder mergeTodoAskAnswer(com.toptomcruise.missy.v2.ChatTodoAskAnswer value) {
+      if (todoAskAnswerBuilder_ == null) {
+        if (fieldsCase_ == 16 &&
+            fields_ != com.toptomcruise.missy.v2.ChatTodoAskAnswer.getDefaultInstance()) {
+          fields_ = com.toptomcruise.missy.v2.ChatTodoAskAnswer.newBuilder((com.toptomcruise.missy.v2.ChatTodoAskAnswer) fields_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          fields_ = value;
+        }
+        onChanged();
+      } else {
+        if (fieldsCase_ == 16) {
+          todoAskAnswerBuilder_.mergeFrom(value);
+        } else {
+          todoAskAnswerBuilder_.setMessage(value);
+        }
+      }
+      fieldsCase_ = 16;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
+     */
+    public Builder clearTodoAskAnswer() {
+      if (todoAskAnswerBuilder_ == null) {
+        if (fieldsCase_ == 16) {
+          fieldsCase_ = 0;
+          fields_ = null;
+          onChanged();
+        }
+      } else {
+        if (fieldsCase_ == 16) {
+          fieldsCase_ = 0;
+          fields_ = null;
+        }
+        todoAskAnswerBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatTodoAskAnswer.Builder getTodoAskAnswerBuilder() {
+      return internalGetTodoAskAnswerFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatTodoAskAnswerOrBuilder getTodoAskAnswerOrBuilder() {
+      if ((fieldsCase_ == 16) && (todoAskAnswerBuilder_ != null)) {
+        return todoAskAnswerBuilder_.getMessageOrBuilder();
+      } else {
+        if (fieldsCase_ == 16) {
+          return (com.toptomcruise.missy.v2.ChatTodoAskAnswer) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatTodoAskAnswer.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatTodoAskAnswer, com.toptomcruise.missy.v2.ChatTodoAskAnswer.Builder, com.toptomcruise.missy.v2.ChatTodoAskAnswerOrBuilder> 
+        internalGetTodoAskAnswerFieldBuilder() {
+      if (todoAskAnswerBuilder_ == null) {
+        if (!(fieldsCase_ == 16)) {
+          fields_ = com.toptomcruise.missy.v2.ChatTodoAskAnswer.getDefaultInstance();
+        }
+        todoAskAnswerBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ChatTodoAskAnswer, com.toptomcruise.missy.v2.ChatTodoAskAnswer.Builder, com.toptomcruise.missy.v2.ChatTodoAskAnswerOrBuilder>(
+                (com.toptomcruise.missy.v2.ChatTodoAskAnswer) fields_,
+                getParentForChildren(),
+                isClean());
+        fields_ = null;
+      }
+      fieldsCase_ = 16;
+      onChanged();
+      return todoAskAnswerBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatAction)

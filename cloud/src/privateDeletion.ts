@@ -8,7 +8,7 @@ import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
 import { forgetDraftQuotes } from "./dealExpectedClose";
 import { forgetDraftProgress } from "./dealProgress";
 import { forgetDraftStage } from "./dealStageAuto";
-import { forgetDraftProgressAsks } from "./progressAsk";
+import { forgetDraftTodoAskSources } from "./todoAsk";
 import { forgetBrandBrief } from "./morningBrief";
 import { detachDraftFromCareItems } from "./careItemSql";
 import { ApiError } from "./errors";
@@ -39,7 +39,6 @@ export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
   draft_similar_candidate: "delete", // 票 #510：這場名稱相近的既有品牌／商機候選
   draft_suggested_counterpart: "delete", // 票 #541：這場模型聽出的對方聯絡人建議（不含電話或 LINE 名稱）
   deal_stage_change: "keep", // 階段紀錄只增不改；自動改的那一列復原時刪，私人刪除只清原句與出處
-  progress_ask: "keep", // 票 #543：未回答的刪除，已回答的只清原句（保留復原紀錄）
   transcription_job: "delete", // 票 #486：非同步轉錄工作列記了 draft_id，草稿刪除時一起清
 };
 
@@ -104,9 +103,11 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: Dele
   // #484 又多了：已按加入／稍後／完成／移除的待辦都是業務處理過的，也要脫鉤保留（仍留 deal_id 給商機頁）。
   const generatedPrefix = `todo_${draftId.slice("draft_".length)}_`;
   const keptTodoIds = new Set<string>();
-  for (const row of rows(sql, "SELECT todo_id, state FROM todo WHERE draft_id = ?", draftId)) {
+  // 票 #543：Missy 照這場開的待辦也是這場產出的，不是業務自己打的。
+  const askCreated = "COALESCE(json_extract(ask_json, '$.created'), 0) = 1 AND json_extract(ask_json, '$.draftId') = ?";
+  for (const row of rows(sql, `SELECT todo_id, state, deal_id, ask_json, (${askCreated}) AS by_ask FROM todo WHERE draft_id = ?`, draftId, draftId)) {
     const todoId = String(row["todo_id"]);
-    const generated = todoId.startsWith(generatedPrefix) && /^\d+$/.test(todoId.slice(generatedPrefix.length));
+    const generated = row["by_ask"] === 1 || (todoId.startsWith(generatedPrefix) && /^\d+$/.test(todoId.slice(generatedPrefix.length)));
     const keep = !generated || (draftOnly && Number(row["state"]) !== TodoState.SUGGESTED);
     if (!keep) continue;
     keptTodoIds.add(todoId);
@@ -151,7 +152,7 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: Dele
   forgetDraftQuotes(sql, draftId, assignedDealId);
   forgetDraftProgress(sql, draftId, assignedDealId); // 回執裡的建議要在下面整張刪回執之前拿掉
   forgetDraftStage(sql, draftId, assignedDealId);
-  forgetDraftProgressAsks(sql, draftId);
+  forgetDraftTodoAskSources(sql, draftId, draftOnly); // 留下的待辦清掉出處
 
   for (const [table, decision] of Object.entries(DRAFT_ID_TABLES)) {
     if (decision === "delete") sql.exec(`DELETE FROM ${table} WHERE draft_id = ?`, draftId);

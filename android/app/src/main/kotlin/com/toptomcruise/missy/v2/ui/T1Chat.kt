@@ -130,9 +130,9 @@ internal fun MissyChatSheet(chat: ChatView, actions: T1Actions, notice: @Composa
     var openAskSourceId by rememberSaveable { mutableStateOf<String?>(null) }
     val wrapped = remember(actions) {
         object : T1Actions by actions {
-            override fun openProgressAskSource(questionId: String) {
-                openAskSourceId = questionId
-                actions.openProgressAskSource(questionId)
+            override fun openTodoAskSource(todoId: String) {
+                openAskSourceId = todoId
+                actions.openTodoAskSource(todoId)
             }
         }
     }
@@ -140,8 +140,8 @@ internal fun MissyChatSheet(chat: ChatView, actions: T1Actions, notice: @Composa
         MissyReveal { MissyChatPanel(chat, wrapped, notice) }
     }
     openAskSourceId?.let { id ->
-        chat.progressAsks.firstOrNull { it.questionId == id }?.let { ask ->
-            ProgressAskSourceSheet(
+        chat.todoAsks.firstOrNull { it.todoId == id }?.let { ask ->
+            TodoAskSourceSheet(
                 ask = ask,
                 onDismiss = { openAskSourceId = null },
                 onOpenDraft = { draftId ->
@@ -256,12 +256,6 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions, notice: @Composab
                     }
                 }
             }
-            // 票 #543：推進提問照時間往下排，打開自動停在最新一題（reverseLayout=true，先放最新的）。
-            if (chat.progressAsks.isNotEmpty()) {
-                items(chat.progressAsks.asReversed(), key = { "ask:${it.questionId}" }) { ask ->
-                    ChatProgressAskCard(ask = ask, canAct = chat.online && !chat.busy, actions = actions)
-                }
-            }
             // 同時只做一件：做著的時候其他會動到資料的鈕一起反灰，不能按了沒反應。
             items(units, key = { it.key }) { unit ->
                 if (unit.items.size == 1) {
@@ -272,7 +266,7 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions, notice: @Composab
                     }
                 }
             }
-            if (chat.items.isEmpty() && chat.progressAsks.isEmpty()) item(key = "empty") { MissySaid { MissySentence(MISSY_IDLE_LINE) } }
+            if (chat.items.isEmpty()) item(key = "empty") { MissySaid { MissySentence(MISSY_IDLE_LINE) } }
         }
         // 完成、移除、改字的「復原」。
         Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { notice() }
@@ -292,6 +286,7 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions, notice: @Composab
 
 @Composable
 private fun ChatItem(item: ChatItemView, canAct: Boolean, online: Boolean, actions: T1Actions) {
+    item.ask?.let { return ChatTodoAskCard(it, item.askReceipt, canAct, actions) }
     val retry: (@Composable () -> Unit)? = item.retryLabel?.let { label ->
         {
             SmallPillButton(
