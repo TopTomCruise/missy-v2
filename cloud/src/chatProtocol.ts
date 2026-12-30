@@ -20,6 +20,7 @@ import type { CompanyInfoRecord } from "./companyInfo";
 import type { ChatRecordKind } from "./chatDirectory";
 import type { ChatDraftAssignPlanned, MeetingContext } from "./chatMeetings";
 import { parseWatchCreate, type DraftedWatch, type WatchPlanned } from "./chatWatches";
+import { conversationTurns, webAnswerLines } from "./webReading";
 
 export interface ChatCatalogEntry {
   readonly action: string;
@@ -162,8 +163,7 @@ export type ChatPlannedAction =
       readonly draftId: string;
     }
   | WatchPlanned
-  | ProfilePlanned | ChatDraftAssignPlanned
-  | CompanyInfoPlanned;
+  | ProfilePlanned | ChatDraftAssignPlanned | CompanyInfoPlanned;
 
 /** 聯絡人要寫進去的字：都取自使用者打過的話；電話只有代號。 */
 export interface ContactWords {
@@ -213,7 +213,7 @@ export function buildChatUserMessage(context: ChatContext, shown: readonly ChatS
     ...(picked === undefined ? {} : { picked }),
     ...meLine(context),
     ...companyInfoCountLine(context), ...extra,
-    conversation: context.turns.map((turn) => ({ from: turn.role, text: turn.text })),
+    conversation: conversationTurns(context.turns),
   });
 }
 
@@ -474,7 +474,7 @@ function todoWords(text: string, context: ChatContext, data: readonly string[], 
       .join(" "),
   );
   const wanted = bare(toTaiwanTraditional(text));
-  const copies = data.map(bare).filter((copy) => [...copy].length >= 2).sort((a, b) => b.length - a.length);
+  const copies = [...data, ...webAnswerLines(context.turns)].map(bare).filter((copy) => [...copy].length >= 2).sort((a, b) => b.length - a.length);
   if ([...wanted].length >= 2 && copies.some((copy) => copy.includes(wanted))) return true;
   const pool = [said, ...copies].join(" ");
   const tokens = wanted.match(/[a-z]+|[0-9]+/g) ?? [];

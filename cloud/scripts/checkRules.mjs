@@ -55,7 +55,8 @@ for (const file of files) {
   for (const problem of urlProblems(rel, source)) failures.push(problem);
 
   // 4a. 上游 endpoint 只能寫在 ZDR 白名單（Google 憑證端點例外），不從環境變數或路由臨時拼。
-  if (/https:\/\//.test(source) && rel !== "src/providers/zdr.ts" && rel !== "src/google.ts" && rel !== "src/providers/fcm.ts") {
+  //     webPage.ts（票 #530）寫的是公開 DNS 端點與補在使用者網址前的協定。
+  if (/https:\/\//.test(source) && rel !== "src/providers/zdr.ts" && rel !== "src/google.ts" && rel !== "src/providers/fcm.ts" && rel !== "src/providers/webPage.ts") {
     failures.push(`${rel}: 出現寫死的 URL；endpoint 只准放在 providers/zdr.ts（Google 憑證端點在 google.ts）`);
   }
 

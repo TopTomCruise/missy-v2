@@ -4,6 +4,8 @@ import { createFakeProviders } from "../src/providers/index";
 import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
 import { call, draftRequestJson, makeApp, tokenFor, uniqueWorkspace, type BrandJson, type DraftJson } from "./support";
 import { callTool, scriptedModel, type ModelCall, type Seen } from "./chat-model";
+import { scriptedReader } from "./web-reader-model";
+import { fakeSite, html } from "./web-site";
 
 /**
  * 票 #577 第 4 點：還沒歸品牌的會議，對話問到時 Missy 問一句就歸好並回答。
@@ -486,6 +488,56 @@ describe("對話問到還沒歸的會議", () => {
     const result = await ask(model.app, who, "紅茶樣品那場答應了什麼", { asks: [SKIPPED(old.draftId)] });
 
     expect(result.body.draftAsk?.draftId).toBe(old.draftId);
+  });
+
+  const SITE = "https://www.qinghe.example/";
+  const READING = "晴禾食品做常溫禮盒。";
+  /** 同一套假模型，外加一個假網站和讀網頁模型。 */
+  const withWeb = (model: ReturnType<typeof scriptedModel>) => {
+    const site = fakeSite({ [SITE]: html(`<p>${READING}</p>`, "晴禾食品") });
+    const reader = scriptedReader(() => ({ reply: READING, items: [], status: "ok" }));
+    return { app: makeApp({ providers: { ...createFakeProviders(), llm: model.llm, web: { pages: site.reader, reader: reader.reader } } }), reader };
+  };
+  const wantsWeb = (extra: Record<string, unknown> = {}) => done({ web: { url: SITE, use: "answer" }, ...extra });
+
+  it("等回答時貼網址要它讀：網頁只讀一次，回話不出自看過那一場的那一次", async () => {
+    const who = await account();
+    const brandId = await addBrand(who, "山嵐茶飲");
+    const draft = await unassigned(who);
+    const model = scriptedModel(
+      () => [wantsWeb({ reply: PROMISE })],
+      () => [wantsWeb()],
+    );
+    const web = withWeb(model);
+
+    const result = await ask(web.app, who, `幫我看這頁 ${SITE}`, { before: ASKED_BRAND("山嵐茶飲"), asks: WAITING(draft.draftId, brandId) });
+
+    expect(result.status).toBe(200);
+    expect(result.body.reply).toContain(READING);
+    expect(result.body.reply).not.toContain("寄三款樣品");
+    expect(web.reader.seen).toHaveLength(1);
+    expect(model.requests[1]!.body).not.toContain(PROMISE);
+  });
+
+  it("「是，順便看這頁」：先歸好回答那一場，網頁那件明講要再說一次", async () => {
+    const who = await account();
+    const brandId = await addBrand(who, "山嵐茶飲");
+    const draft = await unassigned(who);
+    const model = scriptedModel((seen) => [
+      wantsWeb({
+        meetingAnswered: true,
+        actions: assignTo(seen, { brandCode: askingOf(seen).brandCode }),
+        points: [{ text: PROMISE, from: [promiseCode(askingOf(seen).entries)] }],
+      }),
+    ]);
+    const web = withWeb(model);
+
+    const result = await ask(web.app, who, `是，順便看這頁 ${SITE}`, { before: ASKED_BRAND("山嵐茶飲"), asks: WAITING(draft.draftId, brandId) });
+
+    expect(result.body.actions?.map((action) => action.action)).toEqual(["draft.assignBrand"]);
+    expect(result.body.points?.map((point) => point.text)).toEqual([PROMISE]);
+    expect(result.body.reply).toContain("網頁那件等一下再跟我說一次。");
+    expect(web.reader.seen).toHaveLength(0);
   });
 
   it("兩份未歸草稿：只歸上一句問的那一場，出處也只收那一場的", async () => {

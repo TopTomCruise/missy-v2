@@ -10,6 +10,7 @@ import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_p
 import { followedBy } from "./chatClaims";
 import { companyCitationFooter, companyInfoObjection, onlyCompanyInfo, pickCompanyCitations } from "./chatCompanyInfo";
 import type { CompanyInfoRecord } from "./companyInfo";
+import { answerFromWeb, webAskOf, type ChatWeb } from "./chatWeb";
 import { askObjection, isQuestion, MAX_CHAT_OPTIONS, offered, rawOptions, YES_NO_LABELS, type ChatAsk, type RawOption } from "./chatOptions";
 import { assignAction, meetingActions, meetingSession } from "./chatMeetings";
 import { MAX_CHAT_POINTS, MAX_PROGRESS_POINTS, rawPoints, sourceLabel, sourcedPoints, type ChatAnswerPoint } from "./chatPoints";
@@ -75,6 +76,8 @@ export interface ChatLoopOptions {
   readonly traceId?: TraceId;
   readonly context: ChatContext;
   readonly lookups: ChatLookups;
+  /** 票 #530：抓網頁與讀網頁模型；沒給就回「現在讀不了」。 */
+  readonly web?: ChatWeb | undefined;
   /** 開始查某一樣時叫一次。 */
   readonly onProgress?: (label: string) => void;
   /** 評測診斷用：沒有回答時回報固定原因，不含內容。 */
@@ -203,6 +206,7 @@ function historyReply(
 }
 
 const SKIPPED_REPLY = "好，那一場先不歸。";
+const WEB_LATER_REPLY = "網頁那件等一下再跟我說一次。";
 
 /** 「是哪一家」：每一家都給（手機先露幾個），最可能的在前、問過的排最後；另有「先不用」。 */
 function meetingBrandOptions(context: ChatContext, draftId: string, likely: readonly RawOption[]): readonly ChatOption[] {
@@ -420,11 +424,39 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
   const plan = assigning === null ? planned : { ...planned, actions: [...planned.actions.slice(0, MAX_CHAT_ACTIONS - 1), assigning] };
   // 要做別的事的那一句不順便問：手機有動作時不畫選項。
   const asksMeeting = meeting?.kind === "ask" && plan.actions.length === 0 ? meeting : null;
+  // 歸好的那一次只認他確認的那一家；新客戶還沒有以前的紀錄，只有這一場。
+  const confirmed = assigning === null || meeting?.kind !== "assign" ? null : { brandId: "brandId" in meeting.brand ? meeting.brand.brandId : "", meeting };
+  const skip = meeting?.kind === "skip" ? { skippedDraftId: meeting.draftId } : {};
+  const webAsk = webAskOf(final);
+  if (webAsk !== null && asksMeeting === null && confirmed === null) {
+    // 看過未歸內容的這一版整份不用，也就不替它抓網頁；重答的那一次自己抓。
+    if (meetings.exposed()) return { result: { ok: true, value: { ...plan, ...PROGRAM_ONLY, reply: "", ...skip }, ...usage() }, unconfirmed: true };
+    const read = await answerFromWeb({ ask: webAsk, context, web: options.web, workspaceId, traceId, deadlineAt, onProgress: options.onProgress });
+    if (read.usage !== undefined) {
+      reported = true;
+      spent.promptTokens += read.usage.promptTokens;
+      spent.completionTokens += read.usage.completionTokens;
+      spent.totalTokens += read.usage.totalTokens;
+    }
+    // 同一句還叫它做別的：那幾件照做，讀網頁的結果接在後面（寫入成功與失敗兩種畫面都看得到）。
+    const others = Array.isArray(final["actions"]) && final["actions"].length > 0;
+    const joined = (line: string): string => [others ? line : "", read.said].filter((part) => part !== "").join("\n");
+    const value = {
+      ...plan,
+      reply: joined(plan.reply),
+      doneReply: others ? joined(plan.doneReply) : read.said,
+      notes: others || read.action !== undefined ? joined(plan.notes) : "",
+      actions: read.action === undefined ? plan.actions : [...plan.actions, read.action],
+      ...picks,
+      options: [],
+      points: [],
+      companyCitations: [],
+    };
+    return { result: { ok: true, value, ...usage() } };
+  }
   const readable = (words: string): string => words.replaceAll(MASKED_PHONE, "電話");
   const wanted = rawPoints(final["points"]);
   const maxPoints = final["progress"] === true ? MAX_PROGRESS_POINTS : MAX_CHAT_POINTS;
-  // 歸好的那一次只認他確認的那一家；新客戶還沒有以前的紀錄，只有這一場。
-  const confirmed = assigning === null || meeting?.kind !== "assign" ? null : { brandId: "brandId" in meeting.brand ? meeting.brand.brandId : "", meeting };
   const read = await session.sources(wanted.flatMap((point) => point.codes));
   const sources = new Map([
     ...(confirmed === null ? read : [...read].filter(([, entry]) => confirmed.brandId !== "" && entry.brandId === confirmed.brandId)),
@@ -491,8 +523,10 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
   if (confirmed !== null) {
     // 出自他剛確認的那一場：開頭句照查紀錄的寫法由程式寫，歸屬做沒做成由手機說。
     const told = [{ brandId: confirmed.brandId, name: confirmed.meeting.name, records: confirmed.meeting.meeting.entries.length }];
-    const answer = `${historyReply(context, told, points, final["transcript"] === true, 0)}${program}`;
-    const done = { reply: readable(answer), doneReply: "", notes: readable(program), cards: [], total: 0, options: [] };
+    // 同一句還叫它讀網頁：這一輪先回那一場，網頁那件明講沒做。
+    const later = webAsk === null ? "" : WEB_LATER_REPLY;
+    const answer = `${historyReply(context, told, points, final["transcript"] === true, 0)}${program}${later}`;
+    const done = { reply: readable(answer), doneReply: "", notes: readable(`${program}${later}`), cards: [], total: 0, options: [] };
     return { result: { ok: true, value: { ...value, ...done }, ...usage() } };
   }
   // 「先不用」單獨一句：回話由程式寫。後面還接著別的事就要重答。
@@ -500,6 +534,5 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
     const skipped = { ...PROGRAM_ONLY, reply: SKIPPED_REPLY, skippedDraftId: meeting.draftId };
     return { result: { ok: true, value: { ...value, ...skipped }, ...usage() } };
   }
-  const skipped = meeting?.kind === "skip" ? { skippedDraftId: meeting.draftId } : {};
-  return { result: { ok: true, value: { ...value, ...skipped }, ...usage() }, unconfirmed: meetings.exposed() };
+  return { result: { ok: true, value: { ...value, ...skip }, ...usage() }, unconfirmed: meetings.exposed() };
 }

@@ -7,6 +7,7 @@ import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtoco
 import { materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import type { FollowUpJudgeInput, MailJudgeInput, RawMailFollowUp, RawMailJudgement } from "../mailJudgement";
 import type { BriefCandidate, BriefPick } from "../briefPlan";
+import type { WebReading } from "../webReading";
 import { readMeetingPrepOutput, type MeetingPrepContext, type RawMeetingPrepOutput } from "../meetingPrepPlan";
 import { readImportPlan, type ImportBatch, type ImportBatchPlan } from "../brandImport";
 import { readOpportunityPicks, type OpportunityCandidate, type OpportunityPick } from "../importOpportunities";
@@ -235,6 +236,23 @@ export interface ImportOpportunitiesRequest {
   readonly traceId?: TraceId;
   readonly today: string;
   readonly candidates: readonly OpportunityCandidate[];
+}
+
+/** 票 #530：讀公開網頁。模型只能回「再讀哪幾頁」或「回答＋公司資料條目」，沒有任何動作欄位。 */
+export interface WebReadRequest {
+  readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
+  /** 業務這次打的話。 */
+  readonly question: string;
+  readonly use: "save" | "answer";
+  readonly pages: readonly { readonly code: string; readonly title: string; readonly text: string }[];
+  /** 還可以讀的同網站連結；空的就不能再要。 */
+  readonly links: readonly { readonly code: string; readonly label: string; readonly path?: string }[];
+  readonly deadlineAt: number;
+}
+
+export interface WebReaderClient {
+  readWeb(request: WebReadRequest): Promise<LlmResult<WebReading>>;
 }
 
 /** 票 #543：剛整理完會議/通話，判斷要不要問一件卡住下一階段的事。 */
