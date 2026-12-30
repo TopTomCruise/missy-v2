@@ -508,3 +508,90 @@ describe("隱私與成本", () => {
     expect((await quotaUsage()).tokens).toBe(890);
   });
 });
+
+describe("審查退修（PR #581 第一輪）", () => {
+  it("中文產品頁的完整網址要能從出處取回", async () => {
+    const url = new URL(HOME + "產品介紹/常溫禮盒系列/中秋限定禮盒/綜合堅果禮盒/企業大量訂購優惠方案/規格與價格?utm_source=facebook&utm_medium=social&utm_campaign=midautumn").href;
+    const world = await setup({
+      pages: { [url]: PRODUCTS_PAGE },
+      model: [wantsWeb(url, "save")],
+      reader: [records({ category: "保固", content: "SL-240 禮盒保固 2 年" })],
+    });
+    const { body } = await world.send([user(url + " 記下來")]);
+    expect(savedItems(body)[0]?.source.ref).toBe(url);
+  });
+
+  it("FTP 網址不能當成 HTTPS 網頁去抓", async () => {
+    const url = "ftp://www.qinghe.example/products";
+    const world = await setup({ model: [wantsWeb(url, "answer")] });
+    await world.send([user(url + " 整理重點")]);
+    expect(world.site.fetched).toEqual([]);
+  });
+
+  it("聯絡頁連結中的電話也不能送到讀網頁模型", async () => {
+    const world = await setup({
+      pages: { [HOME]: html('<p>晴禾食品做常溫禮盒，公司在台中。</p><a href="/contact?phone=0912345678">聯絡業務</a>') },
+      model: [wantsWeb(HOME, "answer")],
+      reader: [answers("做禮盒。")],
+    });
+    await world.send([user(HOME + " 在做什麼")]);
+    expect(world.muse.seen).toHaveLength(1);
+    expect(world.muse.seen[0]!.raw).not.toContain("0912345678");
+  });
+
+  it("只問單價也不能把網頁沒有的金額附上出處", async () => {
+    const world = await setup({
+      model: [wantsWeb(PRODUCTS, "answer")],
+      reader: [answers("SL-240 禮盒單價 380 元。")],
+    });
+    const { body } = await world.send([user(PRODUCTS + " 單價多少")]);
+    expect(body.reply).toBeTruthy();
+    expect(body.reply).not.toContain("380");
+  });
+
+  it("數字開頭的型號換了尾碼不能存", async () => {
+    const world = await setup({
+      pages: { [PRODUCTS]: html("<p>型號 240A 禮盒單價 480 元，保固 2 年。</p>") },
+      model: [wantsWeb(PRODUCTS, "save")],
+      reader: [records({ category: "價格", content: "型號 240B 禮盒單價 480 元" })],
+    });
+    const { body } = await world.send([user(PRODUCTS + " 記下來")]);
+    expect(savedItems(body).map(item => item.content)).toEqual([]);
+  });
+});
+
+describe("核對數字和型號不誤擋", () => {
+  const answerTo = async (question: string, reply: string) => {
+    const world = await setup({ model: [wantsWeb(PRODUCTS, "answer")], reader: [answers(reply)] });
+    const { body } = await world.send([user(`${PRODUCTS} ${question}`)]);
+    return body.reply;
+  };
+
+  it("只拿掉對不上的那一句，其餘照講並說一聲", async () => {
+    expect(await answerTo("整理重點", "・SL-240 禮盒單價 480 元\n・保固 5 年")).toBe(
+      "・SL-240 禮盒單價 480 元\n有幾句的數字或型號跟網頁對不上，我拿掉了。\n出處：www.qinghe.example/products",
+    );
+  });
+
+  it("他問的型號網頁沒有：可以照實說沒寫", async () => {
+    expect(await answerTo("有寫 SL-999 嗎", "網頁上沒寫 SL-999。")).toBe("網頁上沒寫 SL-999。\n出處：www.qinghe.example/products");
+  });
+
+  it("他自己講的價錢不算網頁寫的", async () => {
+    expect(await answerTo("單價是 380 元嗎", "對，單價 380 元。")).not.toContain("380");
+  });
+
+  it("條列的編號不算數字", async () => {
+    expect(await answerTo("整理重點", "1. SL-240 禮盒單價 480 元\n2. 保固 2 年\n3. 最低訂購 50 盒")).toContain("3. 最低訂購 50 盒");
+  });
+
+  it("網頁寫「24 V」、整理成「24V」照樣記", async () => {
+    const world = await setup({
+      pages: { [PRODUCTS]: html("<p>240A 控制器，輸入電壓 24 V。</p>") },
+      model: [wantsWeb(PRODUCTS, "save")],
+      reader: [records({ category: "規格", content: "240A 控制器，輸入電壓 24V" })],
+    });
+    const { body } = await world.send([user(`${PRODUCTS} 記下來`)]);
+    expect(savedItems(body).map((item) => item.content)).toEqual(["240A 控制器，輸入電壓 24V"]);
+  });
+});

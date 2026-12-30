@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.ui
 
+import android.net.Uri
 import com.toptomcruise.missy.v2.ChatAction
 import com.toptomcruise.missy.v2.ChatCompanyInfoSave
 import com.toptomcruise.missy.v2.ChatCompanyInfoUpdate
@@ -434,7 +435,7 @@ internal class ChatCompanyInfo(
         val label = listOf(citation.category.ifBlank { "資料" }, sourceLabel).joinToString("・")
         // 太長的網址名稱被雲端截成「…」；面板要看得到完整那一個。
         val cut = citation.source.kind == CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_URL && sourceLabel.endsWith("…")
-        val address = citation.source.ref.removePrefix("https://")
+        val address = Uri.decode(citation.source.ref).removePrefix("https://")
         return CompanyInfoCitationView(
             id = id,
             infoId = citation.infoId,

@@ -210,12 +210,14 @@ class ChatCompanyInfoJourneyTest {
     @Test
     fun 貼網址按選項記成公司資料_之後問產品問題出處是那個網址() {
         val url = "https://www.qinghe.example/products/outdoor-solar-lighting/garden-series/sl-240-garden-light?lang=zh-TW&from=catalog"
+        // 雲端的 ref 是編碼過的完整網址（含中文路徑）；面板要顯示看得懂的那一個。
+        val ref = "$url&name=%E5%9C%92%E8%97%9D%E7%87%88"
         // 雲端給的出處名稱上限 80 字，超過的以「…」結尾。
         val label = url.removePrefix("https://").take(79) + "…"
         val source = CompanyInfoSource.newBuilder()
             .setKind(CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_URL)
             .setLabel(label)
-            .setRef(url)
+            .setRef(ref)
             .setDate("2026-12-30")
             .setExcerpt("SL-240 禮盒單價 480 元")
             .build()
@@ -257,7 +259,7 @@ class ChatCompanyInfoJourneyTest {
         // 雲端要讀哪個網址，靠的是前面那一則還帶得到。
         assertTrue(asked.last().contains(url))
         assertEquals(CompanyInfoSourceKind.COMPANY_INFO_SOURCE_KIND_URL, api.store.single().item.source.kind)
-        assertEquals(url, api.store.single().item.source.ref)
+        assertEquals(ref, api.store.single().item.source.ref)
         // 卡片抬頭只放網域；完整網址留在出處面板。
         assertEquals(1, exactly("www.qinghe.example"))
         assertEquals(0, exactly(label))
@@ -266,7 +268,7 @@ class ChatCompanyInfoJourneyTest {
         settle { exists("chat-company-citation:cinfo_1") }
         compose.onNodeWithTag("chat-company-citation:cinfo_1").performScrollTo().performClick()
         settle { exists("company-citation-content") }
-        assertTrue(count("來源：${url.removePrefix("https://")} 2026年12月30日") > 0)
+        assertTrue(count("來源：${url.removePrefix("https://")}&name=園藝燈 2026年12月30日") > 0)
     }
 
     @Test

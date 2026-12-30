@@ -33,7 +33,8 @@ export const MAX_COMPANY_INFO_ITEMS_PER_BATCH = 20;
 export const MAX_COMPANY_INFO_CATEGORY_CHARS = 12;
 export const MAX_COMPANY_INFO_CONTENT_CHARS = 600;
 export const MAX_COMPANY_INFO_SOURCE_LABEL_CHARS = 80;
-export const MAX_COMPANY_INFO_SOURCE_REF_CHARS = 300;
+/** 網址來源要能取回完整網址（票 #530），上限同抓取器收的網址長度。 */
+export const MAX_COMPANY_INFO_SOURCE_REF_CHARS = 2048;
 export const MAX_COMPANY_INFO_EXCERPT_CHARS = 400;
 export const MAX_COMPANY_INFO_TOTAL_ACTIVE = 200;
 /** Durable Object SQLite 單條語句綁定參數上限是 100；分批查詢留足餘裕。 */
