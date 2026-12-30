@@ -104,14 +104,14 @@ async function main(argv) {
       const ofBrand = contacts.filter((c) => c.brandIds.includes(brandId));
       const recipients = plan.letters.flatMap((letter) => resolveDraftRecipients(letter.to ?? [], new Map(ofBrand.map((c) => [c.contactId, c]))).map((r) => r.name));
       // 和正式路徑同一組可改的文字與同一套過濾、換字（draftNaming.ts）。
-      const writable = [
+      const body = [
         plan.summary.conclusion,
         ...plan.summary.points.map((point) => point.text),
         ...plan.todos.flatMap((todo) => [todo.text, todo.reminderTitle ?? ""]),
         ...plan.letters.flatMap((letter) => [letter.subject, ...letter.paragraphs.map((p) => p.text)]),
-        ...recipients,
       ];
-      const accepted = acceptNameFixes(fixes, ofBrand, writable);
+      const writable = [...body, ...recipients];
+      const accepted = acceptNameFixes(fixes, ofBrand, writable, body);
       const texts = writable.map((value) => renameText(value, accepted));
       results.push({
         id: item.id,
@@ -119,6 +119,7 @@ async function main(argv) {
         brandId,
         ...scoreNameCase(item, texts),
         texts,
+        heard: { body, recipients },
         nameFixes: fixes,
         rejected: fixes.filter((fix) => !accepted.some((kept) => kept.heard === fix.heard && kept.correct === fix.correct)),
         tokens,

@@ -1,9 +1,11 @@
 /**
  * 票 #575：內文裡聽錯的名字換成聯絡人上的寫法。
- * 是不是同一個人由模型依上下文判斷；這裡只確認對象是這個品牌仍在的聯絡人、原字真的在文字裡。
- * 純函式、只有型別 import：`contactNameEval.mjs` 直接引用這份程式，和正式路徑是同一份。
+ * 是不是同一個人由模型依上下文判斷；這裡確認對象是這個品牌仍在的聯絡人、原字真的在文字裡、
+ * 換掉的字讀音相近，換姓的還要文字裡有那位的名。
+ * 純函式：`contactNameEval.mjs` 直接引用這份程式，和正式路徑是同一份。
  */
 import type { PlanNameFix } from "./draftProtocol";
+import { nearSound } from "./nearSound";
 
 export interface NamedContact {
   readonly contactId: string;
@@ -33,23 +35,48 @@ function spelledFromName(heard: string, correct: string, name: string): boolean 
   return before.length === after.length && after.every((char, index) => char === before[index] || name.includes(char));
 }
 
-/** 只靠姓認人（「王總」換成「黃總」），而聽到的那個姓本來就另有其人：分不出是誰。 */
-function surnameOnlyAmbiguous(heard: string, correct: string, contact: NamedContact, contacts: readonly NamedContact[]): boolean {
-  const [surname = "", ...rest] = [...heard];
-  if (LATIN.test(correct) || correct.startsWith(surname)) return false;
-  const given = [...contact.name].slice(1);
-  if (rest.some((char) => given.includes(char))) return false;
-  return contacts.some((item) => item.contactId !== contact.contactId && item.name.startsWith(surname));
+/** 換掉的字都要唸起來像；牽涉英文的寫法沒有讀音可比，照 `spelledFromName`。 */
+function soundsAlike(heard: string, correct: string): boolean {
+  if (LATIN.test(heard) || LATIN.test(correct)) return true;
+  const after = [...correct];
+  return [...heard].every((char, index) => nearSound(char, after[index] ?? ""));
+}
+
+/**
+ * 換了姓、而改對的寫法裡沒有名（「程經理」換成「陳經理」）：只靠姓認不出人。
+ * 聽到的那個姓另有其人、或要改的內文裡沒有那位的名，就照聽到的寫。
+ */
+function surnameOnlyUnproven(
+  heard: string,
+  correct: string,
+  contact: NamedContact,
+  contacts: readonly NamedContact[],
+  body: readonly string[],
+): boolean {
+  if (LATIN.test(correct)) return false;
+  const [surname = "", ...rest] = [...contact.name];
+  const given = rest.join("");
+  const before = [...heard];
+  // 「老闆程經理」的姓不在第一個字：看哪個位置被換成聯絡人的姓。
+  const at = [...correct].findIndex((char, index) => char === surname && before[index] !== surname);
+  if (at < 0 || (given !== "" && correct.includes(given))) return false;
+  const heardSurname = before[at] ?? "";
+  if (contacts.some((item) => item.contactId !== contact.contactId && item.name.startsWith(heardSurname))) return true;
+  // 單名只有一個字，別的詞裡很容易剛好有（「明天」），要連著姓才算。
+  const proofs = [...given].length > 1 ? [given] : [contact.name, `${heardSurname}${given}`];
+  return given === "" || !body.some((value) => proofs.some((proof) => value.includes(proof)));
 }
 
 /**
  * 模型給的換名清單逐筆過濾。
- * `contacts` 是這份草稿的品牌仍在的全部聯絡人；`texts` 是這次可以改的文字。
+ * `contacts` 是這份草稿的品牌仍在的全部聯絡人；`texts` 是這次可以改的文字；
+ * `body` 是其中的內文（收件人欄是照清單挑的，不能拿來佐證是誰）。
  */
 export function acceptNameFixes(
   fixes: readonly PlanNameFix[],
   contacts: readonly NamedContact[],
   texts: readonly string[],
+  body: readonly string[],
 ): AcceptedNameFix[] {
   const accepted = new Map<string, string>();
   for (const { heard, correct, contactId } of fixes) {
@@ -59,8 +86,8 @@ export function acceptNameFixes(
     if (contact === undefined) continue;
     const length = [...heard].length;
     if (length < 2 || length > MAX_HEARD_CHARS || heard === correct || heard === contact.title) continue;
-    if (!spelledFromName(heard, correct, contact.name)) continue;
-    if (surnameOnlyAmbiguous(heard, correct, contact, contacts)) continue;
+    if (!spelledFromName(heard, correct, contact.name) || !soundsAlike(heard, correct)) continue;
+    if (surnameOnlyUnproven(heard, correct, contact, contacts, body)) continue;
     // 聽到的字本來就是另一位的名字：分不出來，照聽到的寫。
     if (contacts.some((item) => item.contactId !== contactId && item.name.includes(heard) && !contact.name.includes(heard))) continue;
     const found = new RegExp(pattern(heard), "u");

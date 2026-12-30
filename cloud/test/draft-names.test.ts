@@ -635,14 +635,14 @@ describe("模型給的換名清單只收得住的那幾筆（票 #575）", () =>
   const TEXT = "陳宜君經理、王經理、王大明、Kelvin 與 Kelvinator 都在，程經理另外約。";
 
   /** 回寫進 LINE 內文的字：換了什麼一眼看得到。 */
-  async function renamed(fixes: (ids: Record<string, string>) => DraftPlan["nameFixes"]): Promise<string> {
+  async function renamed(fixes: (ids: Record<string, string>) => DraftPlan["nameFixes"], body = TEXT): Promise<string> {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const ids: Record<string, string> = {};
     const app = appFor(workspace, {
       draft: () => ({
         ...unassignedPlan(),
-        letters: [{ channel: "line", subject: "", paragraphs: [{ text: TEXT }] }],
+        letters: [{ channel: "line", subject: "", paragraphs: [{ text: body }] }],
         nameFixes: fixes(ids) ?? [],
       }),
     });
@@ -679,11 +679,62 @@ describe("模型給的換名清單只收得住的那幾筆（票 #575）", () =>
     expect(await renamed(fixes)).toBe(TEXT);
   });
 
-  it("聽錯的姓、英文名字照清單換；英文只換整個字", async () => {
-    const text = await renamed((ids) => [
-      { heard: "程經理", correct: "陳經理", contactId: ids["yi"]! },
-      { heard: "Kelvin", correct: "Kevin", contactId: ids["kevin"]! },
-    ]);
-    expect(text).toBe("陳宜君經理、王經理、王大明、Kevin 與 Kelvinator 都在，陳經理另外約。");
+  it("聽錯的姓（文字裡有那位的名）、英文名字照清單換；英文只換整個字", async () => {
+    const text = await renamed(
+      (ids) => [
+        { heard: "程經理", correct: "陳經理", contactId: ids["yi"]! },
+        { heard: "Kelvin", correct: "Kevin", contactId: ids["kevin"]! },
+      ],
+      `${TEXT}怡君也會到。`,
+    );
+    expect(text).toBe("陳宜君經理、王經理、王大明、Kevin 與 Kelvinator 都在，陳經理另外約。怡君也會到。");
   });
+
+  it.each([
+    ["換姓而文字裡沒有那位的名", "程經理，週三見。", "程經理", "陳經理", "陳怡君"],
+    ["前面多一個稱呼的也算換姓", "老闆程經理，週三見。", "老闆程經理", "老闆陳經理", "陳怡君"],
+    ["單名不能被別的詞裡同一個字佐證", "汪經理明天來。", "汪經理", "王經理", "王明"],
+    ["換掉的名字讀音不同", "老闆李國華點頭。", "李國華", "李國豪", "李國豪"],
+    ["換掉的姓讀音不相近", "黃經理跟小美都到。", "黃經理", "王經理", "王小美"],
+  ])("%s：照聽到的寫", async (_label, text, heard, correct, name) => {
+    expect(await renamedFor(name, text, { heard, correct })).toBe(text);
+  });
+
+  it.each([
+    ["單名帶姓出現在別處", "汪經理，王明會到。", "汪經理", "王經理", "王明", "王經理，王明會到。"],
+    ["前後鼻音的姓、文字裡有名", "凌經理好。佩君也在。", "凌經理", "林經理", "林佩君", "林經理好。佩君也在。"],
+  ])("%s：換", async (_label, text, heard, correct, name, expected) => {
+    expect(await renamedFor(name, text, { heard, correct })).toBe(expected);
+  });
+
+  it("只有收件人欄有那位的名，不算佐證", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    let contactId = "";
+    const app = appFor(workspace, {
+      draft: () => ({
+        ...unassignedPlan(),
+        letters: [{ channel: "line", subject: "", to: [{ name: "陳怡君", email: "" }], paragraphs: [{ text: "程經理，週三見。" }] }],
+        nameFixes: [{ heard: "程經理", correct: "陳經理", contactId }],
+      }),
+    });
+    await namedBrand(workspace, BRAND_QINGHE, "晴禾選品");
+    contactId = await addContact(app, token, workspace, { name: "陳怡君", title: "經理", brandIds: [BRAND_QINGHE] });
+    const draft = await draftFor(app, token, "rec_names_recipient", BRAND_QINGHE);
+    expect(lineOf(draft).paragraphs[0]?.text).toBe("程經理，週三見。");
+  });
+
+  /** 清單只有一位：回 LINE 內文。 */
+  async function renamedFor(name: string, text: string, fix: { heard: string; correct: string }): Promise<string> {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    let contactId = "";
+    const app = appFor(workspace, {
+      draft: () => ({ ...unassignedPlan(), letters: [{ channel: "line", subject: "", paragraphs: [{ text }] }], nameFixes: [{ ...fix, contactId }] }),
+    });
+    await namedBrand(workspace, BRAND_QINGHE, "晴禾選品");
+    contactId = await addContact(app, token, workspace, { name, title: "經理", brandIds: [BRAND_QINGHE] });
+    const draft = await draftFor(app, token, "rec_names_single", BRAND_QINGHE);
+    return lineOf(draft).paragraphs[0]?.text ?? "";
+  }
 });

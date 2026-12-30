@@ -168,6 +168,13 @@ function writableTexts(sql: SqlExecutor, draftId: string, journal: Journal): Map
   return texts;
 }
 
+/** `writableTexts` 裡收件人欄的鍵開頭（鍵是 `Ref` 的 JSON）。 */
+const RECIPIENT_KEY = '["recipient",';
+
+function bodyTexts(texts: ReadonlyMap<string, string>): string[] {
+  return [...texts].filter(([ref]) => !ref.startsWith(RECIPIENT_KEY)).map(([, value]) => value);
+}
+
 /** 換名並回傳每一欄的前後整段。`unchangedSince` 有給時，只改還跟當時一樣的欄位。 */
 function renameDraft(
   sql: SqlExecutor,
@@ -203,8 +210,8 @@ function brandContacts(sql: SqlExecutor, brandId: string): NamedContact[] {
 /** 建草稿的同一個交易內：會後整理那次模型呼叫已經給了清單，不另外打。 */
 export function nameNewDraft(sql: SqlExecutor, draftId: string, brandId: string, fixes: readonly PlanNameFix[]): void {
   const journal: Journal = { tracked: true, changes: [], editedTodos: [] };
-  const texts = [...writableTexts(sql, draftId, journal).values()];
-  const accepted = acceptNameFixes(fixes, brandContacts(sql, brandId), texts);
+  const texts = writableTexts(sql, draftId, journal);
+  const accepted = acceptNameFixes(fixes, brandContacts(sql, brandId), [...texts.values()], bodyTexts(texts));
   saveJournal(sql, draftId, { ...journal, changes: renameDraft(sql, draftId, journal, accepted) });
 }
 
@@ -300,7 +307,7 @@ function finish(sql: SqlExecutor, claimed: Claimed, fixes: readonly PlanNameFix[
     saveJournal(sql, claimed.draftId, journal);
     return;
   }
-  const accepted = acceptNameFixes(fixes, brandContacts(sql, claimed.job.brandId), [...claimed.snapshot.values()]);
+  const accepted = acceptNameFixes(fixes, brandContacts(sql, claimed.job.brandId), [...claimed.snapshot.values()], bodyTexts(claimed.snapshot));
   saveJournal(sql, claimed.draftId, { ...journal, changes: renameDraft(sql, claimed.draftId, journal, accepted, claimed.snapshot) });
 }
 
