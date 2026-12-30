@@ -375,8 +375,13 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const pickedCitations = companyNotFound ? [] : pickCompanyCitations(rawCompanyCodes, liveCompany);
   const brandsRead = session.historyBrands();
   const asking = points.length === 0 && isQuestion(plan.reply) && [...plan.reply].length <= MAX_ASK_CHARS;
-  // 查過紀錄：純紀錄問答由程式寫開頭句（票 #421）；混問公司資料時保留整合回覆（含查無價格的說明）。
-  const ownWords = brandsRead.length === 0 || asking || pickedCitations.length > 0 || (session.queriedCompanyInfo() && companyNotFound);
+  // 查過紀錄：純紀錄問答由程式寫開頭句（票 #421）；混問公司資料，或同時記公司資料並回答時，保留模型回答。
+  const ownWords =
+    brandsRead.length === 0 ||
+    asking ||
+    pickedCitations.length > 0 ||
+    (session.queriedCompanyInfo() && companyNotFound) ||
+    (onlyCompanyInfo(plan.actions) && plan.reply.trim() !== "");
   // 有重點一定有開頭句；沒有重點時，只有單純問來龍去脈才說「沒查到／還沒有紀錄」。
   const opens = points.length > 0 || (plan.actions.length === 0 && program === "");
   const lead = !ownWords && opens ? historyReply(context, brandsRead, points, final["transcript"] === true, picks.cards.length) : "";

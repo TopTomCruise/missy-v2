@@ -15,7 +15,7 @@ import { dueWithinTable, droppedTimeWords, MAX_TODO_TEXT_CHARS, timeDroppedReply
 import { formatDateTable } from "./draftProtocol";
 import { MASKED_PHONE } from "./phoneMask";
 import { toTaiwanTraditional } from "./providers/opencc";
-import { companyInfoCountLine, companyInfoSave, companyInfoUpdate, mergedCompanyInfo, onlyCompanyInfo, type CompanyInfoContext, type CompanyInfoPlanned } from "./chatCompanyInfo";
+import { companyInfoCountLine, companyInfoSave, companyInfoUpdate, mergedCompanyInfo, type CompanyInfoContext, type CompanyInfoPlanned } from "./chatCompanyInfo";
 import type { CompanyInfoRecord } from "./companyInfo";
 import type { ChatRecordKind } from "./chatDirectory";
 import { parseWatchCreate, type DraftedWatch, type WatchPlanned } from "./chatWatches";
@@ -750,8 +750,8 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   const result = ordered(withoutRepeatedShow(actions), pointed);
   if (result.left > 0) problem ??= overLimitReply(result.left);
   const planned = placed(result.actions);
-  const hasCompanyAnswer = Array.isArray(plan["companySources"]) && plan["companySources"].length > 0 && plan["companyNotFound"] !== true;
-  const said = typeof plan["reply"] === "string" && !onlyProfile(planned) && (!onlyCompanyInfo(planned) || hasCompanyAnswer) ? toTaiwanTraditional(plan["reply"].trim()) : "";
+  // 規則二（#463）：公司資料動作不清掉模型的回答；只記資料時由提示要求 reply 留空。#495 個人輪廓不動。
+  const said = typeof plan["reply"] === "string" && !onlyProfile(planned) ? toTaiwanTraditional(plan["reply"].trim()) : "";
   const todoContents = planned.flatMap((action) => (action.action === "todo.add" || action.action === "todo.changeDue" ? [action.text] : []));
   if (todoContents.length > 0) {
     const latest = context.turns.filter((turn) => turn.role === "user").at(-1)?.text ?? "";

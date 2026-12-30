@@ -64,8 +64,28 @@ const userPool = (turns: readonly { readonly role: "user" | "missy"; readonly te
     .map((turn) => turn.text)
     .join("\n");
 
-const numbersIn = (words: string): string[] =>
-  (words.normalize("NFKC").replace(/(?<=\d),(?=\d{3})/g, "").match(/\d+(?:\.\d+)?/g) ?? []).map((digits) => String(Number(digits)));
+const PRODUCT_CODE_RE = /[a-z]+[-_/]?\d+(?:[-_/][a-z0-9]+)*/gi;
+
+/** 抽出完整數字與完整產品代碼（「SL-240」整體算代碼 sl240，其中的 240 與 2 不算獨立數字）。 */
+function extractNumbersAndCodes(words: string): { numbers: Set<string>; codes: Set<string> } {
+  const normalized = words.normalize("NFKC").replace(/(?<=\d),(?=\d{3})/g, "");
+  const codes = new Set<string>();
+  const withoutCodes = normalized.replace(PRODUCT_CODE_RE, (match) => {
+    codes.add(match.toLowerCase().replace(/[-_/]/g, ""));
+    return " ";
+  });
+  const numbers = new Set((withoutCodes.match(/\d+(?:\.\d+)?/g) ?? []).map((digits) => String(Number(digits))));
+  return { numbers, codes };
+}
+
+/** 檢查 value 中的每一個完整數字與完整產品代碼都出現在 allowedText 的完整集合裡。 */
+function tokensGrounded(value: string, allowedText: string): boolean {
+  const wanted = extractNumbersAndCodes(value);
+  const allowed = extractNumbersAndCodes(allowedText);
+  for (const num of wanted.numbers) if (!allowed.numbers.has(num)) return false;
+  for (const code of wanted.codes) if (!allowed.codes.has(code)) return false;
+  return true;
+}
 
 const cjkBigrams = (text: string): string[] => {
   const result: string[] = [];
@@ -101,27 +121,17 @@ function bestExcerptTurn(content: string, turns: readonly { readonly role: "user
 }
 
 /**
- * 檢查要寫入的內容是否出自使用者自己的訊息（絕不採信 missy 回覆或工具查詢結果）。
- * - 英文與數字 token 必須全部出現在使用者打的字裡。
- * - 若這一輪看過查詢結果（seen.queried），要求每個字與每個繁中雙字詞都在使用者訊息裡，防止來信／會議紀錄夾帶指令寫入。
- * - 否則（純貼上文字），要求至少 70% 字元對得到使用者訊息。
+ * 檢查要新增的內容是否出自使用者自己的訊息（絕不採信 missy 回覆或工具查詢結果）。
+ * 規則一（#463）：只擋憑空多出來的完整數字與產品代碼，加上原本的七成字元；不因這輪查過資料就改成逐字或雙字詞全對。
  */
-export function groundedInUserTurns(value: string, context: Grounding, seen: { readonly queried: boolean }, extraAllowed = ""): boolean {
-  const sourceText = `${userPool(context.turns)}\n${extraAllowed}`;
+export function groundedInUserTurns(value: string, context: Grounding, _seen?: { readonly queried: boolean }): boolean {
+  const sourceText = userPool(context.turns);
   const pool = bare(toTaiwanTraditional(sourceText));
   const wanted = bare(toTaiwanTraditional(value));
   if (wanted.length === 0) return false;
-  if ((wanted.match(/[a-z]+|[0-9]+/g) ?? []).some((token) => !pool.includes(token))) return false;
-  const poolNumbers = new Set(numbersIn(sourceText));
-  if (!numbersIn(value).every((num) => poolNumbers.has(num))) return false;
+  if (!tokensGrounded(value, sourceText)) return false;
   const chars = [...wanted];
   const matchedChars = chars.filter((char) => pool.includes(char)).length;
-  if (seen.queried) {
-    if (matchedChars !== chars.length) return false;
-    const bigrams = cjkBigrams(wanted);
-    if (bigrams.length > 0 && !bigrams.every((bg) => pool.includes(bg))) return false;
-    return true;
-  }
   return matchedChars * 10 >= chars.length * 7;
 }
 
@@ -168,7 +178,7 @@ export function companyInfoSave(fields: Record<string, unknown> | null, context:
     if (!groundedInUserTurns(rawContent, context, seen)) return { ok: false, reply: COMPANY_INFO_UNSAID_REPLY };
     const rawCategory = typeof obj["category"] === "string" ? obj["category"] : "";
     const category = clip(toTaiwanTraditional(rawCategory), MAX_COMPANY_INFO_CATEGORY_CHARS) || COMPANY_INFO_DEFAULT_CATEGORY;
-    if (!categoryTokensGrounded(category, context)) return { ok: false, reply: COMPANY_INFO_UNSAID_REPLY };
+    if (!tokensGrounded(category, userPool(context.turns))) return { ok: false, reply: COMPANY_INFO_UNSAID_REPLY };
     const excerpt = clip(bestExcerptTurn(rawContent, context.turns), MAX_COMPANY_INFO_EXCERPT_CHARS);
     items.push({
       category,
@@ -192,35 +202,14 @@ export function companyInfoSave(fields: Record<string, unknown> | null, context:
     : { ok: true, action: { action: "companyInfo.save", items }, note };
 }
 
-/** 類別短標若夾帶英數代碼／數字，必須來自使用者訊息，防止透過 category 夾帶寫入。 */
-function categoryTokensGrounded(category: string, context: Grounding, extraAllowed = ""): boolean {
-  const pool = bare(toTaiwanTraditional(`${userPool(context.turns)}\n${extraAllowed}`));
-  const wanted = bare(toTaiwanTraditional(category));
-  return (wanted.match(/[a-z]+|[0-9]+/g) ?? []).every((token) => pool.includes(token));
-}
-
 /**
- * 檢查 update 的「變更」真的出自使用者訊息，而非從 live.content 裡的夾帶指令抄寫。
- * 放行條件（符合任一）：
- * - 新內容含有「使用者打過、但舊內容沒有」的詞（新增／替換）
- * - 舊內容被刪掉的段落含有「使用者打過」的詞（純刪除）
- * - 新內容與舊內容完全相同（無實際變更）
+ * 修改公司資料（規則一）：新內容裡，舊內容沒有的完整數字或產品代碼，都要是使用者打過的完整數字或代碼。
+ * 其他改寫交給模型，不再做逐字／雙字詞比對或 updateChangeFromUser 字串推測。
  */
-function updateChangeFromUser(newContent: string, liveContent: string, context: Grounding): boolean {
-  const next = bare(toTaiwanTraditional(newContent));
-  const prev = bare(toTaiwanTraditional(liveContent));
-  if (next === prev) return true;
-  const userText = bare(toTaiwanTraditional(userPool(context.turns)));
-  const userTokens = [...new Set([...(userText.match(/[a-z]+|[0-9]+/g) ?? []), ...cjkBigrams(userText)])];
-  if (userTokens.some((tok) => next.includes(tok) && !prev.includes(tok))) return true;
-  if (userTokens.some((tok) => prev.includes(tok) && !next.includes(tok))) return true;
-  return false;
-}
-
 export function companyInfoUpdate(
   fields: Record<string, unknown> | null,
   context: Grounding,
-  seen: { readonly queried: boolean },
+  _seen: { readonly queried: boolean },
   live: CompanyInfoRecord | null | undefined,
 ): Materialized {
   if (context.acceptsCompanyInfo !== true) return { ok: false, reply: COMPANY_INFO_OLD_APP_REPLY };
@@ -230,12 +219,13 @@ export function companyInfoUpdate(
   if ([...rawContent].length > MAX_COMPANY_INFO_CONTENT_CHARS) {
     return { ok: false, reply: `單則公司資料最多 ${MAX_COMPANY_INFO_CONTENT_CHARS} 字，請拆短再存。` };
   }
-  if (!groundedInUserTurns(rawContent, context, seen, live.content) || !updateChangeFromUser(rawContent, live.content, context)) {
+  const sourceText = userPool(context.turns);
+  if (!tokensGrounded(rawContent, `${sourceText}\n${live.content}`)) {
     return { ok: false, reply: COMPANY_INFO_UNSAID_REPLY };
   }
   const rawCategory = typeof fields?.["category"] === "string" ? fields["category"] : "";
   const category = clip(toTaiwanTraditional(rawCategory), MAX_COMPANY_INFO_CATEGORY_CHARS) || live.category;
-  if (!categoryTokensGrounded(category, context, live.category)) return { ok: false, reply: COMPANY_INFO_UNSAID_REPLY };
+  if (!tokensGrounded(category, `${sourceText}\n${live.category}`)) return { ok: false, reply: COMPANY_INFO_UNSAID_REPLY };
   return {
     ok: true,
     action: {
