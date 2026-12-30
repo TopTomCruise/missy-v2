@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.ChatAction
+import com.toptomcruise.missy.v2.ChatTodoAskAnswer
 import com.toptomcruise.missy.v2.ChatCardKind
 import com.toptomcruise.missy.v2.ChatCardRef
 import com.toptomcruise.missy.v2.ChatMessage
@@ -46,7 +47,7 @@ internal class ChatController(
     /** 回 false＝權限或空間不足，這次沒有開始。 */
     private val startRecording: () -> Boolean,
     /** 參數是他指的商機（可能空）；回 false＝還沒有任何商機可以更新。 */
-    private val updateStatus: (dealId: String) -> Boolean,
+    private val updateStatus: (dealId: String) -> Boolean, private val answerTodoAsk: suspend (turn: String, index: Int, wanted: ChatTodoAskAnswer) -> Unit,
     /** 使用者還在看對話；不在就不替他換畫面或開麥克風。 */
     private val attended: () -> Boolean,
     private val online: () -> Boolean,
@@ -431,6 +432,7 @@ internal class ChatController(
             .setAcceptsPoints(true)
             .setAcceptsProfile(true)
             .setAcceptsCompanyInfo(true)
+            .setAcceptsTodoAnswers(true)
             .setAcceptsDraftBrand(true)
             .addAllDraftAsks(draftBrand.asks(data, before))
             .apply { if (ChatChoices.isPick(entry.id)) (entry.card?.let { cardRef(it, 0) } ?: ChatChoices.pickedRef(data.chat.log.entries(), entry.id))?.let(::setPicked) }
@@ -449,7 +451,7 @@ internal class ChatController(
     /** 這一筆紀錄畫面上拿出的卡片；選項卡片也算（票 #436）。 */
     private fun cardsOn(entry: ChatEntry): List<ChatCard> = when {
         entry.state == ChatState.ASKED -> ChatChoices.parse(entry.actions).mapNotNull { lines.choiceCard("", it)?.card }
-        entry.kind == ChatKind.CARD -> listOfNotNull(entry.card)
+        entry.kind == ChatKind.CARD -> listOfNotNull(entry.card?.takeIf { it.kind != ChatCard.TODO_ASK }) // 提問卡只是位置紀錄
         else -> emptyList()
     }
 
@@ -508,10 +510,8 @@ internal class ChatController(
                     todos.create(data, entry.id, index, action.todoAdd)
                     if (repository() !== data) return
                 }
-                ChatAction.FieldsCase.TODO_CHANGE_DUE -> {
-                    todos.changeDue(data, entry.id, index, action.todoChangeDue)
-                    if (repository() !== data) return
-                }
+                ChatAction.FieldsCase.TODO_CHANGE_DUE -> { todos.changeDue(data, entry.id, index, action.todoChangeDue); if (repository() !== data) return }
+                ChatAction.FieldsCase.TODO_ASK_ANSWER -> { answerTodoAsk(entry.id, index, action.todoAskAnswer); if (repository() !== data) return }
                 ChatAction.FieldsCase.PROFILE_SHOW -> profile.show(data, "${entry.id}:$index", action.profileShow)
                 ChatAction.FieldsCase.PROFILE_UPDATE -> {
                     profile.apply(data, "${entry.id}:$index", action.profileUpdate)
@@ -563,8 +563,8 @@ internal class ChatController(
         if (writes.isEmpty()) return
         val spot = data.chat.log.entry("$userId:reply") ?: return
         val made = leftDone && writes.all { index -> written(data, "$userId:$index") }
-        val told = made && plan.doneReply.isNotBlank()
-        data.chat.log.update(spot.copy(text = if (told) plan.doneReply else if (made) plan.reply else plan.notes))
+        val silent = writes.all { plan.actionsList[it].hasTodoAskAnswer() }; val told = made && !silent && plan.doneReply.isNotBlank() // 票 #543：他那句就是回答，下面只接結果卡
+        data.chat.log.update(spot.copy(text = if (told) plan.doneReply else if (made && !silent) plan.reply else plan.notes))
         // 模型那句已經講了做了什麼：手機的「加好了。」「改好了。」不再重複。
         if (!told) return
         data.chat.log.entries().filter { it.id.startsWith("$userId:") && it.kind == ChatKind.CARD }.forEach {

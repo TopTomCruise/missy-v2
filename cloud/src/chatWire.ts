@@ -11,6 +11,7 @@ import {
   ChatFileUse,
   ChatSourceBasis,
   ChatSourceKind,
+  ChatTodoAskAnswerKind,
   ChatTurnResponseSchema,
   type ChatAction,
   type ChatCardRef,
@@ -22,6 +23,12 @@ import type { ChatAnswer } from "./chatLoop";
 import { MAX_CHAT_MESSAGES, type ChatPlannedAction, type ShownCard } from "./chatProtocol";
 import { MAX_CHAT_CARDS } from "./chatTools";
 import { PROFILE_KEY_FIELDS } from "./userProfile";
+
+const ANSWER_WIRE = {
+  done: ChatTodoAskAnswerKind.DONE,
+  notYet: ChatTodoAskAnswerKind.NOT_YET,
+  skip: ChatTodoAskAnswerKind.SKIP,
+} as const;
 
 function chatAction(planned: ChatPlannedAction): ChatAction {
   const { action } = planned;
@@ -94,6 +101,14 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
         },
       });
     }
+    case "todoAsk.answer":
+      return create(ChatActionSchema, {
+        action,
+        fields: {
+          case: "todoAskAnswer",
+          value: { todoId: planned.todoId, kind: ANSWER_WIRE[planned.kind], dueDate: planned.dueDate, text: planned.text },
+        },
+      });
     case "draft.assignBrand": {
       const { draftId, baseRevision, brand } = planned;
       return create(ChatActionSchema, {

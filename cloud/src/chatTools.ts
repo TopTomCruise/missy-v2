@@ -11,7 +11,7 @@ import type { WatchHit } from "./chatWatches";
 import { fold, type TodoHit, type TodoQuery } from "./chatLookups";
 import type { OptionLookup } from "./chatOptions";
 import { HISTORY_KIND_LABELS } from "./chatPoints";
-import type { ChatContext, ChatPicked, ChatRecordText, ChatShownEntry, ChatTarget, ShownCard } from "./chatProtocol";
+import type { AskedTodo, ChatAskedEntry, ChatContext, ChatPicked, ChatRecordText, ChatShownEntry, ChatTarget, ShownCard } from "./chatProtocol";
 import { maskPhones } from "./phoneMask";
 
 export interface ChatToolSpec {
@@ -87,6 +87,8 @@ export interface ChatLookupSession extends OptionLookup {
   records(): readonly ChatRecordText[];
   /** 把手機帶來的卡片換成代號（票 #420）；問模型之前叫。 */
   shown(cards: readonly ShownCard[]): Promise<readonly ChatShownEntry[]>;
+  /** Missy 正在問的待辦換成代號（票 #543）；問模型之前叫。 */
+  asked(todos: readonly AskedTodo[]): Promise<readonly ChatAskedEntry[]>;
   /** 代號指的那一筆現在的樣子；刪掉的是 null，不認得的代號不在裡面。 */
   targets(codes: readonly string[]): Promise<ReadonlyMap<string, ChatTarget | null>>;
   pick(codes: unknown): ChatPicks;
@@ -697,6 +699,29 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
           ...(record.kind === "todo" && record.due !== "" ? { due: record.due } : {}),
           ...(record.done ? { done: true } : {}),
         };
+      });
+    },
+    async asked(todos) {
+      if (todos.length === 0) return [];
+      const found = await lookups.records(todos.map((todo) => ({ kind: "todo" as const, id: todo.todoId })));
+      return todos.flatMap((todo, index): ChatAskedEntry[] => {
+        const record = found[index] ?? null;
+        const code = record === null ? null : recordCode(record);
+        if (record === null || code === null) return [];
+        sawBrands(record.brandIds);
+        const name = maskPhones(record.name);
+        const deal = maskPhones(record.dealName);
+        keep(name, record.brandIds);
+        keep(deal, record.brandIds);
+        return [{
+          code,
+          name,
+          ...(record.brandNames.length === 0 ? {} : { brand: record.brandNames.join("、") }),
+          ...(deal === "" ? {} : { deal }),
+          ...(record.due === "" ? {} : { due: record.due }),
+          why: maskPhones(todo.why),
+          buttons: todo.buttons,
+        }];
       });
     },
     async targets(codes) {

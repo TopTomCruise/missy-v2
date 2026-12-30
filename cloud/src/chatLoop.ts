@@ -256,13 +256,13 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
 }
 
 async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise<ChatPass> {
-  const { llm, workspaceId, context } = options;
+  const { llm, workspaceId } = options;
+  const attached = options.context.file?.attached;
+  // 附了檔案的那一句只談檔案（票 #527）：不順便歸會議（#577），也不當成回答正在問的待辦（#543）。
+  const context = attached === undefined ? options.context : { ...options.context, acceptsDraftBrand: false, askedTodos: [] };
   const traceId = options.traceId ?? mintTraceId();
   const session = chatLookupSession(context, options.lookups);
-  const attached = context.file?.attached;
-  // 附了檔案的那一句只談檔案（票 #527）：未歸會議沒確認的內容混不進檔案的答案。
-  const meetingContext = attached === undefined ? context : { ...context, acceptsDraftBrand: false };
-  const meetings = await meetingSession(meetingContext, options.lookups.unassigned?.bind(options.lookups));
+  const meetings = await meetingSession(context, options.lookups.unassigned?.bind(options.lookups));
   const lookupTools = [...session.tools, ...meetings.tools];
   const finishSpec = meetings.finish(FINISH_TOOL);
   const system = `${chatSystemPrompt()}${meetings.prompt}`;
@@ -318,6 +318,7 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
     return { result: { ok: true, value, ...usage() } };
   }
   const shown = await session.shown(context.recentCards ?? []);
+  const asked = await session.asked(context.askedTodos ?? []);
   const picked = context.picked === undefined ? undefined : await session.picked(context.picked);
   // 他按的那一筆沒了：程式直接說，不問模型，也不改做別筆。
   if (picked === null) {
@@ -401,7 +402,7 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
   };
 
   await runAgentLoop(
-    [{ role: "user", content: buildChatUserMessage(context, shown, picked?.code, meetings.message), timestamp: Date.now() }],
+    [{ role: "user", content: buildChatUserMessage(context, shown, picked?.code, { ...(asked.length === 0 ? {} : { asked }), ...meetings.message }), timestamp: Date.now() }],
     { messages: [], tools: [...queryTools, finishTool] },
     {
       model: MODEL,

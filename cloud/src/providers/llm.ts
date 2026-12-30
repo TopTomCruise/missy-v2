@@ -12,14 +12,7 @@ import type { FileReading } from "../fileReading";
 import { readMeetingPrepOutput, type MeetingPrepContext, type RawMeetingPrepOutput } from "../meetingPrepPlan";
 import { readImportPlan, type ImportBatch, type ImportBatchPlan } from "../brandImport";
 import { readOpportunityPicks, type OpportunityCandidate, type OpportunityPick } from "../importOpportunities";
-import {
-  parseProgressAskDecision,
-  parseProgressAskInterpret,
-  type ProgressAskDecisionInput,
-  type ProgressAskDecisionOutput,
-  type ProgressAskInterpretInput,
-  type ProgressAskInterpretOutput,
-} from "../progressAskPrompt";
+import { parseTodoAskDecision, type TodoAskDecisionInput, type TodoAskDecisionOutput } from "../todoAskPrompt";
 import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanContact, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage } from "../draftProtocol";
 import { MEDDIC_FRAMEWORK, parseDueText } from "../draftProtocol";
 import type { BrandId, DealId, TraceId, WorkspaceId } from "../ids";
@@ -276,14 +269,8 @@ export interface FileReaderClient {
   readFile(request: FileReadRequest): Promise<LlmResult<FileReading>>;
 }
 
-/** 票 #543：剛整理完會議/通話，判斷要不要問一件卡住下一階段的事。 */
-export interface ProgressAskJudgeRequest extends ProgressAskDecisionInput {
-  readonly workspaceId: WorkspaceId;
-  readonly traceId?: TraceId;
-}
-
-/** 票 #543：使用者自由打字回答提問，由模型判斷意思。 */
-export interface ProgressAskInterpretRequest extends ProgressAskInterpretInput {
+/** 票 #543：剛整理完會議/通話，判斷要不要拿出一件待辦問使用者。 */
+export interface TodoAskJudgeRequest extends TodoAskDecisionInput {
   readonly workspaceId: WorkspaceId;
   readonly traceId?: TraceId;
 }
@@ -298,8 +285,7 @@ export interface LlmClient {
   brandImport(request: BrandImportBatch): Promise<LlmResult<ImportBatchPlan>>;
   importOpportunities(request: ImportOpportunitiesRequest): Promise<LlmResult<readonly OpportunityPick[]>>;
   meetingPrep?(request: MeetingPrepContext): Promise<LlmResult<RawMeetingPrepOutput>>;
-  judgeProgressAsk?(request: ProgressAskJudgeRequest): Promise<LlmResult<ProgressAskDecisionOutput>>;
-  interpretProgressAsk?(request: ProgressAskInterpretRequest): Promise<LlmResult<ProgressAskInterpretOutput>>;
+  judgeTodoAsk?(request: TodoAskJudgeRequest): Promise<LlmResult<TodoAskDecisionOutput>>;
 }
 
 export interface FakeLlmOptions {
@@ -323,11 +309,8 @@ export interface FakeLlmOptions {
   readonly dealUpdate?: (
     request: DealUpdateRequest,
   ) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
-  readonly judgeProgressAsk?: (
-    request: ProgressAskJudgeRequest,
-  ) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
-  readonly interpretProgressAsk?: (
-    request: ProgressAskInterpretRequest,
+  readonly judgeTodoAsk?: (
+    request: TodoAskJudgeRequest,
   ) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
 }
 
@@ -525,27 +508,15 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
       if (plan === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
       return { ok: true, value: plan, ...(options.usage === undefined ? {} : { usage: options.usage }) };
     },
-    async judgeProgressAsk(request) {
+    async judgeTodoAsk(request) {
       await sleep(options.delayMs ?? 0);
       if (options.failure !== undefined) return { ok: false, failure: options.failure };
       const raw =
-        options.judgeProgressAsk === undefined
+        options.judgeTodoAsk === undefined
           ? { ask: false, reasonCode: "no_stage_blocker" }
-          : await options.judgeProgressAsk(request);
+          : await options.judgeTodoAsk(request);
       if (typeof raw === "number") return { ok: false, failure: raw };
-      const parsed = parseProgressAskDecision(raw);
-      if (parsed === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
-      return { ok: true, value: parsed, ...(options.usage === undefined ? {} : { usage: options.usage }) };
-    },
-    async interpretProgressAsk(request) {
-      await sleep(options.delayMs ?? 0);
-      if (options.failure !== undefined) return { ok: false, failure: options.failure };
-      const raw =
-        options.interpretProgressAsk === undefined
-          ? { intent: "unclear", note: "", todoDueDate: "", reply: "請再確認一次你是指哪一種。" }
-          : await options.interpretProgressAsk(request);
-      if (typeof raw === "number") return { ok: false, failure: raw };
-      const parsed = parseProgressAskInterpret(raw);
+      const parsed = parseTodoAskDecision(raw);
       if (parsed === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
       return { ok: true, value: parsed, ...(options.usage === undefined ? {} : { usage: options.usage }) };
     },

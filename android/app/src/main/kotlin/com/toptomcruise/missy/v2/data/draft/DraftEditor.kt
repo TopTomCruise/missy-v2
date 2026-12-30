@@ -69,12 +69,14 @@ data class TodoActionAvailability(
     val add: Boolean = false,
     val reply: Boolean = false,
     val editText: Boolean = false,
+    /** 票 #543：回答過的提問（或 Missy 收掉的）按「復原」，走同一個加入動作。 */
+    val reopen: Boolean = false,
 ) {
     fun allows(kind: TodoActionKind): Boolean = when (kind) {
         TodoActionKind.TODO_ACTION_KIND_COMPLETE -> complete
         TodoActionKind.TODO_ACTION_KIND_SNOOZE -> snooze
         TodoActionKind.TODO_ACTION_KIND_REMOVE -> remove
-        TodoActionKind.TODO_ACTION_KIND_ADD -> add
+        TodoActionKind.TODO_ACTION_KIND_ADD -> add || reopen
         TodoActionKind.TODO_ACTION_KIND_REPLY -> reply
         TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT -> editText
         else -> false
@@ -107,6 +109,8 @@ data class OnlineTodoAction(
     val text: String = "",
     /** UPDATE_TEXT 送出時要用的基底版號：打開編輯時看到的版本，不是送出那一刻的最新版。 */
     val baseRevision: Long? = null,
+    /** 復原一個回答：卡片可能本來就是「已加入」（只改了日期），照樣要送。 */
+    val reopen: Boolean = false,
     override val phase: OnlineActionPhase,
     override val notBefore: Long,
     override val rejection: MutationRejection? = null,
@@ -399,6 +403,7 @@ class DraftEditor(
                         } else {
                             null
                         },
+                        reopen = kind == TodoActionKind.TODO_ACTION_KIND_ADD && !plan.availability.add,
                         phase = OnlineTodoPhase.WAITING_UNDO,
                         notBefore = now + UndoWindow.WINDOW_MS,
                     )
@@ -466,9 +471,16 @@ class DraftEditor(
                 // 回覆只在還開著的卡（完成／移除／稍後的卡沒有改期限可回）。
                 reply = open,
                 editText = open,
+                reopen = answeredAsk(todo, nowMs) || closedByMissy(todo),
             ),
         )
     }
+
+    private fun answeredAsk(todo: TodoCard, nowMs: Long): Boolean = todo.hasAsk() &&
+        (
+            todo.state == TodoState.TODO_STATE_DONE || todo.state == TodoState.TODO_STATE_DISMISSED ||
+                TodoSnooze.isSnoozing(todo, nowMs) || todo.ask.resultText.isNotEmpty()
+            )
 
     /**
      * 4 秒復原窗內點原因：附在同一筆還沒送出的刪除上，跟著它一起送；不是那筆刪除或已經開始送就回 false。
@@ -574,7 +586,7 @@ class DraftEditor(
             when {
                 current == null -> forgetOnline(action)
                 // 已經到了目標狀態（另一台先做了）就不再送；回覆沒有目標狀態，永遠要送。
-                action.targetState != null && stillAt(current, action.targetState, clock.nowMs()) -> forgetOnline(action)
+                action.targetState != null && !action.reopen && stillAt(current, action.targetState, clock.nowMs()) -> forgetOnline(action)
                 else -> {
                     when (sendTodoCatchingCancel(action, current).outcome) {
                         OnlineSendOutcome.APPLIED -> {
@@ -582,6 +594,7 @@ class DraftEditor(
                             if (localDraft) refreshDraftIds += action.draftId
                             clearTodoDraftFor(action)
                             forgetOnline(action)
+                            if (action.reopen && !localDraft) adoptDealTodo(action.todoId)
                         }
                         // 同一個 id 重試仍被拒：到此為止，卡片回到雲端內容（補拉記號留著）。
                         OnlineSendOutcome.FINALIZED -> if (localDraft) refreshDraftIds += action.draftId
@@ -747,7 +760,9 @@ class DraftEditor(
         if (target == TodoState.TODO_STATE_SNOOZED && action.snoozeUntilMs != null) {
             return TodoSnooze.snoozed(source, timestampFromEpochMillis(action.snoozeUntilMs))
         }
-        return source.toBuilder().setState(target).clearSnoozedUntil().build()
+        val next = source.toBuilder().setState(target).clearSnoozedUntil()
+        if (action.reopen) next.clearCloseSource()
+        return next.build()
     }
 
     private fun forgetOnline(action: OnlineTodoAction) {
@@ -2271,6 +2286,16 @@ class DraftEditor(
         return Draft.newBuilder().addAllTodos(api.dealSnapshot(dealId).todosList).build()
     }
 
+    /** 沒有草稿可補拉的那件按復原後（票 #543）：雲端放回的稍後時間跟那一案拿；拿不到就照手機上的。 */
+    private suspend fun adoptDealTodo(todoId: String) {
+        try {
+            dealTodosOf(todoId).todosList.firstOrNull { it.todoId == todoId }?.let { vault.saveTodo(it) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+        }
+    }
+
     /** 上次補拉沒成功（斷線、5xx）：下次開這份草稿時再補一次。 */
     suspend fun refreshIfNeeded(draftId: String): Boolean {
         if (vault.isDraftDeleted(draftId)) {
@@ -2937,3 +2962,9 @@ private const val UNDONE_LETTER_DRAFT = "undone"
 
 /** 這份草稿要向雲端重抓的記號；別的元件改了品牌，也在自己的交易裡留同一個記號。 */
 internal fun draftRefreshKey(draftId: String) = "draft_needs_refresh:$draftId"
+
+/** 票 #543：Missy 依會議把這件收掉的；跟「更新狀況」收掉的分得開。 */
+internal fun closedByMissy(todo: TodoCard): Boolean =
+    todo.state == TodoState.TODO_STATE_DONE && todo.closeSource.suggestionId.startsWith(MISSY_CLOSE_PREFIX)
+
+internal const val MISSY_CLOSE_PREFIX = "missy:"

@@ -496,14 +496,11 @@ class CapabilityMatrixTest {
             "android:BrandNoteController.close",
             // WatchController：讀取單筆追蹤（票 #434）
             "android:WatchController.find",
-            // ProgressAskController：對話提問面板的來源檢視、讀取與畫面投影（票 #543）
-            "android:T1Actions.openProgressAskSource",
-            "android:ProgressAskController.reset",
-            "android:ProgressAskController.views",
-            "android:ProgressAskController.isBusy",
-            "android:ProgressAskController.currentNotice",
-            "android:ProgressAskController.mergeInto",
-            "android:ProgressAskController.refresh",
+            // TodoAskController：提問待辦的來源檢視、讀取與畫面投影（票 #543）
+            "android:T1Actions.openTodoAskSource",
+            "android:TodoAskController.reset",
+            "android:TodoAskController.mergeInto",
+            "android:TodoAskController.refresh",
         )
     }
 }

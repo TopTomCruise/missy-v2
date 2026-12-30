@@ -122,7 +122,7 @@ public enum ChatFileState
   }
   public static com.google.protobuf.Descriptors.EnumDescriptor
       getDescriptor() {
-    return com.toptomcruise.missy.v2.ChatProto.getDescriptor().getEnumTypes().get(6);
+    return com.toptomcruise.missy.v2.ChatProto.getDescriptor().getEnumTypes().get(7);
   }
 
   private static final ChatFileState[] VALUES = values();

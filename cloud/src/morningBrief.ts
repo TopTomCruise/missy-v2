@@ -83,16 +83,18 @@ interface TodoRow extends BriefTodo {
   readonly state: TodoState;
 }
 
-function openTodos(sql: SqlExecutor, dealId: string, nowMs: number): TodoRow[] {
+export function openTodos(sql: SqlExecutor, dealId: string, nowMs: number): TodoRow[] {
   const today = briefDay(nowMs);
   const rows = rowsOf(
     sql,
-    "SELECT todo_id, text, state, due_date, due_at, snoozed_until FROM todo WHERE deal_id = ? AND state IN (?, ?) ORDER BY rowid",
+    "SELECT todo_id, text, state, due_date, due_at, snoozed_until, ask_json FROM todo WHERE deal_id = ? AND state IN (?, ?) ORDER BY rowid",
     dealId,
     TodoState.ADDED,
     TodoState.SUGGESTED,
   );
-  return rows.map((row) => {
+  // 票 #543：Missy 要拿出來問的待辦，到期前不進「今天先追」。
+  const notYetTime = (row: (typeof rows)[number]): boolean => row["ask_json"] !== null && (dueOf(row) === "" || dueOf(row) > today);
+  return rows.filter((row) => !notYetTime(row)).map((row) => {
     const due = dueOf(row);
     const until = textOf(row, "snoozed_until");
     const added = Number(row["state"]) === TodoState.ADDED;

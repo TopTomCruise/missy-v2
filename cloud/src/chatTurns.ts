@@ -1,10 +1,5 @@
-/** 對話歷史的形狀與上限（票 #374）。 */
-export interface ChatTurn {
-  readonly role: "user" | "missy";
-  readonly text: string;
-  /** 票 #527：Missy 這則話出自他傳的檔案。 */
-  readonly fromFile?: boolean;
-}
+/** 對話歷史的上限與檢查（票 #374）。 */
+import type { ChatTurn } from "./chatTypes";
 
 /** 一次帶幾則對話、每則幾個字；超過丟最舊的。手機用同一組數字（ChatLimits）。 */
 export const MAX_CHAT_MESSAGES = 12;

@@ -243,10 +243,20 @@ public interface ChatTurnRequestOrBuilder extends
 
   /**
    * <pre>
+   * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
+   * </pre>
+   *
+   * <code>bool accepts_todo_answers = 11 [json_name = "acceptsTodoAnswers"];</code>
+   * @return The acceptsTodoAnswers.
+   */
+  boolean getAcceptsTodoAnswers();
+
+  /**
+   * <pre>
    * 這次要讀的檔案（票 #527）。
    * </pre>
    *
-   * <code>.missy.v2.ChatFile file = 11 [json_name = "file"];</code>
+   * <code>.missy.v2.ChatFile file = 12 [json_name = "file"];</code>
    * @return Whether the file field is set.
    */
   boolean hasFile();
@@ -255,7 +265,7 @@ public interface ChatTurnRequestOrBuilder extends
    * 這次要讀的檔案（票 #527）。
    * </pre>
    *
-   * <code>.missy.v2.ChatFile file = 11 [json_name = "file"];</code>
+   * <code>.missy.v2.ChatFile file = 12 [json_name = "file"];</code>
    * @return The file.
    */
   com.toptomcruise.missy.v2.ChatFile getFile();
@@ -264,7 +274,7 @@ public interface ChatTurnRequestOrBuilder extends
    * 這次要讀的檔案（票 #527）。
    * </pre>
    *
-   * <code>.missy.v2.ChatFile file = 11 [json_name = "file"];</code>
+   * <code>.missy.v2.ChatFile file = 12 [json_name = "file"];</code>
    */
   com.toptomcruise.missy.v2.ChatFileOrBuilder getFileOrBuilder();
 
@@ -273,7 +283,7 @@ public interface ChatTurnRequestOrBuilder extends
    * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
    * </pre>
    *
-   * <code>.missy.v2.ChatFileUse file_use = 12 [json_name = "fileUse"];</code>
+   * <code>.missy.v2.ChatFileUse file_use = 13 [json_name = "fileUse"];</code>
    * @return The enum numeric value on the wire for fileUse.
    */
   int getFileUseValue();
@@ -282,7 +292,7 @@ public interface ChatTurnRequestOrBuilder extends
    * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
    * </pre>
    *
-   * <code>.missy.v2.ChatFileUse file_use = 12 [json_name = "fileUse"];</code>
+   * <code>.missy.v2.ChatFileUse file_use = 13 [json_name = "fileUse"];</code>
    * @return The fileUse.
    */
   com.toptomcruise.missy.v2.ChatFileUse getFileUse();
@@ -292,7 +302,7 @@ public interface ChatTurnRequestOrBuilder extends
    * 這段對話傳過檔案但這次沒帶上來（含已經清掉的）：模型要讀時雲端回 NEEDED。
    * </pre>
    *
-   * <code>bool has_file = 13 [json_name = "hasFile"];</code>
+   * <code>bool has_file = 14 [json_name = "hasFile"];</code>
    * @return The hasFile.
    */
   boolean getHasFile();

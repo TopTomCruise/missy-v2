@@ -122,6 +122,11 @@ public final class ChatProto {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_ChatCompanyInfoUpdate_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ChatTodoAskAnswer_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ChatTodoAskAnswer_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_ChatAction_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -200,7 +205,7 @@ public final class ChatProto {
       "omFile\"A\n\014ChatFilePage\022\022\n\004jpeg\030\001 \001(\014R\004jp" +
       "eg\022\035\n\ncheck_code\030\002 \001(\tR\tcheckCode\"L\n\010Cha" +
       "tFile\022\022\n\004name\030\001 \001(\tR\004name\022,\n\005pages\030\002 \003(\013" +
-      "2\026.missy.v2.ChatFilePageR\005pages\"\324\004\n\017Chat" +
+      "2\026.missy.v2.ChatFilePageR\005pages\"\206\005\n\017Chat" +
       "TurnRequest\022\035\n\nrequest_id\030\001 \001(\tR\trequest" +
       "Id\0221\n\010messages\030\002 \003(\0132\025.missy.v2.ChatMess" +
       "ageR\010messages\022(\n\020current_brand_id\030\003 \001(\tR" +
@@ -212,180 +217,191 @@ public final class ChatProto {
       "\0220\n\024accepts_company_info\030\010 \001(\010R\022acceptsC" +
       "ompanyInfo\022.\n\023accepts_draft_brand\030\t \001(\010R" +
       "\021acceptsDraftBrand\0225\n\ndraft_asks\030\n \003(\0132\026" +
-      ".missy.v2.ChatDraftAskR\tdraftAsks\022&\n\004fil" +
-      "e\030\013 \001(\0132\022.missy.v2.ChatFileR\004file\0220\n\010fil" +
-      "e_use\030\014 \001(\0162\025.missy.v2.ChatFileUseR\007file" +
-      "Use\022\031\n\010has_file\030\r \001(\010R\007hasFile\"\222\001\n\014ChatD" +
-      "raftAsk\022\031\n\010draft_id\030\001 \001(\tR\007draftId\022\031\n\010br" +
-      "and_id\030\002 \001(\tR\007brandId\022\030\n\007waiting\030\003 \001(\010R\007" +
-      "waiting\022\030\n\007skipped\030\004 \001(\010R\007skipped\022\030\n\007pre" +
-      "view\030\005 \001(\tR\007preview\"\254\001\n\024ChatDraftAssignB" +
-      "rand\022\031\n\010draft_id\030\001 \001(\tR\007draftId\022#\n\rbase_" +
-      "revision\030\002 \001(\003R\014baseRevision\022\033\n\010brand_id" +
-      "\030\003 \001(\tH\000R\007brandId\022.\n\022brand_action_index\030" +
-      "\004 \001(\rH\000R\020brandActionIndexB\007\n\005brand\"_\n\017Ch" +
-      "atBrandCreate\022!\n\014display_name\030\001 \001(\tR\013dis" +
-      "playName\022)\n\020create_duplicate\030\002 \001(\010R\017crea" +
-      "teDuplicate\"\024\n\022ChatRecordingStart\"/\n\024Cha" +
-      "tDealUpdateSubmit\022\027\n\007deal_id\030\001 \001(\tR\006deal" +
-      "Id\"z\n\017ChatBrandRename\022\033\n\tbrand_ids\030\001 \003(\t" +
-      "R\010brandIds\022!\n\014display_name\030\002 \001(\tR\013displa" +
-      "yName\022\'\n\017allow_duplicate\030\003 \001(\010R\016allowDup" +
-      "licate\"\241\002\n\021ChatContactCreate\022\022\n\004name\030\001 \001" +
-      "(\tR\004name\022\024\n\005email\030\002 \001(\tR\005email\022\026\n\006phones" +
-      "\030\003 \003(\tR\006phones\022\024\n\005title\030\004 \001(\tR\005title\022\033\n\t" +
-      "line_name\030\005 \001(\tR\010lineName\022\030\n\007company\030\006 \001" +
-      "(\tR\007company\022\033\n\010brand_id\030\007 \001(\tH\000R\007brandId" +
-      "\022.\n\022brand_action_index\030\010 \001(\rH\000R\020brandAct" +
-      "ionIndex\022\'\n\017allow_duplicate\030\t \001(\010R\016allow" +
-      "DuplicateB\007\n\005brand\"\312\001\n\016ChatDealCreate\022\035\n" +
-      "\nshort_name\030\001 \001(\tR\tshortName\022\033\n\010brand_id" +
-      "\030\002 \001(\tH\000R\007brandId\022.\n\022brand_action_index\030" +
-      "\003 \001(\rH\000R\020brandActionIndex\022\'\n\017allow_dupli" +
-      "cate\030\004 \001(\010R\016allowDuplicate\022\032\n\010separate\030\005" +
-      " \001(\010R\010separateB\007\n\005brand\"\252\002\n\013ChatTodoAdd\022" +
-      "\022\n\004text\030\001 \001(\tR\004text\022\031\n\010due_date\030\002 \001(\tR\007d" +
-      "ueDate\022\033\n\010brand_id\030\003 \001(\tH\000R\007brandId\022.\n\022b" +
-      "rand_action_index\030\004 \001(\rH\000R\020brandActionIn" +
-      "dex\022\033\n\tdeal_name\030\005 \001(\tR\010dealName\022/\n\021deal" +
-      "_action_index\030\006 \001(\rH\001R\017dealActionIndex\210\001" +
-      "\001\022\027\n\007deal_id\030\007 \001(\tR\006dealId\022\031\n\010new_deal\030\010" +
-      " \001(\010R\007newDealB\007\n\005brandB\024\n\022_deal_action_i" +
-      "ndex\"\244\002\n\021ChatTodoChangeDue\022\027\n\007todo_id\030\001 " +
-      "\001(\tR\006todoId\022\022\n\004text\030\002 \001(\tR\004text\022\031\n\010due_d" +
-      "ate\030\003 \001(\tR\007dueDate\022*\n\021previous_due_date\030" +
-      "\004 \001(\tR\017previousDueDate\022B\n\017previous_due_a" +
-      "t\030\005 \001(\0132\032.google.protobuf.TimestampR\rpre" +
-      "viousDueAt\022#\n\rbase_revision\030\006 \001(\003R\014baseR" +
-      "evision\022\027\n\007deal_id\030\007 \001(\tR\006dealId\022\031\n\010draf" +
-      "t_id\030\010 \001(\tR\007draftId\"\347\003\n\017ChatWatchCreate\022" +
-      "\033\n\010brand_id\030\001 \001(\tH\000R\007brandId\022.\n\022brand_ac" +
-      "tion_index\030\002 \001(\rH\000R\020brandActionIndex\022\027\n\007" +
-      "deal_id\030\003 \001(\tR\006dealId\022\033\n\tdeal_name\030\004 \001(\t" +
-      "R\010dealName\022\'\n\004kind\030\005 \001(\0162\023.missy.v2.Watc" +
-      "hKindR\004kind\022\035\n\nquiet_days\030\006 \001(\rR\tquietDa" +
-      "ys\022\037\n\013target_date\030\007 \001(\tR\ntargetDate\022\036\n\013t" +
-      "ime_of_day\030\010 \001(\tR\ttimeOfDay\022#\n\rcontact_l" +
-      "abel\030\t \001(\tR\014contactLabel\022#\n\rreminder_tex" +
-      "t\030\n \001(\tR\014reminderText\022\035\n\nexpires_on\030\013 \001(" +
-      "\tR\texpiresOn\022,\n\022fallback_from_mail\030\014 \001(\010" +
-      "R\020fallbackFromMail\022(\n\020moved_to_morning\030\r" +
-      " \001(\010R\016movedToMorningB\007\n\005brand\"B\n\017ChatPro" +
-      "fileShow\022/\n\007profile\030\001 \001(\0132\025.missy.v2.Use" +
-      "rProfileR\007profile\"{\n\021ChatProfileUpdate\0225" +
-      "\n\007changes\030\001 \003(\0132\033.missy.v2.UserProfileCh" +
-      "angeR\007changes\022/\n\007profile\030\002 \001(\0132\025.missy.v" +
-      "2.UserProfileR\007profile\"G\n\023ChatCompanyInf" +
-      "oSave\0220\n\005items\030\001 \003(\0132\032.missy.v2.CompanyI" +
-      "nfoDraftR\005items\"\343\001\n\025ChatCompanyInfoUpdat" +
-      "e\022\027\n\007info_id\030\001 \001(\tR\006infoId\022#\n\rbase_revis" +
-      "ion\030\002 \001(\003R\014baseRevision\022\032\n\010category\030\003 \001(" +
-      "\tR\010category\022\030\n\007content\030\004 \001(\tR\007content\022+\n" +
-      "\021previous_category\030\005 \001(\tR\020previousCatego" +
-      "ry\022)\n\020previous_content\030\006 \001(\tR\017previousCo" +
-      "ntent\"\373\007\n\nChatAction\022\026\n\006action\030\001 \001(\tR\006ac" +
-      "tion\022>\n\014brand_create\030\002 \001(\0132\031.missy.v2.Ch" +
-      "atBrandCreateH\000R\013brandCreate\022G\n\017recordin" +
-      "g_start\030\003 \001(\0132\034.missy.v2.ChatRecordingSt" +
-      "artH\000R\016recordingStart\022N\n\022deal_update_sub" +
-      "mit\030\004 \001(\0132\036.missy.v2.ChatDealUpdateSubmi" +
-      "tH\000R\020dealUpdateSubmit\022>\n\014brand_rename\030\005 " +
-      "\001(\0132\031.missy.v2.ChatBrandRenameH\000R\013brandR" +
-      "ename\022D\n\016contact_create\030\006 \001(\0132\033.missy.v2" +
-      ".ChatContactCreateH\000R\rcontactCreate\022;\n\013d" +
-      "eal_create\030\007 \001(\0132\030.missy.v2.ChatDealCrea" +
-      "teH\000R\ndealCreate\0222\n\010todo_add\030\010 \001(\0132\025.mis" +
-      "sy.v2.ChatTodoAddH\000R\007todoAdd\022>\n\014watch_cr" +
-      "eate\030\t \001(\0132\031.missy.v2.ChatWatchCreateH\000R" +
-      "\013watchCreate\022E\n\017todo_change_due\030\n \001(\0132\033." +
-      "missy.v2.ChatTodoChangeDueH\000R\rtodoChange" +
-      "Due\022>\n\014profile_show\030\013 \001(\0132\031.missy.v2.Cha" +
-      "tProfileShowH\000R\013profileShow\022D\n\016profile_u" +
-      "pdate\030\014 \001(\0132\033.missy.v2.ChatProfileUpdate" +
-      "H\000R\rprofileUpdate\022K\n\021company_info_save\030\r" +
-      " \001(\0132\035.missy.v2.ChatCompanyInfoSaveH\000R\017c" +
-      "ompanyInfoSave\022Q\n\023company_info_update\030\016 " +
-      "\001(\0132\037.missy.v2.ChatCompanyInfoUpdateH\000R\021" +
-      "companyInfoUpdate\022N\n\022draft_assign_brand\030" +
-      "\017 \001(\0132\036.missy.v2.ChatDraftAssignBrandH\000R" +
-      "\020draftAssignBrandB\010\n\006fields\"\232\001\n\013ChatCard" +
-      "Ref\022*\n\004kind\030\001 \001(\0162\026.missy.v2.ChatCardKin" +
-      "dR\004kind\022\016\n\002id\030\002 \001(\tR\002id\022\027\n\007deal_id\030\003 \001(\t" +
-      "R\006dealId\022\031\n\010draft_id\030\004 \001(\tR\007draftId\022\033\n\tt" +
-      "urns_ago\030\005 \001(\rR\010turnsAgo\"%\n\017ChatVoiceRes" +
-      "ult\022\022\n\004text\030\001 \001(\tR\004text\"\210\001\n\nChatOption\022+" +
-      "\n\004card\030\001 \001(\0132\025.missy.v2.ChatCardRefH\000R\004c" +
-      "ard\022\026\n\005label\030\002 \001(\tH\000R\005label\022+\n\005picks\030\003 \001" +
-      "(\0132\025.missy.v2.ChatCardRefR\005picksB\010\n\006choi" +
-      "ce\"\201\002\n\nChatSource\022,\n\004kind\030\001 \001(\0162\030.missy." +
-      "v2.ChatSourceKindR\004kind\022\016\n\002id\030\002 \001(\tR\002id\022" +
-      "\022\n\004date\030\003 \001(\tR\004date\022\027\n\007deal_id\030\004 \001(\tR\006de" +
-      "alId\022\031\n\010draft_id\030\005 \001(\tR\007draftId\022!\n\014recor" +
-      "ding_id\030\006 \001(\tR\013recordingId\022\031\n\010brand_id\030\007" +
-      " \001(\tR\007brandId\022/\n\005basis\030\010 \001(\0162\031.missy.v2." +
-      "ChatSourceBasisR\005basis\"O\n\tChatPoint\022\022\n\004t" +
-      "ext\030\001 \001(\tR\004text\022.\n\007sources\030\002 \003(\0132\024.missy" +
-      ".v2.ChatSourceR\007sources\"\244\004\n\020ChatTurnResp" +
-      "onse\022\035\n\nrequest_id\030\001 \001(\tR\trequestId\022\024\n\005r" +
-      "eply\030\002 \001(\tR\005reply\022.\n\007actions\030\003 \003(\0132\024.mis" +
-      "sy.v2.ChatActionR\007actions\022+\n\005cards\030\004 \003(\013" +
-      "2\025.missy.v2.ChatCardRefR\005cards\022\024\n\005total\030" +
-      "\005 \001(\rR\005total\022\035\n\ndone_reply\030\006 \001(\tR\tdoneRe" +
-      "ply\022\024\n\005notes\030\007 \001(\tR\005notes\022.\n\007options\030\010 \003" +
-      "(\0132\024.missy.v2.ChatOptionR\007options\022+\n\006poi" +
-      "nts\030\t \003(\0132\023.missy.v2.ChatPointR\006points\022J" +
-      "\n\021company_citations\030\n \003(\0132\035.missy.v2.Com" +
-      "panyInfoCitationR\020companyCitations\0223\n\tdr" +
-      "aft_ask\030\013 \001(\0132\026.missy.v2.ChatDraftAskR\010d" +
-      "raftAsk\022(\n\020skipped_draft_id\030\014 \001(\tR\016skipp" +
-      "edDraftId\022+\n\004file\030\r \001(\0132\027.missy.v2.ChatF" +
-      "ileReplyR\004file\"#\n\rChatFilePoint\022\022\n\004text\030" +
-      "\001 \001(\tR\004text\"Q\n\017ChatFileUnclear\022\024\n\005label\030" +
-      "\001 \001(\tR\005label\022\024\n\005value\030\002 \001(\tR\005value\022\022\n\004hi" +
-      "nt\030\003 \001(\tR\004hint\"\323\001\n\rChatFileReply\0223\n\007outc" +
-      "ome\030\001 \001(\0162\031.missy.v2.ChatFileOutcomeR\007ou" +
-      "tcome\022\'\n\003use\030\002 \001(\0162\025.missy.v2.ChatFileUs" +
-      "eR\003use\022/\n\006points\030\003 \003(\0132\027.missy.v2.ChatFi" +
-      "lePointR\006points\0223\n\007unclear\030\004 \003(\0132\031.missy" +
-      ".v2.ChatFileUnclearR\007unclear\"W\n\017ChatTurn" +
-      "Failure\022\022\n\004code\030\001 \001(\tR\004code\022\030\n\007message\030\002" +
-      " \001(\tR\007message\022\026\n\006status\030\003 \001(\rR\006status\"\341\001" +
-      "\n\rChatTurnEvent\022\034\n\010progress\030\001 \001(\tH\000R\010pro" +
-      "gress\0228\n\010response\030\002 \001(\0132\032.missy.v2.ChatT" +
-      "urnResponseH\000R\010response\0225\n\007failure\030\003 \001(\013" +
-      "2\031.missy.v2.ChatTurnFailureH\000R\007failure\0228" +
-      "\n\nfile_state\030\004 \001(\0162\027.missy.v2.ChatFileSt" +
-      "ateH\000R\tfileStateB\007\n\005event*N\n\010ChatRole\022\031\n" +
-      "\025CHAT_ROLE_UNSPECIFIED\020\000\022\022\n\016CHAT_ROLE_US" +
-      "ER\020\001\022\023\n\017CHAT_ROLE_MISSY\020\002*^\n\013ChatFileUse" +
-      "\022\035\n\031CHAT_FILE_USE_UNSPECIFIED\020\000\022\030\n\024CHAT_" +
-      "FILE_USE_ANSWER\020\001\022\026\n\022CHAT_FILE_USE_SAVE\020" +
-      "\002*\260\001\n\014ChatCardKind\022\036\n\032CHAT_CARD_KIND_UNS" +
-      "PECIFIED\020\000\022\027\n\023CHAT_CARD_KIND_TODO\020\001\022\030\n\024C" +
-      "HAT_CARD_KIND_BRAND\020\002\022\027\n\023CHAT_CARD_KIND_" +
-      "DEAL\020\003\022\032\n\026CHAT_CARD_KIND_CONTACT\020\004\022\030\n\024CH" +
-      "AT_CARD_KIND_WATCH\020\005*\224\002\n\016ChatSourceKind\022" +
-      " \n\034CHAT_SOURCE_KIND_UNSPECIFIED\020\000\022\034\n\030CHA" +
-      "T_SOURCE_KIND_MEETING\020\001\022\031\n\025CHAT_SOURCE_K" +
-      "IND_NOTE\020\002\022\033\n\027CHAT_SOURCE_KIND_UPDATE\020\003\022" +
-      "\031\n\025CHAT_SOURCE_KIND_FACT\020\004\022\034\n\030CHAT_SOURC" +
-      "E_KIND_PENDING\020\005\022\033\n\027CHAT_SOURCE_KIND_MED" +
-      "DIC\020\006\022\031\n\025CHAT_SOURCE_KIND_TODO\020\007\022\031\n\025CHAT" +
-      "_SOURCE_KIND_DEAL\020\010*\310\001\n\017ChatSourceBasis\022" +
-      "!\n\035CHAT_SOURCE_BASIS_UNSPECIFIED\020\000\022$\n CH" +
-      "AT_SOURCE_BASIS_USER_CONFIRMED\020\001\022$\n CHAT" +
-      "_SOURCE_BASIS_MISSY_ESTIMATE\020\002\022!\n\035CHAT_S" +
-      "OURCE_BASIS_UNCONFIRMED\020\003\022#\n\037CHAT_SOURCE" +
-      "_BASIS_CUSTOMER_HOPE\020\004*\211\001\n\017ChatFileOutco" +
-      "me\022!\n\035CHAT_FILE_OUTCOME_UNSPECIFIED\020\000\022\034\n" +
-      "\030CHAT_FILE_OUTCOME_NEEDED\020\001\022\031\n\025CHAT_FILE" +
-      "_OUTCOME_ASK\020\002\022\032\n\026CHAT_FILE_OUTCOME_READ" +
-      "\020\003*i\n\rChatFileState\022\037\n\033CHAT_FILE_STATE_U" +
-      "NSPECIFIED\020\000\022\032\n\026CHAT_FILE_STATE_QUEUED\020\001" +
-      "\022\033\n\027CHAT_FILE_STATE_READING\020\002Bg\n\031com.top" +
-      "tomcruise.missy.v2B\tChatProtoP\001\242\002\003MXX\252\002\010" +
-      "Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetada" +
-      "ta\352\002\tMissy::V2b\006proto3"
+      ".missy.v2.ChatDraftAskR\tdraftAsks\0220\n\024acc" +
+      "epts_todo_answers\030\013 \001(\010R\022acceptsTodoAnsw" +
+      "ers\022&\n\004file\030\014 \001(\0132\022.missy.v2.ChatFileR\004f" +
+      "ile\0220\n\010file_use\030\r \001(\0162\025.missy.v2.ChatFil" +
+      "eUseR\007fileUse\022\031\n\010has_file\030\016 \001(\010R\007hasFile" +
+      "\"\222\001\n\014ChatDraftAsk\022\031\n\010draft_id\030\001 \001(\tR\007dra" +
+      "ftId\022\031\n\010brand_id\030\002 \001(\tR\007brandId\022\030\n\007waiti" +
+      "ng\030\003 \001(\010R\007waiting\022\030\n\007skipped\030\004 \001(\010R\007skip" +
+      "ped\022\030\n\007preview\030\005 \001(\tR\007preview\"\254\001\n\024ChatDr" +
+      "aftAssignBrand\022\031\n\010draft_id\030\001 \001(\tR\007draftI" +
+      "d\022#\n\rbase_revision\030\002 \001(\003R\014baseRevision\022\033" +
+      "\n\010brand_id\030\003 \001(\tH\000R\007brandId\022.\n\022brand_act" +
+      "ion_index\030\004 \001(\rH\000R\020brandActionIndexB\007\n\005b" +
+      "rand\"_\n\017ChatBrandCreate\022!\n\014display_name\030" +
+      "\001 \001(\tR\013displayName\022)\n\020create_duplicate\030\002" +
+      " \001(\010R\017createDuplicate\"\024\n\022ChatRecordingSt" +
+      "art\"/\n\024ChatDealUpdateSubmit\022\027\n\007deal_id\030\001" +
+      " \001(\tR\006dealId\"z\n\017ChatBrandRename\022\033\n\tbrand" +
+      "_ids\030\001 \003(\tR\010brandIds\022!\n\014display_name\030\002 \001" +
+      "(\tR\013displayName\022\'\n\017allow_duplicate\030\003 \001(\010" +
+      "R\016allowDuplicate\"\241\002\n\021ChatContactCreate\022\022" +
+      "\n\004name\030\001 \001(\tR\004name\022\024\n\005email\030\002 \001(\tR\005email" +
+      "\022\026\n\006phones\030\003 \003(\tR\006phones\022\024\n\005title\030\004 \001(\tR" +
+      "\005title\022\033\n\tline_name\030\005 \001(\tR\010lineName\022\030\n\007c" +
+      "ompany\030\006 \001(\tR\007company\022\033\n\010brand_id\030\007 \001(\tH" +
+      "\000R\007brandId\022.\n\022brand_action_index\030\010 \001(\rH\000" +
+      "R\020brandActionIndex\022\'\n\017allow_duplicate\030\t " +
+      "\001(\010R\016allowDuplicateB\007\n\005brand\"\312\001\n\016ChatDea" +
+      "lCreate\022\035\n\nshort_name\030\001 \001(\tR\tshortName\022\033" +
+      "\n\010brand_id\030\002 \001(\tH\000R\007brandId\022.\n\022brand_act" +
+      "ion_index\030\003 \001(\rH\000R\020brandActionIndex\022\'\n\017a" +
+      "llow_duplicate\030\004 \001(\010R\016allowDuplicate\022\032\n\010" +
+      "separate\030\005 \001(\010R\010separateB\007\n\005brand\"\252\002\n\013Ch" +
+      "atTodoAdd\022\022\n\004text\030\001 \001(\tR\004text\022\031\n\010due_dat" +
+      "e\030\002 \001(\tR\007dueDate\022\033\n\010brand_id\030\003 \001(\tH\000R\007br" +
+      "andId\022.\n\022brand_action_index\030\004 \001(\rH\000R\020bra" +
+      "ndActionIndex\022\033\n\tdeal_name\030\005 \001(\tR\010dealNa" +
+      "me\022/\n\021deal_action_index\030\006 \001(\rH\001R\017dealAct" +
+      "ionIndex\210\001\001\022\027\n\007deal_id\030\007 \001(\tR\006dealId\022\031\n\010" +
+      "new_deal\030\010 \001(\010R\007newDealB\007\n\005brandB\024\n\022_dea" +
+      "l_action_index\"\244\002\n\021ChatTodoChangeDue\022\027\n\007" +
+      "todo_id\030\001 \001(\tR\006todoId\022\022\n\004text\030\002 \001(\tR\004tex" +
+      "t\022\031\n\010due_date\030\003 \001(\tR\007dueDate\022*\n\021previous" +
+      "_due_date\030\004 \001(\tR\017previousDueDate\022B\n\017prev" +
+      "ious_due_at\030\005 \001(\0132\032.google.protobuf.Time" +
+      "stampR\rpreviousDueAt\022#\n\rbase_revision\030\006 " +
+      "\001(\003R\014baseRevision\022\027\n\007deal_id\030\007 \001(\tR\006deal" +
+      "Id\022\031\n\010draft_id\030\010 \001(\tR\007draftId\"\347\003\n\017ChatWa" +
+      "tchCreate\022\033\n\010brand_id\030\001 \001(\tH\000R\007brandId\022." +
+      "\n\022brand_action_index\030\002 \001(\rH\000R\020brandActio" +
+      "nIndex\022\027\n\007deal_id\030\003 \001(\tR\006dealId\022\033\n\tdeal_" +
+      "name\030\004 \001(\tR\010dealName\022\'\n\004kind\030\005 \001(\0162\023.mis" +
+      "sy.v2.WatchKindR\004kind\022\035\n\nquiet_days\030\006 \001(" +
+      "\rR\tquietDays\022\037\n\013target_date\030\007 \001(\tR\ntarge" +
+      "tDate\022\036\n\013time_of_day\030\010 \001(\tR\ttimeOfDay\022#\n" +
+      "\rcontact_label\030\t \001(\tR\014contactLabel\022#\n\rre" +
+      "minder_text\030\n \001(\tR\014reminderText\022\035\n\nexpir" +
+      "es_on\030\013 \001(\tR\texpiresOn\022,\n\022fallback_from_" +
+      "mail\030\014 \001(\010R\020fallbackFromMail\022(\n\020moved_to" +
+      "_morning\030\r \001(\010R\016movedToMorningB\007\n\005brand\"" +
+      "B\n\017ChatProfileShow\022/\n\007profile\030\001 \001(\0132\025.mi" +
+      "ssy.v2.UserProfileR\007profile\"{\n\021ChatProfi" +
+      "leUpdate\0225\n\007changes\030\001 \003(\0132\033.missy.v2.Use" +
+      "rProfileChangeR\007changes\022/\n\007profile\030\002 \001(\013" +
+      "2\025.missy.v2.UserProfileR\007profile\"G\n\023Chat" +
+      "CompanyInfoSave\0220\n\005items\030\001 \003(\0132\032.missy.v" +
+      "2.CompanyInfoDraftR\005items\"\343\001\n\025ChatCompan" +
+      "yInfoUpdate\022\027\n\007info_id\030\001 \001(\tR\006infoId\022#\n\r" +
+      "base_revision\030\002 \001(\003R\014baseRevision\022\032\n\010cat" +
+      "egory\030\003 \001(\tR\010category\022\030\n\007content\030\004 \001(\tR\007" +
+      "content\022+\n\021previous_category\030\005 \001(\tR\020prev" +
+      "iousCategory\022)\n\020previous_content\030\006 \001(\tR\017" +
+      "previousContent\"\220\001\n\021ChatTodoAskAnswer\022\027\n" +
+      "\007todo_id\030\001 \001(\tR\006todoId\0223\n\004kind\030\002 \001(\0162\037.m" +
+      "issy.v2.ChatTodoAskAnswerKindR\004kind\022\031\n\010d" +
+      "ue_date\030\003 \001(\tR\007dueDate\022\022\n\004text\030\004 \001(\tR\004te" +
+      "xt\"\302\010\n\nChatAction\022\026\n\006action\030\001 \001(\tR\006actio" +
+      "n\022>\n\014brand_create\030\002 \001(\0132\031.missy.v2.ChatB" +
+      "randCreateH\000R\013brandCreate\022G\n\017recording_s" +
+      "tart\030\003 \001(\0132\034.missy.v2.ChatRecordingStart" +
+      "H\000R\016recordingStart\022N\n\022deal_update_submit" +
+      "\030\004 \001(\0132\036.missy.v2.ChatDealUpdateSubmitH\000" +
+      "R\020dealUpdateSubmit\022>\n\014brand_rename\030\005 \001(\013" +
+      "2\031.missy.v2.ChatBrandRenameH\000R\013brandRena" +
+      "me\022D\n\016contact_create\030\006 \001(\0132\033.missy.v2.Ch" +
+      "atContactCreateH\000R\rcontactCreate\022;\n\013deal" +
+      "_create\030\007 \001(\0132\030.missy.v2.ChatDealCreateH" +
+      "\000R\ndealCreate\0222\n\010todo_add\030\010 \001(\0132\025.missy." +
+      "v2.ChatTodoAddH\000R\007todoAdd\022>\n\014watch_creat" +
+      "e\030\t \001(\0132\031.missy.v2.ChatWatchCreateH\000R\013wa" +
+      "tchCreate\022E\n\017todo_change_due\030\n \001(\0132\033.mis" +
+      "sy.v2.ChatTodoChangeDueH\000R\rtodoChangeDue" +
+      "\022>\n\014profile_show\030\013 \001(\0132\031.missy.v2.ChatPr" +
+      "ofileShowH\000R\013profileShow\022D\n\016profile_upda" +
+      "te\030\014 \001(\0132\033.missy.v2.ChatProfileUpdateH\000R" +
+      "\rprofileUpdate\022K\n\021company_info_save\030\r \001(" +
+      "\0132\035.missy.v2.ChatCompanyInfoSaveH\000R\017comp" +
+      "anyInfoSave\022Q\n\023company_info_update\030\016 \001(\013" +
+      "2\037.missy.v2.ChatCompanyInfoUpdateH\000R\021com" +
+      "panyInfoUpdate\022N\n\022draft_assign_brand\030\017 \001" +
+      "(\0132\036.missy.v2.ChatDraftAssignBrandH\000R\020dr" +
+      "aftAssignBrand\022E\n\017todo_ask_answer\030\020 \001(\0132" +
+      "\033.missy.v2.ChatTodoAskAnswerH\000R\rtodoAskA" +
+      "nswerB\010\n\006fields\"\232\001\n\013ChatCardRef\022*\n\004kind\030" +
+      "\001 \001(\0162\026.missy.v2.ChatCardKindR\004kind\022\016\n\002i" +
+      "d\030\002 \001(\tR\002id\022\027\n\007deal_id\030\003 \001(\tR\006dealId\022\031\n\010" +
+      "draft_id\030\004 \001(\tR\007draftId\022\033\n\tturns_ago\030\005 \001" +
+      "(\rR\010turnsAgo\"%\n\017ChatVoiceResult\022\022\n\004text\030" +
+      "\001 \001(\tR\004text\"\210\001\n\nChatOption\022+\n\004card\030\001 \001(\013" +
+      "2\025.missy.v2.ChatCardRefH\000R\004card\022\026\n\005label" +
+      "\030\002 \001(\tH\000R\005label\022+\n\005picks\030\003 \001(\0132\025.missy.v" +
+      "2.ChatCardRefR\005picksB\010\n\006choice\"\201\002\n\nChatS" +
+      "ource\022,\n\004kind\030\001 \001(\0162\030.missy.v2.ChatSourc" +
+      "eKindR\004kind\022\016\n\002id\030\002 \001(\tR\002id\022\022\n\004date\030\003 \001(" +
+      "\tR\004date\022\027\n\007deal_id\030\004 \001(\tR\006dealId\022\031\n\010draf" +
+      "t_id\030\005 \001(\tR\007draftId\022!\n\014recording_id\030\006 \001(" +
+      "\tR\013recordingId\022\031\n\010brand_id\030\007 \001(\tR\007brandI" +
+      "d\022/\n\005basis\030\010 \001(\0162\031.missy.v2.ChatSourceBa" +
+      "sisR\005basis\"O\n\tChatPoint\022\022\n\004text\030\001 \001(\tR\004t" +
+      "ext\022.\n\007sources\030\002 \003(\0132\024.missy.v2.ChatSour" +
+      "ceR\007sources\"\244\004\n\020ChatTurnResponse\022\035\n\nrequ" +
+      "est_id\030\001 \001(\tR\trequestId\022\024\n\005reply\030\002 \001(\tR\005" +
+      "reply\022.\n\007actions\030\003 \003(\0132\024.missy.v2.ChatAc" +
+      "tionR\007actions\022+\n\005cards\030\004 \003(\0132\025.missy.v2." +
+      "ChatCardRefR\005cards\022\024\n\005total\030\005 \001(\rR\005total" +
+      "\022\035\n\ndone_reply\030\006 \001(\tR\tdoneReply\022\024\n\005notes" +
+      "\030\007 \001(\tR\005notes\022.\n\007options\030\010 \003(\0132\024.missy.v" +
+      "2.ChatOptionR\007options\022+\n\006points\030\t \003(\0132\023." +
+      "missy.v2.ChatPointR\006points\022J\n\021company_ci" +
+      "tations\030\n \003(\0132\035.missy.v2.CompanyInfoCita" +
+      "tionR\020companyCitations\0223\n\tdraft_ask\030\013 \001(" +
+      "\0132\026.missy.v2.ChatDraftAskR\010draftAsk\022(\n\020s" +
+      "kipped_draft_id\030\014 \001(\tR\016skippedDraftId\022+\n" +
+      "\004file\030\r \001(\0132\027.missy.v2.ChatFileReplyR\004fi" +
+      "le\"#\n\rChatFilePoint\022\022\n\004text\030\001 \001(\tR\004text\"" +
+      "Q\n\017ChatFileUnclear\022\024\n\005label\030\001 \001(\tR\005label" +
+      "\022\024\n\005value\030\002 \001(\tR\005value\022\022\n\004hint\030\003 \001(\tR\004hi" +
+      "nt\"\323\001\n\rChatFileReply\0223\n\007outcome\030\001 \001(\0162\031." +
+      "missy.v2.ChatFileOutcomeR\007outcome\022\'\n\003use" +
+      "\030\002 \001(\0162\025.missy.v2.ChatFileUseR\003use\022/\n\006po" +
+      "ints\030\003 \003(\0132\027.missy.v2.ChatFilePointR\006poi" +
+      "nts\0223\n\007unclear\030\004 \003(\0132\031.missy.v2.ChatFile" +
+      "UnclearR\007unclear\"W\n\017ChatTurnFailure\022\022\n\004c" +
+      "ode\030\001 \001(\tR\004code\022\030\n\007message\030\002 \001(\tR\007messag" +
+      "e\022\026\n\006status\030\003 \001(\rR\006status\"\341\001\n\rChatTurnEv" +
+      "ent\022\034\n\010progress\030\001 \001(\tH\000R\010progress\0228\n\010res" +
+      "ponse\030\002 \001(\0132\032.missy.v2.ChatTurnResponseH" +
+      "\000R\010response\0225\n\007failure\030\003 \001(\0132\031.missy.v2." +
+      "ChatTurnFailureH\000R\007failure\0228\n\nfile_state" +
+      "\030\004 \001(\0162\027.missy.v2.ChatFileStateH\000R\tfileS" +
+      "tateB\007\n\005event*N\n\010ChatRole\022\031\n\025CHAT_ROLE_U" +
+      "NSPECIFIED\020\000\022\022\n\016CHAT_ROLE_USER\020\001\022\023\n\017CHAT" +
+      "_ROLE_MISSY\020\002*^\n\013ChatFileUse\022\035\n\031CHAT_FIL" +
+      "E_USE_UNSPECIFIED\020\000\022\030\n\024CHAT_FILE_USE_ANS" +
+      "WER\020\001\022\026\n\022CHAT_FILE_USE_SAVE\020\002*\261\001\n\025ChatTo" +
+      "doAskAnswerKind\022)\n%CHAT_TODO_ASK_ANSWER_" +
+      "KIND_UNSPECIFIED\020\000\022\"\n\036CHAT_TODO_ASK_ANSW" +
+      "ER_KIND_DONE\020\001\022%\n!CHAT_TODO_ASK_ANSWER_K" +
+      "IND_NOT_YET\020\002\022\"\n\036CHAT_TODO_ASK_ANSWER_KI" +
+      "ND_SKIP\020\003*\260\001\n\014ChatCardKind\022\036\n\032CHAT_CARD_" +
+      "KIND_UNSPECIFIED\020\000\022\027\n\023CHAT_CARD_KIND_TOD" +
+      "O\020\001\022\030\n\024CHAT_CARD_KIND_BRAND\020\002\022\027\n\023CHAT_CA" +
+      "RD_KIND_DEAL\020\003\022\032\n\026CHAT_CARD_KIND_CONTACT" +
+      "\020\004\022\030\n\024CHAT_CARD_KIND_WATCH\020\005*\224\002\n\016ChatSou" +
+      "rceKind\022 \n\034CHAT_SOURCE_KIND_UNSPECIFIED\020" +
+      "\000\022\034\n\030CHAT_SOURCE_KIND_MEETING\020\001\022\031\n\025CHAT_" +
+      "SOURCE_KIND_NOTE\020\002\022\033\n\027CHAT_SOURCE_KIND_U" +
+      "PDATE\020\003\022\031\n\025CHAT_SOURCE_KIND_FACT\020\004\022\034\n\030CH" +
+      "AT_SOURCE_KIND_PENDING\020\005\022\033\n\027CHAT_SOURCE_" +
+      "KIND_MEDDIC\020\006\022\031\n\025CHAT_SOURCE_KIND_TODO\020\007" +
+      "\022\031\n\025CHAT_SOURCE_KIND_DEAL\020\010*\310\001\n\017ChatSour" +
+      "ceBasis\022!\n\035CHAT_SOURCE_BASIS_UNSPECIFIED" +
+      "\020\000\022$\n CHAT_SOURCE_BASIS_USER_CONFIRMED\020\001" +
+      "\022$\n CHAT_SOURCE_BASIS_MISSY_ESTIMATE\020\002\022!" +
+      "\n\035CHAT_SOURCE_BASIS_UNCONFIRMED\020\003\022#\n\037CHA" +
+      "T_SOURCE_BASIS_CUSTOMER_HOPE\020\004*\211\001\n\017ChatF" +
+      "ileOutcome\022!\n\035CHAT_FILE_OUTCOME_UNSPECIF" +
+      "IED\020\000\022\034\n\030CHAT_FILE_OUTCOME_NEEDED\020\001\022\031\n\025C" +
+      "HAT_FILE_OUTCOME_ASK\020\002\022\032\n\026CHAT_FILE_OUTC" +
+      "OME_READ\020\003*i\n\rChatFileState\022\037\n\033CHAT_FILE" +
+      "_STATE_UNSPECIFIED\020\000\022\032\n\026CHAT_FILE_STATE_" +
+      "QUEUED\020\001\022\033\n\027CHAT_FILE_STATE_READING\020\002Bg\n" +
+      "\031com.toptomcruise.missy.v2B\tChatProtoP\001\242" +
+      "\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\G" +
+      "PBMetadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -418,7 +434,7 @@ public final class ChatProto {
     internal_static_missy_v2_ChatTurnRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatTurnRequest_descriptor,
-        new java.lang.String[] { "RequestId", "Messages", "CurrentBrandId", "RecentCards", "Picked", "AcceptsPoints", "AcceptsProfile", "AcceptsCompanyInfo", "AcceptsDraftBrand", "DraftAsks", "File", "FileUse", "HasFile", });
+        new java.lang.String[] { "RequestId", "Messages", "CurrentBrandId", "RecentCards", "Picked", "AcceptsPoints", "AcceptsProfile", "AcceptsCompanyInfo", "AcceptsDraftBrand", "DraftAsks", "AcceptsTodoAnswers", "File", "FileUse", "HasFile", });
     internal_static_missy_v2_ChatDraftAsk_descriptor =
       getDescriptor().getMessageTypes().get(4);
     internal_static_missy_v2_ChatDraftAsk_fieldAccessorTable = new
@@ -509,74 +525,80 @@ public final class ChatProto {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatCompanyInfoUpdate_descriptor,
         new java.lang.String[] { "InfoId", "BaseRevision", "Category", "Content", "PreviousCategory", "PreviousContent", });
-    internal_static_missy_v2_ChatAction_descriptor =
+    internal_static_missy_v2_ChatTodoAskAnswer_descriptor =
       getDescriptor().getMessageTypes().get(19);
+    internal_static_missy_v2_ChatTodoAskAnswer_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ChatTodoAskAnswer_descriptor,
+        new java.lang.String[] { "TodoId", "Kind", "DueDate", "Text", });
+    internal_static_missy_v2_ChatAction_descriptor =
+      getDescriptor().getMessageTypes().get(20);
     internal_static_missy_v2_ChatAction_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatAction_descriptor,
-        new java.lang.String[] { "Action", "BrandCreate", "RecordingStart", "DealUpdateSubmit", "BrandRename", "ContactCreate", "DealCreate", "TodoAdd", "WatchCreate", "TodoChangeDue", "ProfileShow", "ProfileUpdate", "CompanyInfoSave", "CompanyInfoUpdate", "DraftAssignBrand", "Fields", });
+        new java.lang.String[] { "Action", "BrandCreate", "RecordingStart", "DealUpdateSubmit", "BrandRename", "ContactCreate", "DealCreate", "TodoAdd", "WatchCreate", "TodoChangeDue", "ProfileShow", "ProfileUpdate", "CompanyInfoSave", "CompanyInfoUpdate", "DraftAssignBrand", "TodoAskAnswer", "Fields", });
     internal_static_missy_v2_ChatCardRef_descriptor =
-      getDescriptor().getMessageTypes().get(20);
+      getDescriptor().getMessageTypes().get(21);
     internal_static_missy_v2_ChatCardRef_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatCardRef_descriptor,
         new java.lang.String[] { "Kind", "Id", "DealId", "DraftId", "TurnsAgo", });
     internal_static_missy_v2_ChatVoiceResult_descriptor =
-      getDescriptor().getMessageTypes().get(21);
+      getDescriptor().getMessageTypes().get(22);
     internal_static_missy_v2_ChatVoiceResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatVoiceResult_descriptor,
         new java.lang.String[] { "Text", });
     internal_static_missy_v2_ChatOption_descriptor =
-      getDescriptor().getMessageTypes().get(22);
+      getDescriptor().getMessageTypes().get(23);
     internal_static_missy_v2_ChatOption_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatOption_descriptor,
         new java.lang.String[] { "Card", "Label", "Picks", "Choice", });
     internal_static_missy_v2_ChatSource_descriptor =
-      getDescriptor().getMessageTypes().get(23);
+      getDescriptor().getMessageTypes().get(24);
     internal_static_missy_v2_ChatSource_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatSource_descriptor,
         new java.lang.String[] { "Kind", "Id", "Date", "DealId", "DraftId", "RecordingId", "BrandId", "Basis", });
     internal_static_missy_v2_ChatPoint_descriptor =
-      getDescriptor().getMessageTypes().get(24);
+      getDescriptor().getMessageTypes().get(25);
     internal_static_missy_v2_ChatPoint_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatPoint_descriptor,
         new java.lang.String[] { "Text", "Sources", });
     internal_static_missy_v2_ChatTurnResponse_descriptor =
-      getDescriptor().getMessageTypes().get(25);
+      getDescriptor().getMessageTypes().get(26);
     internal_static_missy_v2_ChatTurnResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatTurnResponse_descriptor,
         new java.lang.String[] { "RequestId", "Reply", "Actions", "Cards", "Total", "DoneReply", "Notes", "Options", "Points", "CompanyCitations", "DraftAsk", "SkippedDraftId", "File", });
     internal_static_missy_v2_ChatFilePoint_descriptor =
-      getDescriptor().getMessageTypes().get(26);
+      getDescriptor().getMessageTypes().get(27);
     internal_static_missy_v2_ChatFilePoint_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatFilePoint_descriptor,
         new java.lang.String[] { "Text", });
     internal_static_missy_v2_ChatFileUnclear_descriptor =
-      getDescriptor().getMessageTypes().get(27);
+      getDescriptor().getMessageTypes().get(28);
     internal_static_missy_v2_ChatFileUnclear_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatFileUnclear_descriptor,
         new java.lang.String[] { "Label", "Value", "Hint", });
     internal_static_missy_v2_ChatFileReply_descriptor =
-      getDescriptor().getMessageTypes().get(28);
+      getDescriptor().getMessageTypes().get(29);
     internal_static_missy_v2_ChatFileReply_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatFileReply_descriptor,
         new java.lang.String[] { "Outcome", "Use", "Points", "Unclear", });
     internal_static_missy_v2_ChatTurnFailure_descriptor =
-      getDescriptor().getMessageTypes().get(29);
+      getDescriptor().getMessageTypes().get(30);
     internal_static_missy_v2_ChatTurnFailure_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatTurnFailure_descriptor,
         new java.lang.String[] { "Code", "Message", "Status", });
     internal_static_missy_v2_ChatTurnEvent_descriptor =
-      getDescriptor().getMessageTypes().get(30);
+      getDescriptor().getMessageTypes().get(31);
     internal_static_missy_v2_ChatTurnEvent_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatTurnEvent_descriptor,

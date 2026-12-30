@@ -57,6 +57,10 @@ internal class ChatLines(
         ready: Boolean,
     ): ChatItemView {
             if (entry.state == ChatState.ASKED) return asked(data, entry, all, rows, ready)
+            // 票 #543：提問卡只記位置，內容由 TodoAskController 照待辦填。
+            entry.card?.takeIf { it.kind == ChatCard.TODO_ASK }?.let {
+                return ChatItemView(entry.id, mine = false, text = "", askTodoId = it.id, askReceipt = entry.state == ChatState.TODO_ASK_ANSWERED, askPressed = entry.actions.orEmpty())
+            }
             return when (entry.kind) {
                 ChatKind.USER -> {
                     // 還在送的只有 working 裡那一則；其他沒做完的（切走、被關掉）都能再送一次。
@@ -223,7 +227,7 @@ data class ChatView(
     val renaming: BrandNamePanelView? = null,
     val renamingDeal: DealNamePanelView? = null,
     /** 票 #543：對話框裡待回答或已回答的推進提問（照時間排列）。 */
-    val progressAsks: List<ProgressAskView> = emptyList(),
+    val todoAsks: List<TodoAskView> = emptyList(),
     val profileEditor: ProfileEditorView? = null,
     val profileRecorder: ProfileRecorderView? = null,
     val companyInfoCitation: CompanyInfoCitationView? = null,
@@ -257,6 +261,11 @@ data class ChatItemView(
     val fileChip: ChatFileChip? = null,
     val fileBlock: ChatFileBlock? = null,
     val fileNote: String? = null,
+    /** 票 #543：這一則是提問待辦的位置；[askReceipt]＝打字回答後接的結果卡。 */
+    val askTodoId: String? = null,
+    val askReceipt: Boolean = false,
+    val askPressed: String = "",
+    val ask: TodoAskView? = null,
 )
 
 /** 一個選項。[name]＝卡片上那一筆的名字（按鈕念出來用）；[open]＝這一題還能按。 */

@@ -1018,34 +1018,23 @@
       ]
     },
     {
-      "action": "progressAsk.evaluate",
+      "action": "todoAsk.answer",
       "ai": "supported",
-      "noPhoneEntry": "會議或通話草稿建立、非同步轉錄完成或歸到商機後自動在背景評估，沒有手動按鈕。",
-      "evidence": "PROGRESS_ASK_DECISION_SYSTEM（cloud/src/progressAskPrompt.ts）依本場草稿、已完成項目與同商機先前會議/信件/對話/筆記判斷是否要在對話框問一件；符合上限且未重複時寫入 progress_ask，不改商機階段也不自動標成交。",
+      "chat": {
+        "target": "todo",
+        "label": "回報我問你的待辦",
+        "prompt": "asked 是你正在拿出來問他、他還沒回答的待辦（why＝為什麼現在問，buttons＝完成、還沒、不用做三顆鈕的字）。他這句話是在回答其中一件時用它，照意思判斷，不必跟按鈕的字一樣：做完了／已經寄了→done；還沒做、之後再做→notYet；不用做了、取消這件→skip。fields: target（asked 裡那一件的代號）、answer（done、notYet、skip）、words（他這句話裡表示回答的那幾個字，逐字照抄）、dueWords 與 dueDate（notYet 而且他講了哪一天時才放，寫法同 todo.changeDue）。asked 有兩件以上、分不出他在回哪一件就只問一個問題，options 放那幾件的代號；他在問問題、講別的事、貼來信都不算回答。asked 裡的事不要另外用 todo.add 或 todo.changeDue。reply 給空字串。"
+      },
+      "evidence": "ChatTodoAskAnswer（cloud/src/chatWire.ts）把他回了什麼交給手機；手機走對話框卡片三顆鈕的同一條路（TodoAskController），寫入是既有的待辦完成、改期限、稍後、移除端點。復原、標成成交只能按畫面上的鈕。",
       "sources": [
-        "cloud:POST /v1/progress-asks/evaluate-draft"
-      ]
-    },
-    {
-      "action": "progressAsk.answer",
-      "ai": "human-only",
-      "reason": "使用者在對話框回答提問（送了／還沒／不用送）才寫入進度紀錄、待辦或不再問，標成交仍一律先問；AI 只協助解讀自由文字回答（#543）。",
-      "sources": [
-        "android:T1Actions.answerProgressAsk",
+        "android:T1Actions.answerTodoAsk",
+        "android:T1Actions.undoTodoAsk",
         "android:T1Actions.confirmDealWonFromAsk",
-        "android:ProgressAskController.answer",
-        "android:ProgressAskController.confirmWon",
-        "cloud:POST /v1/progress-asks/:questionId/answer"
-      ]
-    },
-    {
-      "action": "progressAsk.undo",
-      "ai": "human-only",
-      "reason": "使用者按下復原才還原該題的回答、階段變動、待辦與不再問紀錄（#543）。",
-      "sources": [
-        "android:T1Actions.undoProgressAsk",
-        "android:ProgressAskController.undo",
-        "cloud:POST /v1/progress-asks/:questionId/undo"
+        "android:TodoAskController.answer",
+        "android:TodoAskController.undo",
+        "android:TodoAskController.confirmWon",
+        "android:ChatController.send",
+        "cloud:POST /v1/todos/:todoId/actions"
       ]
     }
   ]

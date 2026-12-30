@@ -417,14 +417,29 @@ private static final long serialVersionUID = 0L;
     return draftAsks_.get(index);
   }
 
-  public static final int FILE_FIELD_NUMBER = 11;
+  public static final int ACCEPTS_TODO_ANSWERS_FIELD_NUMBER = 11;
+  private boolean acceptsTodoAnswers_ = false;
+  /**
+   * <pre>
+   * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
+   * </pre>
+   *
+   * <code>bool accepts_todo_answers = 11 [json_name = "acceptsTodoAnswers"];</code>
+   * @return The acceptsTodoAnswers.
+   */
+  @java.lang.Override
+  public boolean getAcceptsTodoAnswers() {
+    return acceptsTodoAnswers_;
+  }
+
+  public static final int FILE_FIELD_NUMBER = 12;
   private com.toptomcruise.missy.v2.ChatFile file_;
   /**
    * <pre>
    * 這次要讀的檔案（票 #527）。
    * </pre>
    *
-   * <code>.missy.v2.ChatFile file = 11 [json_name = "file"];</code>
+   * <code>.missy.v2.ChatFile file = 12 [json_name = "file"];</code>
    * @return Whether the file field is set.
    */
   @java.lang.Override
@@ -436,7 +451,7 @@ private static final long serialVersionUID = 0L;
    * 這次要讀的檔案（票 #527）。
    * </pre>
    *
-   * <code>.missy.v2.ChatFile file = 11 [json_name = "file"];</code>
+   * <code>.missy.v2.ChatFile file = 12 [json_name = "file"];</code>
    * @return The file.
    */
   @java.lang.Override
@@ -448,21 +463,21 @@ private static final long serialVersionUID = 0L;
    * 這次要讀的檔案（票 #527）。
    * </pre>
    *
-   * <code>.missy.v2.ChatFile file = 11 [json_name = "file"];</code>
+   * <code>.missy.v2.ChatFile file = 12 [json_name = "file"];</code>
    */
   @java.lang.Override
   public com.toptomcruise.missy.v2.ChatFileOrBuilder getFileOrBuilder() {
     return file_ == null ? com.toptomcruise.missy.v2.ChatFile.getDefaultInstance() : file_;
   }
 
-  public static final int FILE_USE_FIELD_NUMBER = 12;
+  public static final int FILE_USE_FIELD_NUMBER = 13;
   private int fileUse_ = 0;
   /**
    * <pre>
    * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
    * </pre>
    *
-   * <code>.missy.v2.ChatFileUse file_use = 12 [json_name = "fileUse"];</code>
+   * <code>.missy.v2.ChatFileUse file_use = 13 [json_name = "fileUse"];</code>
    * @return The enum numeric value on the wire for fileUse.
    */
   @java.lang.Override public int getFileUseValue() {
@@ -473,7 +488,7 @@ private static final long serialVersionUID = 0L;
    * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
    * </pre>
    *
-   * <code>.missy.v2.ChatFileUse file_use = 12 [json_name = "fileUse"];</code>
+   * <code>.missy.v2.ChatFileUse file_use = 13 [json_name = "fileUse"];</code>
    * @return The fileUse.
    */
   @java.lang.Override public com.toptomcruise.missy.v2.ChatFileUse getFileUse() {
@@ -481,14 +496,14 @@ private static final long serialVersionUID = 0L;
     return result == null ? com.toptomcruise.missy.v2.ChatFileUse.UNRECOGNIZED : result;
   }
 
-  public static final int HAS_FILE_FIELD_NUMBER = 13;
+  public static final int HAS_FILE_FIELD_NUMBER = 14;
   private boolean hasFile_ = false;
   /**
    * <pre>
    * 這段對話傳過檔案但這次沒帶上來（含已經清掉的）：模型要讀時雲端回 NEEDED。
    * </pre>
    *
-   * <code>bool has_file = 13 [json_name = "hasFile"];</code>
+   * <code>bool has_file = 14 [json_name = "hasFile"];</code>
    * @return The hasFile.
    */
   @java.lang.Override
@@ -540,14 +555,17 @@ private static final long serialVersionUID = 0L;
     for (int i = 0; i < draftAsks_.size(); i++) {
       output.writeMessage(10, draftAsks_.get(i));
     }
+    if (acceptsTodoAnswers_ != false) {
+      output.writeBool(11, acceptsTodoAnswers_);
+    }
     if (((bitField0_ & 0x00000002) != 0)) {
-      output.writeMessage(11, getFile());
+      output.writeMessage(12, getFile());
     }
     if (fileUse_ != com.toptomcruise.missy.v2.ChatFileUse.CHAT_FILE_USE_UNSPECIFIED.getNumber()) {
-      output.writeEnum(12, fileUse_);
+      output.writeEnum(13, fileUse_);
     }
     if (hasFile_ != false) {
-      output.writeBool(13, hasFile_);
+      output.writeBool(14, hasFile_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -596,17 +614,21 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(10, draftAsks_.get(i));
     }
+    if (acceptsTodoAnswers_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(11, acceptsTodoAnswers_);
+    }
     if (((bitField0_ & 0x00000002) != 0)) {
       size += com.google.protobuf.CodedOutputStream
-        .computeMessageSize(11, getFile());
+        .computeMessageSize(12, getFile());
     }
     if (fileUse_ != com.toptomcruise.missy.v2.ChatFileUse.CHAT_FILE_USE_UNSPECIFIED.getNumber()) {
       size += com.google.protobuf.CodedOutputStream
-        .computeEnumSize(12, fileUse_);
+        .computeEnumSize(13, fileUse_);
     }
     if (hasFile_ != false) {
       size += com.google.protobuf.CodedOutputStream
-        .computeBoolSize(13, hasFile_);
+        .computeBoolSize(14, hasFile_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -646,6 +668,8 @@ private static final long serialVersionUID = 0L;
         != other.getAcceptsDraftBrand()) return false;
     if (!getDraftAsksList()
         .equals(other.getDraftAsksList())) return false;
+    if (getAcceptsTodoAnswers()
+        != other.getAcceptsTodoAnswers()) return false;
     if (hasFile() != other.hasFile()) return false;
     if (hasFile()) {
       if (!getFile()
@@ -697,6 +721,9 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + DRAFT_ASKS_FIELD_NUMBER;
       hash = (53 * hash) + getDraftAsksList().hashCode();
     }
+    hash = (37 * hash) + ACCEPTS_TODO_ANSWERS_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getAcceptsTodoAnswers());
     if (hasFile()) {
       hash = (37 * hash) + FILE_FIELD_NUMBER;
       hash = (53 * hash) + getFile().hashCode();
@@ -879,6 +906,7 @@ private static final long serialVersionUID = 0L;
         draftAsksBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000200);
+      acceptsTodoAnswers_ = false;
       file_ = null;
       if (fileBuilder_ != null) {
         fileBuilder_.dispose();
@@ -976,15 +1004,18 @@ private static final long serialVersionUID = 0L;
         result.acceptsDraftBrand_ = acceptsDraftBrand_;
       }
       if (((from_bitField0_ & 0x00000400) != 0)) {
+        result.acceptsTodoAnswers_ = acceptsTodoAnswers_;
+      }
+      if (((from_bitField0_ & 0x00000800) != 0)) {
         result.file_ = fileBuilder_ == null
             ? file_
             : fileBuilder_.build();
         to_bitField0_ |= 0x00000002;
       }
-      if (((from_bitField0_ & 0x00000800) != 0)) {
+      if (((from_bitField0_ & 0x00001000) != 0)) {
         result.fileUse_ = fileUse_;
       }
-      if (((from_bitField0_ & 0x00001000) != 0)) {
+      if (((from_bitField0_ & 0x00002000) != 0)) {
         result.hasFile_ = hasFile_;
       }
       result.bitField0_ |= to_bitField0_;
@@ -1105,6 +1136,9 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (other.getAcceptsTodoAnswers() != false) {
+        setAcceptsTodoAnswers(other.getAcceptsTodoAnswers());
+      }
       if (other.hasFile()) {
         mergeFile(other.getFile());
       }
@@ -1216,23 +1250,28 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 82
-            case 90: {
+            case 88: {
+              acceptsTodoAnswers_ = input.readBool();
+              bitField0_ |= 0x00000400;
+              break;
+            } // case 88
+            case 98: {
               input.readMessage(
                   internalGetFileFieldBuilder().getBuilder(),
                   extensionRegistry);
-              bitField0_ |= 0x00000400;
-              break;
-            } // case 90
-            case 96: {
-              fileUse_ = input.readEnum();
               bitField0_ |= 0x00000800;
               break;
-            } // case 96
+            } // case 98
             case 104: {
-              hasFile_ = input.readBool();
+              fileUse_ = input.readEnum();
               bitField0_ |= 0x00001000;
               break;
             } // case 104
+            case 112: {
+              hasFile_ = input.readBool();
+              bitField0_ |= 0x00002000;
+              break;
+            } // case 112
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2683,6 +2722,50 @@ private static final long serialVersionUID = 0L;
       return draftAsksBuilder_;
     }
 
+    private boolean acceptsTodoAnswers_ ;
+    /**
+     * <pre>
+     * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
+     * </pre>
+     *
+     * <code>bool accepts_todo_answers = 11 [json_name = "acceptsTodoAnswers"];</code>
+     * @return The acceptsTodoAnswers.
+     */
+    @java.lang.Override
+    public boolean getAcceptsTodoAnswers() {
+      return acceptsTodoAnswers_;
+    }
+    /**
+     * <pre>
+     * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
+     * </pre>
+     *
+     * <code>bool accepts_todo_answers = 11 [json_name = "acceptsTodoAnswers"];</code>
+     * @param value The acceptsTodoAnswers to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAcceptsTodoAnswers(boolean value) {
+
+      acceptsTodoAnswers_ = value;
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
+     * </pre>
+     *
+     * <code>bool accepts_todo_answers = 11 [json_name = "acceptsTodoAnswers"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAcceptsTodoAnswers() {
+      bitField0_ = (bitField0_ & ~0x00000400);
+      acceptsTodoAnswers_ = false;
+      onChanged();
+      return this;
+    }
+
     private com.toptomcruise.missy.v2.ChatFile file_;
     private com.google.protobuf.SingleFieldBuilder<
         com.toptomcruise.missy.v2.ChatFile, com.toptomcruise.missy.v2.ChatFile.Builder, com.toptomcruise.missy.v2.ChatFileOrBuilder> fileBuilder_;
@@ -2691,18 +2774,18 @@ private static final long serialVersionUID = 0L;
      * 這次要讀的檔案（票 #527）。
      * </pre>
      *
-     * <code>.missy.v2.ChatFile file = 11 [json_name = "file"];</code>
+     * <code>.missy.v2.ChatFile file = 12 [json_name = "file"];</code>
      * @return Whether the file field is set.
      */
     public boolean hasFile() {
-      return ((bitField0_ & 0x00000400) != 0);
+      return ((bitField0_ & 0x00000800) != 0);
     }
     /**
      * <pre>
      * 這次要讀的檔案（票 #527）。
      * </pre>
      *
-     * <code>.missy.v2.ChatFile file = 11 [json_name = "file"];</code>
+     * <code>.missy.v2.ChatFile file = 12 [json_name = "file"];</code>
      * @return The file.
      */
     public com.toptomcruise.missy.v2.ChatFile getFile() {
@@ -2717,7 +2800,7 @@ private static final long serialVersionUID = 0L;
      * 這次要讀的檔案（票 #527）。
      * </pre>
      *
-     * <code>.missy.v2.ChatFile file = 11 [json_name = "file"];</code>
+     * <code>.missy.v2.ChatFile file = 12 [json_name = "file"];</code>
      */
     public Builder setFile(com.toptomcruise.missy.v2.ChatFile value) {
       if (fileBuilder_ == null) {
@@ -2728,7 +2811,7 @@ private static final long serialVersionUID = 0L;
       } else {
         fileBuilder_.setMessage(value);
       }
-      bitField0_ |= 0x00000400;
+      bitField0_ |= 0x00000800;
       onChanged();
       return this;
     }
@@ -2737,7 +2820,7 @@ private static final long serialVersionUID = 0L;
      * 這次要讀的檔案（票 #527）。
      * </pre>
      *
-     * <code>.missy.v2.ChatFile file = 11 [json_name = "file"];</code>
+     * <code>.missy.v2.ChatFile file = 12 [json_name = "file"];</code>
      */
     public Builder setFile(
         com.toptomcruise.missy.v2.ChatFile.Builder builderForValue) {
@@ -2746,7 +2829,7 @@ private static final long serialVersionUID = 0L;
       } else {
         fileBuilder_.setMessage(builderForValue.build());
       }
-      bitField0_ |= 0x00000400;
+      bitField0_ |= 0x00000800;
       onChanged();
       return this;
     }
@@ -2755,11 +2838,11 @@ private static final long serialVersionUID = 0L;
      * 這次要讀的檔案（票 #527）。
      * </pre>
      *
-     * <code>.missy.v2.ChatFile file = 11 [json_name = "file"];</code>
+     * <code>.missy.v2.ChatFile file = 12 [json_name = "file"];</code>
      */
     public Builder mergeFile(com.toptomcruise.missy.v2.ChatFile value) {
       if (fileBuilder_ == null) {
-        if (((bitField0_ & 0x00000400) != 0) &&
+        if (((bitField0_ & 0x00000800) != 0) &&
           file_ != null &&
           file_ != com.toptomcruise.missy.v2.ChatFile.getDefaultInstance()) {
           getFileBuilder().mergeFrom(value);
@@ -2770,7 +2853,7 @@ private static final long serialVersionUID = 0L;
         fileBuilder_.mergeFrom(value);
       }
       if (file_ != null) {
-        bitField0_ |= 0x00000400;
+        bitField0_ |= 0x00000800;
         onChanged();
       }
       return this;
@@ -2780,10 +2863,10 @@ private static final long serialVersionUID = 0L;
      * 這次要讀的檔案（票 #527）。
      * </pre>
      *
-     * <code>.missy.v2.ChatFile file = 11 [json_name = "file"];</code>
+     * <code>.missy.v2.ChatFile file = 12 [json_name = "file"];</code>
      */
     public Builder clearFile() {
-      bitField0_ = (bitField0_ & ~0x00000400);
+      bitField0_ = (bitField0_ & ~0x00000800);
       file_ = null;
       if (fileBuilder_ != null) {
         fileBuilder_.dispose();
@@ -2797,10 +2880,10 @@ private static final long serialVersionUID = 0L;
      * 這次要讀的檔案（票 #527）。
      * </pre>
      *
-     * <code>.missy.v2.ChatFile file = 11 [json_name = "file"];</code>
+     * <code>.missy.v2.ChatFile file = 12 [json_name = "file"];</code>
      */
     public com.toptomcruise.missy.v2.ChatFile.Builder getFileBuilder() {
-      bitField0_ |= 0x00000400;
+      bitField0_ |= 0x00000800;
       onChanged();
       return internalGetFileFieldBuilder().getBuilder();
     }
@@ -2809,7 +2892,7 @@ private static final long serialVersionUID = 0L;
      * 這次要讀的檔案（票 #527）。
      * </pre>
      *
-     * <code>.missy.v2.ChatFile file = 11 [json_name = "file"];</code>
+     * <code>.missy.v2.ChatFile file = 12 [json_name = "file"];</code>
      */
     public com.toptomcruise.missy.v2.ChatFileOrBuilder getFileOrBuilder() {
       if (fileBuilder_ != null) {
@@ -2824,7 +2907,7 @@ private static final long serialVersionUID = 0L;
      * 這次要讀的檔案（票 #527）。
      * </pre>
      *
-     * <code>.missy.v2.ChatFile file = 11 [json_name = "file"];</code>
+     * <code>.missy.v2.ChatFile file = 12 [json_name = "file"];</code>
      */
     private com.google.protobuf.SingleFieldBuilder<
         com.toptomcruise.missy.v2.ChatFile, com.toptomcruise.missy.v2.ChatFile.Builder, com.toptomcruise.missy.v2.ChatFileOrBuilder> 
@@ -2846,7 +2929,7 @@ private static final long serialVersionUID = 0L;
      * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
      * </pre>
      *
-     * <code>.missy.v2.ChatFileUse file_use = 12 [json_name = "fileUse"];</code>
+     * <code>.missy.v2.ChatFileUse file_use = 13 [json_name = "fileUse"];</code>
      * @return The enum numeric value on the wire for fileUse.
      */
     @java.lang.Override public int getFileUseValue() {
@@ -2857,13 +2940,13 @@ private static final long serialVersionUID = 0L;
      * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
      * </pre>
      *
-     * <code>.missy.v2.ChatFileUse file_use = 12 [json_name = "fileUse"];</code>
+     * <code>.missy.v2.ChatFileUse file_use = 13 [json_name = "fileUse"];</code>
      * @param value The enum numeric value on the wire for fileUse to set.
      * @return This builder for chaining.
      */
     public Builder setFileUseValue(int value) {
       fileUse_ = value;
-      bitField0_ |= 0x00000800;
+      bitField0_ |= 0x00001000;
       onChanged();
       return this;
     }
@@ -2872,7 +2955,7 @@ private static final long serialVersionUID = 0L;
      * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
      * </pre>
      *
-     * <code>.missy.v2.ChatFileUse file_use = 12 [json_name = "fileUse"];</code>
+     * <code>.missy.v2.ChatFileUse file_use = 13 [json_name = "fileUse"];</code>
      * @return The fileUse.
      */
     @java.lang.Override
@@ -2885,13 +2968,13 @@ private static final long serialVersionUID = 0L;
      * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
      * </pre>
      *
-     * <code>.missy.v2.ChatFileUse file_use = 12 [json_name = "fileUse"];</code>
+     * <code>.missy.v2.ChatFileUse file_use = 13 [json_name = "fileUse"];</code>
      * @param value The fileUse to set.
      * @return This builder for chaining.
      */
     public Builder setFileUse(com.toptomcruise.missy.v2.ChatFileUse value) {
       if (value == null) { throw new NullPointerException(); }
-      bitField0_ |= 0x00000800;
+      bitField0_ |= 0x00001000;
       fileUse_ = value.getNumber();
       onChanged();
       return this;
@@ -2901,11 +2984,11 @@ private static final long serialVersionUID = 0L;
      * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
      * </pre>
      *
-     * <code>.missy.v2.ChatFileUse file_use = 12 [json_name = "fileUse"];</code>
+     * <code>.missy.v2.ChatFileUse file_use = 13 [json_name = "fileUse"];</code>
      * @return This builder for chaining.
      */
     public Builder clearFileUse() {
-      bitField0_ = (bitField0_ & ~0x00000800);
+      bitField0_ = (bitField0_ & ~0x00001000);
       fileUse_ = 0;
       onChanged();
       return this;
@@ -2917,7 +3000,7 @@ private static final long serialVersionUID = 0L;
      * 這段對話傳過檔案但這次沒帶上來（含已經清掉的）：模型要讀時雲端回 NEEDED。
      * </pre>
      *
-     * <code>bool has_file = 13 [json_name = "hasFile"];</code>
+     * <code>bool has_file = 14 [json_name = "hasFile"];</code>
      * @return The hasFile.
      */
     @java.lang.Override
@@ -2929,14 +3012,14 @@ private static final long serialVersionUID = 0L;
      * 這段對話傳過檔案但這次沒帶上來（含已經清掉的）：模型要讀時雲端回 NEEDED。
      * </pre>
      *
-     * <code>bool has_file = 13 [json_name = "hasFile"];</code>
+     * <code>bool has_file = 14 [json_name = "hasFile"];</code>
      * @param value The hasFile to set.
      * @return This builder for chaining.
      */
     public Builder setHasFile(boolean value) {
 
       hasFile_ = value;
-      bitField0_ |= 0x00001000;
+      bitField0_ |= 0x00002000;
       onChanged();
       return this;
     }
@@ -2945,11 +3028,11 @@ private static final long serialVersionUID = 0L;
      * 這段對話傳過檔案但這次沒帶上來（含已經清掉的）：模型要讀時雲端回 NEEDED。
      * </pre>
      *
-     * <code>bool has_file = 13 [json_name = "hasFile"];</code>
+     * <code>bool has_file = 14 [json_name = "hasFile"];</code>
      * @return This builder for chaining.
      */
     public Builder clearHasFile() {
-      bitField0_ = (bitField0_ & ~0x00001000);
+      bitField0_ = (bitField0_ & ~0x00002000);
       hasFile_ = false;
       onChanged();
       return this;

@@ -2,8 +2,8 @@
  * 票 #510：自動新建品牌與商機的 SQL 事實讀寫與交易內套用。
  * 所有決策都交給 `entityAutoFacts.ts` 的純函式；這裡只負責在單一交易內查事實與落帳。
  */
+import { detachTodoAsksForMove, UNTOUCHED_MISSY_TODO_SQL } from "./todoAskCard";
 import { create } from "@bufbuild/protobuf";
-import { ProgressAskStatus } from "../../contract/gen/ts/missy/v2/progress_ask_pb.js";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 
 import {
@@ -369,7 +369,7 @@ function loadDealAutoFact(sql: SqlExecutor, draftId: string): DealAutoFact | nul
         () => hasAny(sql, "SELECT 1 FROM import_opportunity WHERE deal_id = ? LIMIT 1", dealId),
       ]);
     hasKeptDraftContent = anyCheck([
-      () => hasAny(sql, "SELECT 1 FROM todo WHERE draft_id = ? AND deal_id = ? AND (auto_state IN (1, 3, 4) OR state <> ?) LIMIT 1", draftId, dealId, TodoState.SUGGESTED),
+      () => hasAny(sql, `SELECT 1 FROM todo WHERE draft_id = ? AND deal_id = ? AND (auto_state IN (1, 3, 4) OR state <> ?) AND NOT ${UNTOUCHED_MISSY_TODO_SQL} LIMIT 1`, draftId, dealId, TodoState.SUGGESTED),
       () => draftCareItemsKeptByHuman(sql, draftId),
       () => hasAny(sql, "SELECT 1 FROM draft_progress_decision pd JOIN draft_progress_candidate pc ON pc.draft_id = pd.draft_id AND pc.item_id = pd.item_id WHERE pd.draft_id = ? AND pd.decision IN (1, 2) LIMIT 1", draftId),
       () => hasAny(sql, "SELECT 1 FROM draft_close_estimate WHERE draft_id = ? AND auto_state IN (1, 3) LIMIT 1", draftId),
@@ -576,7 +576,7 @@ function revertModelAssignedExistingBrand(
   const oldDealId = maybeText(draft, "deal_id");
   const hasKeptTodo = hasAny(
     sql,
-    "SELECT 1 FROM todo WHERE draft_id = ? AND (state <> ? OR auto_state IN (3, 4)) LIMIT 1",
+    `SELECT 1 FROM todo WHERE draft_id = ? AND (state <> ? OR auto_state IN (3, 4)) AND NOT ${UNTOUCHED_MISSY_TODO_SQL} LIMIT 1`,
     draftId,
     TodoState.SUGGESTED,
   );
@@ -663,7 +663,7 @@ export function applyEntityAutoUndo(
       deal.dealId,
     );
     sql.exec("UPDATE todo SET deal_id = NULL WHERE draft_id = ? AND deal_id = ?", draftId, deal.dealId);
-    sql.exec("DELETE FROM progress_ask WHERE draft_id = ? AND status = ?", draftId, ProgressAskStatus.ASKED);
+    detachTodoAsksForMove(sql, draftId, "");
     reassignDraftCareItems(sql, { draftId: DraftId.trust(draftId), brandId: BrandId.trust(deal.brandId), dealId: null });
     sql.exec("DELETE FROM deal_stage_base WHERE deal_id = ?", deal.dealId);
     sql.exec("DELETE FROM deal_stage_change WHERE deal_id = ? AND actor <> 1", deal.dealId);

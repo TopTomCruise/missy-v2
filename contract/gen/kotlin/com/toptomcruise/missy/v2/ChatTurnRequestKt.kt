@@ -508,10 +508,35 @@ public object ChatTurnRequestKt {
 
     /**
      * ```
+     * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
+     * ```
+     *
+     * `bool accepts_todo_answers = 11 [json_name = "acceptsTodoAnswers"];`
+     */
+    public var acceptsTodoAnswers: kotlin.Boolean
+      @kotlin.jvm.JvmName("getAcceptsTodoAnswers")
+        get() = _builder.acceptsTodoAnswers
+      @kotlin.jvm.JvmName("setAcceptsTodoAnswers")
+        set(value) {
+        _builder.acceptsTodoAnswers = value
+      }
+    /**
+     * ```
+     * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
+     * ```
+     *
+     * `bool accepts_todo_answers = 11 [json_name = "acceptsTodoAnswers"];`
+     */
+    public fun clearAcceptsTodoAnswers() {
+      _builder.clearAcceptsTodoAnswers()
+    }
+
+    /**
+     * ```
      * 這次要讀的檔案（票 #527）。
      * ```
      *
-     * `.missy.v2.ChatFile file = 11 [json_name = "file"];`
+     * `.missy.v2.ChatFile file = 12 [json_name = "file"];`
      */
     public var file: com.toptomcruise.missy.v2.ChatFile
       @kotlin.jvm.JvmName("getFile")
@@ -525,7 +550,7 @@ public object ChatTurnRequestKt {
      * 這次要讀的檔案（票 #527）。
      * ```
      *
-     * `.missy.v2.ChatFile file = 11 [json_name = "file"];`
+     * `.missy.v2.ChatFile file = 12 [json_name = "file"];`
      */
     public fun clearFile() {
       _builder.clearFile()
@@ -535,7 +560,7 @@ public object ChatTurnRequestKt {
      * 這次要讀的檔案（票 #527）。
      * ```
      *
-     * `.missy.v2.ChatFile file = 11 [json_name = "file"];`
+     * `.missy.v2.ChatFile file = 12 [json_name = "file"];`
      * @return Whether the file field is set.
      */
     public fun hasFile(): kotlin.Boolean {
@@ -550,7 +575,7 @@ public object ChatTurnRequestKt {
      * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
      * ```
      *
-     * `.missy.v2.ChatFileUse file_use = 12 [json_name = "fileUse"];`
+     * `.missy.v2.ChatFileUse file_use = 13 [json_name = "fileUse"];`
      */
     public var fileUse: com.toptomcruise.missy.v2.ChatFileUse
       @kotlin.jvm.JvmName("getFileUse")
@@ -571,7 +596,7 @@ public object ChatTurnRequestKt {
      * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
      * ```
      *
-     * `.missy.v2.ChatFileUse file_use = 12 [json_name = "fileUse"];`
+     * `.missy.v2.ChatFileUse file_use = 13 [json_name = "fileUse"];`
      */
     public fun clearFileUse() {
       _builder.clearFileUse()
@@ -582,7 +607,7 @@ public object ChatTurnRequestKt {
      * 這段對話傳過檔案但這次沒帶上來（含已經清掉的）：模型要讀時雲端回 NEEDED。
      * ```
      *
-     * `bool has_file = 13 [json_name = "hasFile"];`
+     * `bool has_file = 14 [json_name = "hasFile"];`
      */
     public var hasFile: kotlin.Boolean
       @kotlin.jvm.JvmName("getHasFile")
@@ -596,7 +621,7 @@ public object ChatTurnRequestKt {
      * 這段對話傳過檔案但這次沒帶上來（含已經清掉的）：模型要讀時雲端回 NEEDED。
      * ```
      *
-     * `bool has_file = 13 [json_name = "hasFile"];`
+     * `bool has_file = 14 [json_name = "hasFile"];`
      */
     public fun clearHasFile() {
       _builder.clearHasFile()
