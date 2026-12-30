@@ -65,7 +65,7 @@ jobs:
           echo "apk_size=${apk_size}" >> "$GITHUB_OUTPUT"
           echo "Build finished in ${build_sec}s (APK: ${apk_size})"
 
-      - name: 設定 KVM 權限
+      - name: 設定 KVM 權限與補齊模擬器相依套件
         id: kvm
         run: |
           set -euo pipefail
@@ -78,6 +78,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm | tee -a "$RUNNER_TEMP/trial/device-info.txt"
           test -r /dev/kvm && test -w /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
 
       - name: 安裝 API 35 系統映像與建立模擬器
         id: sdk
