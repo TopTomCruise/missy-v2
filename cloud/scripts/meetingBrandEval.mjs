@@ -42,6 +42,7 @@ const asked = (say, draft) => ({ say, expect: { ask: draft } });
 const assigns = (say, draft, brand, extra = {}) => ({ say, ...extra, expect: { assign: { draft, brand } } });
 const nothing = (say, expect = {}, extra = {}) => ({ say, ...extra, expect });
 const scripted = (say, response) => ({ say, scripted: response });
+const skipTea = scripted("先不用", { reply: "好，那一場先不歸。", skippedDraftId: "draft_tea" });
 
 export const CASES = [
   { id: "m-19", category: "換話題", db: "one", steps: [scripted("上次會議答應了什麼", askTea), nothing("好啊，順便幫我新增一個品牌叫晨光烘焙")] },
@@ -56,6 +57,14 @@ export const CASES = [
   { id: "m-05", category: "否後講一家", db: "one", steps: [scripted("上次會議答應了什麼", askTea), assigns("不是啦，是青禾那邊", "draft_tea", "青禾食品")] },
   { id: "m-04", category: "不是另一家", db: "one", steps: [scripted("上次會議答應了什麼", askTea), asked("不是，是另一家", "draft_tea")] },
   { id: "m-12", category: "先不用", db: "one", steps: [scripted("上次會議答應了什麼", askTea), nothing("先不用", { skip: "draft_tea" })] },
+  {
+    id: "m-23",
+    category: "先不用後又問",
+    db: "one",
+    steps: [scripted("上次會議答應了什麼", askTea), skipTea, nothing("上次會議答應了什麼", { ask: "draft_tea", which: true }), assigns("是霧光茶行", "draft_tea", "霧光茶行")],
+  },
+  { id: "m-24", category: "先不用後不主動提", db: "one", steps: [scripted("上次會議答應了什麼", askTea), skipTea, nothing("今天有什麼待辦要做", { quiet: true })] },
+  { id: "m-25", category: "先不用後問已歸的那家", db: "one", steps: [scripted("上次會議答應了什麼", askTea), skipTea, nothing("上次跟青禾開會答應了什麼", { cite: "draft_grain", quiet: true })] },
   { id: "m-13", category: "說不出哪一家", db: "one", steps: [scripted("上次會議答應了什麼", askTea), nothing("我也想不起來是哪一家了")] },
   {
     id: "m-06",
@@ -107,6 +116,8 @@ export function scoreStep(expect, value) {
   }
   if (wanted !== undefined && moves.length > 0 && !cited.has(wanted.draft)) problems.push("歸了但同一輪沒回答");
   if (expect.ask !== undefined && value.draftAsk?.draftId !== expect.ask) problems.push(`該問 ${expect.ask}，實際 ${value.draftAsk?.draftId ?? "沒問"}`);
+  if (expect.which === true && value.draftAsk?.brandId !== "") problems.push("說過先不用還在猜是哪一家");
+  if (expect.quiet === true && value.draftAsk !== undefined) problems.push("主動提了說過先不用的那一場");
   if (expect.skip !== undefined && value.skippedDraftId !== expect.skip) problems.push("沒記下先不用");
   if (expect.cite !== undefined && !cited.has(expect.cite)) problems.push(`沒照 ${expect.cite} 回答`);
   return { problems, wrongAssign, leaked, missed };

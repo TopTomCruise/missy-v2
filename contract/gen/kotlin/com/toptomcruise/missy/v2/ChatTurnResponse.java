@@ -597,7 +597,7 @@ private static final long serialVersionUID = 0L;
   private volatile java.lang.Object skippedDraftId_ = "";
   /**
    * <pre>
-   * 他剛說這一場先不用（票 #577）：手機記下，之後不再問。
+   * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
    * </pre>
    *
    * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
@@ -618,7 +618,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 他剛說這一場先不用（票 #577）：手機記下，之後不再問。
+   * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
    * </pre>
    *
    * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
@@ -3558,7 +3558,7 @@ private static final long serialVersionUID = 0L;
     private java.lang.Object skippedDraftId_ = "";
     /**
      * <pre>
-     * 他剛說這一場先不用（票 #577）：手機記下，之後不再問。
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
      * </pre>
      *
      * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
@@ -3578,7 +3578,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 他剛說這一場先不用（票 #577）：手機記下，之後不再問。
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
      * </pre>
      *
      * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
@@ -3599,7 +3599,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 他剛說這一場先不用（票 #577）：手機記下，之後不再問。
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
      * </pre>
      *
      * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
@@ -3616,7 +3616,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 他剛說這一場先不用（票 #577）：手機記下，之後不再問。
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
      * </pre>
      *
      * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
@@ -3630,7 +3630,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 他剛說這一場先不用（票 #577）：手機記下，之後不再問。
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
      * </pre>
      *
      * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>

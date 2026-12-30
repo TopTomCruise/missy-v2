@@ -101,6 +101,7 @@ const PROMPT = `
 - 他指名某一家時，先用 read_history 查那一家：那一家已經有會議紀錄、而沒歸那一場裡的人、產品和事情跟那一家對不上，就只照那一家的紀錄回答，不要帶 meeting。
 - 判斷某一場可能就是他在問的：finish 帶 meeting {"code": "m1", "decision": "ask", "brandCode": "b2"}。brandCode 是你照會議內容（人名、產品、前後文、打開著的品牌）猜最可能的那一家；猜不出就給空字串，並把可能的品牌代號照可能性放進 options。問句由程式寫：reply 給空字串、points 給空陣列。
 - 還沒確認之前，不可以拿那一場的內容回答，也不可以說它是哪一家的。
+- deferred 是 true 的那一場，他之前說過先不用：不要主動提。他這一句又問到那一場的事（或問上次會議而紀錄裡沒有答案）就不能回查不到：帶 meeting 的 ask、brandCode 給空字串，把可能的品牌代號照可能性放進 options。
 - 他叫你把那一場歸到某一家、而上一句不是你在問：照樣用 meeting 的 ask 帶那一家，讓他按一下確認。
 - 他這一句沒有在問會議的事（閒聊、附和、問待辦或商機數量），就不要主動提沒歸的那幾場。
 - 使用者訊息有 asking（你上一句問的就是那一場；brandCode 是你問的那一家，沒有代表你問的是「哪一家」）：看他最後一句的意思，先填 meetingAnswered。
@@ -187,9 +188,7 @@ export async function meetingSession(
 ): Promise<MeetingSession> {
   if (context.acceptsDraftBrand !== true || load === undefined) return NONE;
   const asked = context.draftAsks ?? [];
-  // 他說過先不用的：內容整場不給模型。
-  const skipped = new Set(asked.filter((ask) => ask.skipped).map((ask) => ask.draftId));
-  const meetings = (await load()).filter((meeting) => !skipped.has(meeting.draftId));
+  const meetings = await load();
   if (meetings.length === 0) return NONE;
 
   const codeOfBrand = (brandId: string): string => {
@@ -200,9 +199,11 @@ export async function meetingSession(
   const shown = meetings.map((meeting, index) => {
     const code = `m${index + 1}`;
     const not = asked.flatMap((ask) => (ask.draftId === meeting.draftId && !ask.waiting ? (codeOfBrand(ask.brandId) || []) : []));
+    const deferred = asked.some((ask) => ask.draftId === meeting.draftId && ask.skipped);
     return {
       code,
       ...(meeting.date === "" ? {} : { date: meeting.date }),
+      ...(deferred ? { deferred } : {}),
       ...(not.length === 0 ? {} : { askedBefore: not }),
       entries: meeting.entries.map((entry) => {
         const key = `u${entries.size + 1}`;
@@ -265,8 +266,8 @@ export async function meetingSession(
         if (known !== undefined) return { kind: "assign", meeting, brand: { brandId: known.brandId }, name: known.displayName };
         if (named !== "" && sameName.length === 0) return { kind: "assign", meeting, brand: { newName: named }, name: named };
       }
-      // 同一場問過同一家就不再問是不是它，改讓他挑。
-      const guess = known !== undefined && !history.some((ask) => ask.brandId === known.brandId) ? known : undefined;
+      // 同一場問過同一家、或他說過先不用，就不再猜是哪一家，改讓他挑。
+      const guess = known !== undefined && !history.some((ask) => ask.skipped || ask.brandId === known.brandId) ? known : undefined;
       const when = spokenDate(meeting.date);
       const opening = `有一場${when === "" ? "" : `${when}的`}會議還沒歸品牌：「${maskPhones(gist(meeting))}」。`;
       const question =

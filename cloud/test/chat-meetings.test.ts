@@ -271,7 +271,7 @@ describe("對話問到還沒歸的會議", () => {
     expect(result.body.points ?? []).toEqual([]);
   });
 
-  it("說先不用：不歸也不回答那一場；之後那一場整場不給模型、不再問", async () => {
+  it("說先不用：不歸，也不拿那一場的內容回答", async () => {
     const who = await account();
     const brandId = await addBrand(who, "山嵐茶飲");
     const draft = await unassigned(who);
@@ -288,14 +288,45 @@ describe("對話問到還沒歸的會議", () => {
     expect(skipped.body.skippedDraftId).toBe(draft.draftId);
     expect(skipped.body.actions ?? []).toEqual([]);
     expect(skipped.body.points ?? []).toEqual([]);
+  });
 
-    const later = scriptedModel(() => [done({ meeting: { code: "m1", decision: "ask", brandCode: "b1" }, reply: "紀錄裡沒有。" })]);
-    const again = await ask(later.app, who, "上次會議答應了什麼", { asks: [{ draft_id: draft.draftId, brand_id: brandId, skipped: true }] });
+  const SKIPPED = (draftId: string) => ({ draft_id: draftId, brand_id: "", skipped: true });
 
-    expect(later.seen[0]!.tools).not.toContain("search_unassigned_meetings");
-    expect(later.requests[0]!.body).not.toContain(PROMISE);
-    expect(again.body.draftAsk).toBeUndefined();
-    expect(again.body.options ?? []).toEqual([]);
+  it("說過先不用、他自己又問到那一場：不回查不到，直接問是哪一家並列品牌，不猜、不拿內容回答", async () => {
+    const who = await account();
+    const brandId = await addBrand(who, "山嵐茶飲");
+    const draft = await unassigned(who);
+    // 模型照樣猜了一家、還放了重點。
+    const model = scriptedModel(lookUp, (seen) => [
+      done({
+        meeting: { code: meetingsSeen(seen)[0]!.code, decision: "ask", brandCode: brandCodeOf(seen, "山嵐茶飲") },
+        points: [{ text: PROMISE, from: [meetingsSeen(seen)[0]!.entries[0]!.code] }],
+      }),
+    ]);
+
+    const again = await ask(model.app, who, "上次會議答應了什麼", { asks: [SKIPPED(draft.draftId)] });
+
+    expect(again.body.reply).toContain("是哪一家的？");
+    expect(again.body.reply).not.toContain("可能是");
+    expect(again.body.options).toEqual([{ card: { kind: "CHAT_CARD_KIND_BRAND", id: brandId } }, { label: "先不用" }]);
+    expect(again.body.draftAsk).toEqual({ draftId: draft.draftId });
+    expect(again.body.points ?? []).toEqual([]);
+    expect(again.body.actions ?? []).toEqual([]);
+    // 模型知道這一場他說過先不用，才不會主動提。
+    expect((model.seen.at(-1)!.results.at(-1) as { meetings: { deferred?: boolean }[] }).meetings[0]!.deferred).toBe(true);
+  });
+
+  it("說過先不用、又問到、這次講了哪一家：照樣歸好並回答", async () => {
+    const who = await account();
+    const brandId = await addBrand(who, "山嵐茶飲");
+    const draft = await unassigned(who);
+    const model = assigning((seen) => ({ brandCode: brandCodeOf(seen, "山嵐茶飲") }));
+
+    // 手機把同一場的「先不用」和「剛問的那一題」併成一筆帶回來。
+    const result = await ask(model.app, who, "是山嵐茶飲", { before: ASKED_WHICH, asks: [{ ...SKIPPED(draft.draftId), waiting: true }] });
+
+    expect(result.body.actions?.[0]?.draftAssignBrand).toEqual({ draftId: draft.draftId, baseRevision: draft.revision, brandId });
+    expect(result.body.points?.map((point) => point.text)).toEqual([PROMISE]);
   });
 
   it("同一場問過那一家、他換話題沒回：再問到時改讓他挑，不重問同一句", async () => {
