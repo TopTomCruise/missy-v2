@@ -47,3 +47,70 @@ export function maskPhones(text: string, code: (number: string) => string = () =
   }
   return out + text.slice(done);
 }
+
+/**
+ * 票 #530：網址常把字寫成百分比編碼（「%200912…」），直接遮認不出號碼。
+ * 解到沒有編碼為止（重複編碼也算）；不成 UTF-8 的位元組變「�」，英數照樣現形。
+ */
+const ENCODED_RUN = /(?:%[0-9a-f]{2})+/gi;
+const ENCODED = /%[0-9a-f]{2}/i;
+const MAX_DECODE_PASSES = 8;
+/** 解出來的換行與控制字元當空白。 */
+const UNSEEN = /[\s\p{C}]/gu;
+
+function decodePercent(text: string): string {
+  let current = text;
+  for (let pass = 0; pass < MAX_DECODE_PASSES && ENCODED.test(current); pass += 1) {
+    current = current.replace(ENCODED_RUN, (run) =>
+      new TextDecoder().decode(Uint8Array.from(run.slice(1).split("%"), (hex) => Number.parseInt(hex, 16))).replace(UNSEEN, " "),
+    );
+  }
+  // 包太多層、解不完的那幾段整段拿掉，不讓號碼藏著送出去。
+  return current.split(/(\s+)/).map((part) => (ENCODED.test(part) ? "" : part)).join("");
+}
+
+/**
+ * 連結整條解得開才回解碼後的字；解不開（不是 UTF-8、落單的 %、包太多層）回 null，呼叫端不給模型看。
+ */
+export function decodedLink(value: string): string | null {
+  let current = value;
+  try {
+    for (let pass = 0; pass < MAX_DECODE_PASSES; pass += 1) {
+      current = decodeURIComponent(current);
+      if (!ENCODED.test(current)) return current.replace(UNSEEN, " ");
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** 路徑、查詢字串或完整網址的那一段。只有這種地方的「+」是空白；「3000+4500」是相加。 */
+const URL_RUN = /\S+/g;
+const LOOKS_LIKE_URL = /^\/|[?=&]|:\/\//;
+
+/** 「+886…」是國碼，原樣就認得，不換掉。 */
+const plusAsSpace = (line: string): string => line.replace(URL_RUN, (run) => (LOOKS_LIKE_URL.test(run) ? run.replace(/\+(?!886)/g, " ") : run));
+
+/** 解碼後再遮：解開才看得到號碼的那一行，給遮過的解碼字；沒有的一個字都不動（「折扣%50」不會被解壞）。 */
+export function maskDecodedPhones(text: string, code: (number: string) => string = () => MASKED_PHONE): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      const plain = decodePercent(plusAsSpace(line));
+      const masked = maskPhones(plain, code);
+      return masked === plain ? maskPhones(line, code) : masked;
+    })
+    .join("\n");
+}
+
+/**
+ * 使用者打的話與歷史：明文號碼手機送出前已經遮了（票 #374），這裡只處理帶編碼或「+」的那幾段。
+ * 解出的空白寫回「%20」，網址仍是一整段。
+ */
+export const maskHiddenPhones = (text: string): string =>
+  text.replace(/\S+/g, (run) => {
+    if (!ENCODED.test(run) && !run.includes("+")) return run;
+    const masked = maskDecodedPhones(run);
+    return masked === run ? run : masked.replaceAll(" ", "%20");
+  });

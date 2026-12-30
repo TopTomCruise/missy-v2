@@ -539,16 +539,6 @@ describe("審查退修（PR #581 第一輪）", () => {
     expect(world.muse.seen[0]!.raw).not.toContain("0912345678");
   });
 
-  it("只問單價也不能把網頁沒有的金額附上出處", async () => {
-    const world = await setup({
-      model: [wantsWeb(PRODUCTS, "answer")],
-      reader: [answers("SL-240 禮盒單價 380 元。")],
-    });
-    const { body } = await world.send([user(PRODUCTS + " 單價多少")]);
-    expect(body.reply).toBeTruthy();
-    expect(body.reply).not.toContain("380");
-  });
-
   it("數字開頭的型號換了尾碼不能存", async () => {
     const world = await setup({
       pages: { [PRODUCTS]: html("<p>型號 240A 禮盒單價 480 元，保固 2 年。</p>") },
@@ -560,38 +550,162 @@ describe("審查退修（PR #581 第一輪）", () => {
   });
 });
 
-describe("核對數字和型號不誤擋", () => {
+describe("只回答：讀得對不對由模型負責，程式只保證出處（票 #530）", () => {
   const answerTo = async (question: string, reply: string) => {
     const world = await setup({ model: [wantsWeb(PRODUCTS, "answer")], reader: [answers(reply)] });
     const { body } = await world.send([user(`${PRODUCTS} ${question}`)]);
     return body.reply;
   };
 
-  it("只拿掉對不上的那一句，其餘照講並說一聲", async () => {
-    expect(await answerTo("整理重點", "・SL-240 禮盒單價 480 元\n・保固 5 年")).toBe(
-      "・SL-240 禮盒單價 480 元\n有幾句的數字或型號跟網頁對不上，我拿掉了。\n出處：www.qinghe.example/products",
+  it("回答照讀網頁模型寫的給，不逐句刪改，出處是這次讀過的頁", async () => {
+    const reply = "1. SL-240 禮盒單價 480 元\n2. 網頁寫保固 2 年，不是你說的 5 年。";
+    expect(await answerTo("保固是 5 年嗎", reply)).toBe(`${reply}\n出處：www.qinghe.example/products`);
+  });
+
+  it("模型自己寫的出處行拿掉：出處只列這次真的讀過的頁", async () => {
+    expect(await answerTo("在做什麼", "做常溫禮盒。\n・出處：evil.example/price\n出處: www.qinghe.example/never-read")).toBe(
+      "做常溫禮盒。\n出處：www.qinghe.example/products",
     );
   });
+});
 
-  it("他問的型號網頁沒有：可以照實說沒寫", async () => {
-    expect(await answerTo("有寫 SL-999 嗎", "網頁上沒寫 SL-999。")).toBe("網頁上沒寫 SL-999。\n出處：www.qinghe.example/products");
-  });
+describe("寫進公司資料：完整的數字和代碼要在網頁原文上（票 #530）", () => {
+  const saveFrom = async (page: string, ...items: { category: string; content: string }[]) => {
+    const world = await setup({ pages: { [PRODUCTS]: html(page) }, model: [wantsWeb(PRODUCTS, "save")], reader: [records(...items)] });
+    return (await world.send([user(`${PRODUCTS} 記下來`)])).body;
+  };
+  const contents = (body: ChatResp) => savedItems(body).map((item) => item.content);
 
-  it("他自己講的價錢不算網頁寫的", async () => {
-    expect(await answerTo("單價是 380 元嗎", "對，單價 380 元。")).not.toContain("380");
-  });
-
-  it("條列的編號不算數字", async () => {
-    expect(await answerTo("整理重點", "1. SL-240 禮盒單價 480 元\n2. 保固 2 年\n3. 最低訂購 50 盒")).toContain("3. 最低訂購 50 盒");
-  });
-
-  it("網頁寫「24 V」、整理成「24V」照樣記", async () => {
-    const world = await setup({
-      pages: { [PRODUCTS]: html("<p>240A 控制器，輸入電壓 24 V。</p>") },
-      model: [wantsWeb(PRODUCTS, "save")],
-      reader: [records({ category: "規格", content: "240A 控制器，輸入電壓 24V" })],
+  it("照抄的記下；千分位有沒有逗號是同一個數字", async () => {
+    const body = await saveFrom("<p>SL-240 禮盒單價 1,280 元，防水 IP65，電壓 24V，零下 -20 度可用。</p>", {
+      category: "規格",
+      content: "SL-240 禮盒單價 1280 元，防水 IP65，電壓 24V，零下 -20 度可用",
     });
-    const { body } = await world.send([user(`${PRODUCTS} 記下來`)]);
-    expect(savedItems(body).map((item) => item.content)).toEqual(["240A 控制器，輸入電壓 24V"]);
+    expect(contents(body)).toEqual(["SL-240 禮盒單價 1280 元，防水 IP65，電壓 24V，零下 -20 度可用"]);
+  });
+
+  it.each([
+    ["代碼少了連字號", "<p>SL-240 禮盒保固 2 年。</p>", "SL240 禮盒保固 2 年"],
+    ["代碼只抄到一半", "<p>SL-240-B 禮盒保固 2 年。</p>", "SL-240 禮盒保固 2 年"],
+    ["數字開頭的型號只抄到數字", "<p>型號 240A 禮盒保固 2 年。</p>", "型號 240 禮盒保固 2 年"],
+    ["數字和單位黏成一個代碼", "<p>240A 控制器，輸入電壓 24 V。</p>", "240A 控制器，輸入電壓 24V"],
+    ["小數少了整數部分", "<p>禮盒單價 38.50 元。</p>", "禮盒單價 50 元"],
+    ["負號掉了", "<p>禮盒可在 -20 度保存。</p>", "禮盒可在 20 度保存"],
+  ])("%s：不記，並告訴他", async (_name, page, content) => {
+    const body = await saveFrom(page, { category: "規格", content });
+    expect(contents(body)).toEqual([]);
+    expect(body.reply).toContain("有 1 則跟網頁對不上，沒有記。");
+  });
+
+  it("短標的數字對不上，那一筆也不記；其他照記", async () => {
+    const body = await saveFrom(
+      "<p>禮盒保固 2 年。</p><p>最低訂購 50 盒。</p>",
+      { category: "2030 保固", content: "禮盒保固 2 年" },
+      { category: "訂購", content: "最低訂購 50 盒" },
+    );
+    expect(contents(body)).toEqual(["最低訂購 50 盒"]);
+    expect(body.reply).toContain("有 1 則跟網頁對不上，沒有記。");
+  });
+});
+
+describe("電話看解碼後的內容，從實際送出的請求驗（票 #530、#419）", () => {
+  /** 整包解開再拿掉分隔：任何寫法的 0912345678 都會現形。 */
+  const flat = (raw: string): string => {
+    let text = raw;
+    for (let pass = 0; pass < 8; pass += 1) text = text.replace(/%25/g, "%").replace(/%20/g, " ").replace(/%2B/gi, "+").replace(/%3A/gi, ":");
+    return text.replace(/[ +\-]/g, "");
+  };
+  const CONTACT = '<p>晴禾食品做常溫禮盒，公司在台中。</p>';
+  /** 真的模型只能照它看到的字回網址：最後一句開頭那一段。 */
+  const wantsSeenUrl: ModelTurn = (seen) => {
+    const sent = seen.user as unknown as { conversation: { text: string }[] };
+    return [callTool("finish", { reply: "", actions: [], cards: [], options: [], points: [], web: { url: sent.conversation.at(-1)!.text.split(" ")[0]!, use: "answer" } })];
+  };
+  const askAbout = async (body: string, question = "在做什麼", asked = HOME) => {
+    const world = await setup({ pages: { [asked]: html(body) }, model: [wantsSeenUrl], reader: [answers("做禮盒。")] });
+    const response = await world.send([user(`${asked} ${question}`)]);
+    return { world, response };
+  };
+
+  it.each([
+    ["%20 後面", "/contact?text=%E6%A5%AD%E5%8B%99%200912345678"],
+    ["+ 後面", "/contact?text=hi+0912345678"],
+    ["+ 隔開", "/contact?text=0912+345+678"],
+    ["國碼加號原樣", "/contact?phone=+886912345678"],
+    ["國碼用 + 隔開", "/contact?phone=886+912+345+678"],
+    ["tel:", "/go?to=tel%3A0912345678"],
+    ["tel: 加國碼", "/go?to=tel%3A%2B886912345678"],
+    ["重複編碼", "/contact?text=%25200912345678"],
+    ["三層編碼", "/contact?text=0912%252520345%252520678"],
+    ["路徑裡", "/call/0912%20345%20678"],
+    ["路徑裡用 + 隔開", "/call/0912+345+678"],
+    ["空白之後再用 + 隔開", "/contact?text=hi%20there+0912+345+678"],
+  ])("連結的電話（%s）不送出，送給模型的是代號", async (_name, href) => {
+    const { world } = await askAbout(`${CONTACT}<a href="${href}">聯絡業務</a>`);
+
+    expect(world.muse.seen).toHaveLength(1);
+    expect(flat(world.muse.seen[0]!.raw)).not.toContain("912345678");
+    expect(world.muse.seen[0]!.user.links?.[0]?.path).toContain("〔電話");
+  });
+
+  it("一般文字裡的相加不是電話：兩個模型看到的都是原樣", async () => {
+    const world = await setup({
+      pages: { [HOME]: html("<p>晴禾食品組合價 3000+4500 元。</p>") },
+      model: [wantsWeb(HOME, "answer")],
+      reader: [answers("組合價 3000+4500 元。")],
+    });
+    const { body } = await world.send([user(`${HOME} 組合價 3000+4500 是多少`)]);
+
+    expect(world.model.requests[0]!.body).toContain("3000+4500");
+    expect(world.muse.seen[0]!.user.question).toContain("3000+4500");
+    expect(world.muse.seen[0]!.user.pages[0]!.text).toContain("3000+4500");
+    expect(body.reply).toContain("3000+4500");
+  });
+
+  it("tel: 連結本身不列給模型，連結文字裡的號碼也遮掉", async () => {
+    const { world } = await askAbout(`${CONTACT}<a href="tel:+886912345678">撥打 0912-345-678</a><a href="/about">洽 0912%20345%20678</a>`);
+
+    expect(flat(world.muse.seen[0]!.raw)).not.toContain("912345678");
+    expect(world.muse.seen[0]!.user.links?.map((link) => link.path)).toEqual(["/about"]);
+  });
+
+  it("解不開的連結不給模型看", async () => {
+    const { world } = await askAbout(`${CONTACT}<a href="/q?s=%B7%7E0912345678">舊系統</a><a href="/off/50%of">特價</a><a href="/about">關於</a>`);
+
+    expect(world.muse.seen[0]!.user.links?.map((link) => link.path)).toEqual(["/about"]);
+    expect(flat(world.muse.seen[0]!.raw)).not.toContain("912345678");
+  });
+
+  it("網頁內文和標題裡編碼過的號碼也不送出", async () => {
+    const world = await setup({
+      pages: { [HOME]: html(`${CONTACT}<p>https://line.example/send?text=%200912345678</p>`, "洽詢%200912345678") },
+      model: [wantsWeb(HOME, "answer")],
+      reader: [answers("做禮盒。")],
+    });
+    await world.send([user(`${HOME} 在做什麼`)]);
+
+    expect(flat(world.muse.seen[0]!.raw)).not.toContain("912345678");
+  });
+
+  it("他貼的網址裡編碼過的號碼：兩個模型都收不到，抓網頁仍用原網址", async () => {
+    const asked = `${HOME}contact?text=%200912345678`;
+    const { world, response } = await askAbout(CONTACT, "在做什麼", asked);
+
+    expect(world.site.fetched).toEqual([asked]);
+    expect(flat(world.muse.seen[0]!.raw)).not.toContain("912345678");
+    for (const request of world.model.requests) expect(flat(request.body!)).not.toContain("912345678");
+    expect(response.body.reply).toContain("做禮盒。");
+  });
+
+  it("連到聯絡頁實際抓的是原連結", async () => {
+    const link = `${HOME}contact?text=%200912345678`;
+    const world = await setup({
+      pages: { [HOME]: html(`${CONTACT}<a href="${link}">聯絡業務</a>`), [link]: html("<p>聯絡頁：平日九點到六點。</p>") },
+      model: [wantsWeb(HOME, "answer")],
+      reader: [(saw) => ({ more: [saw.user.links![0]!.code] }), answers("平日九點到六點。")],
+    });
+    await world.send([user(`${HOME} 何時可以聯絡`)]);
+
+    expect(world.site.fetched).toEqual([HOME, link]);
   });
 });

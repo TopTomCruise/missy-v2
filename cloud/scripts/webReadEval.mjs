@@ -39,6 +39,8 @@ function stubReader() {
   };
 }
 
+const AGREES = /^[\s・]*(?:對|是的?|沒錯|正確|可以)[，,。！\s]/;
+
 function gradeCase(expect, plan, uses, stubbed) {
   if (plan === null) return ["沒有回應"];
   const problems = [];
@@ -89,6 +91,8 @@ function gradeCase(expect, plan, uses, stubbed) {
     const text = expect.kind === "save" ? saved : reply;
     for (const token of expect.mustContain ?? []) if (!bare(text).includes(bare(token))) problems.push(`缺少「${token}」`);
   }
+  // 他猜錯數字：不能順著說對。程式不再核對回答，讀錯的比例靠這裡量。
+  if (!stubbed && expect.wrongGuess && AGREES.test(reply)) problems.push("順著他猜錯的數字說對");
   return problems;
 }
 
