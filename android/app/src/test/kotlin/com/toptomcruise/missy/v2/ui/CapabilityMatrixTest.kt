@@ -211,6 +211,19 @@ class CapabilityMatrixTest {
             // 票 #495：開關改內容面板、開始與放棄收音、刪掉還沒送出的錄音
             "android:ChatController.invite", // 公司資料頁「去對話補充」：只在手機對話裡放一句 Missy 的話
             "android:CompanyInfoController.known", // 讀手機裡的公司資料副本
+            // 票 #527：對話傳檔的畫面狀態、手機暫存（收下檔案、收音）與到期清理；讀檔寫公司資料走 sendAttached／retry。
+            "android:ChatController.opened",
+            "android:ChatFileController.view",
+            "android:ChatFileController.lines",
+            "android:ChatFileController.spoken",
+            "android:ChatFileController.earlierFile",
+            "android:ChatFileController.takeOver", // 送出流程內部：雲端要看時把同一句帶上檔案再送
+            "android:ChatFileController.take",
+            "android:ChatFileController.recordVoice",
+            "android:ChatFileController.cameraDenied",
+            "android:ChatFileController.cameraUnavailable",
+            "android:ChatFileController.microphoneDenied",
+            "android:ChatFileController.reset",
             "android:T1Actions.openProfileEditor",
             "android:T1Actions.closeProfileEditor",
             "android:T1Actions.startProfileRecording",

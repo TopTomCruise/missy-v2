@@ -7,7 +7,6 @@ import com.toptomcruise.missy.v2.ChatFileOutcome
 import com.toptomcruise.missy.v2.ChatFilePage
 import com.toptomcruise.missy.v2.ChatFileState
 import com.toptomcruise.missy.v2.ChatFileUse
-import com.toptomcruise.missy.v2.ChatTurnRequest
 import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.data.chat.ChatCard
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
@@ -33,15 +32,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-
-/** 讀檔那一輪要借用的對話本身：組請求、做雲端交代的事、打字欄。 */
-internal interface ChatFileHost {
-    fun fileRequest(data: MissyRepository, entry: ChatEntry, mask: PhoneMask): ChatTurnRequest
-    suspend fun fileActions(data: MissyRepository, entry: ChatEntry, plan: ChatTurnResponse)
-    fun composerNote(message: String?)
-    fun restoreDraft(text: String)
-    fun send(text: String)
-}
 
 private val USER_FILE = setOf(ChatCard.FILE, ChatCard.FILE_ANSWER, ChatCard.FILE_SAVE)
 
@@ -549,7 +539,7 @@ internal class ChatFileController(
                 val text = data.chat.voice(withContext(Dispatchers.IO) { active.file.readBytes() }).trim()
                 if (repository() !== data || token != voiceToken) return@launchBound
                 voice = null
-                if (text.isEmpty()) host.composerNote("沒聽到你說話，再說一次。") else host.send(text)
+                if (text.isEmpty()) host.composerNote("沒聽到你說話，再說一次。") else host.sendSpoken(text)
                 rebuild()
             } catch (cancelled: CancellationException) {
                 throw cancelled

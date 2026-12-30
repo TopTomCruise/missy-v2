@@ -1,6 +1,11 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.ChatTurnRequest
+import com.toptomcruise.missy.v2.ChatTurnResponse
+import com.toptomcruise.missy.v2.data.chat.ChatEntry
 import com.toptomcruise.missy.v2.data.chat.ChatUnclearValue
+import com.toptomcruise.missy.v2.data.chat.PhoneMask
+import com.toptomcruise.missy.v2.data.state.MissyRepository
 
 /** 票 #527：輸入列與對話裡跟檔案、「用說的」有關的畫面資料。 */
 
@@ -55,4 +60,14 @@ interface ChatFileActions {
     fun cancelVoice() = Unit
 
     object None : ChatFileActions
+}
+
+/** 讀檔那一輪要借用的對話本身：組請求、做雲端交代的事、打字欄。 */
+internal interface ChatFileHost {
+    fun fileRequest(data: MissyRepository, entry: ChatEntry, mask: PhoneMask): ChatTurnRequest
+    suspend fun fileActions(data: MissyRepository, entry: ChatEntry, plan: ChatTurnResponse)
+    fun composerNote(message: String?)
+    fun restoreDraft(text: String)
+    /** 用說的轉成字之後，跟打字走同一條路。 */
+    fun sendSpoken(text: String)
 }

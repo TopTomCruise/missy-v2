@@ -80,6 +80,8 @@ internal class ChatController(
         files.reset()
     }
 
+    override fun sendSpoken(text: String) = send(text)
+
     /** 票 #527：打開對話時清掉到期的。 */
     fun opened() { repository()?.chat?.log?.prune(clock()) }
 
@@ -116,7 +118,7 @@ internal class ChatController(
         }
     }
 
-    override fun send(text: String) {
+    fun send(text: String) {
         val data = repository() ?: return
         val said = text.trim().take(ChatLimits.MAX_MESSAGE_CHARS)
         if (working.isNotEmpty() || !online()) return
