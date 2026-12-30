@@ -58,6 +58,8 @@ interface T1Actions {
     fun answerProgressAsk(questionId: String, intent: com.toptomcruise.missy.v2.ProgressAskIntent, text: String) = Unit
     fun undoProgressAsk(questionId: String) = Unit
     fun openProgressAskSource(questionId: String) = Unit
+    /** 首頁出現、草稿有增減、回到前景時向雲端拉最新的提問。 */
+    fun refreshProgressAsks() = Unit
     fun confirmDealWonFromAsk(dealId: String) = Unit
     fun missyRecord() = Unit
     fun missyUpdateStatus() = Unit

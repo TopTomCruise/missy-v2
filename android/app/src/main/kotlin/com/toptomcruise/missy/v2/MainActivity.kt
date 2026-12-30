@@ -196,6 +196,8 @@ class MainActivity : ComponentActivity() {
         presenter.refreshNotificationPermission()
         // 票 #185：行事曆權限可能在系統設定被撤銷或重新允許；回到前景一律重查。
         presenter.refreshCalendarPermission()
+        // 別台裝置問過或答過的提問（票 #543）。
+        presenter.refreshProgressAsks()
         // 票 #183：回到前景（含從助手返回）重查助手狀態，不因頁面重查多送補送。
         presenter.refreshCallHelper()
         // 票 #257：被系統殺掉後重開，先成功重讀行事曆才恢復待錄待命與排程。

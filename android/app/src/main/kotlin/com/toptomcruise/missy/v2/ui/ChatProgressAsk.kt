@@ -28,6 +28,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import com.toptomcruise.missy.v2.ProgressAskIntent
 import com.toptomcruise.missy.v2.ProgressAskStatus
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
@@ -72,6 +78,16 @@ data class ProgressAskView(
     val resultSummary: String = "",
     val canUndo: Boolean = false,
     val revision: Long = 1L,
+    val askedAtMs: Long = 0L,
+    /** 台北日期 YYYY-MM-DD；未答（含復原後）是空字串。 */
+    val answeredDate: String = "",
+)
+
+/** 首頁「要你回答」那一段要畫的東西。 */
+data class HomeProgressAsks(
+    val cards: List<ProgressAskView> = emptyList(),
+    val canAct: Boolean = false,
+    val notice: String? = null,
 )
 
 private val STAGE_LABEL_BY_NUM = mapOf(
@@ -130,6 +146,8 @@ private fun DoneBadge(label: String) {
  * - 未回答（`ASKED`）：霧灰泡泡（`sunken`）＋「Missy 問你」＋題目＋原因＋藍字時間碼＋三顆可換行選項按鈕。
  * - 已回答：泡泡標「已回答・…」並拿掉選項；下方接使用者泡泡與白底結果卡（附「復原」）。
  * - 復原後：題目回到可回答狀態，下方附「已復原，可以重新回答。」卡。
+ *
+ * [onHome]：首頁「要你回答」用同一張卡；不畫使用者泡泡（示意稿早報），「標成成交」改小膠囊。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -137,14 +155,16 @@ internal fun ChatProgressAskCard(
     ask: ProgressAskView,
     canAct: Boolean,
     actions: T1Actions,
+    onHome: Boolean = false,
 ) {
+    val tag = if (onHome) "home-progress-ask" else "progress-ask"
     val isAsked = ask.status == ProgressAskStatus.PROGRESS_ASK_STATUS_ASKED
     val isDone = ask.status == ProgressAskStatus.PROGRESS_ASK_STATUS_ANSWERED
     val isTodo = ask.status == ProgressAskStatus.PROGRESS_ASK_STATUS_TODO_CREATED
     val isSkip = ask.status == ProgressAskStatus.PROGRESS_ASK_STATUS_SUPPRESSED
 
     Column(
-        Modifier.fillMaxWidth().testTag("progress-ask:${ask.questionId}"),
+        Modifier.fillMaxWidth().testTag("$tag:${ask.questionId}"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
@@ -166,13 +186,13 @@ internal fun ChatProgressAskCard(
                     horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                 ) {
-                    Text("Missy 問你", style = MissyType.label, color = MissyColors.textSecondary)
+                    Text(if (onHome && isAsked) "Missy 想問你" else "Missy 問你", style = MissyType.label, color = MissyColors.textSecondary)
                     if (!isAsked && ask.answerText.isNotBlank()) {
                         Text(
                             "已回答・${ask.answerText}",
                             style = MissyType.label,
                             color = MissyColors.textPrimary,
-                            modifier = Modifier.testTag("progress-ask-answered:${ask.questionId}"),
+                            modifier = Modifier.testTag("$tag-answered:${ask.questionId}"),
                         )
                     }
                 }
@@ -193,7 +213,7 @@ internal fun ChatProgressAskCard(
                         label = ask.sourceTimecode,
                         onClick = { actions.openProgressAskSource(ask.questionId) },
                         modifier = Modifier
-                            .testTag("progress-ask-source:${ask.questionId}")
+                            .testTag("$tag-source:${ask.questionId}")
                             .semantics { contentDescription = "查看來源：${ask.sourceTimecode}" },
                     )
                 }
@@ -207,7 +227,7 @@ internal fun ChatProgressAskCard(
                                 text = option.label,
                                 onClick = { actions.answerProgressAsk(ask.questionId, option.intent, option.label) },
                                 enabled = canAct,
-                                modifier = Modifier.testTag("progress-ask-opt:${ask.questionId}:${option.intent.name}"),
+                                modifier = Modifier.testTag("$tag-opt:${ask.questionId}:${option.intent.name}"),
                             )
                         }
                     }
@@ -215,7 +235,7 @@ internal fun ChatProgressAskCard(
             }
         }
 
-        if (!isAsked && ask.answerText.isNotBlank()) {
+        if (!onHome && !isAsked && ask.answerText.isNotBlank()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Box(
                     Modifier
@@ -238,7 +258,7 @@ internal fun ChatProgressAskCard(
                         .background(MissyColors.raised)
                         .border(1.dp, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
                         .padding(MissySpacing.x16)
-                        .testTag("progress-ask-result:${ask.questionId}"),
+                        .testTag("$tag-result:${ask.questionId}"),
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
                     when {
@@ -262,14 +282,13 @@ internal fun ChatProgressAskCard(
                                     noOrphan("要標成成交嗎？我還沒幫你改。"),
                                     style = MissyType.body,
                                     color = MissyColors.textPrimary,
-                                    modifier = Modifier.testTag("progress-ask-won-gate:${ask.questionId}"),
+                                    modifier = Modifier.testTag("$tag-won-gate:${ask.questionId}"),
                                 )
-                                PrimaryPillButton(
-                                    text = "標成成交",
-                                    onClick = { actions.confirmDealWonFromAsk(ask.dealId) },
-                                    enabled = canAct,
-                                    modifier = Modifier.testTag("progress-ask-won-confirm:${ask.questionId}"),
-                                )
+                                val confirm = { actions.confirmDealWonFromAsk(ask.dealId) }
+                                val confirmTag = Modifier.testTag("$tag-won-confirm:${ask.questionId}")
+                                // 首頁已經有自己的實心主鈕，一個畫面不放兩顆。
+                                if (onHome) SmallPillButton(text = "標成成交", onClick = confirm, enabled = canAct, modifier = confirmTag)
+                                else PrimaryPillButton(text = "標成成交", onClick = confirm, enabled = canAct, modifier = confirmTag)
                             }
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -326,7 +345,7 @@ internal fun ChatProgressAskCard(
                             text = "復原",
                             onClick = { actions.undoProgressAsk(ask.questionId) },
                             enabled = canAct,
-                            modifier = Modifier.testTag("progress-ask-undo:${ask.questionId}"),
+                            modifier = Modifier.testTag("$tag-undo:${ask.questionId}"),
                         )
                     }
                 }
@@ -342,13 +361,51 @@ internal fun ChatProgressAskCard(
                         .background(MissyColors.raised)
                         .border(1.dp, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
                         .padding(MissySpacing.x16)
-                        .testTag("progress-ask-undone:${ask.questionId}"),
+                        .testTag("$tag-undone:${ask.questionId}"),
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                 ) {
                     Text("已復原", style = MissyType.label, color = MissyColors.textSecondary)
                     Text(noOrphan(ask.resultSummary), style = MissyType.body, color = MissyColors.textPrimary)
                 }
             }
+        }
+    }
+}
+
+/** 點依據開「問題依據」面板；對話框與首頁共用。 */
+@Composable
+internal fun ProgressAskSourceHost(
+    asks: List<ProgressAskView>,
+    actions: T1Actions,
+    onOpenDraft: (String) -> Unit,
+    content: @Composable (T1Actions) -> Unit,
+) {
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    val wrapped = remember(actions) {
+        object : T1Actions by actions {
+            override fun openProgressAskSource(questionId: String) {
+                openId = questionId
+                actions.openProgressAskSource(questionId)
+            }
+        }
+    }
+    content(wrapped)
+    asks.firstOrNull { it.questionId == openId }?.let { ask ->
+        ProgressAskSourceSheet(ask = ask, onDismiss = { openId = null }, onOpenDraft = onOpenDraft)
+    }
+}
+
+/** 首頁「要你回答」（示意稿早報那一段）；沒有可顯示的題目整段不出現。 */
+@Composable
+internal fun HomeProgressAskSection(asks: HomeProgressAsks, actions: T1Actions) {
+    if (asks.cards.isEmpty()) return
+    ProgressAskSourceHost(asks.cards, actions, onOpenDraft = { actions.openDraftById(it, DraftTab.Summary) }) { wrapped ->
+        HomeSection(title = "要你回答")
+        asks.cards.forEach { ask ->
+            key("home-ask:${ask.questionId}") { ChatProgressAskCard(ask, asks.canAct, wrapped, onHome = true) }
+        }
+        asks.notice?.let {
+            Text(it, style = MissyType.meta, color = MissyColors.textSecondary, modifier = Modifier.testTag("home-progress-ask-notice"))
         }
     }
 }

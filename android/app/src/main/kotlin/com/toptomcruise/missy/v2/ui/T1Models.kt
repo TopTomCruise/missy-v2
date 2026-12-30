@@ -307,7 +307,7 @@ sealed interface HomeNextEvent {
 data class HomeView(
     val nextEvent: HomeNextEvent = HomeNextEvent.Absent,
     val brief: List<BriefCardView> = emptyList(), val mailBrief: MailBriefView = MailBriefView(), val opportunities: List<com.toptomcruise.missy.v2.data.brandimport.ImportOpportunityCardUi> = emptyList(),
-    val armedPrompt: Boolean = false,
+    val armedPrompt: Boolean = false, val progressAsks: HomeProgressAsks = HomeProgressAsks(),
     val online: Boolean = true,
     val signedIn: Boolean = true,
     /** 雲端說這個登入過期了：首頁多一句說明與登入按鈕，錄音入口照樣可以按。 */

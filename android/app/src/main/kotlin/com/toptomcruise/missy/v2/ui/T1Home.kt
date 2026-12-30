@@ -93,6 +93,9 @@ fun HomeScreen(
 ) {
     val home = ui.home
     val drafts = home.drafts
+    // 草稿整理好、刪掉或改歸後，雲端的提問會跟著變。
+    val draftIds = (drafts + home.snoozedDrafts + home.handledToday + home.handledEarlier).map { it.draftId }.toSet()
+    LaunchedEffect(home.online, home.signedIn, home.loaded, draftIds) { actions.refreshProgressAsks() }
     val receiptsToday = home.handledToday
     val receiptsEarlier = home.handledEarlier
     val snoozed = home.snoozedDrafts
@@ -148,6 +151,7 @@ fun HomeScreen(
                 if (home.armedPrompt && home.recording == null && !ui.armed.enabled) ArmedPromptRow(actions)
                 // 錄音入口固定在最上面：草稿、處理中、斷網都不會把它擠掉。
                 RecordingSlot(ui, actions, onRequestMicrophone, onOpenSettings)
+                HomeProgressAskSection(home.progressAsks, actions)
                 HomeBriefSection(home.brief, home.online, actions, home.mailBrief.pendingMails, home.mailBrief.gmailExpiryNotice, home.mailBrief.brandChoices, home.mailBrief.watchNotices)
                 ImportOpportunitiesSection(home.opportunities, home.online, actions)
                 if (home.processings.isNotEmpty()) {

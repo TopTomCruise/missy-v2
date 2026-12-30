@@ -127,28 +127,16 @@ private suspend fun LazyListState.scrollToNewest(index: Int, offset: Int, animat
 
 @Composable
 internal fun MissyChatSheet(chat: ChatView, actions: T1Actions, notice: @Composable () -> Unit = {}) {
-    var openAskSourceId by rememberSaveable { mutableStateOf<String?>(null) }
-    val wrapped = remember(actions) {
-        object : T1Actions by actions {
-            override fun openProgressAskSource(questionId: String) {
-                openAskSourceId = questionId
-                actions.openProgressAskSource(questionId)
-            }
-        }
-    }
-    MissyChatContainer(onDismissRequest = actions::closeMissy) {
-        MissyReveal { MissyChatPanel(chat, wrapped, notice) }
-    }
-    openAskSourceId?.let { id ->
-        chat.progressAsks.firstOrNull { it.questionId == id }?.let { ask ->
-            ProgressAskSourceSheet(
-                ask = ask,
-                onDismiss = { openAskSourceId = null },
-                onOpenDraft = { draftId ->
-                    actions.closeMissy()
-                    actions.openDraftById(draftId, DraftTab.Summary)
-                },
-            )
+    ProgressAskSourceHost(
+        chat.progressAsks,
+        actions,
+        onOpenDraft = { draftId ->
+            actions.closeMissy()
+            actions.openDraftById(draftId, DraftTab.Summary)
+        },
+    ) { wrapped ->
+        MissyChatContainer(onDismissRequest = actions::closeMissy) {
+            MissyReveal { MissyChatPanel(chat, wrapped, notice) }
         }
     }
     chat.renaming?.let { BrandNameSheet(it, actions) }

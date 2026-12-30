@@ -316,6 +316,69 @@ class ProgressAskJourneyTest {
         assertEquals(DealStage.DEAL_STAGE_NEGOTIATION, api.dealStages[DEAL_ID])
     }
 
+    @Test
+    fun 早報與對話同步_任一處答過另一處已回答_復原一起回到待答() {
+        val qId = createAsk("rec_home_sync")
+        show()
+        // 沒開對話框，首頁「要你回答」就看得到同一題。
+        settle { exists(homeOption(qId, DONE)) }
+        assertSays("要你回答")
+        assertSays("Missy 想問你")
+
+        // 首頁答 → 對話框顯示已回答。
+        clickTag(homeOption(qId, DONE))
+        settle { exists("home-progress-ask-result:$qId") }
+        openChat()
+        settle { exists("progress-ask-result:$qId") }
+        assertFalse(exists("progress-ask-opt:$qId:${DONE.name}"))
+
+        // 對話框復原 → 兩處回到待答。
+        clickTag("progress-ask-undo:$qId")
+        settle { exists("progress-ask-opt:$qId:${DONE.name}") }
+        closeChat()
+        settle { exists(homeOption(qId, DONE)) && !exists("home-progress-ask-result:$qId") }
+
+        // 對話框答 → 首頁顯示已回答。
+        openChat()
+        settle { exists("progress-ask-opt:$qId:${NOT_YET.name}") }
+        clickTag("progress-ask-opt:$qId:${NOT_YET.name}")
+        settle { exists("progress-ask-result:$qId") }
+        closeChat()
+        settle { exists("home-progress-ask-result:$qId") && !exists(homeOption(qId, NOT_YET)) }
+        assertSays("已回答・還沒")
+
+        // 首頁復原 → 兩處回到待答。
+        clickTag("home-progress-ask-undo:$qId")
+        settle { exists(homeOption(qId, NOT_YET)) }
+        openChat()
+        settle { exists("progress-ask-opt:$qId:${NOT_YET.name}") }
+        assertFalse(exists("progress-ask-result:$qId"))
+    }
+
+    private fun createAsk(recordingId: String): String {
+        val draft = runBlocking {
+            api.createDraft(
+                recordingId = recordingId,
+                brandId = BRAND_ID,
+                transcript = emptyList(),
+                startedAtMs = 1_766_000_000_000L,
+                timezone = "Asia/Taipei",
+                durationMs = 60_000L,
+                segmentCount = 1,
+                missingRanges = emptyList(),
+                dealId = DEAL_ID,
+            )
+        }
+        return "ask_${draft.draftId}"
+    }
+
+    private fun homeOption(questionId: String, intent: ProgressAskIntent) = "home-progress-ask-opt:$questionId:${intent.name}"
+
+    private fun closeChat() {
+        compose.runOnUiThread { presenter.value.closeMissy() }
+        settle { !exists("chat-panel") }
+    }
+
     private fun show() {
         presenter = mutableStateOf(newPresenter())
         compose.setContent {
@@ -449,6 +512,8 @@ class ProgressAskJourneyTest {
     }
 
     private companion object {
+        val DONE = ProgressAskIntent.PROGRESS_ASK_INTENT_DONE
+        val NOT_YET = ProgressAskIntent.PROGRESS_ASK_INTENT_NOT_YET
         const val WORKSPACE = "ws_pa_543"
         const val BRAND_ID = "brand_qinghe"
         const val DEAL_ID = "deal_wudian"

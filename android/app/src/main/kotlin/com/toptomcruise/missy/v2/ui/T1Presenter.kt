@@ -686,7 +686,7 @@ class T1Presenter(
         _ui.value = _ui.value.copy(
             missy = missyView(),
             skipped = skippedCalls?.toView() ?: SkippedView(),
-            home = homeView.copy(
+            home = homeView.copy(progressAsks = progressAsks.homeView(),
                 microphoneDenied = micDenied || (homeView.recording?.error != null),
                 notificationDenied = !notificationsAllowed,
             ),
@@ -2366,7 +2366,7 @@ class T1Presenter(
     }
 
     override fun openChatSource(sourceId: String) = chat.openSource(sourceId)
-    override fun answerProgressAsk(questionId: String, intent: com.toptomcruise.missy.v2.ProgressAskIntent, text: String) = progressAsks.answer(questionId, intent, text); override fun undoProgressAsk(questionId: String) = progressAsks.undo(questionId); override fun confirmDealWonFromAsk(dealId: String) = progressAsks.confirmWon(dealId)
+    override fun answerProgressAsk(questionId: String, intent: com.toptomcruise.missy.v2.ProgressAskIntent, text: String) = progressAsks.answer(questionId, intent, text); override fun undoProgressAsk(questionId: String) = progressAsks.undo(questionId); override fun confirmDealWonFromAsk(dealId: String) = progressAsks.confirmWon(dealId); override fun refreshProgressAsks() = progressAsks.refresh()
     override fun setChatDraft(text: String) = chat.setDraft(text)
     override fun sendChat(text: String) = chat.send(text)
     override fun retryChat(entryId: String) = chat.retry(entryId)

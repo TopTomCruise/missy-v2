@@ -35,6 +35,9 @@ internal class ProgressAskController(
     private var busy = false
     private var notice: String? = null
     private var refreshing = false
+    private var refreshAgain = false
+    /** 今天被復原回未答的題目（編號→日期）：首頁上留在原位，不因為不是最新兩題而消失。 */
+    private val reopened = mutableMapOf<String, String>()
 
     fun reset() {
         items = emptyList()
@@ -42,7 +45,21 @@ internal class ProgressAskController(
         busy = false
         notice = null
         refreshing = false
+        refreshAgain = false
+        reopened.clear()
     }
+
+    /** 首頁「要你回答」：最新兩題待答、今天答過的，加上今天剛復原的；與對話框是同一份狀態。 */
+    fun homeView(): HomeProgressAsks {
+        val today = todayIso()
+        val newest = items.sortedByDescending { it.askedAtMs }
+        val open = newest.filter { it.status == ProgressAskStatus.PROGRESS_ASK_STATUS_ASKED }
+            .take(HOME_OPEN_LIMIT).map { it.questionId }.toSet()
+        val cards = newest.filter { it.questionId in open || it.answeredDate == today || reopened[it.questionId] == today }
+        return HomeProgressAsks(cards, canAct = online() && !busy, notice = notice.takeIf { cards.isNotEmpty() })
+    }
+
+    private fun todayIso(): String = Instant.ofEpochMilli(clock()).atZone(TAIPEI).toLocalDate().toString()
 
     fun views(): List<ProgressAskView> = items
     fun isBusy(): Boolean = busy
@@ -52,20 +69,36 @@ internal class ProgressAskController(
 
     fun refresh() {
         val data = repository() ?: return
-        if (!online() || refreshing) return
+        if (!online()) return
+        if (refreshing) {
+            refreshAgain = true // 拉到一半又有新變化（草稿整理好、回到前景）：拉完再拉一次。
+            return
+        }
         refreshing = true
+        notice = null
         launchBound {
             try {
                 when (val result = data.listProgressAsks()) {
                     is ProgressAskListResult.Ok -> {
                         if (repository() !== data) return@launchBound
-                        items = result.questions.map { it.toView() }
+                        val known = items.associateBy { it.questionId }
+                        items = result.questions.map { it.toView() }.map { fresh ->
+                            // 送出中的回答可能比這次清單新：版號舊的不蓋掉剛做的。
+                            val old = known[fresh.questionId]
+                            if (old != null && old.revision > fresh.revision) old else fresh.also { noteReopened(old, it) }
+                        }
                         rebuild()
                     }
                     is ProgressAskListResult.Failed -> Unit // 舊版雲端或暫時失敗時不擋住一般對話。
                 }
             } finally {
-                if (repository() === data) refreshing = false
+                if (repository() === data) {
+                    refreshing = false
+                    if (refreshAgain) {
+                        refreshAgain = false
+                        refresh()
+                    }
+                }
             }
         }
     }
@@ -76,7 +109,7 @@ internal class ProgressAskController(
         val current = items.firstOrNull { it.questionId == questionId } ?: return
         val key = "$questionId|answer|${intent.name}|${current.revision}"
         val mutationId = mutationIds.getOrPut(key) { "pa_" + UUID.randomUUID().toString().replace("-", "") }
-        val today = Instant.ofEpochMilli(clock()).atZone(TAIPEI).toLocalDate().toString()
+        val today = todayIso()
         busy = true
         notice = null
         rebuild()
@@ -167,13 +200,21 @@ internal class ProgressAskController(
         }
     }
 
+    private fun noteReopened(old: ProgressAskView?, updated: ProgressAskView) {
+        if (old != null && old.answeredDate.isNotBlank() && updated.answeredDate.isBlank()) {
+            reopened[updated.questionId] = todayIso()
+        }
+    }
+
     private fun replaceItem(updated: ProgressAskView) {
+        noteReopened(items.firstOrNull { it.questionId == updated.questionId }, updated)
         val exists = items.any { it.questionId == updated.questionId }
         items = if (exists) items.map { if (it.questionId == updated.questionId) updated else it } else items + updated
     }
 
     private companion object {
         val TAIPEI: ZoneId = ZoneId.of("Asia/Taipei")
+        const val HOME_OPEN_LIMIT = 2
     }
 }
 
@@ -226,5 +267,9 @@ internal fun ProgressAsk.toView(): ProgressAskView {
         resultSummary = resultSummary,
         canUndo = canUndo,
         revision = revision.coerceAtLeast(1L),
+        askedAtMs = if (hasAskedAt()) askedAt.seconds * 1_000 else 0L,
+        answeredDate = if (hasAnsweredAt()) {
+            Instant.ofEpochSecond(answeredAt.seconds).atZone(ZoneId.of("Asia/Taipei")).toLocalDate().toString()
+        } else "",
     )
 }
