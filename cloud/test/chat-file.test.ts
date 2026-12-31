@@ -1,7 +1,10 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { WorkspaceId } from "../src/ids";
 import { createFakeProviders } from "../src/providers/index";
+import { createOpenkodoLlmClient } from "../src/providers/openkodo";
+import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { callTool, scriptedModel, type Turn as ModelTurn } from "./chat-model";
 import { scriptedFileReader, testPage, type FileTurn } from "./file-reader-model";
 import { call, callRaw, makeApp, tokenFor, uniqueWorkspace } from "./support";
@@ -598,6 +601,37 @@ describe("上游出事", () => {
 
     for (const file of bad) expect((await world.send([user("整理重點")], { file, file_use: "CHAT_FILE_USE_ANSWER" })).status).toBe(400);
     expect(world.muse.seen).toHaveLength(0);
+  });
+});
+
+describe("供應商已經說要等很久，錯誤本文卻斷線", () => {
+  it.each(["file", "web"])("%s：照標頭分類，只叫上游一次", async (kind) => {
+    let calls = 0;
+    const spec = whitelistedSpecs().find((each) => each.kind === "web_reader")!;
+    const reader = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), {
+      apiKey: "fake",
+      attempts: 3,
+      retryDelayMs: 1,
+      fetch: (async () => {
+        calls += 1;
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.error(new Error("body interrupted"));
+          },
+        });
+        return new Response(body, { status: 429, headers: { "Retry-After": "236540" } });
+      }) as typeof fetch,
+    });
+    const page = testPage("482913");
+    const asked = { workspaceId: WorkspaceId.trust("ws_cut_body"), question: "交期？", use: "answer" as const, deadlineAt: Date.now() + 3000 };
+
+    const result =
+      kind === "web"
+        ? await reader.readWeb({ ...asked, pages: [{ code: "p1", title: "交期", text: "一週" }], links: [] })
+        : await reader.readFile({ ...asked, pages: [{ jpegBase64: page.jpeg, checkCode: page.check_code }] });
+
+    expect(calls).toBe(1);
+    expect(result).toMatchObject({ ok: false, failure: "reader_exhausted" });
   });
 });
 
