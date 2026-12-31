@@ -160,7 +160,7 @@ private fun ChatFileController.merge(record: ChatFileReplyRecord, response: Chat
     }
     // 分批讀的提醒要說是哪幾頁，不然兩批「有 1 則」看起來像同一件事。
     val note = file.reply.takeIf { pdf.save && it.isNotBlank() }
-        ?.let { if (pdf.total > PDF_BATCH_PAGES) "第 ${sent.first()}～${sent.last()} 頁：$it" else it }
+        ?.let { if (pdf.total > PDF_BATCH_PAGES) "第 ${sent.first()}～${numberWithUnit(sent.last(), "頁")}：$it" else it }
     return record.copy(
         points = record.points + points.map { it.text },
         pages = record.pages + points.map { it.page },
@@ -196,7 +196,7 @@ private fun noted(plan: ChatTurnResponse, notes: List<String>): ChatTurnResponse
     if (index < 0) return plan
     val items = plan.getActions(index).companyInfoSave.itemsList
     val over = items.size - MAX_SAVE_ITEMS
-    val said = notes + listOfNotNull("一次最多記 $MAX_SAVE_ITEMS 則，還有 $over 則沒記。".takeIf { over > 0 })
+    val said = notes + listOfNotNull("一次最多記 ${numberWithUnit(MAX_SAVE_ITEMS, "則")}，還有 ${numberWithUnit(over, "則")}沒記。".takeIf { over > 0 })
     val kept: ChatAction = plan.getActions(index).toBuilder()
         .setCompanyInfoSave(ChatCompanyInfoSave.newBuilder().addAllItems(items.take(MAX_SAVE_ITEMS))).build()
     fun joined(first: String) = (listOf(first) + said).filter(String::isNotBlank).joinToString("\n")
@@ -234,8 +234,8 @@ internal fun pdfLines(entry: ChatEntry, record: ChatFileReplyRecord, name: Strin
         left.isEmpty() -> if (pdf.save) NOTHING_TO_SAVE.takeIf { !pdf.found } else NOTHING
         left.size == pdf.total -> NO_PAGE
         !tail -> "${pageList(left)}沒讀到，以下只整理讀到的部分。"
-        pdf.stopped -> "已停在第 $reached 頁，以下先整理讀到的部分。"
-        else -> "這份有 ${numberWithUnit(pdf.total, "頁")}，目前只讀到第 $reached 頁。先整理讀到的部分，剩下的要不要接著讀？"
+        pdf.stopped -> "已停在第 ${numberWithUnit(reached, "頁")}，以下先整理讀到的部分。"
+        else -> "這份有 ${numberWithUnit(pdf.total, "頁")}，目前只讀到第 ${numberWithUnit(reached, "頁")}。先整理讀到的部分，剩下的要不要接著讀？"
     }.let { said ->
         // 一則都沒能記的原因（記到了的話，結果卡那邊會講）。
         val why = if (pdf.save && !pdf.found) pdf.notes.joinToString("\n") else ""
@@ -244,7 +244,7 @@ internal fun pdfLines(entry: ChatEntry, record: ChatFileReplyRecord, name: Strin
     val block = when {
         left.isNotEmpty() -> ChatFileBlock.Partial(
             entry.id, name,
-            title = if (tail && reached > 0) "只讀到第 $reached / ${pdf.total} 頁" else "還有 ${numberWithUnit(left.size, "頁")}沒讀到",
+            title = if (tail && reached > 0) "只讀到第 $reached / ${numberWithUnit(pdf.total, "頁")}" else "還有 ${numberWithUnit(left.size, "頁")}沒讀到",
             fraction = (pdf.total - left.size).toFloat() / pdf.total,
             points = record.points, pages = record.pages, canStop = !pdf.stopped,
         )
@@ -259,4 +259,4 @@ internal fun pdfLines(entry: ChatEntry, record: ChatFileReplyRecord, name: Strin
 }
 
 /** 「第 3、5 頁」。 */
-private fun pageList(pages: List<Int>): String = "第 ${pages.joinToString("、")} 頁"
+private fun pageList(pages: List<Int>): String = "第 ${pages.dropLast(1).joinToString("") { "$it、" }}${numberWithUnit(pages.last(), "頁")}"

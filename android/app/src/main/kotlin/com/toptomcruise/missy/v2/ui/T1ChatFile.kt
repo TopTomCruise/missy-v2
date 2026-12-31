@@ -91,7 +91,7 @@ internal fun ChatFileBlockView(block: ChatFileBlock, online: Boolean, actions: T
     when (block) {
         is ChatFileBlock.Reading -> BrandCard(modifier = Modifier.testTag("chat-reading")) {
             CardHead(if (block.total > 0) ChatDocumentIcon else ChatImageIcon, MissyColors.missyTint, MissyColors.textPrimary, "正在讀檔案", block.name) {
-                if (block.total > 0) Chip("第 ${block.page} / ${block.total} 頁", MissyColors.sunken, MissyColors.textPrimary)
+                if (block.total > 0) Chip("第 ${block.page} / ${numberWithUnit(block.total, "頁")}", MissyColors.sunken, MissyColors.textPrimary)
             }
             if (block.total > 0) Progress((block.page - 1).coerceAtLeast(0).toFloat() / block.total, MissyColors.textPrimary)
             HorizontalDivider(color = MissyColors.borderSubtle)
@@ -166,7 +166,7 @@ private fun Points(entryId: String, points: List<String>, pages: List<Int>, file
             Text(noOrphan(point), style = MissyType.body, color = MissyColors.textPrimary)
             val page = pages.getOrNull(index)
             if (page != null && page > 0) {
-                PenChip("第 $page 頁", { files.openPage(entryId, page) }, Modifier.testTag("chat-file-page:$page"))
+                PenChip("第 ${numberWithUnit(page, "頁")}", { files.openPage(entryId, page) }, Modifier.testTag("chat-file-page:$page"))
             } else if (page == 0) {
                 Meta("頁碼不確定")
             }
@@ -184,13 +184,13 @@ private fun Progress(fraction: Float, color: Color) {
 /** 點「第 N 頁」看的原頁。 */
 @Composable
 internal fun ChatPageSourceSheet(source: ChatPageSourceView, files: ChatFileActions) {
-    MissyBottomSheet(title = "來源：第 ${source.page} 頁", onDismissRequest = files::closePage) {
+    MissyBottomSheet(title = "來源：第 ${numberWithUnit(source.page, "頁")}", onDismissRequest = files::closePage) {
         Column(Modifier.fillMaxWidth().testTag("chat-page-source")) {
             val image = source.image
             if (image != null) {
                 Image(
                     image.asImageBitmap(),
-                    contentDescription = "第 ${source.page} 頁",
+                    contentDescription = "第 ${numberWithUnit(source.page, "頁")}",
                     contentScale = ContentScale.FillWidth,
                     modifier = Modifier.fillMaxWidth().border(1.dp, MissyColors.borderSubtle),
                 )

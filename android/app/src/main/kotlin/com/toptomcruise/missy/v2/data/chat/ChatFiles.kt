@@ -127,7 +127,7 @@ class ChatFiles(
             }
         }.getOrDefault(emptyList()).also {
             // 實機量轉頁耗時用；只有頁數和時間，沒有檔名與內容。
-            Log.i("MissyPdf", "pages=${it.size}/${numbers.size} ms=${SystemClock.elapsedRealtime() - started}")
+            Log.i("MissyPdf", "pages=${it.size}/${numbers.size} elapsedMs=${SystemClock.elapsedRealtime() - started}")
         }
     }
 
