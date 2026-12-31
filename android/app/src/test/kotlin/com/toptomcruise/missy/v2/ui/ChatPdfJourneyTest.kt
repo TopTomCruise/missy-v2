@@ -14,6 +14,7 @@ import com.toptomcruise.missy.v2.ChatCompanyInfoSave
 import com.toptomcruise.missy.v2.ChatFileOutcome
 import com.toptomcruise.missy.v2.ChatFilePoint
 import com.toptomcruise.missy.v2.ChatFileReply
+import com.toptomcruise.missy.v2.ChatFileUnclear
 import com.toptomcruise.missy.v2.ChatFileUse
 import com.toptomcruise.missy.v2.ChatTurnRequest
 import com.toptomcruise.missy.v2.ChatTurnResponse
@@ -153,6 +154,55 @@ class ChatPdfJourneyTest : CompanyInfoUiHarness() {
         attach()
         say("保固多久？")
         settle { count("這份檔案裡沒看到直接寫到這件事。") > 0 }
+    }
+
+    @Test
+    fun 第二題不用重傳_雲端要看才由手機整份再送() {
+        cloud.chatModel = { request ->
+            when {
+                request.hasFile() -> read(request, if (request.messagesList.last().text.contains("保固")) "保固第 ${first(request)} 頁。" else "交期第 ${first(request)} 頁。")
+                request.hasFile -> ChatTurnResponse.newBuilder().setFile(
+                    ChatFileReply.newBuilder().setOutcome(ChatFileOutcome.CHAT_FILE_OUTCOME_NEEDED).setUse(ChatFileUse.CHAT_FILE_USE_ANSWER),
+                ).build()
+                else -> ChatTurnResponse.newBuilder().setReply("沒有檔案可以看。").build()
+            }
+        }
+        open()
+        attach()
+        say("交期多久？")
+        settle { count("交期第 9 頁。") > 0 }
+
+        say("保固呢？")
+        settle { count("保固第 9 頁。") > 0 }
+        val again = cloud.chatCalls.takeLast(2)
+        assertEquals(listOf((1..8).toList(), (9..12).toList()), again.map { call -> call.file.pagesList.map { it.page } })
+        assertTrue(count("交期第 9 頁。") > 0)
+    }
+
+    @Test
+    fun 看不清楚的值照樣要確認_確認後再讀一次時帶著() {
+        pdf = FakePdf(3)
+        cloud.chatModel = { request ->
+            ChatTurnResponse.newBuilder().setFile(
+                ChatFileReply.newBuilder().setOutcome(ChatFileOutcome.CHAT_FILE_OUTCOME_READ).setUse(request.fileUse.takeIf { it != ChatFileUse.CHAT_FILE_USE_UNSPECIFIED } ?: ChatFileUse.CHAT_FILE_USE_ANSWER)
+                    .addPoints(ChatFilePoint.newBuilder().setText("年約 85 折。").setPage(1))
+                    .addUnclear(ChatFileUnclear.newBuilder().setLabel("金額").setValue("128,000").setHint("末位糊").setPage(2)),
+            ).build()
+        }
+        open()
+        attach()
+        say("整理重點")
+        settle { exists("chat-unclear-row:0") }
+        assertTrue(count("看不太清楚") > 0)
+
+        compose.onNodeWithTag("chat-unclear-row:0").performScrollTo().performClick()
+        settle { exists("chat-unclear-sheet") }
+        compose.onNodeWithTag("chat-unclear-confirm").performClick()
+        settle { count("已全部確認") > 0 }
+
+        compose.onNode(hasTag("chat-file-save:")).performScrollTo().performClick()
+        settle { cloud.chatCalls.size == 2 }
+        assertEquals(listOf("金額：128,000"), cloud.chatCalls.last().file.checkedList)
     }
 
     @Test
