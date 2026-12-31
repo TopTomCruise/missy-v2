@@ -202,9 +202,19 @@ class PdfDeviceTrialTest {
         val until = SystemClock.elapsedRealtime() + 30_000
         while (SystemClock.elapsedRealtime() < until) {
             if (condition()) return
+            dismissOtherAppDialog()
             SystemClock.sleep(250)
         }
         if (!condition()) fail("$message（現在：${screenText()}）")
+    }
+
+    /** 模擬器常跳「Pixel Launcher isn't responding」蓋住畫面：按掉它。Missy 自己沒回應的不按，照樣算失敗。 */
+    private fun dismissOtherAppDialog() {
+        val root = instrumentation.uiAutomation.rootInActiveWindow ?: return
+        val text = screenText()
+        if ("isn't responding" !in text || "Missy" in text) return
+        Log.w("MissyPdfTrial", "dismissed: ${text.lineSequence().first()}")
+        root.findAccessibilityNodeInfosByText("Wait").firstOrNull()?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
     private fun decode(page: ChatFilePageData): Bitmap = checkNotNull(BitmapFactory.decodeByteArray(page.jpeg, 0, page.jpeg.size))
