@@ -309,6 +309,8 @@
         "android:T1Actions.retryChat",
         "android:ChatController.send",
         "android:ChatController.retry",
+        "android:OnboardingActions.send",
+        "android:OnboardingActions.feature",
         "cloud:POST /v1/brands"
       ]
     },
@@ -884,6 +886,10 @@
         "android:T1Actions.finishProfileRecording",
         "android:ChatController.finishProfileRecording",
         "android:ProfileController.saveEditor",
+        "android:OnboardingActions.finishQuestionnaire",
+        "android:OnboardingActions.finishRecording",
+        "android:OnboardingActions.resendRecording",
+        "android:OnboardingActions.saveEditor",
         "cloud:POST /v1/profile"
       ]
     },
@@ -903,6 +909,8 @@
         "android:ChatController.undo",
         "android:ChatFileController.sendAttached",
         "android:ChatFileController.retry",
+        "android:OnboardingActions.readUrl",
+        "android:OnboardingActions.openPicker",
         "cloud:POST /v1/company-info/batch",
         "cloud:POST /v1/company-info/undo"
       ]
