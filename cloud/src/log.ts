@@ -267,6 +267,7 @@ export type ModelCallEndReason =
   | "truncated"
   | "http_error"
   | "busy"
+  | "exhausted"
   | "redirect"
   | "input_rejected"
   | "model_config"

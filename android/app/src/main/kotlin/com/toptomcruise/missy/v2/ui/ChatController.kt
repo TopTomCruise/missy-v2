@@ -130,7 +130,7 @@ internal class ChatController(
         val data = repository() ?: return
         val said = text.trim().take(ChatLimits.MAX_MESSAGE_CHARS)
         if (working.isNotEmpty() || !online()) return
-        if (files.sendAttached(data, said)) return clear()
+        if (files.sendAttached(data, said, clear = clear)) return
         if (said.isEmpty()) return
         val entry = ChatEntry(
             id = "chat_" + UUID.randomUUID().toString().replace("-", ""),

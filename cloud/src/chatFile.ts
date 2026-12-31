@@ -78,6 +78,7 @@ export type ChatFileOutcomeKind =
   /** [hasAnswer]：那句回覆是讀出來的回答，不是「讀不出來」之類的提示（手機只有它能記成待辦）。 */
   | { readonly outcome: "read"; readonly use: ChatFileUse; readonly points: readonly string[]; readonly unclear: readonly FileUnclear[]; readonly reply?: string; readonly hasAnswer?: true };
 
+export const FILE_LATER_REPLY = "現在讀不了檔案，過一陣子再試。檔案一天後會清掉，超過一天要重傳。";
 export const FILE_ASK_REPLY = "收到這份了。要記成公司資料，還是只看這次？";
 export const FILE_UNCLEAR_REPLY = "這張翻拍有點糊，標起來的人名、公司名和數字請確認一下，我先不當成確定。";
 export const FILE_UNREADABLE_REPLY = "這張看不清楚，我讀不出內容。換一張清楚一點的好嗎？";

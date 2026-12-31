@@ -22,6 +22,10 @@ export interface ReaderSaw {
 export type ReaderTurn = (saw: ReaderSaw) => Record<string, unknown> | { readonly upstream: FakeReply };
 
 export function scriptedReader(...turns: ReaderTurn[]) {
+  return scriptedReaderWith({}, ...turns);
+}
+
+export function scriptedReaderWith(options: { readonly attempts?: number }, ...turns: ReaderTurn[]) {
   const seen: ReaderSaw[] = [];
   const upstream = fakeUpstream((request, index) => {
     const turn = turns[index];
@@ -53,7 +57,7 @@ export function scriptedReader(...turns: ReaderTurn[]) {
     fetch: upstream.fetch,
     random: () => TEST_CODE,
     retryDelayMs: 1,
-    attempts: 1,
+    attempts: options.attempts ?? 1,
   });
   return { reader, seen, requests: upstream.requests };
 }

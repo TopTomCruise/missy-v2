@@ -23,6 +23,14 @@ export const withImages = (words: string, images: readonly string[]) =>
     ? words
     : [{ type: "text", text: words }, ...images.map((jpeg) => ({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${jpeg}` } }))];
 
+/** 429 要排隊還是放棄：供應商要等的時間超過這一句剩下的（例如每週額度用完），排隊也等不到，別再送一次圖片。 */
+export function throttled(headers: Headers, deadlineAt: number): "busy" | "exhausted" {
+  const value = headers.get("retry-after") ?? "";
+  // 秒數或 HTTP 日期；沒給或看不懂照舊排隊。
+  const wait = /^\s*\d+\s*$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+  return wait > deadlineAt - Date.now() ? "exhausted" : "busy";
+}
+
 /** 排隊的那段等待：手機不等了就馬上醒來。 */
 const pauseFor = (ms: number, signal: AbortSignal | undefined): Promise<void> =>
   new Promise((resolve) => {
