@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import com.toptomcruise.missy.v2.ChatTurnRequest
 import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
@@ -94,3 +95,7 @@ internal interface ChatFileHost {
     /** 用說的轉成字之後，跟打字走同一條路。 */
     fun sendSpoken(text: String)
 }
+
+/** PDF 的看不清楚處先講在第幾頁（0＝圖片或說不準，不寫）。 */
+internal fun located(page: Int, hint: String): String =
+    listOfNotNull(if (page > 0) "第 ${numberWithUnit(page, "頁")}" else null, hint.takeIf(String::isNotBlank)).joinToString("・")

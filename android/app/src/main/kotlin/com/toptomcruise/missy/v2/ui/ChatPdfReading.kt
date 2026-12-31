@@ -122,12 +122,14 @@ internal suspend fun ChatFileController.settle(data: MissyRepository, entry: Cha
     val pdf = record.pdf ?: return
     val wanted = pdf.plan?.let(this::parse)?.let { noted(it, pdf.notes) }
     val plan = wanted?.let { after(pdf.done, it) }
-    // 記完、整份讀完、卡上沒有要看的東西：結果卡自己說，這張不用留。
-    val spent = pdf.save && pdf.found && pdf.remaining.isEmpty() && record.points.isEmpty() && record.unclear.isEmpty()
+    // 這一輪有結果卡，提醒就寫在那句話裡；沒有的話（整批沒記成）留在這張上講。
+    val told = if (wanted?.actionsList?.any { it.hasCompanyInfoSave() } == true) pdf.notes.size else pdf.told
+    // 記完、整份讀完、沒有要看或要講的東西：結果卡自己說，這張不用留。
+    val spent = pdf.save && pdf.found && pdf.remaining.isEmpty() && told == pdf.notes.size && record.points.isEmpty() && record.unclear.isEmpty()
     if (spent) {
         data.chat.log.remove(recordId)
     } else if (pdf.plan != null) {
-        write(data, recordId, record.copy(pdf = pdf.copy(plan = null, done = pdf.done + (wanted?.actionsCount ?: 0))))
+        write(data, recordId, record.copy(pdf = pdf.copy(plan = null, done = pdf.done + (wanted?.actionsCount ?: 0), told = told)))
     }
     if (plan == null) {
         data.chat.log.update(entry.copy(state = ChatState.DONE, actions = null))
@@ -151,7 +153,8 @@ private fun ChatFileController.merge(record: ChatFileReplyRecord, response: Chat
     val known = record.points.toSet()
     val points = file.pointsList.filter { it.text !in known }
     val unclear = file.unclearList.map { ChatUnclearValue(it.label, it.value, it.hint, page = it.page) }
-        .filter { new -> record.unclear.none { it.label == new.label && it.value == new.value } }
+        // 不同頁的同一個數字是兩處，各問各的。
+        .filter { new -> record.unclear.none { it.copy(confirmed = false) == new } }
     val rest = response.toBuilder().clearFile().build()
     val before = pdf.plan?.let(this::parse)
     val plan = when {
@@ -205,7 +208,7 @@ private fun noted(plan: ChatTurnResponse, notes: List<String>): ChatTurnResponse
 }
 
 private fun ChatFileController.file(data: MissyRepository, meta: ChatFileMeta, pages: List<ChatFilePageData>) =
-    ChatFile.newBuilder().setName(meta.name).setPageCount(meta.pages).addAllChecked(checked(data, meta.id))
+    ChatFile.newBuilder().setName(meta.name).setPageCount(meta.pages).addAllChecked(checked(data, meta, pages.map { it.page }))
         .addAllPages(
             pages.map { ChatFilePage.newBuilder().setJpeg(ByteString.copyFrom(it.jpeg)).setCheckCode(it.checkCode).setPage(it.page).build() },
         )
@@ -237,8 +240,8 @@ internal fun pdfLines(entry: ChatEntry, record: ChatFileReplyRecord, name: Strin
         pdf.stopped -> "已停在第 ${numberWithUnit(reached, "頁")}，以下先整理讀到的部分。"
         else -> "這份有 ${numberWithUnit(pdf.total, "頁")}，目前只讀到第 ${numberWithUnit(reached, "頁")}。先整理讀到的部分，剩下的要不要接著讀？"
     }.let { said ->
-        // 一則都沒能記的原因（記到了的話，結果卡那邊會講）。
-        val why = if (pdf.save && !pdf.found) pdf.notes.joinToString("\n") else ""
+        // 還沒寫進任何結果卡的原因（有卡的那一輪由卡那邊講）。
+        val why = if (pdf.save && (!pdf.found || pdf.plan == null)) pdf.notes.drop(pdf.told).joinToString("\n") else ""
         if (why.isEmpty()) said else listOfNotNull(said.takeIf { it != NOTHING_TO_SAVE }, why).joinToString("\n")
     }?.let { if (pdf.later) "$LATER$it" else it }
     val block = when {

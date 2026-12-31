@@ -280,7 +280,7 @@ private fun UnclearRow(row: ChatUnclearValue, modifier: Modifier, onOpen: () -> 
                     Chip("看不太清楚", MissyColors.highlighterTint, MissyColors.highlighterText, Icons.Rounded.Warning)
                 }
             }
-            val hint = if (row.confirmed) "你已確認・點這列可再改" else row.hint
+            val hint = located(row.page, if (row.confirmed) "你已確認・點這列可再改" else row.hint)
             if (hint.isNotBlank()) Meta(hint, color = if (row.confirmed) MissyColors.textSecondary else MissyColors.highlighterText)
         }
         Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted, modifier = Modifier.size(20.dp))

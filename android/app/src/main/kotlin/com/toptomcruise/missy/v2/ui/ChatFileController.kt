@@ -122,7 +122,7 @@ internal class ChatFileController(
         picking = picking,
         voice = voice,
         unclear = editing?.let { (entryId, index) ->
-            record(data.chat.log.entry(entryId))?.unclear?.getOrNull(index)?.let { ChatUnclearSheetView(entryId, index, it.label, it.value, it.hint) }
+            record(data.chat.log.entry(entryId))?.unclear?.getOrNull(index)?.let { ChatUnclearSheetView(entryId, index, it.label, it.value, located(it.page, it.hint)) }
         },
         source = source,
     )
@@ -429,11 +429,18 @@ internal class ChatFileController(
     }
 
     /** 這份檔案他核對過的值：讀檔時帶上，不進對話歷史。 */
-    internal fun checked(data: MissyRepository, fileId: String): List<String> = data.chat.log.entries()
+    internal fun checked(data: MissyRepository, fileId: String): List<String> = confirmed(data, fileId).map { "${it.label}：${it.value}" }
+
+    /** PDF 的一批：只帶這幾頁核對過的值，前面寫第幾頁。不知道在哪一頁的不帶（寧可再問一次）。 */
+    internal fun checked(data: MissyRepository, meta: ChatFileMeta, pages: List<Int>): List<String> = confirmed(data, meta.id).mapNotNull {
+        val page = if (it.page == 0 && meta.pages == 1) 1 else it.page
+        if (page in pages) "第 ${numberWithUnit(page, "頁")}・${it.label}：${it.value}" else null
+    }.distinct()
+
+    private fun confirmed(data: MissyRepository, fileId: String): List<ChatUnclearValue> = data.chat.log.entries()
         .filter { it.card?.id == fileId }
         .flatMap { record(it)?.unclear.orEmpty() }
         .filter { it.confirmed }
-        .map { "${it.label}：${it.value}" }
 
     internal suspend fun finish(data: MissyRepository, entry: ChatEntry, plan: ChatTurnResponse) {
         val fileId = entry.card?.id.orEmpty()

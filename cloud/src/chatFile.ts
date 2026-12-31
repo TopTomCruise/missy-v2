@@ -145,7 +145,11 @@ export function chatFileOf(file: ChatFile): ChatFileInput {
     return { jpegBase64: base64(page.jpeg), checkCode: page.checkCode, page: page.page };
   });
   if (new Set(pages.map((page) => page.checkCode)).size !== pages.length) throw ApiError.badRequest("檔案格式不正確");
-  const checked = file.checked.slice(0, MAX_FILE_UNCLEAR).map((value) => clip(value, MAX_UNCLEAR_LABEL_CHARS + MAX_UNCLEAR_VALUE_CHARS + 8));
+  // PDF 的值前面有「第 N 頁・」，截短只算後面的欄位與值。
+  const checked = file.checked.slice(0, MAX_FILE_UNCLEAR).map((value) => {
+    const where = /^第\s\d+\s頁・/.exec(value)?.[0] ?? "";
+    return where + clip(value.slice(where.length), MAX_UNCLEAR_LABEL_CHARS + MAX_UNCLEAR_VALUE_CHARS + 8);
+  });
   return { name: file.name, pages, pageCount: file.pageCount, checked };
 }
 

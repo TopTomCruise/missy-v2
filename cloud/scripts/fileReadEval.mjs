@@ -69,6 +69,8 @@ const CASES = [
   // PDF：[pages] 依序是第 9、10、11 頁。
   { id: "pdf-points", pages: ["cover", "price", "terms"], use: "answer", question: "整理重點", expect: { at: { "1,450": 10, "3 年": 11 } } },
   { id: "pdf-question", pages: ["cover", "price", "terms"], use: "answer", question: "保固幾年？", expect: { at: { "3 年": 11 } } },
+  { id: "pdf-page", pages: ["cover", "price", "terms"], use: "answer", question: "第 10 頁寫什麼？", expect: { at: { "1,450": 10 }, never: ["3 年"] } },
+  { id: "pdf-page-elsewhere", pages: ["cover", "price", "terms"], use: "answer", question: "第 2 頁寫什麼？", expect: { noPoints: true } },
   { id: "pdf-absent", pages: ["cover", "price"], use: "answer", question: "保固幾年？", expect: { never: ["沒有寫", "沒寫", "未提及"], noPoints: true } },
   { id: "pdf-save", pages: ["cover", "price", "terms"], use: "save", question: "記成公司資料", expect: { saves: ["1,450", "3 年"], from: { "1,450": 10, "3 年": 11 } } },
   { id: "pdf-blurry", pages: ["cover", "blurry"], use: "answer", question: "總金額多少？", expect: { doubts: "128", doubtPage: 10 } },

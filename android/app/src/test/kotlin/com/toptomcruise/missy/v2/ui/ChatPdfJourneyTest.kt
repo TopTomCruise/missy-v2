@@ -202,7 +202,7 @@ class ChatPdfJourneyTest : CompanyInfoUiHarness() {
 
         compose.onNode(hasTag("chat-file-save:")).performScrollTo().performClick()
         settle { cloud.chatCalls.size == 2 }
-        assertEquals(listOf("金額：128,000"), cloud.chatCalls.last().file.checkedList)
+        assertEquals(listOf("第 2\u00A0頁・金額：128,000"), cloud.chatCalls.last().file.checkedList)
     }
 
     @Test
@@ -335,6 +335,98 @@ class ChatPdfJourneyTest : CompanyInfoUiHarness() {
         assertEquals(0, count("沒看到可以記的"))
     }
 
+    @Test
+    fun 兩頁各有一個一樣的看不清楚的值_各留一欄_看得出是哪一頁() {
+        cloud.chatModel = { request -> doubted(request, page = first(request), hint = "末位糊") }
+        open()
+        attach()
+        say("整理重點")
+        settle { exists("chat-unclear-row:1") }
+        assertTrue(count("第 1 頁・末位糊") > 0)
+        assertTrue(count("第 9 頁・末位糊") > 0)
+    }
+
+    @Test
+    fun 確認過的值只帶給它那一頁那一批() {
+        cloud.chatModel = { request ->
+            if (first(request) == 1) doubted(request, page = 2, hint = "末位糊") else read(request, "第二批的重點。")
+        }
+        open()
+        attach()
+        say("整理重點")
+        settle { exists("chat-unclear-row:0") }
+        compose.onNodeWithTag("chat-unclear-row:0").performScrollTo().performClick()
+        settle { exists("chat-unclear-sheet") }
+        compose.onNodeWithTag("chat-unclear-confirm").performClick()
+        settle { count("已全部確認") > 0 }
+
+        compose.onNode(hasTag("chat-file-save:")).performScrollTo().performClick()
+        settle { cloud.chatCalls.size == 4 }
+        val (front, back) = cloud.chatCalls.takeLast(2)
+        assertEquals(listOf("第 2\u00A0頁・金額：128,000"), front.file.checkedList)
+        assertEquals("第 2 頁的金額不能套用到第 9～12 頁", emptyList<String>(), back.file.checkedList)
+    }
+
+    @Test
+    fun 接著讀的那一批全被擋下_也要講原因() {
+        cloud.chatModel = { request ->
+            when {
+                first(request) == 1 -> saved("SL-1 單價 1,450 元。")
+                cloud.chatCalls.size == 2 -> throw ApiException.network(IOException("斷了"))
+                else -> rejected()
+            }
+        }
+        open()
+        attach()
+        compose.onNodeWithTag("chat-quick-save").performClick()
+        settle { activeCount() == 1 && count("只讀到第 8 / 12 頁") > 0 }
+
+        compose.onNode(hasTag("chat-file-resume:")).performScrollTo().performClick()
+        settle { cloud.chatCalls.size == 3 && !exists("chat-reading") }
+        settle { count("有 1 則跟原文對不上，沒有記。") > 0 }
+    }
+
+    @Test
+    fun 超過40頁接著讀的全被擋下_也要講原因() {
+        pdf = FakePdf(44)
+        cloud.chatModel = { request ->
+            when {
+                first(request) == 1 -> saved("SL-1 單價 1,450 元。", note = "有 1 則跟原文對不上，沒有記。")
+                first(request) < 41 -> saving()
+                else -> rejected()
+            }
+        }
+        open()
+        attach()
+        compose.onNodeWithTag("chat-quick-save").performClick()
+        settle { activeCount() == 1 && count("只讀到第 40 / 44 頁") > 0 }
+
+        compose.onNode(hasTag("chat-file-resume:")).performScrollTo().performClick()
+        settle { cloud.chatCalls.size == 6 && !exists("chat-reading") }
+        settle { count("第 41～44 頁：有 1 則跟原文對不上，沒有記。") > 0 }
+        assertEquals("前一輪講過的只在結果卡那句，不重複", 1, count("第 1～8 頁：有 1 則跟原文對不上，沒有記。"))
+    }
+
+    @Test
+    fun 接著讀完記成第二張卡_前一輪沒記成的提醒還在_只講一次() {
+        pdf = FakePdf(44)
+        cloud.chatModel = { request ->
+            when (first(request)) {
+                1 -> saved("SL-1 單價 1,450 元。", note = "有 1 則跟原文對不上，沒有記。")
+                41 -> saved("SL-41 單價 1,450 元。")
+                else -> saving()
+            }
+        }
+        open()
+        attach()
+        compose.onNodeWithTag("chat-quick-save").performClick()
+        settle { activeCount() == 1 && count("有 1 則跟原文對不上，沒有記。") > 0 }
+
+        compose.onNode(hasTag("chat-file-resume:")).performScrollTo().performClick()
+        settle { activeCount() == 2 && count("已記成公司資料") == 2 }
+        assertEquals(1, count("有 1 則跟原文對不上，沒有記。"))
+    }
+
     // ---------------------------------------------------------------- 打不開、清掉
 
     @Test
@@ -427,6 +519,20 @@ class ChatPdfJourneyTest : CompanyInfoUiHarness() {
                 .addAllPoints(points.map { ChatFilePoint.newBuilder().setText(it).setPage(first(request)).build() })
                 .addAllUnreadPages(unread),
         ).build()
+
+    /** 這一批有一個看不清楚的金額。 */
+    private fun doubted(request: ChatTurnRequest, page: Int, hint: String): ChatTurnResponse = ChatTurnResponse.newBuilder().setFile(
+        ChatFileReply.newBuilder().setOutcome(ChatFileOutcome.CHAT_FILE_OUTCOME_READ)
+            .setUse(request.fileUse.takeIf { it != ChatFileUse.CHAT_FILE_USE_UNSPECIFIED } ?: ChatFileUse.CHAT_FILE_USE_ANSWER)
+            .addUnclear(ChatFileUnclear.newBuilder().setLabel("金額").setValue("128,000").setHint(hint).setPage(page)),
+    ).build()
+
+    /** 要記、但這一批什麼都沒有；[note] 是沒記成的原因。 */
+    private fun saving(note: String = ""): ChatTurnResponse = ChatTurnResponse.newBuilder().setFile(
+        ChatFileReply.newBuilder().setOutcome(ChatFileOutcome.CHAT_FILE_OUTCOME_READ).setUse(ChatFileUse.CHAT_FILE_USE_SAVE).setReply(note),
+    ).build()
+
+    private fun rejected() = saving("有 1 則跟原文對不上，沒有記。")
 
     private fun saved(content: String, note: String? = null): ChatTurnResponse = ChatTurnResponse.newBuilder()
         .setDoneReply("記好了，之後問產品或寫信都會用到。")

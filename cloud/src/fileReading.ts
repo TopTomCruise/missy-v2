@@ -23,6 +23,8 @@ export const FILE_READ_PDF = `
 - "codes" 放你實際看得到的每一張圖的核對碼。
 - answer：回答的內容全部放 points，不要寫在 reply（reply 給 ""）。每一句是 {"text": "…", "code": "出自那一張圖的核對碼"}。要重點時最多 3 句。
 - unclear 和 items 的每一則都多放 "code"：出自那一張圖的核對碼。
+- pages 是每一張圖照順序在這份檔案裡的第幾頁；他問「第幾頁」就照它對，不照紙上印的頁碼。他問的那一頁不在 pages 裡就給 points []。
+- checked 前面的「第 N 頁」是那個值所在的頁，只用在那一頁。
 - 這幾頁沒寫到他問的事就給 points []；不要說文件沒寫，其他頁可能有。`;
 
 /** 有附圖就用多段訊息，文字在前、頁面照順序。 */
@@ -79,8 +81,14 @@ export async function queuedWhileBusy<T>(
   }
 }
 
-export const fileReadUser = (request: { readonly question: string; readonly use: string; readonly checked?: readonly string[] }): string =>
-  JSON.stringify({ question: request.question, use: request.use, ...(request.checked === undefined ? {} : { checked: request.checked }) });
+export const fileReadUser = (request: Pick<FileReadRequest, "question" | "use" | "checked" | "pages">): string =>
+  JSON.stringify({
+    question: request.question,
+    use: request.use,
+    // PDF：第幾張圖是第幾頁。核對碼不寫在這裡，只在圖裡。
+    ...(isPdfRead(request.pages) ? { pages: request.pages.map((page) => page.page) } : {}),
+    ...(request.checked === undefined ? {} : { checked: request.checked }),
+  });
 
 /** 有頁碼的就是 PDF 的頁。 */
 export const isPdfRead = (pages: FileReadRequest["pages"]): boolean => (pages[0]?.page ?? 0) > 0;
@@ -143,16 +151,19 @@ export function fileReadingOf(value: unknown, checkCodes: readonly string[], pdf
   if (found === null) return null;
   const codes = list(found["codes"]).map(digits);
   const unseen = checkCodes.filter((code) => !codes.includes(code));
+  // 沒讀回核對碼的那一頁算沒讀到，就不能同時拿它當出處。
+  const skipped = (code: string): boolean => pdf && unseen.includes(code);
   if (pdf ? unseen.length === checkCodes.length : codes.length !== checkCodes.length || checkCodes.some((code, index) => codes[index] !== code)) return null;
   const unclear = list(found["unclear"]).flatMap((entry) => {
     const item = asObject(entry);
     const [label, read, hint] = [text(item?.["label"]), text(item?.["value"]), text(item?.["hint"])];
-    return label === "" || read === "" ? [] : [{ label, value: read, hint, code: digits(item?.["code"]) }];
+    const code = digits(item?.["code"]);
+    return label === "" || read === "" || skipped(code) ? [] : [{ label, value: read, hint, code }];
   });
   const items = list(found["items"]).flatMap((entry): FileItem[] => {
     const item = asObject(entry);
     const content = text(item?.["content"]);
-    if (content === "") return [];
+    if (content === "" || skipped(digits(item?.["code"]))) return [];
     const check = checkOf(item?.["check"]);
     return [{ category: text(item?.["category"]), content, quote: text(item?.["quote"]), code: digits(item?.["code"]), ...(check === undefined ? {} : { check }) }];
   });
@@ -161,7 +172,8 @@ export function fileReadingOf(value: unknown, checkCodes: readonly string[], pdf
     reply: text(found["reply"]),
     points: list(found["points"]).flatMap((entry) => {
       const said = text(asObject(entry)?.["text"] ?? entry);
-      return said === "" ? [] : [{ text: said, code: digits(asObject(entry)?.["code"]) }];
+      const code = digits(asObject(entry)?.["code"]);
+      return said === "" || skipped(code) ? [] : [{ text: said, code }];
     }),
     unclear,
     items,

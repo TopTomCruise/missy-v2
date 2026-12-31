@@ -160,6 +160,16 @@ describe("他核對過的值", () => {
     expect(sent).toHaveLength(6);
     expect(Math.max(...sent.map((value) => [...value].length))).toBe(60);
   });
+
+  it("PDF 的頁次不佔值的長度：三位數頁碼也不把值截掉", async () => {
+    const world = await setup({ reader: [read({ points: [] })] });
+    const value = `第\u00A0123\u00A0頁・${"欄".repeat(20)}：${"9".repeat(39)}`;
+    const file = { name: "型錄.pdf", page_count: 200, pages: [testPage("111111", "價格", 123)], checked: [value] };
+
+    await world.send([user("整理重點")], { file, file_use: "CHAT_FILE_USE_ANSWER" });
+
+    expect((world.muse.seen[0]?.user as { checked?: string[] }).checked).toEqual([value]);
+  });
 });
 
 describe("接著問第二題", () => {
@@ -635,6 +645,9 @@ describe("供應商已經說要等很久，錯誤本文卻斷線", () => {
   });
 });
 
+/** 送給讀檔模型的那段問題（不含圖）。 */
+const fileReadUserText = (raw: string): string => /\{\\"question\\".*?\}(?=")/.exec(raw)?.[0] ?? raw;
+
 describe("讀 PDF 的幾頁", () => {
   /** 40 頁型錄的第 9～11 頁。 */
   const PDF = { name: "型錄.pdf", page_count: 40, pages: [testPage("111111", "價格", 9), testPage("222222", "折扣", 10), testPage("333333", "保固", 11)] };
@@ -731,5 +744,48 @@ describe("讀 PDF 的幾頁", () => {
       expect(status).toBe(400);
     }
     expect(world.muse.seen).toHaveLength(0);
+  });
+
+  it("問指定的頁：同一組圖換了頁次，讀檔模型拿到的要不一樣，而且照順序知道每張是第幾頁", async () => {
+    const world = await setup({ reader: [read({ points: [] })] });
+
+    for (const first of [1, 9]) {
+      const pages = PDF.pages.map((page, index) => ({ ...page, page: first + index }));
+      const { status } = await world.send([user("第 10 頁寫什麼？")], { file: { ...PDF, pages }, file_use: "CHAT_FILE_USE_ANSWER" });
+      expect(status).toBe(200);
+    }
+
+    const [early, late] = world.muse.seen;
+    expect(early!.raw).toContain(String.raw`\"pages\":[1,2,3]`);
+    expect(late!.raw).toContain(String.raw`\"pages\":[9,10,11]`);
+    // 核對碼只在圖裡，不能跟著頁次寫進文字。
+    for (const code of ["111111", "222222", "333333"]) expect(fileReadUserText(late!.raw)).not.toContain(code);
+  });
+
+  it("沒通過核對的那一頁不能同時當出處：重點、看不清楚的值都不掛它", async () => {
+    const world = await setup({
+      reader: [read({
+        codes: ["111111", "333333"],
+        points: [{ text: "年約 85 折", code: "222222" }, { text: "保固 3 年", code: "333333" }],
+        unclear: [{ label: "金額", value: "128,000", hint: "末位糊", code: "222222" }],
+      })],
+    });
+
+    const { body } = await answer(world);
+
+    expect(body.file?.unreadPages).toEqual([10]);
+    expect(body.file?.points).toEqual([{ text: "保固 3 年", page: 11 }]);
+    expect(body.file?.unclear ?? []).toEqual([]);
+  });
+
+  it("沒讀到的頁不能當公司資料的來源", async () => {
+    const world = await setup({
+      reader: [read({ codes: ["111111", "333333"], items: [{ category: "折扣", content: "年約 85 折", quote: "年約 85 折", code: "222222" }] })],
+    });
+
+    const { body } = await world.send([user("記成公司資料")], { file: PDF, file_use: "CHAT_FILE_USE_SAVE" });
+
+    expect(body.file?.unreadPages).toEqual([10]);
+    expect(body.actions ?? []).toEqual([]);
   });
 });

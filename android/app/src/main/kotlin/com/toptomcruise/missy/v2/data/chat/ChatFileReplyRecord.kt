@@ -25,6 +25,8 @@ data class ChatPdfRead(
     val done: Int = 0,
     /** 記公司資料時各批的提醒（沒記成的、看不清楚的）。 */
     val notes: List<String> = emptyList(),
+    /** [notes] 裡前幾則已經寫在結果卡那句話裡。 */
+    val told: Int = 0,
 )
 
 /**
@@ -57,7 +59,7 @@ data class ChatFileReplyRecord(
             "pdf",
             pdf?.let {
                 JSONObject().put("total", it.total).put("remaining", JSONArray(it.remaining)).put("save", it.save)
-                    .putOpt("plan", it.plan).put("stopped", it.stopped).put("later", it.later).put("found", it.found).put("done", it.done).put("notes", JSONArray(it.notes))
+                    .putOpt("plan", it.plan).put("stopped", it.stopped).put("later", it.later).put("found", it.found).put("done", it.done).put("notes", JSONArray(it.notes)).put("told", it.told)
             },
         )
         .put("ask", ask)
@@ -91,6 +93,7 @@ data class ChatFileReplyRecord(
                         found = it.optBoolean("found"),
                         done = it.optInt("done"),
                         notes = it.optJSONArray("notes")?.let { array -> List(array.length(), array::getString) }.orEmpty(),
+                        told = it.optInt("told"),
                     )
                 },
             )
