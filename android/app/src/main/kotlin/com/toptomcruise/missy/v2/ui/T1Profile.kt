@@ -106,7 +106,11 @@ private val EDITOR_LABELS = listOf("公司", "賣什麼", "哪種客戶最適合
 
 /** 示意稿 Home_edit：四欄直接改字；有沒存的字時關閉要先問。 */
 @Composable
-internal fun ProfileEditorSheet(editor: ProfileEditorView, actions: T1Actions) {
+internal fun ProfileEditorSheet(editor: ProfileEditorView, actions: T1Actions) =
+    ProfileEditorSheet(editor, actions::closeProfileEditor, actions::saveProfile)
+
+@Composable
+internal fun ProfileEditorSheet(editor: ProfileEditorView, onClose: () -> Unit, onSave: (List<String>) -> Unit) {
     var company by rememberSaveable(editor.token) { mutableStateOf(editor.values[0]) }
     var sells by rememberSaveable(editor.token) { mutableStateOf(editor.values[1]) }
     var target by rememberSaveable(editor.token) { mutableStateOf(editor.values[2]) }
@@ -117,7 +121,7 @@ internal fun ProfileEditorSheet(editor: ProfileEditorView, actions: T1Actions) {
     val dirty = values != editor.values
     MissyBottomSheet(
         title = "Missy 記住的",
-        onDismissRequest = actions::closeProfileEditor,
+        onDismissRequest = onClose,
         onBlockedDismiss = if (dirty) ({ asking = true }) else null,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
@@ -139,7 +143,7 @@ internal fun ProfileEditorSheet(editor: ProfileEditorView, actions: T1Actions) {
             if (!editor.online) Meta("沒有網路，連上後再試")
             PrimaryPillButton(
                 if (editor.busy) "儲存中…" else "儲存",
-                onClick = { actions.saveProfile(values) },
+                onClick = { onSave(values) },
                 modifier = Modifier.fillMaxWidth().testTag("profile-save"),
                 enabled = editor.online && !editor.busy && dirty && length <= MAX_PROFILE_CHARS,
                 fill = true,
@@ -150,7 +154,7 @@ internal fun ProfileEditorSheet(editor: ProfileEditorView, actions: T1Actions) {
         MissyAlertDialog(
             title = "要放棄變更嗎？",
             confirmLabel = "放棄變更",
-            onConfirm = actions::closeProfileEditor,
+            onConfirm = onClose,
             onDismissRequest = { asking = false },
             dismissLabel = "繼續編輯",
         )
@@ -159,8 +163,18 @@ internal fun ProfileEditorSheet(editor: ProfileEditorView, actions: T1Actions) {
 
 /** 示意稿 Q_recording：微暗收音畫面。說完按「說完了」；✕ 是不要這段。 */
 @Composable
-internal fun ProfileRecordingScreen(recorder: ProfileRecorderView, actions: T1Actions) {
-    MissyRecordingDialog(onDismissRequest = actions::cancelProfileRecording) {
+internal fun ProfileRecordingScreen(recorder: ProfileRecorderView, actions: T1Actions) =
+    ProfileRecordingScreen(recorder, actions::cancelProfileRecording, actions::finishProfileRecording)
+
+/** [hint]＝「可以說：…」那一句；問卷裡按單一題的麥克風時只提那一題。 */
+@Composable
+internal fun ProfileRecordingScreen(
+    recorder: ProfileRecorderView,
+    onCancel: () -> Unit,
+    onFinish: () -> Unit,
+    hint: String = "可以說：公司、賣什麼、哪種客戶最適合你們。",
+) {
+    MissyRecordingDialog(onDismissRequest = onCancel) {
         Column(
             Modifier.fillMaxSize().background(RecordingColors.background).systemBarsPadding().testTag("profile-recording"),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -168,7 +182,7 @@ internal fun ProfileRecordingScreen(recorder: ProfileRecorderView, actions: T1Ac
             Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)) {
                 T1IconButton(
                     if (recorder.processing) "收起" else "取消錄音",
-                    actions::cancelProfileRecording,
+                    onCancel,
                     modifier = Modifier.align(Alignment.CenterStart).testTag("profile-record-cancel"),
                 ) {
                     Icon(Icons.Rounded.Close, contentDescription = null, tint = RecordingColors.textPrimary)
@@ -201,7 +215,7 @@ internal fun ProfileRecordingScreen(recorder: ProfileRecorderView, actions: T1Ac
                         MissyType.displayTimer,
                         RecordingColors.textPrimary,
                     )
-                    Centered("可以說：公司、賣什麼、哪種客戶最適合你們。", MissyType.body, RecordingColors.textPrimary)
+                    Centered(hint, MissyType.body, RecordingColors.textPrimary)
                     Centered("收音中，只會用來整理這件事。", MissyType.meta, RecordingColors.textSecondary)
                 }
             }
@@ -210,7 +224,7 @@ internal fun ProfileRecordingScreen(recorder: ProfileRecorderView, actions: T1Ac
                     Modifier
                         .padding(bottom = 16.dp)
                         .heightIn(min = MissySizes.minTouch)
-                        .clickable(role = Role.Button, onClickLabel = "說完了", onClick = actions::finishProfileRecording)
+                        .clickable(role = Role.Button, onClickLabel = "說完了", onClick = onFinish)
                         .testTag("profile-record-stop"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),

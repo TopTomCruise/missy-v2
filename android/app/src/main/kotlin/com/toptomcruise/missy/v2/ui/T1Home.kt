@@ -100,6 +100,7 @@ fun HomeScreen(
         .minByOrNull { it.snoozedUntilMs ?: Long.MAX_VALUE }
         ?.snoozedUntilLabel
     var earlierOpen by rememberSaveable { mutableStateOf(false) }
+    val guide = LocalHomeGuide.current
     var snoozedOpen by rememberSaveable { mutableStateOf(false) }
     var dueOpen by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -145,6 +146,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x16),
             ) {
                 homeLine(home)?.let { OneLiner(it) }
+                guide?.top?.invoke()
                 if (home.armedPrompt && home.recording == null && !ui.armed.enabled) ArmedPromptRow(actions)
                 // 錄音入口固定在最上面：草稿、處理中、斷網都不會把它擠掉。
                 RecordingSlot(ui, actions, onRequestMicrophone, onOpenSettings)
@@ -203,7 +205,10 @@ fun HomeScreen(
                     drafts.all { it.startedToday } -> "今天的草稿（${drafts.size}）"
                     else -> "待處理的草稿（${drafts.size}）"
                 }
-                HomeSection(title = draftsTitle)
+                // 票 #498：剛走完問卷、還沒有任何草稿時，上面那塊已經說下一步，不再放空的草稿區。
+                val noDraftBlock = guide?.replacesEmptyDrafts == true && drafts.isEmpty() && snoozed.isEmpty() &&
+                    receiptsToday.isEmpty() && receiptsEarlier.isEmpty()
+                if (!noDraftBlock) HomeSection(title = draftsTitle)
                 receiptsToday.forEach { draft ->
                     key("receipt:${draft.draftId}") { ReceiptRow(draft, actions) }
                 }
@@ -260,7 +265,7 @@ fun HomeScreen(
                         }
                     }
                 }
-                if (drafts.isEmpty() && receiptsToday.isEmpty() && receiptsEarlier.isEmpty()) {
+                if (!noDraftBlock && drafts.isEmpty() && receiptsToday.isEmpty() && receiptsEarlier.isEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

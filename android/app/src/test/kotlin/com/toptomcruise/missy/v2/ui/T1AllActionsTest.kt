@@ -6,9 +6,13 @@ import com.toptomcruise.missy.v2.data.createDealForDraft
 import com.toptomcruise.missy.v2.data.confirmPending
 import com.toptomcruise.missy.v2.data.answerPending
 import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -84,6 +88,78 @@ class T1AllActionsTest {
                 }
             },
         )
+    }
+
+    /** 票 #498：第一次打開的問卷、示範、記真客戶與首頁多出來的幾塊，每一顆都要有反應。 */
+    @Test
+    fun everyOnboardingButtonHasAVisibleChangeOrARealAction() {
+        val shown = mutableStateOf(onboardingStates.first().second)
+        val actions = OnboardingRecorder(recorder::record)
+        compose.setContent {
+            key(generation.intValue) {
+                val (view, home) = shown.value
+                MissyTheme {
+                    Box(Modifier.fillMaxSize()) {
+                        if (view != null) {
+                            OnboardingPage(view, home, actions, recorder, recorder::openSettings)
+                        } else {
+                            val block = checkNotNull(home)
+                            Column { OnboardingHomeBlocks(block, true, actions, recorder, recorder::openSettings) }
+                            OnboardingHomeOverlays(block, actions)
+                        }
+                    }
+                }
+            }
+        }
+        probeAll(
+            onboardingStates.map { (name, state) ->
+                name to {
+                    shown.value = state
+                    generation.intValue++
+                    compose.waitForIdle()
+                }
+            },
+        )
+    }
+
+    private class OnboardingRecorder(private val record: (String) -> Unit) : OnboardingActions {
+        override fun retryStartup() = record("retryStartup")
+        override fun edit(field: OnboardingField, value: String) = record("edit")
+        override fun editUrl(value: String) = record("editUrl")
+        override fun finishQuestionnaire() = record("finishQuestionnaire")
+        override fun record(field: OnboardingField?) = record.invoke("record")
+        override fun micAnswered(granted: Boolean) = record("micAnswered")
+        override fun closeMicSheet() = record("closeMicSheet")
+        override fun cancelRecording() = record("cancelRecording")
+        override fun finishRecording() = record("finishRecording")
+        override fun resendRecording() = record("resendRecording")
+        override fun discardRecording() = record("discardRecording")
+        override fun readUrl() = record("readUrl")
+        override fun dismissUrlStatus() = record("dismissUrlStatus")
+        override fun openPicker() = record("openPicker")
+        override fun closePicker() = record("closePicker")
+        override fun retryDemo() = record("retryDemo")
+        override fun useGenericDemo() = record("useGenericDemo")
+        override fun resumeDemo() = record("resumeDemo")
+        override fun endDemo() = record("endDemo")
+        override fun addDemoTodo() = record("addDemoTodo")
+        override fun demoHome() = record("demoHome")
+        override fun demoBrands() = record("demoBrands")
+        override fun demoDeal() = record("demoDeal")
+        override fun demoMissy() = record("demoMissy")
+        override fun closeCapture() = record("closeCapture")
+        override fun send(text: String): Boolean {
+            record("send")
+            return true
+        }
+
+        override fun speak() = record("speak")
+        override fun feature(phrase: String) = record("feature")
+        override fun dismissFeatures() = record("dismissFeatures")
+        override fun undoDismissFeatures() = record("undoDismissFeatures")
+        override fun openEditor() = record("openEditor")
+        override fun closeEditor() = record("closeEditor")
+        override fun saveEditor(values: List<String>) = record("saveEditor")
     }
 
     private fun probeAll(screens: List<Pair<String, () -> Unit>>) {

@@ -155,7 +155,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MissyTheme {
                 CompositionLocalProvider(LocalHomeTopRequest provides homeTop) {
-                    T1AccountHost(container.accounts, presenter) {
+                    T1AccountHost(container.accounts, presenter, session.onboarding) {
                         startActivity(
                             Intent(
                                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
