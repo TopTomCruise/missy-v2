@@ -738,6 +738,68 @@ class OnboardingJourneyTest {
         settle { exists("onboarding-capture") }
     }
 
+    // ---------------------------------------------------------------- 審查 PR #615 第二輪
+
+    @Test
+    fun 收起後接著打下一題_回覆到了不清掉() {
+        val gate = hearingCompanyInBackground()
+        type("onboarding-input:sells", "冷凍設備")
+        assertSays("冷凍設備")
+        compose.runOnUiThread { gate.complete(Unit) }
+        settle { count("霽雲算力") > 0 }
+        assertSays("冷凍設備")
+    }
+
+    @Test
+    fun 收起後自己改了正在聽的那一欄_以他打的為準() {
+        val gate = hearingCompanyInBackground()
+        type("onboarding-input:company", "霽雲科技")
+        compose.runOnUiThread { gate.complete(Unit) }
+        settle { count("還在聽剛剛那段") == 0 }
+        assertSays("霽雲科技")
+        assertEquals(0, count("霽雲算力"))
+    }
+
+    @Test
+    fun 一次講完收起後又打了字_聽完不自動跳走() {
+        api.profiles.hear = { heard(COMPANY to "霽雲算力", SELLS to "GPU 伺服器租賃", TARGET to "做 AI 模型的新創") }
+        val gate = CompletableDeferred<Unit>()
+        api.hearGate = gate
+        open()
+        settle { exists("onboarding-questionnaire") }
+        click("onboarding-record-all")
+        settle { exists("profile-recording") }
+        idle()
+        click("profile-record-stop")
+        settle { count("正在聽懂") > 0 }
+        click("profile-record-cancel")
+        settle { !exists("profile-recording") }
+        type("onboarding-input:sells", "冷凍設備")
+        compose.runOnUiThread { gate.complete(Unit) }
+        settle { count("做 AI 模型的新創") > 0 }
+        idle()
+        assertTrue(exists("onboarding-questionnaire"))
+        assertSays("冷凍設備")
+        assertSays("霽雲算力")
+    }
+
+    /** 「公司」用說的，按說完了就收起處理畫面，回覆還沒到。 */
+    private fun hearingCompanyInBackground(): CompletableDeferred<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        api.hearGate = gate
+        api.profiles.hear = { heard(COMPANY to "霽雲算力") }
+        open()
+        settle { exists("onboarding-questionnaire") }
+        click("onboarding-mic:company")
+        settle { exists("profile-recording") }
+        idle()
+        click("profile-record-stop")
+        settle { count("正在聽懂") > 0 }
+        click("profile-record-cancel")
+        settle { !exists("profile-recording") }
+        return gate
+    }
+
     // ---------------------------------------------------------------- 工具
 
     private fun open() {

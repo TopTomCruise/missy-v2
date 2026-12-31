@@ -2,7 +2,6 @@ package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.UserProfile
 import com.toptomcruise.missy.v2.UserProfileChange
-import com.toptomcruise.missy.v2.UserProfileField
 import com.toptomcruise.missy.v2.data.chat.ChatCard
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
 import com.toptomcruise.missy.v2.data.chat.ChatKind
@@ -433,11 +432,11 @@ internal class OnboardingController(
             }
             data.profile.recording(id).delete()
             val values = heard.changesList.associate { it.field to it.value.take(MAX_FIELD_CHARS) }
-            fun next(which: UserProfileField, before: String) = values[which]?.takeIf { it.isNotBlank() } ?: before
-            val company = next(UserProfileField.USER_PROFILE_FIELD_COMPANY, current.company)
-            val sells = next(UserProfileField.USER_PROFILE_FIELD_SELLS, current.sells)
-            val target = next(UserProfileField.USER_PROFILE_FIELD_TARGET, current.target)
-            val other = next(UserProfileField.USER_PROFILE_FIELD_OTHER, current.other)
+            // 收起後他可以接著打字：回覆只填模型有聽到、這段時間他沒改過的欄。
+            val latest = state ?: return@launch
+            val (company, sells, target, other) = typed(current).zip(typed(latest)).mapIndexed { index, (sent, now) ->
+                values[PROFILE_ORDER[index]]?.takeIf { it.isNotBlank() && now == sent } ?: now
+            }
             val complete = listOf(company, sells, target).all { it.isNotBlank() } && heard.question.isBlank()
             form = form.copy(
                 recorder = null,
@@ -446,7 +445,8 @@ internal class OnboardingController(
                 partly = if (heard.heard && !complete && field == null) partlyNote(listOf(company, sells, target), heard.question) else heard.question.ifBlank { null },
             )
             update { it.copy(company = company, sells = sells, target = target, other = other, recordingId = null, profileSaved = false) }
-            if (complete && field == null && heard.heard) finishQuestionnaire()
+            val untouched = typed(latest) == typed(current) && latest.url == current.url
+            if (complete && field == null && heard.heard && untouched) finishQuestionnaire()
         }
     }
 

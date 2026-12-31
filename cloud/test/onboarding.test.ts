@@ -168,8 +168,8 @@ describe("POST /v1/onboarding/demo（票 #498）", () => {
 
 // 審查 PR #615 第一輪：名單空的也不能由程式替模型補客戶。
 describe("第一個真客戶（票 #498）", () => {
-  const plan = (said: string, actions: unknown[]) =>
-    materializeChatPlan({ reply: "", actions }, { brands: [], turns: [{ role: "user", text: said }] });
+  const plan = (said: string, actions: unknown[], brands: { brandId: string; displayName: string }[] = []) =>
+    materializeChatPlan({ reply: "", actions }, { brands, turns: [{ role: "user", text: said }] });
   const todo = (brandName: string, text: string) => ({ action: "todo.add", fields: { brandName, text } });
 
   it("待辦不可補他沒說的人名", () => {
@@ -191,5 +191,16 @@ describe("第一個真客戶（票 #498）", () => {
       { action: "brand.create", displayName: "青杉智能" },
       { action: "todo.add", text: "約看測試機", brand: { brandActionIndex: 0 } },
     ]);
+  });
+
+  it("已經有客戶的帳號照舊先問", () => {
+    const result = plan("我在追青杉智能，下週要約他們看測試機", [todo("青杉智能", "約看測試機")], [{ brandId: "brand_a", displayName: "晴禾選品" }]);
+    expect(result?.reply).toBe("還沒有「青杉智能」這個品牌，要先新增嗎？");
+    expect(result?.actions).toEqual([]);
+  });
+
+  it("模型編的名字（他沒打過）不建", () => {
+    const result = plan("我明天要回他", [todo("黑潮資訊", "回電")]);
+    expect(result?.actions.map((action) => action.action)).not.toContain("brand.create");
   });
 });
