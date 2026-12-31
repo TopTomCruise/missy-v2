@@ -39,11 +39,13 @@ export const PROFILE_AUDIO_SCHEMA = {
 };
 
 /** 跟音檔一起送的資料。舊內容裡的號碼先換代號（同對話）。 */
-export function profileAudioContext(current: ProfileFields, names: readonly string[]): string {
+export function profileAudioContext(current: ProfileFields, names: readonly string[], answering?: ProfileKey): string {
   const { fields } = maskedProfile(current);
   return JSON.stringify({
     current: Object.fromEntries(PROFILE_KEYS.flatMap((key) => (fields[key] === "" ? [] : [[key, fields[key]]]))),
     knownNames: [...new Set(names.map((name) => name.trim()).filter((name) => name !== ""))].slice(0, MAX_KNOWN_NAMES),
+    // 票 #498：問卷裡按某一題的麥克風。
+    ...(answering === undefined ? {} : { answering, note: "他正在回答 answering 那一欄的問題，聽到的內容只放進那一欄。" }),
   });
 }
 

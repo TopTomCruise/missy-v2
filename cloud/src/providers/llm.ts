@@ -1,5 +1,6 @@
 import type { Ephemeral } from "../ephemeral";
 import type { ChatContext } from "../chatProtocol";
+import { readOnboardingDemo, type DemoContent, type DemoSource } from "../onboarding";
 import type { CompanyInfoRecord } from "../companyInfo";
 import type { ProfileFields } from "../userProfile";
 import type { ChatToolSpec } from "../chatTools";
@@ -298,6 +299,11 @@ export interface NameContactsRequest {
   readonly texts: readonly string[];
 }
 
+export interface OnboardingDemoAsk extends DemoSource {
+  readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
+}
+
 export interface LlmClient {
   /** 一次模型呼叫、回它叫的工具；迴圈在 chatLoop.ts。 */
   chat(request: ChatRequest): Promise<LlmResult<ChatStep>>;
@@ -309,6 +315,8 @@ export interface LlmClient {
   importOpportunities(request: ImportOpportunitiesRequest): Promise<LlmResult<readonly OpportunityPick[]>>;
   meetingPrep?(request: MeetingPrepContext): Promise<LlmResult<RawMeetingPrepOutput>>;
   judgeTerms?(request: TermJudgeRequest): Promise<LlmResult<readonly TermPair[]>>;
+  /** 票 #498：第一次打開的示範客戶。 */
+  onboardingDemo?(request: OnboardingDemoAsk): Promise<LlmResult<DemoContent>>;
   /** 票 #575：之後才歸品牌的草稿，問一次哪些寫法是清單上的哪一位。 */
   nameContacts?(request: NameContactsRequest): Promise<LlmResult<readonly PlanNameFix[]>>;
   judgeTodoAsk?(request: TodoAskJudgeRequest): Promise<LlmResult<TodoAskDecisionOutput>>;
@@ -332,6 +340,8 @@ export interface FakeLlmOptions {
   /** 票 #435：回傳原始模型 JSON 形狀；假的供應商走與正式路徑相同的 readMeetingPrepOutput。 */
   readonly meetingPrep?: (request: MeetingPrepContext) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
   readonly judgeTerms?: (request: TermJudgeRequest) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
+  /** 票 #498：回傳原始模型 JSON 形狀；解析走與正式路徑相同的 readOnboardingDemo。 */
+  readonly onboardingDemo?: (request: OnboardingDemoAsk) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
   /** 回傳原始模型 JSON 形狀；解析走與正式路徑相同的 readNameFixes。 */
   readonly nameContacts?: (request: NameContactsRequest) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
   /** 回傳原始模型 JSON 形狀（未經解析）；假的供應商走與正式路徑相同的 materialize。 */
@@ -529,6 +539,14 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
       const raw = options.judgeTerms === undefined ? { terms: [] } : await options.judgeTerms(request);
       if (typeof raw === "number") return { ok: false, failure: raw };
       const parsed = readTermJudgement(raw);
+      if (parsed === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
+      return { ok: true, value: parsed, ...(options.usage === undefined ? {} : { usage: options.usage }) };
+    },
+    async onboardingDemo(request) {
+      if (options.failure !== undefined) return { ok: false, failure: options.failure };
+      const raw = options.onboardingDemo === undefined ? {} : await options.onboardingDemo(request);
+      if (typeof raw === "number") return { ok: false, failure: raw };
+      const parsed = readOnboardingDemo(raw);
       if (parsed === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
       return { ok: true, value: parsed, ...(options.usage === undefined ? {} : { usage: options.usage }) };
     },

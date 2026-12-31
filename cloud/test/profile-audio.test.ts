@@ -48,8 +48,8 @@ function appHearing(answer: unknown, status = "completed", httpStatus = 200) {
   return { app, requests };
 }
 
-const listen = (app: ReturnType<typeof makeApp>, token: string, audio: Uint8Array) =>
-  call<ResultJson>(app, "POST", "/v1/profile/audio", { token, raw: audio, headers: { "content-type": "audio/wav" } });
+const listen = (app: ReturnType<typeof makeApp>, token: string, audio: Uint8Array, field?: string) =>
+  call<ResultJson>(app, "POST", "/v1/profile/audio", { token, raw: audio, headers: { "content-type": "audio/wav", ...(field === undefined ? {} : { "x-profile-field": field }) } });
 
 const read = async (app: ReturnType<typeof makeApp>, token: string) =>
   (await call<Record<string, string>>(app, "GET", "/v1/profile", { token })).body;
@@ -106,6 +106,22 @@ describe("錄一段自我介紹", () => {
     expect(result.body.question).toBe("最後那家公司的名字我沒聽清楚，再說一次好嗎？");
     const text = (requests[0]?.body["input"] as { text?: string }[])[0]?.text ?? "";
     expect(JSON.parse(text)).toEqual({ current: { company: "霽雲算力" }, knownNames: ["澄海食品"] });
+  });
+
+  it("問卷裡按單一題的麥克風（票 #498）：告訴模型他在答哪一題，別欄的改動不收", async () => {
+    const { app, requests } = appHearing({
+      heard: true,
+      changes: [{ field: "company", value: "霽雲算力" }, { field: "sells", value: "GPU 伺服器租賃" }],
+      question: "",
+    });
+    const token = await tokenFor(uniqueWorkspace());
+
+    const result = await listen(app, token, toneWav(2), "sells");
+
+    expect(result.body.changes).toEqual([{ field: "USER_PROFILE_FIELD_SELLS", value: "GPU 伺服器租賃" }]);
+    const text = (requests[0]?.body["input"] as { text?: string }[])[0]?.text ?? "";
+    expect(JSON.parse(text)).toMatchObject({ answering: "sells" });
+    expect((await listen(app, token, toneWav(2), "nope")).status).toBe(400);
   });
 
   it("一邊問他一邊要清掉欄位：不清，聽不清楚新名字時舊的留著", async () => {

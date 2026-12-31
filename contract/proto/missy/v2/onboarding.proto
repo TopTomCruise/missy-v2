@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "missy/v2/deal.proto";
+
+// 第一次打開（票 #498）。兩個端點都不寫任何資料列；示範內容只存在手機的暫存設定。
+
+// GET /v1/first-run
+message FirstRunStatus {
+  bool has_data = 1; // 這個帳號已經有資料：手機不帶他進問卷與示範
+}
+
+// POST /v1/onboarding/demo：照使用者填的內容產生一個虛構的示範客戶。
+// 公司資料（讀網址、傳檔案存進去的）由雲端自己讀，不用手機帶。
+message OnboardingDemoRequest {
+  string company = 1;
+  string sells = 2;
+  string target = 3;
+}
+
+// 全部虛構；手機一律標「示範」。
+message OnboardingDemo {
+  string customer = 1; // 虛構公司名
+  string contact = 2; // 虛構聯絡人稱呼
+  string next_step = 3; // 下一步一句
+  string todo = 4; // 待辦一句
+  DealStage stage = 5;
+  string last_talk = 6; // 往來：上次談了什麼
+  string need = 7; // 客戶的需求（診斷「痛點」依據）
+  repeated string concerns = 8; // 客戶在意的事，最多兩句
+}

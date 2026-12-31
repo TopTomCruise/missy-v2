@@ -162,7 +162,7 @@ import { brandNoteText, deleteNote, insertNote, isImportedNote, lastNoteOn, load
 import type { PreSessionContext, WorkspaceContext } from "./auth";
 import { brandInUse, checkNoteUndo, dealInUse, undoOnce } from "./undoCreate";
 import { resolvedTodoDue, takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
-import { profileUpdateRequest, readProfile, updateProfile, type ProfileFields } from "./userProfile";
+import { profileUpdateRequest, readProfile, updateProfile, type ProfileFields } from "./userProfile"; import { hasUserData } from "./onboarding";
 import { companyInfoBatchRequest, companyInfoSearchRequest, companyInfoUndoRequest, companyInfoUpdateRequest, listCompanyInfoWire, saveCompanyInfoBatch, searchCompanyInfo, undoCompanyInfoBatch, updateCompanyInfo, type CompanyInfoRecord } from "./companyInfo"; import { changeCompanyInfoState, companyInfoLibraryWire, companyInfoStateRequest, nextCompanyInfoPurgeMs, purgeExpiredCompanyInfo, withoutRetiredCompanyInfo, type SpokenTurn } from "./companyInfoManage";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema, PendingMailActionSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
@@ -3000,6 +3000,7 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   /** 票 #495：自我介紹的讀寫；規則在 userProfile.ts。同一個 client_mutation_id 回同一份結果。 */
   async getProfile(ctx: WorkspaceContext): Promise<ProfileFields> { this.authorize(ctx); return readProfile(this.sql()); }
+  async hasUserData(ctx: WorkspaceContext): Promise<boolean> { this.authorize(ctx); return hasUserData(this.sql()); }
   async setProfile(ctx: WorkspaceContext, raw: Parameters<typeof profileUpdateRequest>[0]): Promise<string> { this.authorize(ctx); const { clientMutationId, changes } = profileUpdateRequest(raw); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId, entityId: "user_profile" }); return this.replayReceipt("profile_update", m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt("profile_update", m, updateProfile(this.sql(), m, changes))); }
 
   /** 票 #463：公司與產品資料的讀寫；規則在 companyInfo.ts。所有寫入同 client_mutation_id 冪等。 */
