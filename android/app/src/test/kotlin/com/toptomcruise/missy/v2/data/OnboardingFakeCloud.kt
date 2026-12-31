@@ -35,6 +35,8 @@ class OnboardingFakeCloud(
 
     /** 單題錄音帶上來的欄位。 */
     val heardFields = mutableListOf<String>()
+    /** 放了才回：測「還在聽」。 */
+    var hearGate: CompletableDeferred<Unit>? = null
 
     override suspend fun cloudCall(path: String, bodyJson: String?): String? = when {
         path == "/v1/first-run" -> {
@@ -60,10 +62,14 @@ class OnboardingFakeCloud(
     override suspend fun saveCompanyInfoBatch(request: SaveCompanyInfoBatchRequest): SaveCompanyInfoBatchResult =
         super<CloudApi>.saveCompanyInfoBatch(request)
 
-    override suspend fun profileAudio(wav: ByteArray): UserProfileAudioResult = profiles.profileAudio(wav)
+    override suspend fun profileAudio(wav: ByteArray): UserProfileAudioResult {
+        hearGate?.await()
+        return profiles.profileAudio(wav)
+    }
 
     override suspend fun profileAudio(wav: ByteArray, field: String): UserProfileAudioResult {
         heardFields += field
+        hearGate?.await()
         return profiles.profileAudio(wav)
     }
 

@@ -60,6 +60,10 @@ data class OnboardingState(
     val recordingField: String = "",
     /** 讀網址、傳檔案那兩句在對話紀錄裡的編號。 */
     val urlEntryId: String? = null,
+    /** 送出去讀的那個網址；欄位裡之後可能改了別的。 */
+    val urlSent: String = "",
+    /** 「好了，開始」那一次儲存自我介紹的編號來源。 */
+    val profileOp: String = "",
     val fileEntryId: String? = null,
     /** 第一個真客戶，和首頁顯示「剛剛記的」的那一天。 */
     val recentBrandId: String? = null,
@@ -108,6 +112,8 @@ class OnboardingStore(private val vault: Vault) {
         .putOpt("recordingId", state.recordingId)
         .put("recordingField", state.recordingField)
         .putOpt("urlEntryId", state.urlEntryId)
+        .put("urlSent", state.urlSent)
+        .put("profileOp", state.profileOp)
         .putOpt("fileEntryId", state.fileEntryId)
         .putOpt("recentBrandId", state.recentBrandId)
         .put("recentDay", state.recentDay)
@@ -140,6 +146,8 @@ class OnboardingStore(private val vault: Vault) {
         recordingId = json.optString("recordingId").ifEmpty { null },
         recordingField = json.optString("recordingField"),
         urlEntryId = json.optString("urlEntryId").ifEmpty { null },
+        urlSent = json.optString("urlSent"),
+        profileOp = json.optString("profileOp"),
         fileEntryId = json.optString("fileEntryId").ifEmpty { null },
         recentBrandId = json.optString("recentBrandId").ifEmpty { null },
         recentDay = json.optLong("recentDay"),

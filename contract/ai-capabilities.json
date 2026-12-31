@@ -299,7 +299,7 @@
       "chat": {
         "target": "none",
         "label": "新增品牌",
-        "prompt": "使用者自己開口要新增或建立一個品牌（客戶的公司或牌子）。fields：{\"displayName\": \"使用者打的品牌名稱，逐字照抄\", \"createDuplicate\": false}。名稱跟現有品牌一樣也照樣提出，手機會自己提醒同名；只有你上一則已經告訴使用者有同名品牌、使用者回答還是要建時，createDuplicate 才填 true。沒講名稱就不要提出，改問名稱。"
+        "prompt": "使用者自己開口要新增或建立一個品牌（客戶的公司或牌子）。fields：{\"displayName\": \"使用者打的品牌名稱，逐字照抄\", \"createDuplicate\": false}。例外：brands 是空的（他的第一個客戶）時，他說在追、剛聊過或接下來要跟進某一家客戶，就直接放 brand.create（不用他開口說新增、也不要反問），放在同一則的待辦與聯絡人前面；說了幾家就各放一個，名稱照抄他打的字。名稱跟現有品牌一樣也照樣提出，手機會自己提醒同名；只有你上一則已經告訴使用者有同名品牌、使用者回答還是要建時，createDuplicate 才填 true。沒講名稱就不要提出，改問名稱。"
       },
       "evidence": "DRAFT_SYSTEM 可建議新品牌名（brandName）；POST /v1/brands 建立品牌目錄項目。",
       "sources": [

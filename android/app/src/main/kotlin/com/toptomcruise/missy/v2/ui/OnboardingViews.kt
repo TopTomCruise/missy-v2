@@ -36,6 +36,8 @@ internal data class OnboardingForm(
     val micAsk: Boolean = false,
     val micDenied: Boolean = false,
     val notice: String? = null,
+    /** 收起了「正在聽懂」的畫面，結果還沒回來。 */
+    val listening: Boolean = false,
 )
 
 internal sealed interface OnboardingView {
@@ -83,6 +85,7 @@ internal data class OnboardingHome(
     /** 還沒有任何客戶：提示點中間的 Missy。 */
     val emptyHint: Boolean,
     val editor: ProfileEditorView?,
+    val notificationSheet: Boolean = false,
 )
 
 /** 第一次打開那幾頁按得到的事；畫面只認這個，`T1AllActionsTest` 才能逐顆按。 */
@@ -98,6 +101,12 @@ internal interface OnboardingActions {
     fun finishRecording()
     fun resendRecording()
     fun discardRecording()
+    fun hideListening()
+    fun interruptRecording()
+    fun demoLeft()
+    fun openNotificationSheet()
+    fun closeNotificationSheet()
+    fun allowNotifications(openSettings: () -> Unit)
     fun readUrl()
     fun dismissUrlStatus()
     fun openPicker()

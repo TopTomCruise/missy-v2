@@ -23,6 +23,7 @@ import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.ChatAction
 import com.toptomcruise.missy.v2.ChatBrandCreate
 import com.toptomcruise.missy.v2.ChatCompanyInfoSave
+import com.toptomcruise.missy.v2.ChatTodoAdd
 import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.CompanyInfoDraft
 import com.toptomcruise.missy.v2.UserProfileAudioResult
@@ -500,6 +501,241 @@ class OnboardingJourneyTest {
         }
         settle { exists("onboarding-file-status:DONE") }
         assertEquals(1, api.info.store.size)
+    }
+
+    @Test
+    fun 客戶有提醒但通知沒開_先開面板_按開啟通知才要權限() {
+        var asked = 0
+        api.core.chatModel = {
+            ChatTurnResponse.newBuilder()
+                .addActions(ChatAction.newBuilder().setAction("brand.create").setBrandCreate(ChatBrandCreate.newBuilder().setDisplayName("青杉智能")))
+                .addActions(
+                    ChatAction.newBuilder().setAction("todo.add")
+                        .setTodoAdd(ChatTodoAdd.newBuilder().setText("寄規格表").setBrandActionIndex(0).setDueDate("2025-12-19")),
+                )
+                .build()
+        }
+        open()
+        presenter.requestNotifications = { asked++ }
+        fill()
+        settle { exists("onboarding-demo-card") }
+        click("nav-missy")
+        settle { exists("onboarding-capture") }
+        type("onboarding-capture-input", "我在追青杉智能，明天寄規格表")
+        click("onboarding-capture-send")
+        settle { exists("chat-panel") && vault.allTodos().isNotEmpty() }
+        compose.runOnUiThread { presenter.closeMissy() }
+        settle { exists("onboarding-notification-off") }
+        click("onboarding-notification-open")
+        settle { exists("onboarding-notification-allow") }
+        assertSays("開啟通知")
+        assertEquals(0, asked)
+        shot("notif-permission")
+        click("onboarding-notification-later")
+        settle { !exists("onboarding-notification-allow") }
+        assertEquals(0, asked)
+        click("onboarding-notification-open")
+        settle { exists("onboarding-notification-allow") }
+        click("onboarding-notification-allow")
+        settle { !exists("onboarding-notification-allow") }
+        assertEquals(1, asked)
+        click("onboarding-recent")
+        settle { presenter.ui.value.screen == T1Screen.Deal }
+        settle { count("青杉智能") > 0 && count("寄規格表") > 0 }
+        idle()
+        shot("deal-real")
+        compose.runOnUiThread { presenter.openBrands() }
+        settle { count("青杉智能") > 0 && presenter.ui.value.screen == T1Screen.BrandList }
+        shot("brands-real")
+    }
+
+    @Test
+    fun 示範中去設定再回來_問要不要繼續() {
+        open()
+        fill()
+        settle { exists("onboarding-demo-card") }
+        assertEquals(0, count("你回來了"))
+        compose.runOnUiThread { presenter.openSettings() }
+        settle { !exists("onboarding-demo-card") }
+        compose.runOnUiThread { presenter.closeSettings() }
+        settle { count("你回來了。示範還停在第 1 步") > 0 }
+        shot("demo-resume")
+    }
+
+    @Test
+    fun 沒說是哪一家_就問那一句_不先建客戶() {
+        api.core.chatModel = { ChatTurnResponse.newBuilder().setReply("是哪一家？").build() }
+        open()
+        fill()
+        settle { exists("onboarding-demo-card") }
+        click("nav-missy")
+        settle { exists("onboarding-capture") }
+        type("onboarding-capture-input", "今天有個客人問報價")
+        click("onboarding-capture-send")
+        settle { exists("chat-panel") && count("是哪一家？") > 0 }
+        assertTrue(vault.brandCache().isEmpty())
+        shot("capture-ask")
+    }
+
+    @Test
+    fun 第一個客戶按用說的_走聊天的收音() {
+        // 真機由 MainActivity 接上：問麥克風權限後開始收音。
+        open()
+        presenter.chatFilePlatform.microphone = { presenter.chatFilePlatform.recordVoice() }
+        fill()
+        settle { exists("onboarding-demo-card") }
+        click("nav-missy")
+        settle { exists("onboarding-capture") }
+        click("onboarding-capture-record")
+        settle { !exists("onboarding-capture") && exists("chat-panel") && presenter.chatFilePlatform.view(repository.value!!).voice != null }
+        shot("capture-recording")
+    }
+
+    @Test
+    fun 從示範後的首頁開設定() {
+        open()
+        settle { exists("onboarding-questionnaire") }
+        click("onboarding-done")
+        settle { exists("onboarding-demo-card") }
+        click("onboarding-end-demo")
+        settle { exists("onboarding-empty-hint") }
+        compose.runOnUiThread { presenter.openSettings() }
+        settle { presenter.ui.value.screen == T1Screen.Settings }
+        shot("settings")
+    }
+
+    // ---------------------------------------------------------------- 審查 PR #615 第一輪
+
+    @Test
+    fun Missy還在忙時送第一個客戶_原句留著() {
+        busyOnCapture()
+        val said = "我在追青杉智能，下週要約他們看測試機"
+        type("onboarding-capture-input", said)
+        click("onboarding-capture-send")
+        settle { count("Missy 還在忙上一件") > 0 }
+        assertTrue(exists("onboarding-capture"))
+        assertSays(said)
+    }
+
+    @Test
+    fun Missy還在忙時不開始收音() {
+        busyOnCapture()
+        compose.onNode(text("按一下，用說的")).performClick()
+        settle { count("Missy 還在忙上一件") > 0 }
+        assertTrue(exists("onboarding-capture"))
+    }
+
+    @Test
+    fun 讀到一半改網址_照實說_畫面仍是送出的那一個() {
+        api.core.chatGate = CompletableDeferred()
+        open()
+        settle { exists("onboarding-questionnaire") }
+        type("onboarding-url", "https://example.com")
+        click("onboarding-read-url")
+        settle { exists("onboarding-url-status:READING") }
+        type("onboarding-url", "https://example.org", replace = true)
+        click("onboarding-read-url")
+        idle()
+        assertSays("上一個網址還在讀")
+        compose.onNode(text("example.com")).assertExists()
+    }
+
+    @Test
+    fun 公司改過來又改回去_每次都寫進雲端() {
+        open()
+        fill()
+        settle { exists("onboarding-demo-card") && api.profiles.profile.company == "霽雲算力" }
+        for (name in listOf("霽雲科技", "霽雲算力", "霽雲科技")) {
+            click("onboarding-summary")
+            settle { exists("profile-save") }
+            compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("profile-input:0"))).performTextReplacement(name)
+            compose.onNode(hasTestTag("profile-save")).performScrollTo().performClick()
+            settle { !exists("profile-save") }
+            assertEquals(name, api.profiles.profile.company)
+        }
+    }
+
+    @Test
+    fun 聽懂中按收起_答案照樣填回來() {
+        api.profiles.hear = { heard(COMPANY to "霽雲算力") }
+        val gate = CompletableDeferred<Unit>()
+        api.hearGate = gate
+        open()
+        settle { exists("onboarding-questionnaire") }
+        click("onboarding-mic:company")
+        settle { exists("profile-recording") }
+        idle()
+        click("profile-record-stop")
+        settle { count("正在聽懂") > 0 }
+        click("profile-record-cancel")
+        settle { !exists("profile-recording") }
+        assertSays("還在聽剛剛那段")
+        click("onboarding-done")
+        assertTrue("還沒聽完不能把它丟掉", exists("onboarding-questionnaire"))
+        compose.runOnUiThread { gate.complete(Unit) }
+        settle { count("霽雲算力") > 0 && count("還在聽剛剛那段") == 0 }
+    }
+
+    @Test
+    fun 錄音中離開App_放掉麥克風_錄音留著() {
+        val released = java.util.concurrent.atomic.AtomicBoolean()
+        ProfileRecorder.sourceFactory = {
+            object : PcmSource by OneSecondTone() {
+                override fun release() = released.set(true)
+            }
+        }
+        open()
+        settle { exists("onboarding-questionnaire") }
+        click("onboarding-record-all")
+        settle { exists("profile-recording") }
+        idle()
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertTrue("離開後仍持有麥克風", released.get())
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        settle { exists("onboarding-audio-error") }
+    }
+
+    @Test
+    fun 空首頁按中間的Missy_到記第一個客戶那一頁() {
+        open()
+        settle { exists("onboarding-questionnaire") }
+        click("onboarding-done")
+        settle { exists("onboarding-demo-card") }
+        click("onboarding-end-demo")
+        settle { exists("onboarding-empty-hint") }
+        click("nav-missy")
+        settle { exists("onboarding-capture") }
+    }
+
+    @Test
+    fun 鍵盤開著_第一個客戶的輸入列在鍵盤上面() {
+        newSession(repositoryFor(vault, WORKSPACE))
+        compose.setContent {
+            MissyTheme {
+                T1InsetsFrame(dark = false, imeBottom = androidx.compose.ui.unit.Dp(300f)) { CaptureScreen(true, onboarding) }
+            }
+        }
+        type("onboarding-capture-input", "明天回電給青杉智能")
+        val limit = compose.activity.window.decorView.height - 300 * compose.activity.resources.displayMetrics.density
+        for (tag in listOf("onboarding-capture-input", "onboarding-capture-send")) {
+            val bottom = compose.onNode(hasTestTag(tag)).fetchSemanticsNode().boundsInWindow.bottom
+            assertTrue("$tag 底部 $bottom 超過鍵盤頂端 $limit", bottom <= limit)
+        }
+    }
+
+    /** 官網還在背景讀，人已經走到記第一個客戶那一頁。 */
+    private fun busyOnCapture() {
+        api.core.chatGate = CompletableDeferred()
+        open()
+        settle { exists("onboarding-questionnaire") }
+        type("onboarding-url", "https://example.com")
+        click("onboarding-read-url")
+        settle { exists("onboarding-url-status:READING") }
+        click("onboarding-done")
+        settle { exists("onboarding-demo-card") }
+        click("nav-missy")
+        settle { exists("onboarding-capture") }
     }
 
     // ---------------------------------------------------------------- 工具

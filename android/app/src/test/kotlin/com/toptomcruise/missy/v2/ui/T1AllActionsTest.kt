@@ -104,8 +104,8 @@ class T1AllActionsTest {
                             OnboardingPage(view, home, actions, recorder, recorder::openSettings)
                         } else {
                             val block = checkNotNull(home)
-                            Column { OnboardingHomeBlocks(block, true, actions, recorder, recorder::openSettings) }
-                            OnboardingHomeOverlays(block, actions)
+                            Column { OnboardingHomeBlocks(block, true, actions, recorder) }
+                            OnboardingHomeOverlays(block, actions, recorder::openSettings)
                         }
                     }
                 }
@@ -134,6 +134,12 @@ class T1AllActionsTest {
         override fun finishRecording() = record("finishRecording")
         override fun resendRecording() = record("resendRecording")
         override fun discardRecording() = record("discardRecording")
+        override fun hideListening() = record("hideListening")
+        override fun interruptRecording() = record("interruptRecording")
+        override fun demoLeft() = record("demoLeft")
+        override fun openNotificationSheet() = record("openNotificationSheet")
+        override fun closeNotificationSheet() = record("closeNotificationSheet")
+        override fun allowNotifications(openSettings: () -> Unit) = record("allowNotifications")
         override fun readUrl() = record("readUrl")
         override fun dismissUrlStatus() = record("dismissUrlStatus")
         override fun openPicker() = record("openPicker")

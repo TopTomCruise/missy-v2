@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,12 +28,16 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
@@ -44,6 +49,7 @@ import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
+import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 
@@ -60,6 +66,16 @@ internal fun OnboardingHost(
     content: @Composable () -> Unit,
 ) {
     LaunchedEffect(repository) { onboarding.bind(repository) }
+    val activity = LocalContext.current as? android.app.Activity
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            // 轉向、切深淺色重建畫面不算離開。
+            if (event == Lifecycle.Event.ON_STOP && activity?.isChangingConfigurations != true) onboarding.interruptRecording()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val bound by onboarding.boundWorkspace.collectAsState()
     // 還沒換到這個帳號的那一幀什麼都不畫：不能先閃首頁再跳問卷。
     if (bound != repository?.workspaceId) return
@@ -71,12 +87,13 @@ internal fun OnboardingHost(
         val away = ui.screen != T1Screen.Home || ui.home.recording != null
         if (current == null || current is OnboardingView.Demo && away) {
             val guide = home.takeIf { current == null }?.let { shown ->
-                HomeGuide(replacesEmptyDrafts = shown.emptyHint) {
-                    OnboardingHomeBlocks(shown, ui.home.notificationDenied && ui.home.dueTodos.isEmpty(), onboarding, presenter, onOpenSettings)
+                HomeGuide(shown.emptyHint, onboarding::demoMissy.takeIf { shown.emptyHint }) {
+                    OnboardingHomeBlocks(shown, ui.home.notificationDenied && ui.home.dueTodos.isEmpty(), onboarding, presenter)
                 }
             }
             CompositionLocalProvider(LocalHomeGuide provides guide) { content() }
-            home?.takeIf { current == null }?.let { OnboardingHomeOverlays(it, onboarding) }
+            home?.takeIf { current == null }?.let { OnboardingHomeOverlays(it, onboarding, onOpenSettings) }
+            if (current != null) LaunchedEffect(Unit) { onboarding.demoLeft() }
         } else {
             MissyTheme {
                 T1InsetsFrame(dark = false) {
@@ -105,12 +122,14 @@ internal fun OnboardingPage(
     app: T1Actions,
     onOpenSettings: () -> Unit,
 ) {
-    when (current) {
-        OnboardingView.Startup -> StartupScreen(failed = false, onboarding::retryStartup)
-        OnboardingView.StartupFailed -> StartupScreen(failed = true, onboarding::retryStartup)
-        is OnboardingView.Questionnaire -> QuestionnaireScreen(current.form, onboarding, app, onOpenSettings)
-        is OnboardingView.Demo -> DemoScreen(current, home, onboarding, app)
-        is OnboardingView.Capture -> CaptureScreen(current.online, onboarding)
+    CompositionLocalProvider(LocalKeepWords provides true) {
+        when (current) {
+            OnboardingView.Startup -> StartupScreen(failed = false, onboarding::retryStartup)
+            OnboardingView.StartupFailed -> StartupScreen(failed = true, onboarding::retryStartup)
+            is OnboardingView.Questionnaire -> QuestionnaireScreen(current.form, onboarding, app, onOpenSettings)
+            is OnboardingView.Demo -> DemoScreen(current, home, onboarding, app)
+            is OnboardingView.Capture -> CaptureScreen(current.online, onboarding)
+        }
     }
 }
 
@@ -142,7 +161,7 @@ private fun QuestionnaireScreen(
     onOpenSettings: () -> Unit,
 ) {
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), onboarding::micAnswered)
-    Column(Modifier.fillMaxSize().testTag("onboarding-questionnaire")) {
+    Column(Modifier.fillMaxSize().missyImeRoom().testTag("onboarding-questionnaire")) {
         TopBar(title = "Missy", recording = false, sub = true)
         Column(
             Modifier
@@ -164,6 +183,7 @@ private fun QuestionnaireScreen(
             }
             RecordAllButton(enabled = form.online) { onboarding.record(null) }
             if (!form.online) Meta("沒有網路，打字也可以。")
+            if (form.listening) Meta("還在聽剛剛那段…")
             form.partly?.let { note ->
                 OnboardingCard(Modifier.testTag("onboarding-partly")) {
                     T1Text("只聽懂一部分", MissyType.titleRow)
@@ -221,7 +241,7 @@ private fun QuestionnaireScreen(
     form.recorder?.let {
         ProfileRecordingScreen(
             it,
-            onCancel = if (it.processing) onboarding::discardRecording else onboarding::cancelRecording,
+            onCancel = if (it.processing) onboarding::hideListening else onboarding::cancelRecording,
             onFinish = onboarding::finishRecording,
             hint = form.recorderHint,
         )
@@ -312,7 +332,7 @@ private fun QuestionField(field: OnboardingField, value: String, online: Boolean
             T1Input(
                 value = value,
                 onValueChange = { onboarding.edit(field, it) },
-                placeholder = field.placeholder,
+                placeholder = keepWords(field.placeholder),
                 modifier = Modifier.weight(1f).testTag("onboarding-input:${field.key}").semantics { contentDescription = field.label },
             )
             T1IconButton(

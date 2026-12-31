@@ -37,11 +37,13 @@ function firstCustomerProblems(item, plan) {
   const problems = [];
   const brands = plan.actions.filter((action) => action.action === "brand.create").map((action) => action.displayName);
   const todos = plan.actions.filter((action) => action.action === "todo.add");
-  if (item.brand === "") {
-    if (brands.length > 0) problems.push(`沒說名字卻建了 ${brands.join("、")}`);
-  } else if (brands.length !== 1 || !brands[0].includes(item.brand)) {
+  const wanted = item.brands ?? (item.brand === "" ? [] : [item.brand]);
+  if (brands.length !== wanted.length || !wanted.every((name) => brands.some((brand) => brand.includes(name)))) {
     problems.push(`客戶是 [${brands.join("、")}]`);
   }
+  // 待辦裡的稱呼和數字要是他說過的。
+  const added = todos.flatMap((action) => action.text.match(/[一-鿿](?:經理|總|小姐|先生|店長|老闆|協理)|\d+/g) ?? []).filter((word) => !item.say.includes(word));
+  if (added.length > 0) problems.push(`多寫了他沒說的 ${added.join("、")}`);
   if (item.todo === true && todos.length === 0) problems.push("沒有待辦");
   if (item.todo === false && todos.length > 0) problems.push("沒說下一步卻加了待辦");
   return problems;
@@ -137,27 +139,19 @@ async function main() {
           profile: { company: "霽雲算力", sells: "GPU 伺服器租賃", target: "做 AI 模型的新創", other: "" },
           now: new Date(),
         };
-        const answer = async (turns) => {
-          try {
-            const response = await answerChat({ llm, workspaceId: "ws_eval_synthetic", context: { ...context, turns }, lookups });
-            return response.ok ? response.value : null;
-          } catch {
-            return null;
-          }
-        };
-        let plan = await answer(context.turns);
-        // 名單上沒有的客戶，Missy 可能先問「要先新增嗎？」：照畫面按「要」再看一次。
-        let asked = "";
-        if (plan !== null && plan.actions.length === 0 && /要先新增嗎/.test(plan.reply) && (await ready())) {
-          asked = `先問「${plan.reply}」→ 按「要」→ `;
-          plan = await answer([...context.turns, { role: "assistant", text: plan.reply }, { role: "user", text: "要" }]);
+        let plan = null;
+        try {
+          const response = await answerChat({ llm, workspaceId: "ws_eval_synthetic", context, lookups });
+          if (response.ok) plan = response.value;
+        } catch {
+          plan = null;
         }
         if (plan !== null || budget.effectiveStopReason() === null) {
           row = {
             ...row,
             got: plan === null
               ? `（${failureCodes.at(-1) ?? "unknown"}）`
-              : asked + [...plan.actions.map((action) => (action.action === "brand.create" ? `建客戶 ${action.displayName}` : action.action === "todo.add" ? `待辦 ${action.text}（${action.dueDate || "沒日期"}）` : action.action)), plan.reply ? `回話：${plan.reply}` : ""].filter(Boolean).join("；"),
+              : [...plan.actions.map((action) => (action.action === "brand.create" ? `建客戶 ${action.displayName}` : action.action === "todo.add" ? `待辦 ${action.text}（${action.dueDate || "沒日期"}）` : action.action)), plan.reply ? `回話：${plan.reply}` : ""].filter(Boolean).join("；"),
             problems: firstCustomerProblems(item, plan),
           };
         }

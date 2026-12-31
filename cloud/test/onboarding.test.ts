@@ -166,35 +166,30 @@ describe("POST /v1/onboarding/demo（票 #498）", () => {
   });
 });
 
+// 審查 PR #615 第一輪：名單空的也不能由程式替模型補客戶。
 describe("第一個真客戶（票 #498）", () => {
-  const said = "我在追青杉智能，下週要約他們看測試機";
-  /** 模型只給待辦和他說的客戶名、沒附 brand.create。 */
-  const plan = (brands: { brandId: string; displayName: string }[]) =>
-    materializeChatPlan(
-      { reply: "", actions: [{ action: "todo.add", fields: { brandName: "青杉智能", text: "約看測試機" } }] },
-      { turns: [{ role: "user", text: said }], brands },
-    );
+  const plan = (said: string, actions: unknown[]) =>
+    materializeChatPlan({ reply: "", actions }, { brands: [], turns: [{ role: "user", text: said }] });
+  const todo = (brandName: string, text: string) => ({ action: "todo.add", fields: { brandName, text } });
 
-  it("名單上一家都沒有：直接建他說的那一家，待辦掛上去，不反問", () => {
-    const result = plan([]);
-    expect(result?.reply).toBe("");
+  it("待辦不可補他沒說的人名", () => {
+    const result = plan("我在追青杉智能，明天要寄報價單給他們", [todo("青杉智能", "寄報價單給王經理")]);
+    expect(JSON.stringify(result?.actions)).not.toContain("王經理");
+  });
+
+  it("兩家客戶：第二家被模型寫錯時，不能掛到第一家", () => {
+    const result = plan("青杉智能要寄報價單，山蘭科技要約看樣品", [todo("青杉智能", "寄報價單"), todo("山嵐科技", "約看樣品")]);
+    expect(result?.actions).not.toContainEqual(expect.objectContaining({ text: "約看樣品", brand: { brandActionIndex: 0 } }));
+  });
+
+  it("模型判斷是第一個客戶、附了 brand.create：建客戶並掛上待辦", () => {
+    const result = plan("我在追青杉智能，下週要約他們看測試機", [
+      { action: "brand.create", fields: { displayName: "青杉智能" } },
+      todo("青杉智能", "約看測試機"),
+    ]);
     expect(result?.actions).toMatchObject([
       { action: "brand.create", displayName: "青杉智能" },
       { action: "todo.add", text: "約看測試機", brand: { brandActionIndex: 0 } },
     ]);
-  });
-
-  it("已經有客戶的帳號照舊先問", () => {
-    const result = plan([{ brandId: "brand_a", displayName: "晴禾選品" }]);
-    expect(result?.reply).toBe("還沒有「青杉智能」這個品牌，要先新增嗎？");
-    expect(result?.actions).toEqual([]);
-  });
-
-  it("模型編的名字（他沒打過）不建", () => {
-    const result = materializeChatPlan(
-      { reply: "", actions: [{ action: "todo.add", fields: { brandName: "黑潮資訊", text: "回電" } }] },
-      { turns: [{ role: "user", text: "我明天要回他" }], brands: [] },
-    );
-    expect(result?.actions.map((action) => action.action)).not.toContain("brand.create");
   });
 });

@@ -108,7 +108,7 @@ fun T1Text(
 ) {
     val probe = LocalTextOverflowProbe.current
     Text(
-        text = noOrphan(text),
+        text = noOrphan(if (LocalKeepWords.current) keepWords(text) else text),
         style = style,
         color = color,
         modifier = modifier,
@@ -615,6 +615,7 @@ fun BottomNav(
     onNext: (() -> Unit)? = null,
     onBrands: (() -> Unit)? = null,
 ) {
+    val openMissy = LocalHomeGuide.current?.onMissy ?: onMissy
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -654,7 +655,7 @@ fun BottomNav(
                     .clip(CircleShape)
                     .background(MissyColors.navGlassFallback)
                     .border(MissyBorders.emphasis, MissyColors.raised, CircleShape)
-                    .clickable(role = Role.Button, onClick = onMissy)
+                    .clickable(role = Role.Button, onClick = openMissy)
                     .semantics { contentDescription = "Missy" }
                     .testTag("nav-missy"),
                 contentAlignment = Alignment.Center,

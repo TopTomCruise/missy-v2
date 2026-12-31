@@ -63,6 +63,7 @@ private data class FormUi(
     val micAsk: String? = null,
     val micDenied: Boolean = false,
     val notice: String? = null,
+    val listening: Boolean = false,
 )
 
 /**
@@ -93,11 +94,14 @@ internal class OnboardingController(
     private var demoAttempt = 0
     private var demoSlow = false
     private var resume = false
+    private var notificationSheet = false
+    private var notificationRequested = false
     private var capture = false
     private var savingProfile = false
     private var editor: ProfileEditorView? = null
     private var editorBase = UserProfile.getDefaultInstance()
     private var editorToken = 0
+    private var editorOp = ""
     private var featuresUndo: Job? = null
     /** 進問卷前就在紀錄裡的退件，不是這次選的。 */
     private var seenRejections = emptySet<String>()
@@ -241,6 +245,8 @@ internal class OnboardingController(
     override fun finishQuestionnaire() {
         val data = repository ?: return
         val current = state?.takeIf { it.phase == OnboardingPhase.QUESTIONNAIRE } ?: return
+        // 還在聽的那一段不能就這樣丟掉。
+        if (form.listening) return stillListening()
         stopRecorder()?.delete()
         current.recordingId?.let { data.profile.recording(it).delete() }
         val filled = listOf(current.company, current.sells, current.target, current.other).any { it.isNotBlank() } ||
@@ -250,6 +256,7 @@ internal class OnboardingController(
             current.copy(
                 phase = OnboardingPhase.DEMO,
                 guided = true,
+                profileOp = UUID.randomUUID().toString(),
                 recordingId = null,
                 demo = if (filled) null else GENERIC_DEMO,
                 demoStatus = if (filled) DemoStatus.PENDING else DemoStatus.READY,
@@ -259,7 +266,7 @@ internal class OnboardingController(
         if (filled) generate()
     }
 
-    /** 把填的內容寫回雲端；沒成功留著，下次打開或改內容時再送。同樣的內容同一個編號。 */
+    /** 把填的內容寫回雲端；沒成功留著，下次打開或改內容時再送。 */
     private fun saveProfile() {
         val data = repository ?: return
         val current = state ?: return
@@ -274,8 +281,7 @@ internal class OnboardingController(
                     saved = true
                     break
                 }
-                val id = "cm_profile_" + UUID.nameUUIDFromBytes(changes.joinToString().toByteArray()).toString().replace("-", "")
-                val result = data.profile.write(changes, id)
+                val result = data.profile.write(changes, mutationId(current.profileOp, changes))
                 saved = result is ProfileWrite.Saved
                 if (result != ProfileWrite.Conflict) break
             }
@@ -285,21 +291,14 @@ internal class OnboardingController(
         }
     }
 
-    private fun profileChanges(before: UserProfile, current: OnboardingState): List<UserProfileChange> =
-        PROFILE_ORDER.zip(typed(current)).mapNotNull { (field, value) ->
-            val next = value.trim()
-            if (next.isEmpty() || next == before.value(field)) {
-                null
-            } else {
-                UserProfileChange.newBuilder().setField(field).setPrevious(before.value(field)).setValue(next).build()
-            }
-        }
+    /** 同一次儲存（[op]）同樣內容同一個編號；改過去又改回來是另一次，不能拿到舊回執。 */
 
     // ---------------------------------------------------------------- 用說的
 
     /** [field]＝null 是「一次用說的講完」。沒有麥克風權限時先說明。 */
     override fun record(field: OnboardingField?) {
         val data = repository ?: return
+        if (form.listening) return stillListening()
         val key = field?.key.orEmpty()
         form = form.copy(notice = null, micDenied = false)
         if (!data.hasMicrophonePermission()) {
@@ -361,6 +360,24 @@ internal class OnboardingController(
         return active.file
     }
 
+    override fun hideListening() {
+        if (form.recorder?.processing != true) return
+        form = form.copy(recorder = null, listening = true)
+        publish()
+    }
+
+    private fun stillListening() {
+        form = form.copy(notice = "剛剛那段還在聽，聽完再按。")
+        publish()
+    }
+
+    /** 回桌面、鎖螢幕（#495 同樣做法）：放掉麥克風，錄到的留在手機上。 */
+    override fun interruptRecording() {
+        if (stopRecorder() == null) return
+        form = form.copy(audioError = "上次那段錄音還沒聽懂。")
+        publish()
+    }
+
     override fun cancelRecording() {
         stopRecorder()?.delete()
         form = form.copy(recorder = null)
@@ -411,7 +428,7 @@ internal class OnboardingController(
             // 他已經按了「好了，開始」或收掉這段：回來的結果不算。
             if (repository !== data || state?.recordingId != id || state?.phase != OnboardingPhase.QUESTIONNAIRE) return@launch
             if (heard == null) {
-                form = form.copy(recorder = null, audioError = "現在聽不了，錄音還在手機上。")
+                form = form.copy(recorder = null, listening = false, notice = null, audioError = "現在聽不了，錄音還在手機上。")
                 return@launch publish()
             }
             data.profile.recording(id).delete()
@@ -424,21 +441,12 @@ internal class OnboardingController(
             val complete = listOf(company, sells, target).all { it.isNotBlank() } && heard.question.isBlank()
             form = form.copy(
                 recorder = null,
+                listening = false,
                 notice = if (heard.heard) null else "沒聽到聲音，再說一次。",
                 partly = if (heard.heard && !complete && field == null) partlyNote(listOf(company, sells, target), heard.question) else heard.question.ifBlank { null },
             )
             update { it.copy(company = company, sells = sells, target = target, other = other, recordingId = null, profileSaved = false) }
             if (complete && field == null && heard.heard) finishQuestionnaire()
-        }
-    }
-
-    private fun partlyNote(values: List<String>, question: String): String {
-        val got = OnboardingField.entries.zip(values).filter { it.second.isNotBlank() }.map { it.first.label }
-        if (question.isNotBlank()) return question
-        return if (got.isEmpty()) {
-            "沒聽清楚。可以補上，或直接按「好了，開始」。"
-        } else {
-            "聽到${got.joinToString("、")}，其他還沒聽清楚。可以補上，或直接按「好了，開始」。"
         }
     }
 
@@ -448,7 +456,11 @@ internal class OnboardingController(
     override fun readUrl() {
         val data = repository ?: return
         val url = state?.url?.trim().orEmpty()
-        if (url.isEmpty() || urlReading(data) in setOf(ReadingStatus.READING, ReadingStatus.SLOW)) return
+        if (url.isEmpty()) return
+        if (urlReading(data) in setOf(ReadingStatus.READING, ReadingStatus.SLOW)) {
+            form = form.copy(notice = "上一個網址還在讀，讀完再按一次。")
+            return publish()
+        }
         if (!online(data)) {
             form = form.copy(notice = "沒有網路，連上後再讀。")
             return publish()
@@ -462,7 +474,7 @@ internal class OnboardingController(
             return publish()
         }
         form = form.copy(urlSince = clock.nowMs(), urlDismissed = false, notice = null)
-        update { it.copy(urlEntryId = entry.id) }
+        update { it.copy(urlEntryId = entry.id, urlSent = url) }
     }
 
     override fun dismissUrlStatus() {
@@ -578,6 +590,31 @@ internal class OnboardingController(
         update { if (it.phase == OnboardingPhase.DEMO) it.copy(demo = GENERIC_DEMO, demoStatus = DemoStatus.READY) else it }
     }
 
+    /** 示範中走去設定、行事曆這類別頁：回來先問要不要接著看。 */
+    override fun demoLeft() {
+        if (resume || state?.let { it.phase == OnboardingPhase.DEMO && it.demo != null } != true) return
+        resume = true
+        publish()
+    }
+
+    override fun openNotificationSheet() {
+        notificationSheet = true
+        publish()
+    }
+
+    override fun closeNotificationSheet() {
+        notificationSheet = false
+        publish()
+    }
+
+    /** 系統的權限框只跳得出一兩次；問過還沒開就帶去系統設定。 */
+    override fun allowNotifications(openSettings: () -> Unit) {
+        val ask = presenter.requestNotifications.takeUnless { notificationRequested }
+        notificationRequested = true
+        closeNotificationSheet()
+        if (ask != null) ask() else openSettings()
+    }
+
     override fun resumeDemo() {
         resume = false
         publish()
@@ -603,7 +640,7 @@ internal class OnboardingController(
         update { if (it.phase == OnboardingPhase.DEMO && it.demo != null) change(it) else it }
     }
 
-    /** 示範裡點中間的 Missy：假資料全部清掉，接著記真客戶。 */
+    /** 示範裡（或還沒有客戶的首頁）點中間的 Missy：假資料全部清掉，接著記真客戶。 */
     override fun demoMissy() {
         capture = true
         endDemo()
@@ -619,7 +656,7 @@ internal class OnboardingController(
     /** 走平常跟 Missy 說話那一條。沒網路時留在這頁，打的字還在。 */
     override fun send(text: String): Boolean {
         val data = repository ?: return false
-        if (text.isBlank() || !online(data)) return false
+        if (text.isBlank() || !online(data) || turnedAway()) return false
         presenter.openMissy()
         presenter.sendChat(text)
         closeCapture()
@@ -627,14 +664,23 @@ internal class OnboardingController(
     }
 
     override fun speak() {
+        if (turnedAway()) return
         presenter.openMissy()
         presenter.chatFiles.startVoice()
         closeCapture()
     }
 
+    /** Missy 還在忙（例如官網還沒讀完）：照實說，打的字留在原地。 */
+    private fun turnedAway(): Boolean {
+        if (!presenter.chatBusy) return false
+        presenter.notice("Missy 還在忙上一件，等一下再送。")
+        return true
+    }
+
     // ---------------------------------------------------------------- 首頁
 
     override fun feature(phrase: String) {
+        if (turnedAway()) return
         presenter.openMissy()
         if (phrase.endsWith("（錄音）")) presenter.missyRecord() else presenter.sendChat(phrase)
     }
@@ -662,6 +708,7 @@ internal class OnboardingController(
             if (!current.profileSaved && value.isNotBlank()) value else editorBase.value(field)
         }
         editor = ProfileEditorView(++editorToken, values)
+        editorOp = UUID.randomUUID().toString()
         publish()
     }
 
@@ -681,8 +728,7 @@ internal class OnboardingController(
         editor = open.copy(busy = true, error = null)
         publish()
         jobs.launch {
-            val id = "cm_profile_" + UUID.nameUUIDFromBytes(changes.joinToString().toByteArray()).toString().replace("-", "")
-            val result = if (changes.isEmpty()) null else data.profile.write(changes, id)
+            val result = if (changes.isEmpty()) null else data.profile.write(changes, mutationId(editorOp, changes))
             if (repository !== data || editor == null) return@launch
             when (result) {
                 null, is ProfileWrite.Saved -> {
@@ -723,7 +769,7 @@ internal class OnboardingController(
             capture -> OnboardingView.Capture(online(data))
             else -> null
         }
-        _home.value = if (current.phase == OnboardingPhase.DEMO || current.phase == OnboardingPhase.DONE && current.guided) onboardingHome(data, current, today(), featuresUndo != null, editor?.copy(online = online(data))) else null
+        _home.value = if (current.phase == OnboardingPhase.DEMO || current.phase == OnboardingPhase.DONE && current.guided) onboardingHome(data, current, today(), featuresUndo != null, editor?.copy(online = online(data)))?.copy(notificationSheet = notificationSheet) else null
     }
 
     private fun formView(data: MissyRepository, current: OnboardingState): OnboardingForm {
@@ -739,7 +785,7 @@ internal class OnboardingController(
             recorderHint = form.recorderHint,
             audioError = form.audioError,
             urlStatus = urlReading(data).takeUnless { form.urlDismissed },
-            urlHost = hostOf(current.url),
+            urlHost = hostOf(current.urlSent),
             fileStatus = reading(data, current.fileEntryId, form.fileSince).takeUnless { form.fileDismissed },
             fileName = file?.let { data.chat.files.meta(it)?.name }.orEmpty(),
             fileRejected = form.fileRejected,
@@ -747,9 +793,7 @@ internal class OnboardingController(
             micAsk = form.micAsk != null,
             micDenied = form.micDenied,
             notice = form.notice,
+            listening = form.listening,
         )
     }
-
-    private fun hostOf(url: String): String =
-        runCatching { URI(url.trim()).host }.getOrNull() ?: url.trim()
 }

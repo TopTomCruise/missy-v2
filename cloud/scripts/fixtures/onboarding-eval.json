@@ -18,6 +18,11 @@
     { "id": "name_and_next", "say": "我在追青杉智能，下週要約他們看測試機", "brand": "青杉", "todo": true },
     { "id": "spoken", "say": "欸就是那個大熊火鍋啊，張經理說想看烤箱，我禮拜五要打給他", "brand": "大熊", "todo": true },
     { "id": "name_only", "say": "幫我記一個客戶，山嵐科技", "brand": "山嵐", "todo": false },
-    { "id": "no_name", "say": "今天有個客人問報價，我明天要回他", "brand": "", "todo": null }
+    { "id": "no_name", "say": "今天有個客人問報價，我明天要回他", "brand": "", "todo": null },
+    { "id": "no_person", "say": "我在追青杉智能，明天要寄報價單給他們", "brand": "青杉", "todo": true },
+    { "id": "two_brands", "say": "青杉智能要寄報價單，山蘭科技要約看樣品", "brands": ["青杉", "山蘭"], "todo": true },
+    { "id": "not_customer", "say": "提醒我明天跟房東繳房租", "brand": "", "todo": null },
+    { "id": "person_only", "say": "王經理說下週回我，我要追", "brand": "", "todo": null },
+    { "id": "question_only", "say": "我在追客戶的時候你可以幫我什麼", "brand": "", "todo": false }
   ]
 }

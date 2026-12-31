@@ -672,21 +672,6 @@ function onPicked(entries: readonly (Record<string, unknown> | null)[], sentence
   });
 }
 
-/** 票 #498：名單上一家都沒有時沒有「是哪一家」可問（第一個真客戶）：他說的那一家直接建，檢查照 `brand.create`。 */
-function withFirstBrand(entries: readonly (Record<string, unknown> | null)[], context: ChatContext): readonly (Record<string, unknown> | null)[] {
-  if (context.brands.length > 0 || entries.some((item) => item?.["action"] === "brand.create")) return entries;
-  const named = entries.flatMap((item) => {
-    if (!["todo.add", "contact.create", "deal.create"].includes(String(item?.["action"]))) return [];
-    const said = asObject(item?.["fields"])?.["brandName"];
-    const typed = typeof said === "string" ? typedByUser(said, context.turns)?.trim() : undefined;
-    return typed === undefined ? [] : [typed];
-  });
-  // 說了兩家以上就照舊問，不替他建一串。
-  if (new Set(named.map(bare)).size !== 1) return entries;
-  const fields = { displayName: named[0] };
-  return brandCreate(fields, context).ok ? [{ action: "brand.create", fields }, ...entries] : entries;
-}
-
 export function materializeChatPlan(raw: unknown, context: ChatContext, sentence: ChatSentence = { queried: false, cards: 0 }): ChatPlan | null {
   const plan = asObject(raw);
   if (plan === null) return null;
@@ -698,7 +683,7 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   let note: string | null = null;
   /** `problem` 是問句時，它的選項。 */
   let asking: ChatAsk | null = null;
-  const entries = withFirstBrand(onPicked(mergedCompanyInfo(mergedProfile((Array.isArray(plan["actions"]) ? plan["actions"] : []).map(asObject))), sentence), context);
+  const entries = onPicked(mergedCompanyInfo(mergedProfile((Array.isArray(plan["actions"]) ? plan["actions"] : []).map(asObject))), sentence);
   // 聯絡人、商機、待辦可能寫在品牌前面：先知道這一則要建哪幾家。
   const creating = entries.flatMap((item) => {
     if (item?.["action"] !== "brand.create") return [];

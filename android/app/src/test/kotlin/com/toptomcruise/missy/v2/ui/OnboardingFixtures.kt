@@ -32,6 +32,7 @@ internal val onboardingStates: List<Pair<String, Pair<OnboardingView?, Onboardin
             "問卷-聽到一部分與讀不到",
             form.copy(partly = "聽到公司。", audioError = "現在聽不了。", urlStatus = ReadingStatus.FAILED, urlHost = "example.com"),
         ),
+        asked("問卷-讀不到網址", form.copy(urlStatus = ReadingStatus.FAILED, urlHost = "example.com")),
         asked("問卷-讀網址中", form.copy(urlStatus = ReadingStatus.READING, urlHost = "example.com")),
         asked("問卷-讀網址很慢", form.copy(urlStatus = ReadingStatus.SLOW, urlHost = "example.com")),
         asked("問卷-讀檔案中", form.copy(fileStatus = ReadingStatus.READING, fileName = "型錄.pdf")),
@@ -39,6 +40,7 @@ internal val onboardingStates: List<Pair<String, Pair<OnboardingView?, Onboardin
         asked("問卷-讀好了", form.copy(urlStatus = ReadingStatus.DONE, urlHost = "example.com", fileStatus = ReadingStatus.DONE, fileName = "型錄.pdf")),
         asked("問卷-錄音中", form.copy(recorder = ProfileRecorderView(), recorderHint = "可以說：公司。")),
         asked("問卷-聽錄音中", form.copy(recorder = ProfileRecorderView(processing = true))),
+    asked("問卷-收起後還在聽", form.copy(listening = true)),
         asked("問卷-選檔案", form.copy(picking = true)),
         asked("問卷-檔案太大", form.copy(fileRejected = "這個檔案超過 50 MB")),
         asked("問卷-要麥克風", form.copy(micAsk = true)),
@@ -57,6 +59,50 @@ internal val onboardingStates: List<Pair<String, Pair<OnboardingView?, Onboardin
                 featuresUndo = true,
             )
             ),
+        "首頁開通知" to (null to home.copy(notificationSheet = true)),
         "首頁改記住的" to (null to home.copy(editor = ProfileEditorView(1, listOf("霽雲算力", "", "", "")))),
     )
+}
+
+/** 只出圖、量版面時用：按了什麼都不做。 */
+internal val noOnboardingActions: OnboardingActions = object : OnboardingActions {
+    override fun retryStartup() = Unit
+    override fun edit(field: OnboardingField, value: String) = Unit
+    override fun editUrl(value: String) = Unit
+    override fun finishQuestionnaire() = Unit
+    override fun record(field: OnboardingField?) = Unit
+    override fun micAnswered(granted: Boolean) = Unit
+    override fun closeMicSheet() = Unit
+    override fun cancelRecording() = Unit
+    override fun finishRecording() = Unit
+    override fun resendRecording() = Unit
+    override fun discardRecording() = Unit
+    override fun hideListening() = Unit
+    override fun interruptRecording() = Unit
+    override fun demoLeft() = Unit
+    override fun openNotificationSheet() = Unit
+    override fun closeNotificationSheet() = Unit
+    override fun allowNotifications(openSettings: () -> Unit) = Unit
+    override fun readUrl() = Unit
+    override fun dismissUrlStatus() = Unit
+    override fun openPicker() = Unit
+    override fun closePicker() = Unit
+    override fun retryDemo() = Unit
+    override fun useGenericDemo() = Unit
+    override fun resumeDemo() = Unit
+    override fun endDemo() = Unit
+    override fun addDemoTodo() = Unit
+    override fun demoHome() = Unit
+    override fun demoBrands() = Unit
+    override fun demoDeal() = Unit
+    override fun demoMissy() = Unit
+    override fun closeCapture() = Unit
+    override fun send(text: String) = true
+    override fun speak() = Unit
+    override fun feature(phrase: String) = Unit
+    override fun dismissFeatures() = Unit
+    override fun undoDismissFeatures() = Unit
+    override fun openEditor() = Unit
+    override fun closeEditor() = Unit
+    override fun saveEditor(values: List<String>) = Unit
 }

@@ -10,7 +10,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import java.io.File
@@ -22,14 +24,18 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 
-/** 票 #498：問卷、示範、記第一個客戶的每個狀態出圖（360dp，100% 與 200%）。 */
+/** 票 #498：問卷、示範、記第一個客戶的每個狀態出圖（360×740，100%、130%、200%）。 */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi", application = Application::class)
+@Config(sdk = [35], qualifiers = "w360dp-h740dp-xhdpi", application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @OptIn(ExperimentalTestApi::class)
 class OnboardingScreenshotTest {
     @get:Rule
     val compose = createAndroidComposeRule<T1TestHostActivity>()
+
+    private val statusTags = listOf("URL", "FILE").flatMap { kind ->
+        ReadingStatus.entries.map { "onboarding-${kind.lowercase()}-status:${it.name}" }
+    }
 
     private val generation = mutableIntStateOf(0)
     private val shown = mutableStateOf(onboardingStates.first().second)
@@ -38,47 +44,15 @@ class OnboardingScreenshotTest {
     fun captureAt100() = captureAll(1f)
 
     @Test
+    fun captureAt130() = captureAll(1.3f)
+
+    @Test
     fun captureAt200() = captureAll(2f)
 
     private fun captureAll(fontScale: Float) {
         // 面板是另一個視窗，只有系統字級它才吃得到。
         RuntimeEnvironment.setFontScale(fontScale)
         compose.activityRule.scenario.recreate()
-        val actions = object : OnboardingActions {
-            override fun retryStartup() = Unit
-            override fun edit(field: OnboardingField, value: String) = Unit
-            override fun editUrl(value: String) = Unit
-            override fun finishQuestionnaire() = Unit
-            override fun record(field: OnboardingField?) = Unit
-            override fun micAnswered(granted: Boolean) = Unit
-            override fun closeMicSheet() = Unit
-            override fun cancelRecording() = Unit
-            override fun finishRecording() = Unit
-            override fun resendRecording() = Unit
-            override fun discardRecording() = Unit
-            override fun readUrl() = Unit
-            override fun dismissUrlStatus() = Unit
-            override fun openPicker() = Unit
-            override fun closePicker() = Unit
-            override fun retryDemo() = Unit
-            override fun useGenericDemo() = Unit
-            override fun resumeDemo() = Unit
-            override fun endDemo() = Unit
-            override fun addDemoTodo() = Unit
-            override fun demoHome() = Unit
-            override fun demoBrands() = Unit
-            override fun demoDeal() = Unit
-            override fun demoMissy() = Unit
-            override fun closeCapture() = Unit
-            override fun send(text: String) = true
-            override fun speak() = Unit
-            override fun feature(phrase: String) = Unit
-            override fun dismissFeatures() = Unit
-            override fun undoDismissFeatures() = Unit
-            override fun openEditor() = Unit
-            override fun closeEditor() = Unit
-            override fun saveEditor(values: List<String>) = Unit
-        }
         val app = object : T1Actions {}
         compose.setContent {
             key(generation.intValue) {
@@ -87,7 +61,7 @@ class OnboardingScreenshotTest {
                     Box(Modifier.fillMaxSize()) {
                         if (view != null) {
                             OnboardingSky()
-                            OnboardingPage(view, home, actions, app) {}
+                            OnboardingPage(view, home, noOnboardingActions, app) {}
                         }
                     }
                 }
@@ -100,6 +74,11 @@ class OnboardingScreenshotTest {
             shown.value = state
             generation.intValue++
             compose.waitForIdle()
+            // 讀取結果在問卷下半部：捲進畫面才拍得到。
+            statusTags.forEach { tag ->
+                val status = compose.onAllNodes(hasTestTag(tag))
+                if (status.fetchSemanticsNodes().isNotEmpty()) status[0].performScrollTo()
+            }
             compose.capture(File(out, "%02d-%s-%d.png".format(index, name, percent)))
         }
     }

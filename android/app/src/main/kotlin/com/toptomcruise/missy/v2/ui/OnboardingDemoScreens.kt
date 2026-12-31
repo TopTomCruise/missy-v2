@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,6 +49,7 @@ import com.toptomcruise.missy.v2.data.onboarding.DemoContent
 import com.toptomcruise.missy.v2.data.onboarding.DemoPage
 import com.toptomcruise.missy.v2.data.onboarding.DemoStatus
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
+import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyNoticeBar
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
@@ -57,8 +59,11 @@ import com.toptomcruise.missy.v2.designsystem.MissySnackbarSlot
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.designsystem.MissyType
+import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
+import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.TimeSpineRow
+import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 
 /** 頂層頁的天色（DESIGN §2.5）。 */
 @Composable
@@ -333,7 +338,7 @@ private val CAPTURE_EXAMPLES = listOf(
 internal fun CaptureScreen(online: Boolean, onboarding: OnboardingActions) {
     var draft by rememberSaveable { mutableStateOf("") }
     androidx.activity.compose.BackHandler(onBack = onboarding::closeCapture)
-    Column(Modifier.fillMaxSize().testTag("onboarding-capture")) {
+    Column(Modifier.fillMaxSize().missyImeRoom().testTag("onboarding-capture")) {
         TopBar(title = "Missy", recording = false, onBack = onboarding::closeCapture, sub = true)
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = MissySpacing.pageGutter),
@@ -404,7 +409,12 @@ internal fun CaptureScreen(online: Boolean, onboarding: OnboardingActions) {
 // ---------------------------------------------------------------- 真的首頁
 
 /** 首頁（[HomeScreen]）要插進去的東西；沒走過問卷的帳號是 null。 */
-internal class HomeGuide(val replacesEmptyDrafts: Boolean, val top: @Composable () -> Unit)
+internal class HomeGuide(
+    val replacesEmptyDrafts: Boolean,
+    /** 還沒有客戶時，中間的 Missy 去記第一個客戶那一頁（照核定示意稿）；null＝照平常。 */
+    val onMissy: (() -> Unit)?,
+    val top: @Composable () -> Unit,
+)
 
 internal val LocalHomeGuide = androidx.compose.runtime.compositionLocalOf<HomeGuide?> { null }
 
@@ -414,65 +424,66 @@ internal fun OnboardingHomeBlocks(
     notificationsOff: Boolean,
     onboarding: OnboardingActions,
     app: T1Actions,
-    onOpenSettings: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x16)) {
-        SummaryLine(home, onboarding::openEditor)
-        home.recent?.let { recent ->
-            if (recent.reminder != null && notificationsOff) {
-                OnboardingCard {
-                    T1Text("通知沒開", MissyType.titleRow)
-                    Meta("首頁還是看得到提醒。")
-                    SmallPillButton("去開啟通知", onOpenSettings)
+    CompositionLocalProvider(LocalKeepWords provides true) {
+        Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x16)) {
+            SummaryLine(home, onboarding::openEditor)
+            home.recent?.let { recent ->
+                if (recent.reminder != null && notificationsOff) {
+                    OnboardingCard(Modifier.testTag("onboarding-notification-off")) {
+                        T1Text("通知沒開", MissyType.titleRow)
+                        Meta("首頁還是看得到提醒。")
+                        SmallPillButton("去開啟通知", onboarding::openNotificationSheet, Modifier.testTag("onboarding-notification-open"))
+                    }
                 }
-            }
-            SectionLabel("剛剛記的")
-            BrandCard(
-                Modifier.testTag("onboarding-recent"),
-                onClick = { recent.dealId?.let(app::openDeal) ?: app.openBrand(recent.brandId) },
-                onClickLabel = "看商機頁",
-            ) {
-                Column(Modifier.padding(MissySpacing.cardPadding), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                    NameRow(recent.name, trailing = true, over = "剛剛記的")
-                    recent.nextStep?.let { next ->
-                        Body(next)
-                        PillRow {
-                            Chip("待辦")
-                            recent.reminder?.let { Chip(it) }
+                SectionLabel("剛剛記的")
+                BrandCard(
+                    Modifier.testTag("onboarding-recent"),
+                    onClick = { recent.dealId?.let { app.openDealOf(recent.brandId, it) } ?: app.openBrand(recent.brandId) },
+                    onClickLabel = "看商機頁",
+                ) {
+                    Column(Modifier.padding(MissySpacing.cardPadding), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                        NameRow(recent.name, trailing = true, over = "剛剛記的")
+                        recent.nextStep?.let { next ->
+                            Body(next)
+                            PillRow {
+                                Chip("待辦")
+                                recent.reminder?.let { Chip(it) }
+                            }
                         }
                     }
                 }
             }
-        }
-        if (home.features.isNotEmpty()) {
-            OnboardingCard(Modifier.testTag("onboarding-features")) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    T1Text("Missy 可以幫你做", MissyType.titleRow, modifier = Modifier.weight(1f))
-                    SmallPillButton("收掉", onboarding::dismissFeatures, Modifier.testTag("onboarding-features-dismiss"))
-                }
-                home.features.forEachIndexed { index, phrase ->
-                    if (index > 0) HorizontalDivider(color = MissyColors.borderSubtle)
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = MissySizes.rowMinHeight)
-                            .clickable(role = Role.Button) { onboarding.feature(phrase) }
-                            .testTag("onboarding-feature:$index"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                    ) {
-                        Body(phrase, Modifier.weight(1f))
-                        Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+            if (home.features.isNotEmpty()) {
+                OnboardingCard(Modifier.testTag("onboarding-features")) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        T1Text("Missy 可以幫你做", MissyType.titleRow, modifier = Modifier.weight(1f))
+                        SmallPillButton("收掉", onboarding::dismissFeatures, Modifier.testTag("onboarding-features-dismiss"))
+                    }
+                    home.features.forEachIndexed { index, phrase ->
+                        if (index > 0) HorizontalDivider(color = MissyColors.borderSubtle)
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = MissySizes.rowMinHeight)
+                                .clickable(role = Role.Button) { onboarding.feature(phrase) }
+                                .testTag("onboarding-feature:$index"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                        ) {
+                            Body(phrase, Modifier.weight(1f))
+                            Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+                        }
                     }
                 }
             }
-        }
-        if (home.emptyHint) {
-            Column(
-                Modifier.fillMaxWidth().testTag("onboarding-empty-hint"),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-            ) {
-                MissyMark(64.dp, MissyMood.Idle)
-                Body("點下面中間的 Missy，跟我說一個客戶。")
+            if (home.emptyHint) {
+                Column(
+                    Modifier.fillMaxWidth().testTag("onboarding-empty-hint"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+                ) {
+                    MissyMark(64.dp, MissyMood.Idle)
+                    Body("點下面中間的 Missy，跟我說一個客戶。")
+                }
             }
         }
     }
@@ -485,13 +496,34 @@ private fun OnboardingEditor(home: OnboardingHome, onboarding: OnboardingActions
 
 /** 真首頁上的面板與復原提示。 */
 @Composable
-internal fun OnboardingHomeOverlays(home: OnboardingHome, onboarding: OnboardingActions) {
+internal fun OnboardingHomeOverlays(home: OnboardingHome, onboarding: OnboardingActions, onOpenSettings: () -> Unit) {
     MissyTheme {
-        OnboardingEditor(home, onboarding)
-        if (home.featuresUndo) {
-            Box(Modifier.fillMaxSize()) {
-                MissySnackbarSlot(aboveBottomNav = true) {
-                    MissyNoticeBar("已收掉", actionLabel = "復原", onAction = onboarding::undoDismissFeatures)
+        CompositionLocalProvider(LocalKeepWords provides true) {
+            OnboardingEditor(home, onboarding)
+            if (home.notificationSheet) {
+                MissyBottomSheet(title = "開啟通知", onDismissRequest = onboarding::closeNotificationSheet) {
+                    Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                        Body("到時候才叫得到你。")
+                        PrimaryPillButton(
+                            "開啟通知",
+                            { onboarding.allowNotifications(onOpenSettings) },
+                            Modifier.fillMaxWidth().testTag("onboarding-notification-allow"),
+                            fill = true,
+                        )
+                        SecondaryPillButton(
+                            "先不要",
+                            onboarding::closeNotificationSheet,
+                            Modifier.fillMaxWidth().testTag("onboarding-notification-later"),
+                            fill = true,
+                        )
+                    }
+                }
+            }
+            if (home.featuresUndo) {
+                Box(Modifier.fillMaxSize()) {
+                    MissySnackbarSlot(aboveBottomNav = true) {
+                        MissyNoticeBar("已收掉", actionLabel = "復原", onAction = onboarding::undoDismissFeatures)
+                    }
                 }
             }
         }
