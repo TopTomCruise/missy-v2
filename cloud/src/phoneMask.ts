@@ -47,3 +47,83 @@ export function maskPhones(text: string, code: (number: string) => string = () =
   }
   return out + text.slice(done);
 }
+
+/**
+ * 票 #530：網址只給模型認「是哪一個」，抓取用原網址，多遮不會讓使用者少看到東西。
+ * 整段解到沒有編碼、拿掉數字之間的所有符號後，出現台灣手機或市話的形狀就算有號碼。
+ */
+const ENCODED = /%[0-9a-f]{2}/i;
+const ENCODED_RUN = /(?:%[0-9a-f]{2})+/gi;
+const MAX_DECODE_PASSES = 10;
+/** 解出來的換行與控制字元當空白。 */
+const UNSEEN = /[\s\p{C}]/gu;
+const BETWEEN_DIGITS = /(?<=\d)[^\p{L}\p{N}]+(?=\d)/gu;
+const PHONE_DIGITS = /09\d{8}|0[2-8]\d{7,8}|8860?[2-9]\d{7,8}/;
+
+export function urlHasPhone(url: string): boolean {
+  let text = url;
+  for (let pass = 0; pass < MAX_DECODE_PASSES && ENCODED.test(text); pass += 1) {
+    text = text.replace(ENCODED_RUN, (run) =>
+      new TextDecoder().decode(Uint8Array.from(run.slice(1).split("%"), (hex) => Number.parseInt(hex, 16))),
+    );
+  }
+  // 包太多層解不完：當作有。
+  if (ENCODED.test(text)) return true;
+  const plain = text.normalize("NFKC");
+  return maskPhones(plain) !== plain || PHONE_DIGITS.test(plain.replace(BETWEEN_DIGITS, ""));
+}
+
+/** 空白與中文標點隔開的一段；網址和帶編碼的字都整個落在一段裡（引號、角括號可能就是號碼的分隔，不切）。 */
+const RUN = /[^\s，。！？、；：「」『』（）《》【】]+/g;
+/** 這一段是網址的寫法（含相對路徑、查詢字串、帶編碼的字）。一般文字不在此列。 */
+const URL_LIKE = /%[0-9a-f]{2}|:\/\/|^\/|[?&][^=]*=|tel:|(?:[a-z0-9-]+\.)+[a-z]{2,}/i;
+/** 前後黏著的中文、引號、括號、句點不是網址；緊跟在「/」「=」後面的中文是（「&name=王先生」）。 */
+const AROUND = /^([\p{Script=Han}"'<([{]*)(.*?)((?<![/=]\p{Script=Han}*)[\p{Script=Han}"'>.,;:!?)\]}]*)$/su;
+const URL_START = /(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/|(?=[?#]))|https?:\/\//i;
+const HIDDEN = /〔電話網址(\d+)〕/g;
+
+/**
+ * 有號碼的網址換成代號（主機名稱沒有號碼就留著，讓模型認得是哪一站），之後換得回原網址。
+ * 同樣的字照同樣順序送進來，代號就一樣。
+ */
+export function urlPhoneHider() {
+  /** url＝他打的那一整個網址；tail＝代號背後那一截原文。 */
+  const hidden: { url: string; tail: string }[] = [];
+  const codeFor = (url: string, tail: string): string => {
+    const at = hidden.findIndex((entry) => entry.url === url);
+    return `〔電話網址${(at === -1 ? hidden.push({ url, tail }) - 1 : at) + 1}〕`;
+  };
+  return {
+    hide: (text: string): string =>
+      text.replace(RUN, (run) => {
+        const [, before = "", url = "", after = ""] = AROUND.exec(run) ?? [];
+        if (!URL_LIKE.test(url) || !urlHasPhone(url)) return run;
+        const start = URL_START.exec(url);
+        const origin = start === null ? "" : url.slice(0, start.index + start[0].length);
+        const kept = urlHasPhone(origin) ? "" : origin;
+        return `${before}${kept}${codeFor(url.slice(start?.index ?? 0), url.slice(kept.length))}${after}`;
+      }),
+    /** 模型回的網址帶代號時，是他打的哪一個。 */
+    urlOf: (words: string): string | null => {
+      const [match] = words.matchAll(HIDDEN);
+      return match === undefined ? null : (hidden[Number(match[1]) - 1]?.url ?? null);
+    },
+    restore: (words: string): string => words.replace(HIDDEN, (whole, at: string) => hidden[Number(at) - 1]?.tail ?? whole),
+  };
+}
+
+/**
+ * 連結整條解得開才回解碼後的字；解不開（不是 UTF-8、落單的 %、包太多層）回 null，呼叫端不給模型看。
+ */
+export function decodedLink(value: string): string | null {
+  let current = value;
+  try {
+    for (let pass = 0; pass < MAX_DECODE_PASSES; pass += 1) {
+      current = decodeURIComponent(current);
+      if (!ENCODED.test(current)) return current.replace(UNSEEN, " ");
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}

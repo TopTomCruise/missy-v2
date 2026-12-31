@@ -552,6 +552,20 @@ class FakeCloudApi : CloudApi {
     var meetingPrepHandler: (suspend (com.toptomcruise.missy.v2.MeetingPrepRequest) -> com.toptomcruise.missy.v2.MeetingPrepResponse)? = null
     override suspend fun meetingPrep(request: com.toptomcruise.missy.v2.MeetingPrepRequest): com.toptomcruise.missy.v2.MeetingPrepResponse =
         meetingPrepHandler?.invoke(request) ?: super.meetingPrep(request)
+
+    // ---------------------------------------------------------------- 票 #578 聽錯字判斷（假雲端）
+    val judgeCalls = java.util.concurrent.CopyOnWriteArrayList<com.toptomcruise.missy.v2.JudgeTermsRequest>()
+    /** 模型「看出」的聽錯字：原詞 to 正確寫法。 */
+    @Volatile var judged: (com.toptomcruise.missy.v2.JudgeTermsRequest) -> List<Pair<String, String>> = { emptyList() }
+    var judgeGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun judgeTerms(request: com.toptomcruise.missy.v2.JudgeTermsRequest): com.toptomcruise.missy.v2.JudgeTermsResponse {
+        failIfExpired()
+        judgeCalls += request
+        judgeGate?.await()
+        val terms = judged(request).map { (from, to) -> com.toptomcruise.missy.v2.rememberedTerm { original = from; replacement = to } }
+        return com.toptomcruise.missy.v2.JudgeTermsResponse.newBuilder().addAllTerms(terms).build()
+    }
     var googleSessionResult: GoogleSession = GoogleSession("token", "ws_test")
     var logoutAllCalls: Int = 0
     var logoutAllError: ApiException? = null
@@ -799,6 +813,34 @@ class FakeCloudApi : CloudApi {
     ): com.toptomcruise.missy.v2.ChatTurnResponse {
         chatProgress.forEach(onProgress)
         return chatTurn(request)
+    }
+    // ---------------------------------------------------------------- 票 #527 傳檔案
+    /** 帶檔案的那一次先回報的狀態、卡住的閘。 */
+    var fileStates: List<com.toptomcruise.missy.v2.ChatFileState> = emptyList()
+    var fileGate: CompletableDeferred<Unit>? = null
+    /** 前幾個帶檔案的請求先放行（分批讀的中途卡住）。 */
+    var fileGateAfter = 0
+    var voiceText: String = ""
+    var voiceFailure: ApiException? = null
+    val voiceCalls = mutableListOf<ByteArray>()
+
+    override suspend fun chatTurn(
+        request: com.toptomcruise.missy.v2.ChatTurnRequest,
+        onProgress: (String) -> Unit,
+        onFileState: (com.toptomcruise.missy.v2.ChatFileState) -> Unit,
+    ): com.toptomcruise.missy.v2.ChatTurnResponse {
+        if (request.hasFile()) {
+            fileStates.forEach(onFileState)
+            if (chatCalls.count { it.hasFile() } >= fileGateAfter) fileGate?.await()
+        }
+        return chatTurn(request, onProgress)
+    }
+
+    override suspend fun chatVoice(wav: ByteArray): com.toptomcruise.missy.v2.ChatVoiceResult {
+        failIfExpired()
+        voiceCalls += wav
+        voiceFailure?.let { throw it }
+        return com.toptomcruise.missy.v2.ChatVoiceResult.newBuilder().setText(voiceText).build()
     }
     val undoBrandCalls = mutableListOf<String>()
     var undoBrandFailure: ApiException? = null

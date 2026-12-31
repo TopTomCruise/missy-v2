@@ -42,6 +42,11 @@ import com.toptomcruise.missy.v2.Contact
 import com.toptomcruise.missy.v2.ChatCardRef
 import com.toptomcruise.missy.v2.ChatContactCreate
 import com.toptomcruise.missy.v2.ChatDealCreate
+import com.toptomcruise.missy.v2.ChatFileOutcome
+import com.toptomcruise.missy.v2.ChatFilePoint
+import com.toptomcruise.missy.v2.ChatFileReply
+import com.toptomcruise.missy.v2.ChatFileUnclear
+import com.toptomcruise.missy.v2.ChatFileUse
 import com.toptomcruise.missy.v2.ChatOption
 import com.toptomcruise.missy.v2.ChatTodoAdd
 import com.toptomcruise.missy.v2.ChatTodoChangeDue
@@ -56,6 +61,7 @@ import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.chat.ChatFiles
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Vault
@@ -1018,6 +1024,185 @@ class ChatTodoJourneyTest {
 
         val left = ui().missy!!.chat.items.single { it.id == second.id }
         assertTrue(left.toString(), left.choices.isNotEmpty() && left.choices.all { it.open })
+    }
+
+    // ---------------------------------------------------------------- 照讀檔回覆建待辦（票 #527）
+
+    @Test
+    fun 傳照片後說第二點建成待辦_字跟畫面那一點一字不差() {
+        val brand = readPhoto(items = listOf("SL-240 單價 1,450 元。", "交期 14 天（下單後起算）。"))
+        askFileTodo(brand, 2)
+
+        assertEquals("交期 14 天（下單後起算）。", todoText(createdTodo()))
+    }
+
+    @Test
+    fun 說整則記成待辦_把畫面上的幾點接起來() {
+        val brand = readPhoto(items = listOf("保固 3 年。", "年約 85 折", "交期 14 天。"))
+        askFileTodo(brand, 0)
+
+        // 每一點一字不改；沒有標點的那一點後面才補分號。
+        assertEquals("保固 3 年。年約 85 折；交期 14 天。", todoText(createdTodo()))
+    }
+
+    @Test
+    fun 指不到那一點_照實說_不建() {
+        val brand = readPhoto(items = listOf("保固 3 年。"))
+        askFileTodo(brand, 5)
+
+        refused("上一則讀檔回覆沒有第 5 點，沒有記。")
+    }
+
+    @Test
+    fun 那一則已經到期_照實說_不建() {
+        val brand = readPhoto(items = listOf("保固 3 年。"))
+        clock.now += ChatFiles.KEEP_MS + 1000
+        askFileTodo(brand, 1)
+
+        refused("那份檔案一天後已經清掉了，沒有記。")
+    }
+
+    @Test
+    fun 那一點太長_照實說_不建() {
+        val brand = readPhoto(items = listOf("很長的一點".repeat(30)))
+        askFileTodo(brand, 1)
+
+        refused("那一點超過 120 字，一件待辦放不下，沒有記。")
+    }
+
+    @Test
+    fun 那一欄還看不清楚不建_確認後才照確認的字建() {
+        val brand = readPhoto(unclear = listOf("金額" to "128,000"))
+        askFileTodo(brand, 1)
+        refused("那幾個字還看不清楚，先在卡片上確認，再叫我記。")
+
+        compose.onNodeWithTag("chat-unclear-row:0").performScrollTo().performClick()
+        settle { exists("chat-unclear-sheet") }
+        compose.onNodeWithTag("chat-unclear-confirm").performClick()
+        settle { count("已全部確認") > 0 }
+        askFileTodo(brand, 1)
+
+        assertEquals("金額：128,000", todoText(createdTodo()))
+    }
+
+    @Test
+    fun 第二張還沒讀_不跨回去抄第一張() {
+        val brand = readPhoto(items = listOf("舊報價單交期 14 天。"))
+        takePhoto("另一份.png", android.graphics.Color.BLUE)
+        compose.onNodeWithTag("chat-send").performClick()
+        settle { count("收到這份了。要記成公司資料，還是只看這次？") > 0 }
+        askFileTodo(brand, 0)
+
+        refused("上一則讀檔回覆沒有可以記的內容，沒有記。")
+    }
+
+    @Test
+    fun 第二張太大沒收下_不跨回去抄第一張() {
+        val brand = readPhoto(items = listOf("舊報價單交期 14 天。"))
+        compose.runOnUiThread {
+            presenter.value.chatFilePlatform.take("大檔.png", ChatFiles.MAX_BYTES + 1, { null })
+        }
+        settle { count("超過 50") > 0 }
+        askFileTodo(brand, 1)
+
+        refused("上一則讀檔回覆沒有可以記的內容，沒有記。")
+    }
+
+    @Test
+    fun 整張讀不出來_提示句不會變成待辦() {
+        val brand = readPhoto(said = "這張看不清楚，我讀不出內容。換一張清楚一點的好嗎？")
+        askFileTodo(brand, 0)
+
+        refused("上一則讀檔回覆沒有可以記的內容，沒有記。")
+    }
+
+    @Test
+    fun 只有一句回答也能整則記成待辦() {
+        val brand = readPhoto(said = "全系列保固 3 年。", answered = true)
+        askFileTodo(brand, 0)
+
+        assertEquals("全系列保固 3 年。", todoText(createdTodo()))
+    }
+
+    @Test
+    fun PDF的第二點建成待辦_照抄第二句重點() {
+        java.io.File(context.filesDir, "chat-files").deleteRecursively()
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        val (brand, _) = brandWithDeal("週年慶")
+        api.fallback.chatModel = {
+            val reply = ChatFileReply.newBuilder().setOutcome(ChatFileOutcome.CHAT_FILE_OUTCOME_READ).setUse(ChatFileUse.CHAT_FILE_USE_ANSWER)
+                .addPoints(ChatFilePoint.newBuilder().setText("舊報價交期 14 天。").setPage(1))
+                .addPoints(ChatFilePoint.newBuilder().setText("SL-240 單價 1,450 元。").setPage(2))
+                // PDF 的待確認欄位和重點同時在畫面上：點數照重點算。
+                .addUnclear(ChatFileUnclear.newBuilder().setLabel("聯絡人").setValue("王小明").setPage(2))
+            ChatTurnResponse.newBuilder().setFile(reply).build()
+        }
+        show()
+        repository.chat.files.pdf = FakePdf(2)
+        openChat()
+        val bytes = "%PDF-1.7".toByteArray()
+        compose.runOnUiThread { presenter.value.chatFilePlatform.take("型錄.pdf", bytes.size.toLong(), { java.io.ByteArrayInputStream(bytes) }) }
+        settle { exists("chat-attached") }
+        compose.onNodeWithTag("chat-quick-answer").performClick()
+        settle { count("SL-240 單價 1,450 元。") > 0 }
+
+        askFileTodo(brand, 2)
+        assertEquals("SL-240 單價 1,450 元。", todoText(createdTodo()))
+    }
+
+    /** 選一張照片、按「整理重點」，雲端回這幾點（或幾欄看不清楚）。[answered]＝[said] 是讀出來的回答。 */
+    private fun readPhoto(
+        items: List<String> = emptyList(),
+        unclear: List<Pair<String, String>> = emptyList(),
+        said: String = "幫你整理好重點了。",
+        answered: Boolean = false,
+    ): String {
+        java.io.File(context.filesDir, "chat-files").deleteRecursively()
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        val (brand, _) = brandWithDeal("週年慶")
+        api.fallback.chatModel = {
+            val reply = ChatFileReply.newBuilder().setOutcome(ChatFileOutcome.CHAT_FILE_OUTCOME_READ)
+                .setUse(ChatFileUse.CHAT_FILE_USE_ANSWER)
+                .setHasAnswer(answered)
+                .addAllPoints(items.map { ChatFilePoint.newBuilder().setText(it).build() })
+                .addAllUnclear(unclear.map { (label, value) -> ChatFileUnclear.newBuilder().setLabel(label).setValue(value).build() })
+            ChatTurnResponse.newBuilder().setReply(said).setFile(reply).build()
+        }
+        show()
+        openChat()
+        takePhoto("報價單.png", android.graphics.Color.WHITE)
+        compose.onNodeWithTag("chat-quick-answer").performClick()
+        settle { count(said) > 0 }
+        return brand
+    }
+
+    private fun takePhoto(name: String, color: Int) {
+        val bitmap = android.graphics.Bitmap.createBitmap(600, 400, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(color)
+        val png = java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        compose.runOnUiThread {
+            presenter.value.chatFilePlatform.take(name, png.size.toLong(), { java.io.ByteArrayInputStream(png) })
+        }
+        settle { exists("chat-attached") }
+    }
+
+    /** 下一句：對話模型只指出第幾點。 */
+    private fun askFileTodo(brand: String, item: Int) {
+        api.fallback.chatModel = {
+            val wanted = ChatTodoAdd.newBuilder().setBrandId(brand).setFileItem(item)
+            done("", "記好了。", ChatAction.newBuilder().setAction("todo.add").setTodoAdd(wanted).build())
+        }
+        say("建成待辦 $item")
+    }
+
+    private fun todoText(todoId: String): String =
+        api.serverDeals.keys.flatMap(api::todosOf).single { it.todoId == todoId }.text
+
+    private fun refused(why: String) {
+        settle { count(why) > 0 && !ui().missy!!.chat.busy }
+        assertTrue(count(why) > 0)
+        assertEquals(0, count("記好了。"))
+        assertTrue(api.serverDeals.keys.flatMap(api::todosOf).isEmpty())
     }
 
     private fun onDeal(text: String, brandId: String, dealId: String): ChatAction = ChatAction.newBuilder()

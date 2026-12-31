@@ -54,12 +54,19 @@ interface T1Actions {
     fun openMissy() = Unit
     fun closeMissy() = Unit
     fun openChatSource(sourceId: String) = Unit
+    /** 票 #543：對話框裡的推進提問。 */
+    fun answerTodoAsk(todoId: String, answer: TodoAskAnswer) = Unit
+    fun undoTodoAsk(todoId: String) = Unit
+    fun openTodoAskSource(todoId: String) = Unit
+    fun confirmDealWonFromAsk(dealId: String) = Unit
     fun missyRecord() = Unit
     fun missyUpdateStatus() = Unit
     fun missyPickDeal(brandId: String, dealId: String) = Unit
     /** 票 #374：和 Missy 的對話。 */
     fun setChatDraft(text: String) = Unit
     fun sendChat(text: String) = Unit
+    /** 票 #527：對話裡的圖檔與「用說的」。 */
+    val chatFiles: ChatFileActions get() = ChatFileActions.None
     fun retryChat(entryId: String) = Unit
     fun undoChatCard(entryId: String) = Unit
     /** 票 #495：「Missy 記得你什麼」。[values] 依序是公司、賣什麼、最適合的客戶、其他。 */
@@ -70,6 +77,16 @@ interface T1Actions {
     fun finishProfileRecording() = Unit
     fun cancelProfileRecording() = Unit
     fun discardProfileRecording(entryId: String) = Unit
+    /** 票 #463：公司與產品資料卡片點列修改與出處預覽。 */
+    /** 票 #526：公司資料頁的導覽；下面的寫入動作列在能力對照表。 */
+    val companyPage: CompanyInfoPageActions get() = object : CompanyInfoPageActions {}
+    fun setCompanyInfoEnabled(enabled: Boolean, insteadOfDelete: Boolean = false) = Unit
+    fun deleteCompanyInfo() = Unit
+    fun restoreCompanyInfo(infoId: String) = Unit
+    fun pickCompanyInfoChoice(group: Int, option: String) = Unit
+    fun saveCompanyInfoEdit(content: String) = Unit
+    fun openCompanyCitation(citationId: String) = Unit
+    fun closeCompanyCitation() = Unit
     /** 票 #375：聯絡人卡點字就改；對話和聯絡人頁同一份。 */
     val contactCards: ContactCardActions get() = ContactCardActions.None
     fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = Unit; fun retryBrief(clientMutationId: String) = Unit; fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String = "", brandName: String = "") = Unit; fun ackGmailExpiryNotice() = Unit; fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = Unit; fun retryImportOpportunity(clientMutationId: String) = Unit; fun updateWatch(watchId: String, request: com.toptomcruise.missy.v2.UpdateWatchRequest) = Unit; fun stopWatch(watchId: String) = Unit; fun resumeWatch(watchId: String) = Unit
@@ -180,6 +197,7 @@ interface T1Actions {
     fun undoDraftProgress(draftId: String, itemId: String) = Unit
     fun undoDraftStage(draftId: String) = Unit
     fun undoDraftExpectedClose(draftId: String) = Unit
+    fun undoDraftCareItem(draftId: String, factId: String) = Unit
     /** 票 #509：待確認的階段按「用這次」才改。 */
     fun applyDraftStage(draftId: String, stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = Unit
     /** 票 #508：回答分不出商機的待辦要歸哪個商機並直接加入。 */

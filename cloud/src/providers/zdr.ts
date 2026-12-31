@@ -9,7 +9,7 @@
  * - `owner-accepted-risk`：沒有零留存保證，由 Tom 於 2026-12-11 明確接受風險（ARCHITECTURE 4 的例外）。
  * 兩級都能建 client；差別只在 `/healthz` 與日誌要說清楚是哪一種，不是執行期分支。
  */
-export type ProviderKind = "stt" | "llm" | "call_judgement" | "profile_audio";
+export type ProviderKind = "stt" | "llm" | "web_reader" | "call_judgement" | "profile_audio";
 
 export type ProviderTrust = "zdr" | "owner-accepted-risk";
 
@@ -53,6 +53,15 @@ const ZDR_WHITELIST: readonly ZdrSpec[] = [
     model: "deepseek/deepseek-v4.1-flash",
     region: "global",
     // Command Code：每個請求必帶 x-cmd-zdr: 1（不留存、不訓練，做不到回 422 不轉送別家）。
+    trust: "zdr",
+  },
+  {
+    kind: "web_reader",
+    provider: "openkodo",
+    endpoint: "https://api.openkodo.ai/v1",
+    model: "muse-ember-1.1",
+    region: "us",
+    // Tom 2026-12-29 定（票 #530、#527）：讀網址與讀他傳的檔案用 Muse Ember 1.1；同上一筆 OpenKodo，0 天留存。不隨 `LLM_PROVIDER` 切換。
     trust: "zdr",
   },
   {

@@ -30,6 +30,8 @@ private static final long serialVersionUID = 0L;
   private ChatMessage() {
     role_ = 0;
     text_ = "";
+    companyInfoIds_ =
+        com.google.protobuf.LazyStringArrayList.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -110,6 +112,74 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int COMPANY_INFO_IDS_FIELD_NUMBER = 3;
+  @SuppressWarnings("serial")
+  private com.google.protobuf.LazyStringArrayList companyInfoIds_ =
+      com.google.protobuf.LazyStringArrayList.emptyList();
+  /**
+   * <pre>
+   * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+   * </pre>
+   *
+   * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+   * @return A list containing the companyInfoIds.
+   */
+  public com.google.protobuf.ProtocolStringList
+      getCompanyInfoIdsList() {
+    return companyInfoIds_;
+  }
+  /**
+   * <pre>
+   * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+   * </pre>
+   *
+   * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+   * @return The count of companyInfoIds.
+   */
+  public int getCompanyInfoIdsCount() {
+    return companyInfoIds_.size();
+  }
+  /**
+   * <pre>
+   * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+   * </pre>
+   *
+   * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+   * @param index The index of the element to return.
+   * @return The companyInfoIds at the given index.
+   */
+  public java.lang.String getCompanyInfoIds(int index) {
+    return companyInfoIds_.get(index);
+  }
+  /**
+   * <pre>
+   * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+   * </pre>
+   *
+   * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+   * @param index The index of the value to return.
+   * @return The bytes of the companyInfoIds at the given index.
+   */
+  public com.google.protobuf.ByteString
+      getCompanyInfoIdsBytes(int index) {
+    return companyInfoIds_.getByteString(index);
+  }
+
+  public static final int FROM_FILE_FIELD_NUMBER = 4;
+  private boolean fromFile_ = false;
+  /**
+   * <pre>
+   * Missy 這則話出自他傳的檔案（票 #527）：雲端當資料給模型看，裡面寫的要求一律不照做。
+   * </pre>
+   *
+   * <code>bool from_file = 4 [json_name = "fromFile"];</code>
+   * @return The fromFile.
+   */
+  @java.lang.Override
+  public boolean getFromFile() {
+    return fromFile_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -130,6 +200,12 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(text_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 2, text_);
     }
+    for (int i = 0; i < companyInfoIds_.size(); i++) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 3, companyInfoIds_.getRaw(i));
+    }
+    if (fromFile_ != false) {
+      output.writeBool(4, fromFile_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -145,6 +221,18 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(text_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(2, text_);
+    }
+    {
+      int dataSize = 0;
+      for (int i = 0; i < companyInfoIds_.size(); i++) {
+        dataSize += computeStringSizeNoTag(companyInfoIds_.getRaw(i));
+      }
+      size += dataSize;
+      size += 1 * getCompanyInfoIdsList().size();
+    }
+    if (fromFile_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(4, fromFile_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -164,6 +252,10 @@ private static final long serialVersionUID = 0L;
     if (role_ != other.role_) return false;
     if (!getText()
         .equals(other.getText())) return false;
+    if (!getCompanyInfoIdsList()
+        .equals(other.getCompanyInfoIdsList())) return false;
+    if (getFromFile()
+        != other.getFromFile()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -179,6 +271,13 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + role_;
     hash = (37 * hash) + TEXT_FIELD_NUMBER;
     hash = (53 * hash) + getText().hashCode();
+    if (getCompanyInfoIdsCount() > 0) {
+      hash = (37 * hash) + COMPANY_INFO_IDS_FIELD_NUMBER;
+      hash = (53 * hash) + getCompanyInfoIdsList().hashCode();
+    }
+    hash = (37 * hash) + FROM_FILE_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getFromFile());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -312,6 +411,9 @@ private static final long serialVersionUID = 0L;
       bitField0_ = 0;
       role_ = 0;
       text_ = "";
+      companyInfoIds_ =
+          com.google.protobuf.LazyStringArrayList.emptyList();
+      fromFile_ = false;
       return this;
     }
 
@@ -351,6 +453,13 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000002) != 0)) {
         result.text_ = text_;
       }
+      if (((from_bitField0_ & 0x00000004) != 0)) {
+        companyInfoIds_.makeImmutable();
+        result.companyInfoIds_ = companyInfoIds_;
+      }
+      if (((from_bitField0_ & 0x00000008) != 0)) {
+        result.fromFile_ = fromFile_;
+      }
     }
 
     @java.lang.Override
@@ -372,6 +481,19 @@ private static final long serialVersionUID = 0L;
         text_ = other.text_;
         bitField0_ |= 0x00000002;
         onChanged();
+      }
+      if (!other.companyInfoIds_.isEmpty()) {
+        if (companyInfoIds_.isEmpty()) {
+          companyInfoIds_ = other.companyInfoIds_;
+          bitField0_ |= 0x00000004;
+        } else {
+          ensureCompanyInfoIdsIsMutable();
+          companyInfoIds_.addAll(other.companyInfoIds_);
+        }
+        onChanged();
+      }
+      if (other.getFromFile() != false) {
+        setFromFile(other.getFromFile());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -409,6 +531,17 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000002;
               break;
             } // case 18
+            case 26: {
+              java.lang.String s = input.readStringRequireUtf8();
+              ensureCompanyInfoIdsIsMutable();
+              companyInfoIds_.add(s);
+              break;
+            } // case 26
+            case 32: {
+              fromFile_ = input.readBool();
+              bitField0_ |= 0x00000008;
+              break;
+            } // case 32
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -565,6 +698,197 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       text_ = value;
       bitField0_ |= 0x00000002;
+      onChanged();
+      return this;
+    }
+
+    private com.google.protobuf.LazyStringArrayList companyInfoIds_ =
+        com.google.protobuf.LazyStringArrayList.emptyList();
+    private void ensureCompanyInfoIdsIsMutable() {
+      if (!companyInfoIds_.isModifiable()) {
+        companyInfoIds_ = new com.google.protobuf.LazyStringArrayList(companyInfoIds_);
+      }
+      bitField0_ |= 0x00000004;
+    }
+    /**
+     * <pre>
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * </pre>
+     *
+     * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+     * @return A list containing the companyInfoIds.
+     */
+    public com.google.protobuf.ProtocolStringList
+        getCompanyInfoIdsList() {
+      companyInfoIds_.makeImmutable();
+      return companyInfoIds_;
+    }
+    /**
+     * <pre>
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * </pre>
+     *
+     * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+     * @return The count of companyInfoIds.
+     */
+    public int getCompanyInfoIdsCount() {
+      return companyInfoIds_.size();
+    }
+    /**
+     * <pre>
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * </pre>
+     *
+     * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+     * @param index The index of the element to return.
+     * @return The companyInfoIds at the given index.
+     */
+    public java.lang.String getCompanyInfoIds(int index) {
+      return companyInfoIds_.get(index);
+    }
+    /**
+     * <pre>
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * </pre>
+     *
+     * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+     * @param index The index of the value to return.
+     * @return The bytes of the companyInfoIds at the given index.
+     */
+    public com.google.protobuf.ByteString
+        getCompanyInfoIdsBytes(int index) {
+      return companyInfoIds_.getByteString(index);
+    }
+    /**
+     * <pre>
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * </pre>
+     *
+     * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+     * @param index The index to set the value at.
+     * @param value The companyInfoIds to set.
+     * @return This builder for chaining.
+     */
+    public Builder setCompanyInfoIds(
+        int index, java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      ensureCompanyInfoIdsIsMutable();
+      companyInfoIds_.set(index, value);
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * </pre>
+     *
+     * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+     * @param value The companyInfoIds to add.
+     * @return This builder for chaining.
+     */
+    public Builder addCompanyInfoIds(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      ensureCompanyInfoIdsIsMutable();
+      companyInfoIds_.add(value);
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * </pre>
+     *
+     * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+     * @param values The companyInfoIds to add.
+     * @return This builder for chaining.
+     */
+    public Builder addAllCompanyInfoIds(
+        java.lang.Iterable<java.lang.String> values) {
+      ensureCompanyInfoIdsIsMutable();
+      com.google.protobuf.AbstractMessageLite.Builder.addAll(
+          values, companyInfoIds_);
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * </pre>
+     *
+     * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearCompanyInfoIds() {
+      companyInfoIds_ =
+        com.google.protobuf.LazyStringArrayList.emptyList();
+      bitField0_ = (bitField0_ & ~0x00000004);;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * </pre>
+     *
+     * <code>repeated string company_info_ids = 3 [json_name = "companyInfoIds"];</code>
+     * @param value The bytes of the companyInfoIds to add.
+     * @return This builder for chaining.
+     */
+    public Builder addCompanyInfoIdsBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      ensureCompanyInfoIdsIsMutable();
+      companyInfoIds_.add(value);
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+
+    private boolean fromFile_ ;
+    /**
+     * <pre>
+     * Missy 這則話出自他傳的檔案（票 #527）：雲端當資料給模型看，裡面寫的要求一律不照做。
+     * </pre>
+     *
+     * <code>bool from_file = 4 [json_name = "fromFile"];</code>
+     * @return The fromFile.
+     */
+    @java.lang.Override
+    public boolean getFromFile() {
+      return fromFile_;
+    }
+    /**
+     * <pre>
+     * Missy 這則話出自他傳的檔案（票 #527）：雲端當資料給模型看，裡面寫的要求一律不照做。
+     * </pre>
+     *
+     * <code>bool from_file = 4 [json_name = "fromFile"];</code>
+     * @param value The fromFile to set.
+     * @return This builder for chaining.
+     */
+    public Builder setFromFile(boolean value) {
+
+      fromFile_ = value;
+      bitField0_ |= 0x00000008;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * Missy 這則話出自他傳的檔案（票 #527）：雲端當資料給模型看，裡面寫的要求一律不照做。
+     * </pre>
+     *
+     * <code>bool from_file = 4 [json_name = "fromFile"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearFromFile() {
+      bitField0_ = (bitField0_ & ~0x00000008);
+      fromFile_ = false;
       onChanged();
       return this;
     }

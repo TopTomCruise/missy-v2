@@ -32,8 +32,12 @@ enum class ChatKind { USER, MISSY, CARD }
  * 查詢拿出的卡片（票 #419）：FOUND；[ChatEntry.actions] 放雲端給的定位（ChatCardRef），沒有「復原」。
  * MISSY：ASKED＝一個選擇題（票 #436），[ChatEntry.actions] 放它的選項。
  * RENAME_PICK、TODO_DEAL_PICK、*_PICK 是改成 ASKED 之前的舊紀錄。
+ * 把還沒歸的那一場歸到品牌（票 #577，DRAFT_*）：DRAFT_SENDING（不顯示）、DRAFT_ASSIGNED（品牌卡，可復原）、
+ * DRAFT_FAILED（可再試）、DRAFT_CONFLICT（別處改過）、DRAFT_UNDONE、DRAFT_KEPT（後面改過，不復原）。
  */
 enum class ChatState {
+    /** 票 #527：供應商這陣子讀不了那份檔案；檔案留著，晚點可以再試。 */
+    FILE_LATER,
     SENDING, FAILED, DONE, CREATE_FAILED, CREATED, EXISTING, UNDONE, USED,
     RENAME_PICK, RENAME_SAME, RENAMING, RENAMED, RENAME_FAILED, RENAME_CONFLICT, RENAME_UNDONE,
     CONTACT_CREATED, CONTACT_EXISTING, CONTACT_SAME, CONTACT_PICK, CONTACT_FAILED, CONTACT_UNDONE, CONTACT_KEPT,
@@ -42,11 +46,15 @@ enum class ChatState {
     DEAL_SENDING, DEAL_UNCONFIRMED, DEAL_RENAMED_UNNAMED, DEAL_RENAME_UNDONE,
     TODO_CREATED, TODO_DEAL_PICK, TODO_PICK, TODO_FAILED, TODO_UNDONE, TODO_KEPT, TODO_SENDING, TODO_UNCONFIRMED,
     TODO_DUE_CHANGED, TODO_DUE_UNDONE, TODO_DUE_FAILED, TODO_DUE_CONFLICT, TODO_DUE_KEPT,
+    /** 票 #543：提問卡出現在對話裡的位置；打字回答後那張結果卡的位置。 */
+    TODO_ASK_SHOWN, TODO_ASK_ANSWERED,
     WATCH_CREATED, WATCH_FAILED, WATCH_UNDONE,
     PROFILE_SHOWN, PROFILE_SENDING, PROFILE_SAVED, PROFILE_UNDONE, PROFILE_FAILED, PROFILE_CONFLICT, PROFILE_KEPT,
     PROFILE_LISTENING, PROFILE_AUDIO_FAILED,
+    COMPANY_INFO_SENDING, COMPANY_INFO_SAVED, COMPANY_INFO_UNDONE, COMPANY_INFO_FAILED, COMPANY_INFO_CONFLICT, COMPANY_INFO_KEPT,
     FOUND,
     ASKED,
+    DRAFT_SENDING, DRAFT_ASSIGNED, DRAFT_FAILED, DRAFT_CONFLICT, DRAFT_UNDONE, DRAFT_KEPT,
 }
 
 /** 對話裡一次改名：改哪一家、原名（復原用）、新名稱、改之前的版本。 */
@@ -68,9 +76,21 @@ data class ChatCard(val kind: String, val id: String) {
         const val CONTACT = "contact"
         const val DEAL = "deal"
         const val TODO = "todo"
+        /** Missy 拿出來問的那件待辦（票 #543）。 */
+        const val TODO_ASK = "todo_ask"
         const val WATCH = "watch"
         /** 自我介紹（票 #495）；[id] 是 "me"，錄音那一筆是錄音的編號。 */
         const val PROFILE = "profile"
+        /** 公司與產品資料（票 #463）。 */
+        const val COMPANY_INFO = "company_info"
+        /** 票 #527：他那一句夾著檔案（[id] 是檔案編號）；按了快捷鈕的記在種類裡，重送不用猜。 */
+        const val FILE = "file"
+        const val FILE_ANSWER = "file_answer"
+        const val FILE_SAVE = "file_save"
+        /** 選到的檔案收不下（[id] 是原因），沒有存任何檔案。 */
+        const val FILE_REJECTED = "file_rejected"
+        /** Missy 看過檔案講的那一則：重點、看不清楚的值、或問他要怎麼用。只留一天。 */
+        const val FILE_REPLY = "file_reply"
     }
 }
 
@@ -92,9 +112,20 @@ class ChatLog(private val vault: Vault, private val workspaceId: String) {
     fun entry(id: String): ChatEntry? = vault.chatEntry(id)
 
     /** 同一個 id 只會有一筆：同一份回應收到兩次不會多一張卡。 */
-    fun add(entry: ChatEntry) = vault.insertChatEntry(workspaceId, entry, entry.createdAtMs + Retention.TRANSCRIPT_MS)
+    fun add(entry: ChatEntry, keepMs: Long = Retention.TRANSCRIPT_MS) = vault.insertChatEntry(workspaceId, entry, entry.createdAtMs + keepMs)
+
+    /** 票 #527：從檔案讀出來的那幾則只留一天；打開對話時順手清掉到期的。 */
+    fun prune(nowMs: Long) = vault.deleteExpiredChatEntries(nowMs)
 
     fun update(entry: ChatEntry) = vault.updateChatEntry(entry)
+
+    /** 票 #527：雲端說要看檔案才答得了，這句話從此掛著那一份。 */
+    fun link(id: String, card: ChatCard) = vault.linkChatEntryCard(id, card)
+
+    /** 票 #527：「一天後清掉」那一行只在第一次用到時掛在哪一則下面。 */
+    var fileNoteAt: String?
+        get() = vault.setting("chat_file_note:$workspaceId")
+        set(value) { value?.let { vault.putSetting("chat_file_note:$workspaceId", it) } }
 
     fun remove(id: String) = vault.deleteChatEntry(id)
 }

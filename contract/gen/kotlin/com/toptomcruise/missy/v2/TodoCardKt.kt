@@ -514,6 +514,45 @@ public object TodoCardKt {
     public fun clearDealShortName() {
       _builder.clearDealShortName()
     }
+
+    /**
+     * ```
+     * 票 #543：只有 Missy 要拿出來問的待辦才有。
+     * ```
+     *
+     * `.missy.v2.TodoAsk ask = 17 [json_name = "ask"];`
+     */
+    public var ask: com.toptomcruise.missy.v2.TodoAsk
+      @kotlin.jvm.JvmName("getAsk")
+        get() = _builder.ask
+      @kotlin.jvm.JvmName("setAsk")
+        set(value) {
+        _builder.ask = value
+      }
+    /**
+     * ```
+     * 票 #543：只有 Missy 要拿出來問的待辦才有。
+     * ```
+     *
+     * `.missy.v2.TodoAsk ask = 17 [json_name = "ask"];`
+     */
+    public fun clearAsk() {
+      _builder.clearAsk()
+    }
+    /**
+     * ```
+     * 票 #543：只有 Missy 要拿出來問的待辦才有。
+     * ```
+     *
+     * `.missy.v2.TodoAsk ask = 17 [json_name = "ask"];`
+     * @return Whether the ask field is set.
+     */
+    public fun hasAsk(): kotlin.Boolean {
+      return _builder.hasAsk()
+    }
+
+    public val TodoCardKt.Dsl.askOrNull: com.toptomcruise.missy.v2.TodoAsk?
+      get() = _builder.askOrNull
   }
 }
 @kotlin.jvm.JvmSynthetic
@@ -531,4 +570,7 @@ public val com.toptomcruise.missy.v2.TodoCardOrBuilder.snoozedUntilOrNull: com.g
 
 public val com.toptomcruise.missy.v2.TodoCardOrBuilder.closeSourceOrNull: com.toptomcruise.missy.v2.TodoCloseSource?
   get() = if (hasCloseSource()) getCloseSource() else null
+
+public val com.toptomcruise.missy.v2.TodoCardOrBuilder.askOrNull: com.toptomcruise.missy.v2.TodoAsk?
+  get() = if (hasAsk()) getAsk() else null
 

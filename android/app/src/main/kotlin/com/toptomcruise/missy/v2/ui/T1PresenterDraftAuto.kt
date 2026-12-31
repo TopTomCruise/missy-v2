@@ -47,6 +47,7 @@ internal fun draftDealView(
     dealId = deal.dealId,
     shortName = deal.shortName,
     autoAssigned = deal.autoAssigned,
+    brandByMissy = deal.brandByMissy,
     status = when (deal.status) {
         DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED -> DealAssignmentStateUi.SUGGESTED
         DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED -> DealAssignmentStateUi.CONFIRMED

@@ -31,6 +31,7 @@ private static final long serialVersionUID = 0L;
     autoActions_ = java.util.Collections.emptyList();
     removedBrandId_ = "";
     removedDealId_ = "";
+    facts_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -410,6 +411,67 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int FACTS_FIELD_NUMBER = 11;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.BrandFact> facts_;
+  /**
+   * <pre>
+   * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.BrandFact> getFactsList() {
+    return facts_;
+  }
+  /**
+   * <pre>
+   * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.BrandFactOrBuilder> 
+      getFactsOrBuilderList() {
+    return facts_;
+  }
+  /**
+   * <pre>
+   * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+   */
+  @java.lang.Override
+  public int getFactsCount() {
+    return facts_.size();
+  }
+  /**
+   * <pre>
+   * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.BrandFact getFacts(int index) {
+    return facts_.get(index);
+  }
+  /**
+   * <pre>
+   * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.BrandFactOrBuilder getFactsOrBuilder(
+      int index) {
+    return facts_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -453,6 +515,9 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(removedDealId_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 10, removedDealId_);
+    }
+    for (int i = 0; i < facts_.size(); i++) {
+      output.writeMessage(11, facts_.get(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -500,6 +565,10 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(removedDealId_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(10, removedDealId_);
+    }
+    for (int i = 0; i < facts_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(11, facts_.get(i));
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -551,6 +620,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getRemovedBrandId())) return false;
     if (!getRemovedDealId()
         .equals(other.getRemovedDealId())) return false;
+    if (!getFactsList()
+        .equals(other.getFactsList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -594,6 +665,10 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getRemovedBrandId().hashCode();
     hash = (37 * hash) + REMOVED_DEAL_ID_FIELD_NUMBER;
     hash = (53 * hash) + getRemovedDealId().hashCode();
+    if (getFactsCount() > 0) {
+      hash = (37 * hash) + FACTS_FIELD_NUMBER;
+      hash = (53 * hash) + getFactsList().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -730,6 +805,7 @@ private static final long serialVersionUID = 0L;
         internalGetProgressFieldBuilder();
         internalGetExpectedCloseFieldBuilder();
         internalGetAutoActionsFieldBuilder();
+        internalGetFactsFieldBuilder();
       }
     }
     @java.lang.Override
@@ -772,6 +848,13 @@ private static final long serialVersionUID = 0L;
       keptCount_ = 0;
       removedBrandId_ = "";
       removedDealId_ = "";
+      if (factsBuilder_ == null) {
+        facts_ = java.util.Collections.emptyList();
+      } else {
+        facts_ = null;
+        factsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000400);
       return this;
     }
 
@@ -813,6 +896,15 @@ private static final long serialVersionUID = 0L;
         result.autoActions_ = autoActions_;
       } else {
         result.autoActions_ = autoActionsBuilder_.build();
+      }
+      if (factsBuilder_ == null) {
+        if (((bitField0_ & 0x00000400) != 0)) {
+          facts_ = java.util.Collections.unmodifiableList(facts_);
+          bitField0_ = (bitField0_ & ~0x00000400);
+        }
+        result.facts_ = facts_;
+      } else {
+        result.facts_ = factsBuilder_.build();
       }
     }
 
@@ -933,6 +1025,32 @@ private static final long serialVersionUID = 0L;
         bitField0_ |= 0x00000200;
         onChanged();
       }
+      if (factsBuilder_ == null) {
+        if (!other.facts_.isEmpty()) {
+          if (facts_.isEmpty()) {
+            facts_ = other.facts_;
+            bitField0_ = (bitField0_ & ~0x00000400);
+          } else {
+            ensureFactsIsMutable();
+            facts_.addAll(other.facts_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.facts_.isEmpty()) {
+          if (factsBuilder_.isEmpty()) {
+            factsBuilder_.dispose();
+            factsBuilder_ = null;
+            facts_ = other.facts_;
+            bitField0_ = (bitField0_ & ~0x00000400);
+            factsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetFactsFieldBuilder() : null;
+          } else {
+            factsBuilder_.addAllMessages(other.facts_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -1027,6 +1145,19 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000200;
               break;
             } // case 82
+            case 90: {
+              com.toptomcruise.missy.v2.BrandFact m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.BrandFact.parser(),
+                      extensionRegistry);
+              if (factsBuilder_ == null) {
+                ensureFactsIsMutable();
+                facts_.add(m);
+              } else {
+                factsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 90
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2375,6 +2506,318 @@ private static final long serialVersionUID = 0L;
       bitField0_ |= 0x00000200;
       onChanged();
       return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.BrandFact> facts_ =
+      java.util.Collections.emptyList();
+    private void ensureFactsIsMutable() {
+      if (!((bitField0_ & 0x00000400) != 0)) {
+        facts_ = new java.util.ArrayList<com.toptomcruise.missy.v2.BrandFact>(facts_);
+        bitField0_ |= 0x00000400;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.BrandFact, com.toptomcruise.missy.v2.BrandFact.Builder, com.toptomcruise.missy.v2.BrandFactOrBuilder> factsBuilder_;
+
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.BrandFact> getFactsList() {
+      if (factsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(facts_);
+      } else {
+        return factsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public int getFactsCount() {
+      if (factsBuilder_ == null) {
+        return facts_.size();
+      } else {
+        return factsBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandFact getFacts(int index) {
+      if (factsBuilder_ == null) {
+        return facts_.get(index);
+      } else {
+        return factsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public Builder setFacts(
+        int index, com.toptomcruise.missy.v2.BrandFact value) {
+      if (factsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureFactsIsMutable();
+        facts_.set(index, value);
+        onChanged();
+      } else {
+        factsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public Builder setFacts(
+        int index, com.toptomcruise.missy.v2.BrandFact.Builder builderForValue) {
+      if (factsBuilder_ == null) {
+        ensureFactsIsMutable();
+        facts_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        factsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public Builder addFacts(com.toptomcruise.missy.v2.BrandFact value) {
+      if (factsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureFactsIsMutable();
+        facts_.add(value);
+        onChanged();
+      } else {
+        factsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public Builder addFacts(
+        int index, com.toptomcruise.missy.v2.BrandFact value) {
+      if (factsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureFactsIsMutable();
+        facts_.add(index, value);
+        onChanged();
+      } else {
+        factsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public Builder addFacts(
+        com.toptomcruise.missy.v2.BrandFact.Builder builderForValue) {
+      if (factsBuilder_ == null) {
+        ensureFactsIsMutable();
+        facts_.add(builderForValue.build());
+        onChanged();
+      } else {
+        factsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public Builder addFacts(
+        int index, com.toptomcruise.missy.v2.BrandFact.Builder builderForValue) {
+      if (factsBuilder_ == null) {
+        ensureFactsIsMutable();
+        facts_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        factsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public Builder addAllFacts(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.BrandFact> values) {
+      if (factsBuilder_ == null) {
+        ensureFactsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, facts_);
+        onChanged();
+      } else {
+        factsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public Builder clearFacts() {
+      if (factsBuilder_ == null) {
+        facts_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000400);
+        onChanged();
+      } else {
+        factsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public Builder removeFacts(int index) {
+      if (factsBuilder_ == null) {
+        ensureFactsIsMutable();
+        facts_.remove(index);
+        onChanged();
+      } else {
+        factsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandFact.Builder getFactsBuilder(
+        int index) {
+      return internalGetFactsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandFactOrBuilder getFactsOrBuilder(
+        int index) {
+      if (factsBuilder_ == null) {
+        return facts_.get(index);  } else {
+        return factsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.BrandFactOrBuilder> 
+         getFactsOrBuilderList() {
+      if (factsBuilder_ != null) {
+        return factsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(facts_);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandFact.Builder addFactsBuilder() {
+      return internalGetFactsFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.BrandFact.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandFact.Builder addFactsBuilder(
+        int index) {
+      return internalGetFactsFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.BrandFact.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #539：受這次復原影響的最新客戶在意的事（供手機立即更新）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandFact facts = 11 [json_name = "facts"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.BrandFact.Builder> 
+         getFactsBuilderList() {
+      return internalGetFactsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.BrandFact, com.toptomcruise.missy.v2.BrandFact.Builder, com.toptomcruise.missy.v2.BrandFactOrBuilder> 
+        internalGetFactsFieldBuilder() {
+      if (factsBuilder_ == null) {
+        factsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.BrandFact, com.toptomcruise.missy.v2.BrandFact.Builder, com.toptomcruise.missy.v2.BrandFactOrBuilder>(
+                facts_,
+                ((bitField0_ & 0x00000400) != 0),
+                getParentForChildren(),
+                isClean());
+        facts_ = null;
+      }
+      return factsBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.UndoDraftAutoActionsResult)

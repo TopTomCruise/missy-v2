@@ -78,7 +78,7 @@ public final class DraftProto {
       "\"\205\001\n\024SuggestedCounterpart\022\022\n\004name\030\001 \001(\tR" +
       "\004name\022?\n\nconfidence\030\002 \001(\0162\037.missy.v2.Cou" +
       "nterpartConfidenceR\nconfidence\022\030\n\007option" +
-      "s\030\003 \003(\tR\007options\"\255\016\n\005Draft\022!\n\014workspace_" +
+      "s\030\003 \003(\tR\007options\"\322\016\n\005Draft\022!\n\014workspace_" +
       "id\030\001 \001(\tR\013workspaceId\022\031\n\010draft_id\030\002 \001(\tR" +
       "\007draftId\022!\n\014recording_id\030\003 \001(\tR\013recordin" +
       "gId\022\032\n\010revision\030\004 \001(\003R\010revision\022*\n\005state" +
@@ -124,24 +124,25 @@ public final class DraftProto {
       " \003(\0132\037.missy.v2.DraftSimilarCandidateR\014s" +
       "imilarDeals\022S\n\025suggested_counterpart\030! \001" +
       "(\0132\036.missy.v2.SuggestedCounterpartR\024sugg" +
-      "estedCounterpart*Y\n\nDraftState\022\033\n\027DRAFT_" +
-      "STATE_UNSPECIFIED\020\000\022\025\n\021DRAFT_STATE_READY" +
-      "\020\001\022\027\n\023DRAFT_STATE_HANDLED\020\002*\203\001\n\rDraftIte" +
-      "mKind\022\037\n\033DRAFT_ITEM_KIND_UNSPECIFIED\020\000\022\033" +
-      "\n\027DRAFT_ITEM_KIND_PENDING\020\001\022\030\n\024DRAFT_ITE" +
-      "M_KIND_TODO\020\002\022\032\n\026DRAFT_ITEM_KIND_LETTER\020" +
-      "\003*\304\001\n\030DraftAutoAssignmentState\022+\n\'DRAFT_" +
-      "AUTO_ASSIGNMENT_STATE_UNSPECIFIED\020\000\022\'\n#D" +
-      "RAFT_AUTO_ASSIGNMENT_STATE_APPLIED\020\001\022&\n\"" +
-      "DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE\020\002\022*\n&" +
-      "DRAFT_AUTO_ASSIGNMENT_STATE_SUPERSEDED\020\003" +
-      "*\200\001\n\025CounterpartConfidence\022&\n\"COUNTERPAR" +
-      "T_CONFIDENCE_UNSPECIFIED\020\000\022\037\n\033COUNTERPAR" +
-      "T_CONFIDENCE_HIGH\020\001\022\036\n\032COUNTERPART_CONFI" +
-      "DENCE_LOW\020\002Bh\n\031com.toptomcruise.missy.v2" +
-      "B\nDraftProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\" +
-      "V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006p" +
-      "roto3"
+      "estedCounterpart\022#\n\rnames_pending\030\" \001(\010R" +
+      "\014namesPending*Y\n\nDraftState\022\033\n\027DRAFT_STA" +
+      "TE_UNSPECIFIED\020\000\022\025\n\021DRAFT_STATE_READY\020\001\022" +
+      "\027\n\023DRAFT_STATE_HANDLED\020\002*\203\001\n\rDraftItemKi" +
+      "nd\022\037\n\033DRAFT_ITEM_KIND_UNSPECIFIED\020\000\022\033\n\027D" +
+      "RAFT_ITEM_KIND_PENDING\020\001\022\030\n\024DRAFT_ITEM_K" +
+      "IND_TODO\020\002\022\032\n\026DRAFT_ITEM_KIND_LETTER\020\003*\304" +
+      "\001\n\030DraftAutoAssignmentState\022+\n\'DRAFT_AUT" +
+      "O_ASSIGNMENT_STATE_UNSPECIFIED\020\000\022\'\n#DRAF" +
+      "T_AUTO_ASSIGNMENT_STATE_APPLIED\020\001\022&\n\"DRA" +
+      "FT_AUTO_ASSIGNMENT_STATE_UNDONE\020\002\022*\n&DRA" +
+      "FT_AUTO_ASSIGNMENT_STATE_SUPERSEDED\020\003*\200\001" +
+      "\n\025CounterpartConfidence\022&\n\"COUNTERPART_C" +
+      "ONFIDENCE_UNSPECIFIED\020\000\022\037\n\033COUNTERPART_C" +
+      "ONFIDENCE_HIGH\020\001\022\036\n\032COUNTERPART_CONFIDEN" +
+      "CE_LOW\020\002Bh\n\031com.toptomcruise.missy.v2B\nD" +
+      "raftProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342" +
+      "\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006prot" +
+      "o3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -185,7 +186,7 @@ public final class DraftProto {
     internal_static_missy_v2_Draft_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_Draft_descriptor,
-        new java.lang.String[] { "WorkspaceId", "DraftId", "RecordingId", "Revision", "State", "ReadAt", "Summary", "Pending", "Todos", "Letters", "Framework", "Evidence", "Transcript", "Items", "BrandFacts", "DealId", "AssignmentStatus", "AssignmentSource", "SuggestedDealShortName", "DealShortName", "BrandId", "BrandDisplayName", "BrandAssignmentStatus", "BrandAssignmentSource", "SuggestedBrandName", "TerminologySuggestions", "OccurredAt", "AutoAssignmentState", "AutoActionsEnabled", "AutoActions", "SimilarBrands", "SimilarDeals", "SuggestedCounterpart", });
+        new java.lang.String[] { "WorkspaceId", "DraftId", "RecordingId", "Revision", "State", "ReadAt", "Summary", "Pending", "Todos", "Letters", "Framework", "Evidence", "Transcript", "Items", "BrandFacts", "DealId", "AssignmentStatus", "AssignmentSource", "SuggestedDealShortName", "DealShortName", "BrandId", "BrandDisplayName", "BrandAssignmentStatus", "BrandAssignmentSource", "SuggestedBrandName", "TerminologySuggestions", "OccurredAt", "AutoAssignmentState", "AutoActionsEnabled", "AutoActions", "SimilarBrands", "SimilarDeals", "SuggestedCounterpart", "NamesPending", });
     descriptor.resolveAllFeaturesImmutable();
     com.google.protobuf.TimestampProto.getDescriptor();
     com.toptomcruise.missy.v2.DealProto.getDescriptor();

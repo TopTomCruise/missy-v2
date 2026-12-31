@@ -195,5 +195,65 @@ public interface ChatActionOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatProfileUpdateOrBuilder getProfileUpdateOrBuilder();
 
+  /**
+   * <code>.missy.v2.ChatCompanyInfoSave company_info_save = 13 [json_name = "companyInfoSave"];</code>
+   * @return Whether the companyInfoSave field is set.
+   */
+  boolean hasCompanyInfoSave();
+  /**
+   * <code>.missy.v2.ChatCompanyInfoSave company_info_save = 13 [json_name = "companyInfoSave"];</code>
+   * @return The companyInfoSave.
+   */
+  com.toptomcruise.missy.v2.ChatCompanyInfoSave getCompanyInfoSave();
+  /**
+   * <code>.missy.v2.ChatCompanyInfoSave company_info_save = 13 [json_name = "companyInfoSave"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatCompanyInfoSaveOrBuilder getCompanyInfoSaveOrBuilder();
+
+  /**
+   * <code>.missy.v2.ChatCompanyInfoUpdate company_info_update = 14 [json_name = "companyInfoUpdate"];</code>
+   * @return Whether the companyInfoUpdate field is set.
+   */
+  boolean hasCompanyInfoUpdate();
+  /**
+   * <code>.missy.v2.ChatCompanyInfoUpdate company_info_update = 14 [json_name = "companyInfoUpdate"];</code>
+   * @return The companyInfoUpdate.
+   */
+  com.toptomcruise.missy.v2.ChatCompanyInfoUpdate getCompanyInfoUpdate();
+  /**
+   * <code>.missy.v2.ChatCompanyInfoUpdate company_info_update = 14 [json_name = "companyInfoUpdate"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatCompanyInfoUpdateOrBuilder getCompanyInfoUpdateOrBuilder();
+
+  /**
+   * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+   * @return Whether the draftAssignBrand field is set.
+   */
+  boolean hasDraftAssignBrand();
+  /**
+   * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+   * @return The draftAssignBrand.
+   */
+  com.toptomcruise.missy.v2.ChatDraftAssignBrand getDraftAssignBrand();
+  /**
+   * <code>.missy.v2.ChatDraftAssignBrand draft_assign_brand = 15 [json_name = "draftAssignBrand"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatDraftAssignBrandOrBuilder getDraftAssignBrandOrBuilder();
+
+  /**
+   * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
+   * @return Whether the todoAskAnswer field is set.
+   */
+  boolean hasTodoAskAnswer();
+  /**
+   * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
+   * @return The todoAskAnswer.
+   */
+  com.toptomcruise.missy.v2.ChatTodoAskAnswer getTodoAskAnswer();
+  /**
+   * <code>.missy.v2.ChatTodoAskAnswer todo_ask_answer = 16 [json_name = "todoAskAnswer"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatTodoAskAnswerOrBuilder getTodoAskAnswerOrBuilder();
+
   com.toptomcruise.missy.v2.ChatAction.FieldsCase getFieldsCase();
 }

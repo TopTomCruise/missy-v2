@@ -619,6 +619,44 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int ASK_FIELD_NUMBER = 17;
+  private com.toptomcruise.missy.v2.TodoAsk ask_;
+  /**
+   * <pre>
+   * 票 #543：只有 Missy 要拿出來問的待辦才有。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoAsk ask = 17 [json_name = "ask"];</code>
+   * @return Whether the ask field is set.
+   */
+  @java.lang.Override
+  public boolean hasAsk() {
+    return ((bitField0_ & 0x00000010) != 0);
+  }
+  /**
+   * <pre>
+   * 票 #543：只有 Missy 要拿出來問的待辦才有。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoAsk ask = 17 [json_name = "ask"];</code>
+   * @return The ask.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.TodoAsk getAsk() {
+    return ask_ == null ? com.toptomcruise.missy.v2.TodoAsk.getDefaultInstance() : ask_;
+  }
+  /**
+   * <pre>
+   * 票 #543：只有 Missy 要拿出來問的待辦才有。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoAsk ask = 17 [json_name = "ask"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.TodoAskOrBuilder getAskOrBuilder() {
+    return ask_ == null ? com.toptomcruise.missy.v2.TodoAsk.getDefaultInstance() : ask_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -680,6 +718,9 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealShortName_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 16, dealShortName_);
+    }
+    if (((bitField0_ & 0x00000010) != 0)) {
+      output.writeMessage(17, getAsk());
     }
     getUnknownFields().writeTo(output);
   }
@@ -751,6 +792,10 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealShortName_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(16, dealShortName_);
     }
+    if (((bitField0_ & 0x00000010) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(17, getAsk());
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -808,6 +853,11 @@ private static final long serialVersionUID = 0L;
     if (autoState_ != other.autoState_) return false;
     if (!getDealShortName()
         .equals(other.getDealShortName())) return false;
+    if (hasAsk() != other.hasAsk()) return false;
+    if (hasAsk()) {
+      if (!getAsk()
+          .equals(other.getAsk())) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -863,6 +913,10 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + autoState_;
     hash = (37 * hash) + DEAL_SHORT_NAME_FIELD_NUMBER;
     hash = (53 * hash) + getDealShortName().hashCode();
+    if (hasAsk()) {
+      hash = (37 * hash) + ASK_FIELD_NUMBER;
+      hash = (53 * hash) + getAsk().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -997,6 +1051,7 @@ private static final long serialVersionUID = 0L;
         internalGetSourceRefFieldBuilder();
         internalGetSnoozedUntilFieldBuilder();
         internalGetCloseSourceFieldBuilder();
+        internalGetAskFieldBuilder();
       }
     }
     @java.lang.Override
@@ -1036,6 +1091,11 @@ private static final long serialVersionUID = 0L;
       }
       autoState_ = 0;
       dealShortName_ = "";
+      ask_ = null;
+      if (askBuilder_ != null) {
+        askBuilder_.dispose();
+        askBuilder_ = null;
+      }
       return this;
     }
 
@@ -1131,6 +1191,12 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00008000) != 0)) {
         result.dealShortName_ = dealShortName_;
       }
+      if (((from_bitField0_ & 0x00010000) != 0)) {
+        result.ask_ = askBuilder_ == null
+            ? ask_
+            : askBuilder_.build();
+        to_bitField0_ |= 0x00000010;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -1214,6 +1280,9 @@ private static final long serialVersionUID = 0L;
         dealShortName_ = other.dealShortName_;
         bitField0_ |= 0x00008000;
         onChanged();
+      }
+      if (other.hasAsk()) {
+        mergeAsk(other.getAsk());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -1330,6 +1399,13 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00008000;
               break;
             } // case 130
+            case 138: {
+              input.readMessage(
+                  internalGetAskFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00010000;
+              break;
+            } // case 138
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2856,6 +2932,163 @@ private static final long serialVersionUID = 0L;
       bitField0_ |= 0x00008000;
       onChanged();
       return this;
+    }
+
+    private com.toptomcruise.missy.v2.TodoAsk ask_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.TodoAsk, com.toptomcruise.missy.v2.TodoAsk.Builder, com.toptomcruise.missy.v2.TodoAskOrBuilder> askBuilder_;
+    /**
+     * <pre>
+     * 票 #543：只有 Missy 要拿出來問的待辦才有。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoAsk ask = 17 [json_name = "ask"];</code>
+     * @return Whether the ask field is set.
+     */
+    public boolean hasAsk() {
+      return ((bitField0_ & 0x00010000) != 0);
+    }
+    /**
+     * <pre>
+     * 票 #543：只有 Missy 要拿出來問的待辦才有。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoAsk ask = 17 [json_name = "ask"];</code>
+     * @return The ask.
+     */
+    public com.toptomcruise.missy.v2.TodoAsk getAsk() {
+      if (askBuilder_ == null) {
+        return ask_ == null ? com.toptomcruise.missy.v2.TodoAsk.getDefaultInstance() : ask_;
+      } else {
+        return askBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #543：只有 Missy 要拿出來問的待辦才有。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoAsk ask = 17 [json_name = "ask"];</code>
+     */
+    public Builder setAsk(com.toptomcruise.missy.v2.TodoAsk value) {
+      if (askBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ask_ = value;
+      } else {
+        askBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00010000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #543：只有 Missy 要拿出來問的待辦才有。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoAsk ask = 17 [json_name = "ask"];</code>
+     */
+    public Builder setAsk(
+        com.toptomcruise.missy.v2.TodoAsk.Builder builderForValue) {
+      if (askBuilder_ == null) {
+        ask_ = builderForValue.build();
+      } else {
+        askBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00010000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #543：只有 Missy 要拿出來問的待辦才有。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoAsk ask = 17 [json_name = "ask"];</code>
+     */
+    public Builder mergeAsk(com.toptomcruise.missy.v2.TodoAsk value) {
+      if (askBuilder_ == null) {
+        if (((bitField0_ & 0x00010000) != 0) &&
+          ask_ != null &&
+          ask_ != com.toptomcruise.missy.v2.TodoAsk.getDefaultInstance()) {
+          getAskBuilder().mergeFrom(value);
+        } else {
+          ask_ = value;
+        }
+      } else {
+        askBuilder_.mergeFrom(value);
+      }
+      if (ask_ != null) {
+        bitField0_ |= 0x00010000;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #543：只有 Missy 要拿出來問的待辦才有。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoAsk ask = 17 [json_name = "ask"];</code>
+     */
+    public Builder clearAsk() {
+      bitField0_ = (bitField0_ & ~0x00010000);
+      ask_ = null;
+      if (askBuilder_ != null) {
+        askBuilder_.dispose();
+        askBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #543：只有 Missy 要拿出來問的待辦才有。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoAsk ask = 17 [json_name = "ask"];</code>
+     */
+    public com.toptomcruise.missy.v2.TodoAsk.Builder getAskBuilder() {
+      bitField0_ |= 0x00010000;
+      onChanged();
+      return internalGetAskFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 票 #543：只有 Missy 要拿出來問的待辦才有。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoAsk ask = 17 [json_name = "ask"];</code>
+     */
+    public com.toptomcruise.missy.v2.TodoAskOrBuilder getAskOrBuilder() {
+      if (askBuilder_ != null) {
+        return askBuilder_.getMessageOrBuilder();
+      } else {
+        return ask_ == null ?
+            com.toptomcruise.missy.v2.TodoAsk.getDefaultInstance() : ask_;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #543：只有 Missy 要拿出來問的待辦才有。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoAsk ask = 17 [json_name = "ask"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.TodoAsk, com.toptomcruise.missy.v2.TodoAsk.Builder, com.toptomcruise.missy.v2.TodoAskOrBuilder> 
+        internalGetAskFieldBuilder() {
+      if (askBuilder_ == null) {
+        askBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.TodoAsk, com.toptomcruise.missy.v2.TodoAsk.Builder, com.toptomcruise.missy.v2.TodoAskOrBuilder>(
+                getAsk(),
+                getParentForChildren(),
+                isClean());
+        ask_ = null;
+      }
+      return askBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.TodoCard)

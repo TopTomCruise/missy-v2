@@ -249,9 +249,29 @@ enum class T1StateId(val group: String, val label: String) {
     // 票 #350
     SKIP_R1("略過", "清單・沒名稱的號碼"),
     SKIP_R2("略過", "通話自動錄音・以後都略過"),
+    // 票 #526（名稱對照 design/company-info-526 的狀態）
+    CI_SETTINGS("公司資料", "設定頁入口"),
+    CI_LIST("公司資料", "清單"),
+    CI_LIST_SEARCH("公司資料", "搜尋結果"),
+    CI_LIST_SEARCH_EMPTY("公司資料", "找不到結果"),
+    CI_LIST_FILTER_DISABLED("公司資料", "只看已停用"),
+    CI_EMPTY("公司資料", "空白清單"),
+    CI_DETAIL("公司資料", "單則（檔案）"),
+    CI_DETAIL_URL("公司資料", "單則（網址）"),
+    CI_DETAIL_SPOKEN("公司資料", "單則（你說的）"),
+    CI_SOURCE_PREVIEW("公司資料", "來源原文"),
+    CI_EDIT("公司資料", "修改內容"),
+    CI_EDIT_DISCARD("公司資料", "未存返回確認"),
+    CI_DETAIL_DISABLED("公司資料", "已停用"),
+    CI_DELETE_CONFIRM("公司資料", "刪除確認"),
+    CI_DELETED_TOAST("公司資料", "刪除後可復原"),
+    CI_RECENTLY_DELETED("公司資料", "最近刪除"),
+    CI_DETAIL_UNCERTAIN("公司資料", "待確認"),
+    CI_OFFLINE_LIST("公司資料", "沒網路瀏覽"),
+    CI_OFFLINE_EDIT("公司資料", "沒網路儲存失敗"),
 }
 
-enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Armed, BrandList, Brand, Deal, CallRecording, Skipped, MeetingPrep }
+enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Armed, BrandList, Brand, Deal, CallRecording, Skipped, MeetingPrep, CompanyInfo }
 
 enum class DraftTab(val title: String) {
     Summary("摘要"),
@@ -447,6 +467,8 @@ data class DealTodoView(
     val closedByUpdate: Boolean = false,
     /** 這一次套用第一次出現：先蓋 800ms 「已收掉」章再收成收據。 */
     val justClosedByUpdate: Boolean = false,
+    /** 票 #543：Missy 依會議收掉時的依據；空白＝不是 Missy 收的。 */
+    val missyEvidence: String = "",
     /** 這件待辦現在的已確認版號；點開編輯時記住，送出才不會拿沒看過的新版號蓋掉雲端。 */
     val revision: Long = 0,
     /** 這件待辦現在能做哪些動作：跟首頁、草稿頁同一個答案。 */
@@ -468,6 +490,11 @@ data class DealFactSourceView(
     val chip: String,
     val isBusinessSupplement: Boolean = false,
     val timeLabel: String = "",
+    /** 票 #539：逐字稿還在時帶著定位座標可跳轉；逐字稿已清除時為 null／false，不給跳。 */
+    val sourceRef: LocalSourceRef? = null,
+    val timecode: String = "",
+    val transcriptAvailable: Boolean = false,
+    val transcriptCleared: Boolean = false,
 )
 
 /** 案情卡上的一筆事實；[asksNow] 為 false 時照樣列出，只是不問「要不要改成已確認」。 */
@@ -482,6 +509,8 @@ data class DealFactView(
     val actions: FactActionAvailability = FactActionAvailability.None,
     /** 連網送出中或被拒（等重試）；null＝沒有要畫的同步列。 */
     val sync: MutationSyncView? = null,
+    /** 票 #539：合併多場會議後的完整出處清單（最新在前）。 */
+    val sources: List<DealFactSourceView> = listOfNotNull(source),
 )
 
 enum class StatusUpdateAlertUi { NONE, UNCLEAR, OFFLINE, FAILED, EXPIRED, TOO_LONG }
@@ -625,6 +654,7 @@ data class DraftDealView(
     val shortName: String,
     val status: DealAssignmentStateUi,
     val autoAssigned: Boolean = false,
+    val brandByMissy: Boolean = false,
     val suggestedShortName: String,
     val choices: List<DealChoiceView>,
     val allChoices: List<DealChoiceView>,
@@ -1161,6 +1191,8 @@ data class SourceView(
     /** 檔內播放起訖（毫秒）：來源時間減這一段錄音的開始時間。 */
     val audioStartMs: Long = 0,
     val audioEndMs: Long = 0,
+    /** 票 #539：逐字稿還在時可從來源面板跳過去看。 */
+    val recordingId: String = "",
 )
 
 data class SyncView(val online: Boolean = true, val pendingMutations: Int = 0)
@@ -1371,6 +1403,8 @@ data class T1Ui(
     val stateId: T1StateId? = null,
     /** 從首頁草稿長按選單「改歸到別的商機」進來時，進草稿詳情就打開選商機面板。 */
     val openDealPickerForDraftId: String? = null,
+    /** 票 #526：公司資料頁與設定裡的那一列。 */
+    val companyInfo: CompanyInfoPageView = CompanyInfoPageView(),
 )
 
 /** 票 #366：清單一列。[dealCount] 是 null＝商機清單還沒讀到，不寫數字也不寫「還沒有」。 */

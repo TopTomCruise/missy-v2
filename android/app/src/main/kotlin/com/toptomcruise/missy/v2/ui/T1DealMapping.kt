@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.data.draft.MISSY_CLOSE_PREFIX
 import com.toptomcruise.missy.v2.data.draft.LetterBody
 import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind
@@ -8,10 +9,79 @@ import com.toptomcruise.missy.v2.data.deal.toPhase
 import com.toptomcruise.missy.v2.data.domain.PROGRESS_ITEMS
 import com.toptomcruise.missy.v2.data.domain.progressTermDisplay
 import com.toptomcruise.missy.v2.DealUpdateApplySkipReason
+import com.toptomcruise.missy.v2.data.state.DealFactState
+import com.toptomcruise.missy.v2.data.state.DealFactSourceUi
+import com.toptomcruise.missy.v2.data.state.DealFactUi
 import com.toptomcruise.missy.v2.data.state.DealSummaryUi
 import com.toptomcruise.missy.v2.data.state.DealTodoUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.MutationSyncUi
+import com.toptomcruise.missy.v2.localSourceRef
+import java.time.ZoneId
+
+/** 票 #539：一筆案情事實（含多場會議完整原話與逐字稿可用性）轉成畫面資料。 */
+internal fun dealFactView(
+    fact: DealFactUi,
+    zone: ZoneId,
+    toSync: (MutationSyncUi) -> MutationSyncView = { MutationSyncView() },
+): DealFactView {
+    val allUi = fact.sources.ifEmpty { listOfNotNull(fact.source) }
+    val multi = allUi.size > 1
+    fun mapSource(source: DealFactSourceUi): DealFactSourceView {
+        val quote = source.quote.trim('「', '」')
+        if (source.isBusinessSupplement) {
+            return DealFactSourceView(
+                quote = quote,
+                chip = "你補充的",
+                isBusinessSupplement = true,
+                timeLabel = source.occurredAtMs?.let { T1Format.dateTime(it, zone) }.orEmpty(),
+            )
+        }
+        val tc = if (source.startMs > 0) T1Format.timecode(source.startMs) else ""
+        val date = source.occurredAtMs?.let { T1Format.date(it) }.orEmpty()
+        val chip = when {
+            multi && date.isNotBlank() && tc.isNotBlank() -> "$date $tc"
+            multi && date.isNotBlank() -> date
+            tc.isNotBlank() -> "會議 $tc"
+            else -> "會議"
+        }
+        val ref = if (source.transcriptAvailable && source.recordingId.isNotBlank()) {
+            localSourceRef {
+                deviceId = source.deviceId
+                recordingId = source.recordingId
+                startMs = source.startMs
+                endMs = if (source.endMs > source.startMs) source.endMs else source.startMs
+                localDigest = source.localDigest
+                excerpt = quote
+            }
+        } else {
+            null
+        }
+        return DealFactSourceView(
+            quote = quote,
+            chip = chip,
+            sourceRef = ref,
+            timecode = tc.ifBlank { "00:00" },
+            transcriptAvailable = source.transcriptAvailable && ref != null,
+            transcriptCleared = !source.transcriptAvailable,
+        )
+    }
+    val mapped = allUi.map(::mapSource)
+    return DealFactView(
+        factId = fact.factId,
+        text = fact.text,
+        state = when (fact.state) {
+            DealFactState.CONFIRMED -> DealFactStateUi.CONFIRMED
+            else -> DealFactStateUi.CUSTOMER_HOPE
+        },
+        source = mapped.firstOrNull(),
+        asksNow = fact.asksNow,
+        laterUntilMs = fact.laterUntilMs,
+        actions = fact.actions,
+        sync = fact.sync?.let(toSync),
+        sources = mapped,
+    )
+}
 
 /** 資料層的一個商機轉成畫面用的樣子；[facts] 與 [toSync] 要看 presenter 手上的狀態，由它給。 */
 internal fun dealSummaryView(
@@ -53,6 +123,7 @@ internal fun dealTodoView(todo: DealTodoUi, toSync: (MutationSyncUi) -> Mutation
     dueDate = todo.dueDate,
     done = todo.done,
     closedByUpdate = todo.closeSource != null,
+    missyEvidence = todo.closeSource?.takeIf { it.suggestionId.startsWith(MISSY_CLOSE_PREFIX) }?.quote.orEmpty(),
     justClosedByUpdate = todo.justClosedByUpdate,
     revision = todo.revision,
     actions = todo.actions,

@@ -48,6 +48,7 @@ export type RouteName =
   | "deal_progress_set"
   | "deal_progress_dismiss"
   | "deal_progress_decide"
+  | "todo_ask_list"
   | "deal_note_create"
   | "deal_note_edit"
   | "deal_note_delete"
@@ -68,9 +69,18 @@ export type RouteName =
   | "watch_undo_create"
   | "watch_trigger_meeting"
   | "meeting_prep"
+  | "term_judge"
   | "profile_get"
   | "profile_update"
   | "profile_audio"
+  | "chat_voice"
+  | "company_info_list"
+  | "company_info_search"
+  | "company_info_batch"
+  | "company_info_update"
+  | "company_info_undo"
+  | "company_info_library"
+  | "company_info_state"
   | "chat_turn"
   | "brand_list"
   | "brand_create"
@@ -205,6 +215,16 @@ export function logMailRead(event: MailReadEvent): void {
   writeLog(event);
 }
 
+/** 一直讀不到、超過讀信範圍而放棄的信（票 #602）：只記封數。 */
+export function logMailGiveUp(event: {
+  readonly evt: "mail_give_up";
+  readonly workspaceId: WorkspaceId;
+  readonly inbox: number;
+  readonly sent: number;
+}): void {
+  writeLog(event);
+}
+
 /** 記錄失敗（例如序列化或輸出被攔截）不能影響原本功能；這裡吞掉錯誤、不等待。 */
 function writeLog(event: object): void {
   try {
@@ -224,12 +244,17 @@ export type ModelCallPurpose =
   | "brand_import"
   | "import_opportunities"
   | "meeting_prep"
+  | "term_judge"
   | "morning_brief"
   | "mail_judge"
   | "mail_follow_up"
   | "profile_audio"
   | "call_judgement"
-  | "event_judgement";
+  | "event_judgement"
+  | "web_read"
+  | "file_read"
+  | "todo_ask_judge"
+  | "draft_names";
 
 /** 一次嘗試的結束原因；供應商沒回報的結束原因（finishReason）另外是 null。 */
 export type ModelCallEndReason =
@@ -241,6 +266,8 @@ export type ModelCallEndReason =
   | "stream_error"
   | "truncated"
   | "http_error"
+  | "busy"
+  | "exhausted"
   | "redirect"
   | "input_rejected"
   | "model_config"

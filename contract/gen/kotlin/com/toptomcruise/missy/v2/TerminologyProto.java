@@ -36,6 +36,16 @@ public final class TerminologyProto {
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_RememberedTerms_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_JudgeTermsRequest_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_JudgeTermsRequest_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_JudgeTermsResponse_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_JudgeTermsResponse_fieldAccessorTable;
 
   public static com.google.protobuf.Descriptors.FileDescriptor
       getDescriptor() {
@@ -49,10 +59,21 @@ public final class TerminologyProto {
       "\n\016RememberedTerm\022\032\n\010original\030\001 \001(\tR\010orig" +
       "inal\022 \n\013replacement\030\002 \001(\tR\013replacement\"A" +
       "\n\017RememberedTerms\022.\n\005terms\030\001 \003(\0132\030.missy" +
-      ".v2.RememberedTermR\005termsBn\n\031com.toptomc" +
-      "ruise.missy.v2B\020TerminologyProtoP\001\242\002\003MXX" +
-      "\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMet" +
-      "adata\352\002\tMissy::V2b\006proto3"
+      ".v2.RememberedTermR\005terms\"\215\001\n\021JudgeTerms" +
+      "Request\022*\n\004kind\030\001 \001(\0162\026.missy.v2.TermEdi" +
+      "tKindR\004kind\022\026\n\006before\030\002 \001(\tR\006before\022\024\n\005a" +
+      "fter\030\003 \001(\tR\005after\022\036\n\ntranscript\030\004 \001(\tR\nt" +
+      "ranscript\"D\n\022JudgeTermsResponse\022.\n\005terms" +
+      "\030\001 \003(\0132\030.missy.v2.RememberedTermR\005terms*" +
+      "\317\001\n\014TermEditKind\022\036\n\032TERM_EDIT_KIND_UNSPE" +
+      "CIFIED\020\000\022#\n\037TERM_EDIT_KIND_BRAND_ASSIGNM" +
+      "ENT\020\001\022\035\n\031TERM_EDIT_KIND_BRAND_NAME\020\002\022\034\n\030" +
+      "TERM_EDIT_KIND_DEAL_NAME\020\003\022\037\n\033TERM_EDIT_" +
+      "KIND_CONTACT_NAME\020\004\022\034\n\030TERM_EDIT_KIND_TO" +
+      "DO_TEXT\020\005Bn\n\031com.toptomcruise.missy.v2B\020" +
+      "TerminologyProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Mi" +
+      "ssy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V" +
+      "2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -69,6 +90,18 @@ public final class TerminologyProto {
     internal_static_missy_v2_RememberedTerms_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_RememberedTerms_descriptor,
+        new java.lang.String[] { "Terms", });
+    internal_static_missy_v2_JudgeTermsRequest_descriptor =
+      getDescriptor().getMessageTypes().get(2);
+    internal_static_missy_v2_JudgeTermsRequest_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_JudgeTermsRequest_descriptor,
+        new java.lang.String[] { "Kind", "Before", "After", "Transcript", });
+    internal_static_missy_v2_JudgeTermsResponse_descriptor =
+      getDescriptor().getMessageTypes().get(3);
+    internal_static_missy_v2_JudgeTermsResponse_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_JudgeTermsResponse_descriptor,
         new java.lang.String[] { "Terms", });
     descriptor.resolveAllFeaturesImmutable();
   }

@@ -1,3 +1,4 @@
+import { companyInfoLibraryWire } from "../src/companyInfoManage";
 import { env, runInDurableObject } from "cloudflare:test";
 import { create, toJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
@@ -121,7 +122,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
     expect(result.suggestionColumn.length).toBe(1);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48]);
   });
 
   it("v13 → v14 只補 brand.listed：舊品牌資料原封不動，明確建立或改名的品牌才一定進清單", async () => {
@@ -1022,7 +1023,7 @@ describe("聯絡人上雲升級（v15 → v17）", () => {
     expect(result.activeEmailIndex).toHaveLength(1);
     expect(result.activeEmailIndex[0]?.sql).toContain("UNIQUE");
     expect(result.activeEmailIndex[0]?.sql).toContain("WHERE state = 1 AND email_norm <> ''");
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }, { version: 37 }, { version: 38 }, { version: 39 }, { version: 40 }, { version: 41 }, { version: 42 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }, { version: 37 }, { version: 38 }, { version: 39 }, { version: 40 }, { version: 41 }, { version: 42 }, { version: 43 }, { version: 44 }, { version: 45 }, { version: 46 }, { version: 47 }, { version: 48 }]);
   });
 });
 
@@ -1073,7 +1074,7 @@ describe("聯絡人上雲升級（v16 → v17）", () => {
     });
     expect(result.draftAgain).toEqual(result.draft);
     expect(result.contactTable).toEqual([{ name: "contact" }]);
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }, { version: 37 }, { version: 38 }, { version: 39 }, { version: 40 }, { version: 41 }, { version: 42 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }, { version: 37 }, { version: 38 }, { version: 39 }, { version: 40 }, { version: 41 }, { version: 42 }, { version: 43 }, { version: 44 }, { version: 45 }, { version: 46 }, { version: 47 }, { version: 48 }]);
   });
 });
 
@@ -1386,5 +1387,99 @@ describe("會後直接記到商機（v38 → v39）", () => {
     expect(result.stageBase).toEqual({ stage: 3 });
     expect(result.humanCount).toEqual({ n: 1 });
     expect(result.humanCountAgain).toEqual({ n: 1 });
+  });
+});
+
+describe("公司與產品資料（v41 → v43）", () => {
+  it("既有自我介紹保留，補上 company_info 與 company_info_term；中斷重跑收斂", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV41 = migrate(sql, 41);
+      sql.exec(
+        "INSERT INTO user_profile (id, company, sells, target, other, updated_at) VALUES (1, '霽雲算力', 'GPU 租賃', '', '', '2026-12-29T00:00:00.000Z')",
+      );
+      const atLatest = migrate(sql);
+      const profile = sql.exec("SELECT company, sells FROM user_profile WHERE id = 1").one();
+      const ciTables = sql
+        .exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('company_info', 'company_info_term') ORDER BY name")
+        .toArray();
+      sql.exec("DELETE FROM schema_migration WHERE version = 43");
+      const rerun = migrate(sql);
+      return { atV41, atLatest, rerun, profile, ciTables };
+    });
+
+    expect(result.atV41).toBe(41);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.rerun).toBe(SCHEMA_VERSION);
+    expect(result.profile).toEqual({ company: "霽雲算力", sells: "GPU 租賃" });
+    expect(result.ciTables).toEqual([{ name: "company_info" }, { name: "company_info_term" }]);
+  });
+});
+
+describe("公司資料管理（v43 → v46）", () => {
+  it("舊資料原樣留著；#463 復原掉的不會跑進最近刪除；中斷重跑收斂", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      migrate(sql, 43);
+      const insert = (id: string, content: string, kind: number, deletedAt: string | null) =>
+        sql.exec(
+          `INSERT INTO company_info (info_id, category, content, original_content, content_hash, original_hash,
+             source_kind, source_label, source_date, state, edited, revision, created_at, updated_at, deleted_at)
+           VALUES (?, '價格', ?, ?, ?, ?, 1, '貼上的文字', '2026-12-29', ?, 0, 1, '2026-12-29T00:00:00.000Z', '2026-12-29T00:00:00.000Z', ?)`,
+          id, content, content, content, content, kind, deletedAt,
+        );
+      insert("cinfo_old", "舊的單價 100 元", 1, null);
+      insert("cinfo_undone", "復原掉的單價 200 元", 3, new Date().toISOString());
+      const atLatest = migrate(sql);
+      sql.exec("DELETE FROM schema_migration WHERE version = 46");
+      const rerun = migrate(sql);
+      return { atLatest, rerun, library: companyInfoLibraryWire(sql, Date.now()) };
+    });
+
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.rerun).toBe(SCHEMA_VERSION);
+    const library = JSON.parse(result.library) as { items: { content: string; state: string }[]; deleted?: unknown[] };
+    expect(library.items).toEqual([expect.objectContaining({ content: "舊的單價 100 元", state: "COMPANY_INFO_STATE_ACTIVE" })]);
+    expect(library.deleted ?? []).toEqual([]);
+  });
+});
+
+describe("換名紀錄欄升級（v47 → v48，票 #575）", () => {
+  it("舊草稿原封不動、新欄是空字串，中斷重跑一樣", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV47 = migrate(sql, 47);
+      sql.exec(
+        `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json)
+         VALUES ('draft_v47', 'rec_v47', 'brand_qinghe', 3, 1, NULL, '2026-12-20T00:00:00.000Z', '{}', NULL)`,
+      );
+      const read = () => sql.exec("SELECT revision, name_fixes_json FROM draft WHERE draft_id = 'draft_v47'").one();
+      const atLatest = migrate(sql);
+      const upgraded = read();
+      sql.exec("DELETE FROM schema_migration WHERE version >= 48");
+      const rerun = migrate(sql);
+      return { atV47, atLatest, upgraded, rerun, again: read() };
+    });
+
+    expect(result.atV47).toBe(47);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.rerun).toBe(SCHEMA_VERSION);
+    expect(result.upgraded).toEqual({ revision: 3, name_fixes_json: "" });
+    expect(result.again).toEqual(result.upgraded);
   });
 });

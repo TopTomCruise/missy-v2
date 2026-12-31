@@ -304,4 +304,31 @@ public interface TodoCardOrBuilder extends
    */
   com.google.protobuf.ByteString
       getDealShortNameBytes();
+
+  /**
+   * <pre>
+   * 票 #543：只有 Missy 要拿出來問的待辦才有。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoAsk ask = 17 [json_name = "ask"];</code>
+   * @return Whether the ask field is set.
+   */
+  boolean hasAsk();
+  /**
+   * <pre>
+   * 票 #543：只有 Missy 要拿出來問的待辦才有。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoAsk ask = 17 [json_name = "ask"];</code>
+   * @return The ask.
+   */
+  com.toptomcruise.missy.v2.TodoAsk getAsk();
+  /**
+   * <pre>
+   * 票 #543：只有 Missy 要拿出來問的待辦才有。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoAsk ask = 17 [json_name = "ask"];</code>
+   */
+  com.toptomcruise.missy.v2.TodoAskOrBuilder getAskOrBuilder();
 }

@@ -41,7 +41,7 @@ private class MicSource : PcmSource {
 /**
  * 票 #495：錄一段自我介紹，最多 [MAX_MS]。只在畫面開著時收音；會議與通話錄音走另一條，不共用。
  */
-class ProfileRecorder private constructor(val file: File, private val source: PcmSource) {
+class ProfileRecorder private constructor(val file: File, private val source: PcmSource, private val maxMs: Long) {
     private val writer = WavSegmentWriter(file)
 
     @Volatile private var stopped = false
@@ -62,7 +62,7 @@ class ProfileRecorder private constructor(val file: File, private val source: Pc
     private fun capture() {
         val buffer = ShortArray(WavSegmentWriter.SAMPLE_RATE / 20)
         try {
-            while (!stopped && writer.durationMs < MAX_MS) {
+            while (!stopped && writer.durationMs < maxMs) {
                 val read = source.read(buffer)
                 if (read < 0) break
                 if (read == 0) {
@@ -104,10 +104,10 @@ class ProfileRecorder private constructor(val file: File, private val source: Pc
         internal var sourceFactory: () -> PcmSource = ::MicSource
 
         /** 麥克風打不開回 null。 */
-        fun start(file: File): ProfileRecorder? {
+        fun start(file: File, maxMs: Long = MAX_MS): ProfileRecorder? {
             file.parentFile?.mkdirs()
             val source = runCatching { sourceFactory() }.getOrNull() ?: return null
-            return ProfileRecorder(file, source)
+            return ProfileRecorder(file, source, maxMs)
         }
     }
 }

@@ -335,6 +335,12 @@ data class DealFactSourceUi(
     val occurredAtMs: Long? = null,
     /** 業務補充（更新狀況）：中性墨色，不當客戶原話。 */
     val isBusinessSupplement: Boolean = false,
+    /** 票 #539：跳逐字稿定位用；逐字稿是否還在由手機本機金庫決定。 */
+    val endMs: Long = 0,
+    val recordingId: String = "",
+    val deviceId: String = "",
+    val localDigest: String = "",
+    val transcriptAvailable: Boolean = false,
 )
 
 /**
@@ -354,6 +360,8 @@ data class DealFactUi(
     val actions: FactActionAvailability = FactActionAvailability.None,
     /** 連網送出的動作正在路上或被拒（等重試）；null＝沒有要畫的同步列。 */
     val sync: MutationSyncUi? = null,
+    /** 票 #539：合併多場會議後的完整出處清單（最新在前）；舊資料退回單一 source。 */
+    val sources: List<DealFactSourceUi> = listOfNotNull(source),
 )
 
 data class DealChoiceUi(
@@ -382,6 +390,8 @@ data class DraftDealUi(
     val status: DraftAssignmentStatus,
     /** 票 #508：Missy 直接歸到這裡（可復原）；舊草稿與人工歸案是 false。 */
     val autoAssigned: Boolean = false,
+    /** 票 #577：Missy 只歸了品牌、沒有商機；一樣要給復原入口。 */
+    val brandByMissy: Boolean = false,
     val suggestedShortName: String,
     val choices: List<DealChoiceUi>,
     val allChoices: List<DealChoiceUi>,

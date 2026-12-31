@@ -25,6 +25,7 @@ import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.SuppressionReason
 import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -61,12 +62,37 @@ class T1AllActionsTest {
             }
         }
 
+        probeAll(T1StateId.entries.map { id -> id.name to { render(id) } })
+    }
+
+    /** 票 #527：對話傳檔的每個狀態（含選檔、收音、改值面板）每一顆都要有反應。 */
+    @Test
+    fun everyChatFileButtonHasAVisibleChangeOrARealAction() {
+        val shown = mutableStateOf(chatFileStates.first().second)
+        compose.setContent {
+            key(generation.intValue) {
+                T1CatalogScreen(catalogUi(T1StateId.K3))
+                MissyTheme { MissySheet(MissyView(chat = shown.value), recorder) {} }
+            }
+        }
+        probeAll(
+            chatFileStates.map { (name, chat) ->
+                name to {
+                    shown.value = chat
+                    generation.intValue++
+                    compose.waitForIdle()
+                }
+            },
+        )
+    }
+
+    private fun probeAll(screens: List<Pair<String, () -> Unit>>) {
         val failures = mutableListOf<String>()
-        T1StateId.entries.forEach { id ->
-            render(id)
+        screens.forEach { (name, show) ->
+            show()
             val clickableCount = clickableNodes().size
             for (index in 0 until clickableCount) {
-                render(id)
+                show()
                 val nodes = clickableNodes()
                 if (index >= nodes.size) continue
                 val node = nodes[index]
@@ -79,7 +105,7 @@ class T1AllActionsTest {
                 val action = node.config.getOrNull(SemanticsActions.OnClick)?.action
                 val clicked = runCatching { action?.invoke() ?: false }.getOrDefault(false)
                 if (!clicked) {
-                    failures += "${id.name}｜$label｜點擊失敗"
+                    failures += "$name｜$label｜點擊失敗"
                     continue
                 }
                 compose.waitForIdle()
@@ -87,11 +113,11 @@ class T1AllActionsTest {
                 compose.waitForIdle()
                 val after = snapshot()
                 if (recorder.real.isEmpty() && before == after) {
-                    failures += "${id.name}｜$label｜沒有可見變化，動作=${recorder.seen.ifEmpty { "無" }}"
+                    failures += "$name｜$label｜沒有可見變化，動作=${recorder.seen.ifEmpty { "無" }}"
                 }
                 val openedSourceSheet = !before.contains("播放") && after.contains("播放")
                 if (openedSourceSheet && recorder.real.none { it == "source" }) {
-                    failures += "${id.name}｜$label｜來源面板不是從資料層開的（沒有呼叫 source）"
+                    failures += "$name｜$label｜來源面板不是從資料層開的（沒有呼叫 source）"
                 }
             }
         }
@@ -154,6 +180,27 @@ class T1AllActionsTest {
     }
 
     private class Recorder : T1Actions {
+        override val chatFiles: ChatFileActions = object : ChatFileActions {
+            override fun openPicker() = record("file.openPicker")
+            override fun closePicker() = record("file.closePicker")
+            override fun takePhoto() = record("file.takePhoto")
+            override fun pickPhoto() = record("file.pickPhoto")
+            override fun removeAttached() = record("file.removeAttached")
+            override fun quick(save: Boolean) = record("file.quick:$save")
+            override fun choose(entryId: String, save: Boolean) = record("file.choose:$save")
+            override fun discard(entryId: String) = record("file.discard")
+            override fun cancelQueued(entryId: String) = record("file.cancelQueued")
+            override fun openUnclear(entryId: String, index: Int) = record("file.openUnclear:$index")
+            override fun closeUnclear() = record("file.closeUnclear")
+            override fun confirmUnclear(value: String) = record("file.confirmUnclear")
+            override fun startVoice() = record("file.startVoice")
+            override fun finishVoice() = record("file.finishVoice")
+            override fun cancelVoice() = record("file.cancelVoice")
+        }
+
+        override fun retryChat(entryId: String) = record("retryChat")
+        override fun sendChat(text: String) = record("sendChat")
+        override fun undoChatCard(entryId: String) = record("undoChatCard")
         val real = mutableListOf<String>()
         val unsupportedCalls = mutableListOf<String>()
         val seen: String get() = (real + unsupportedCalls.map { "unsupported:$it" }).joinToString("、")
@@ -184,6 +231,23 @@ class T1AllActionsTest {
             override fun undo() = record("brandImport.undo")
             override fun finish() = record("brandImport.finish")
         }
+        /** 公司資料頁（票 #526）的導覽也是另一個介面。 */
+        override val companyPage: CompanyInfoPageActions = object : CompanyInfoPageActions {
+            override fun open() = record("companyPage.open")
+            override fun openFromChat(infoId: String?) = record("companyPage.openFromChat")
+            override fun back() = record("companyPage.back")
+            override fun openDetail(infoId: String) = record("companyPage.openDetail")
+            override fun openEdit() = record("companyPage.openEdit")
+            override fun discardEdit() = record("companyPage.discardEdit")
+            override fun openDeleted() = record("companyPage.openDeleted")
+            override fun supplement() = record("companyPage.supplement")
+            override fun show(filter: CompanyInfoFilter) = record("companyPage.show")
+        }
+        override fun setCompanyInfoEnabled(enabled: Boolean, insteadOfDelete: Boolean) = record("setCompanyInfoEnabled:$enabled")
+        override fun deleteCompanyInfo() = record("deleteCompanyInfo")
+        override fun restoreCompanyInfo(infoId: String) = record("restoreCompanyInfo:$infoId")
+        override fun pickCompanyInfoChoice(group: Int, option: String) = record("pickCompanyInfoChoice:$group")
+        override fun saveCompanyInfoEdit(content: String) = record("saveCompanyInfoEdit")
         override fun openSettings() = record("openSettings")
         override fun closeSettings() = record("closeSettings")
         override fun askLogoutAll() = record("askLogoutAll")

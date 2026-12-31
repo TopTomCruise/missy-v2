@@ -1,15 +1,22 @@
 import type { Ephemeral } from "../ephemeral";
 import type { ChatContext } from "../chatProtocol";
+import type { CompanyInfoRecord } from "../companyInfo";
 import type { ProfileFields } from "../userProfile";
 import type { ChatToolSpec } from "../chatTools";
 import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtocol";
 import { materializeDealUpdatePlan } from "../dealUpdateProtocol";
+import type { TermEdit, TermPair } from "../termJudge";
+import { readTermJudgement } from "../termJudge";
 import type { FollowUpJudgeInput, MailJudgeInput, RawMailFollowUp, RawMailJudgement } from "../mailJudgement";
 import type { BriefCandidate, BriefPick } from "../briefPlan";
+import type { WebReading } from "../webReading";
+import type { FileReading } from "../fileReading";
 import { readMeetingPrepOutput, type MeetingPrepContext, type RawMeetingPrepOutput } from "../meetingPrepPlan";
 import { readImportPlan, type ImportBatch, type ImportBatchPlan } from "../brandImport";
 import { readOpportunityPicks, type OpportunityCandidate, type OpportunityPick } from "../importOpportunities";
-import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanContact, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage } from "../draftProtocol";
+import { parseTodoAskDecision, type TodoAskDecisionInput, type TodoAskDecisionOutput } from "../todoAskPrompt";
+import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanContact, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage, PlanNameFix } from "../draftProtocol";
+import { readNameFixes, type NamedContact } from "../draftNames";
 import { MEDDIC_FRAMEWORK, parseDueText } from "../draftProtocol";
 import type { BrandId, DealId, TraceId, WorkspaceId } from "../ids";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
@@ -46,7 +53,8 @@ export type {
 export { MAX_DEAL_FACTS, MAX_DISMISSED_TODOS, MAX_SOURCE_EXCERPT_CHARS } from "../draftProtocol";
 
 /** `model_config` 是上游 401／403：金鑰或模型設定有誤，不是暫時故障，不重試。 */
-export type LlmFailure = SummarizeFailure | "model_config";
+/** `reader_exhausted`：讀檔／讀網頁的供應商要等很久（例如每週額度用完），這一句等不到。 */
+export type LlmFailure = SummarizeFailure | "model_config" | "reader_exhausted";
 
 export type LlmResult<T> =
   | { readonly ok: true; readonly value: T; readonly usage?: TokenUsage }
@@ -63,6 +71,10 @@ export type DraftCallFailure =
   | "stream_error"
   | "truncated"
   | "http_error"
+  /** 讀檔供應商回 429：同時請求滿了，排隊再打（票 #527）。 */
+  | "busy"
+  /** 同樣是 429，但要等的時間超過這一句剩下的：不排隊、不重送。 */
+  | "exhausted"
   | "redirect"
   | "input_rejected"
   | "model_config"
@@ -106,6 +118,8 @@ export interface DraftRequest {
   readonly rememberedTerms?: readonly string[];
   /** 票 #495：業務本人的自我介紹。 */
   readonly profile?: ProfileFields;
+  /** 票 #463：啟用中的公司與產品資料（與對話共用同一份）。 */
+  readonly companyInfo?: readonly CompanyInfoRecord[];
   /** 票 #541：僅在 source = line_call、非私人且比對不到聯絡人時帶給模型判斷一次，不落地、不進日誌。 */
   readonly counterpartLineName?: string;
 }
@@ -226,6 +240,64 @@ export interface ImportOpportunitiesRequest {
   readonly candidates: readonly OpportunityCandidate[];
 }
 
+/** 票 #530：讀公開網頁。模型只能回「再讀哪幾頁」或「回答＋公司資料條目」，沒有任何動作欄位。 */
+export interface WebReadRequest {
+  readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
+  /** 業務這次打的話。 */
+  readonly question: string;
+  readonly use: "save" | "answer";
+  readonly pages: readonly { readonly code: string; readonly title: string; readonly text: string }[];
+  /** 還可以讀的同網站連結；空的就不能再要。 */
+  readonly links: readonly { readonly code: string; readonly label: string; readonly path?: string }[];
+  readonly deadlineAt: number;
+}
+
+export interface WebReaderClient {
+  readWeb(request: WebReadRequest): Promise<LlmResult<WebReading>>;
+}
+
+/** 票 #527：讀他傳的檔案。頁面是手機蓋了核對碼的 JPEG；不落地、不存、不進日誌。 */
+export interface FileReadRequest {
+  readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
+  readonly question: string;
+  readonly use: "save" | "answer";
+  /** [page]：PDF 的第幾頁；圖片是 0。 */
+  readonly pages: readonly { readonly jpegBase64: string; readonly checkCode: string; readonly page?: number }[];
+  /** 他核對過的值。 */
+  readonly checked?: readonly string[];
+  readonly deadlineAt: number;
+  /** 供應商同時請求滿了、開始排隊時叫一次。 */
+  readonly onQueued?: () => void;
+  /** 手機不等了（按取消排隊、斷線）。 */
+  readonly signal?: AbortSignal;
+}
+
+export interface FileReaderClient {
+  readFile(request: FileReadRequest): Promise<LlmResult<FileReading>>;
+}
+
+/** 票 #543：剛整理完會議/通話，判斷要不要拿出一件待辦問使用者。 */
+export interface TodoAskJudgeRequest extends TodoAskDecisionInput {
+  readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
+}
+
+/** 票 #578：使用者這一次改了什麼。 */
+export interface TermJudgeRequest extends TermEdit {
+  readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
+}
+
+export interface NameContactsRequest {
+  readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
+  readonly contacts: readonly NamedContact[];
+  /** 草稿上可以改的文字；不含逐字稿與出處原話。 */
+  readonly texts: readonly string[];
+}
+
 export interface LlmClient {
   /** 一次模型呼叫、回它叫的工具；迴圈在 chatLoop.ts。 */
   chat(request: ChatRequest): Promise<LlmResult<ChatStep>>;
@@ -236,6 +308,10 @@ export interface LlmClient {
   brandImport(request: BrandImportBatch): Promise<LlmResult<ImportBatchPlan>>;
   importOpportunities(request: ImportOpportunitiesRequest): Promise<LlmResult<readonly OpportunityPick[]>>;
   meetingPrep?(request: MeetingPrepContext): Promise<LlmResult<RawMeetingPrepOutput>>;
+  judgeTerms?(request: TermJudgeRequest): Promise<LlmResult<readonly TermPair[]>>;
+  /** 票 #575：之後才歸品牌的草稿，問一次哪些寫法是清單上的哪一位。 */
+  nameContacts?(request: NameContactsRequest): Promise<LlmResult<readonly PlanNameFix[]>>;
+  judgeTodoAsk?(request: TodoAskJudgeRequest): Promise<LlmResult<TodoAskDecisionOutput>>;
 }
 
 export interface FakeLlmOptions {
@@ -255,9 +331,15 @@ export interface FakeLlmOptions {
   readonly importOpportunities?: (request: ImportOpportunitiesRequest) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
   /** 票 #435：回傳原始模型 JSON 形狀；假的供應商走與正式路徑相同的 readMeetingPrepOutput。 */
   readonly meetingPrep?: (request: MeetingPrepContext) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
+  readonly judgeTerms?: (request: TermJudgeRequest) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
+  /** 回傳原始模型 JSON 形狀；解析走與正式路徑相同的 readNameFixes。 */
+  readonly nameContacts?: (request: NameContactsRequest) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
   /** 回傳原始模型 JSON 形狀（未經解析）；假的供應商走與正式路徑相同的 materialize。 */
   readonly dealUpdate?: (
     request: DealUpdateRequest,
+  ) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
+  readonly judgeTodoAsk?: (
+    request: TodoAskJudgeRequest,
   ) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
 }
 
@@ -434,6 +516,22 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
       if (picks === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
       return { ok: true, value: picks, ...(options.usage === undefined ? {} : { usage: options.usage }) };
     },
+    async nameContacts(request) {
+      if (options.failure !== undefined) return { ok: false, failure: options.failure };
+      const raw = options.nameContacts === undefined ? { nameFixes: [] } : await options.nameContacts(request);
+      if (typeof raw === "number") return { ok: false, failure: raw };
+      const parsed = readNameFixes(raw);
+      if (parsed === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
+      return { ok: true, value: parsed, ...(options.usage === undefined ? {} : { usage: options.usage }) };
+    },
+    async judgeTerms(request) {
+      if (options.failure !== undefined) return { ok: false, failure: options.failure };
+      const raw = options.judgeTerms === undefined ? { terms: [] } : await options.judgeTerms(request);
+      if (typeof raw === "number") return { ok: false, failure: raw };
+      const parsed = readTermJudgement(raw);
+      if (parsed === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
+      return { ok: true, value: parsed, ...(options.usage === undefined ? {} : { usage: options.usage }) };
+    },
     async meetingPrep(request) {
       await sleep(options.delayMs ?? 0);
       if (options.failure !== undefined) return { ok: false, failure: options.failure };
@@ -454,6 +552,18 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
       const plan = materializeDealUpdatePlan(raw, request.inputText, request.context);
       if (plan === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
       return { ok: true, value: plan, ...(options.usage === undefined ? {} : { usage: options.usage }) };
+    },
+    async judgeTodoAsk(request) {
+      await sleep(options.delayMs ?? 0);
+      if (options.failure !== undefined) return { ok: false, failure: options.failure };
+      const raw =
+        options.judgeTodoAsk === undefined
+          ? { ask: false, reasonCode: "no_stage_blocker" }
+          : await options.judgeTodoAsk(request);
+      if (typeof raw === "number") return { ok: false, failure: raw };
+      const parsed = parseTodoAskDecision(raw);
+      if (parsed === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
+      return { ok: true, value: parsed, ...(options.usage === undefined ? {} : { usage: options.usage }) };
     },
   };
 }

@@ -68,6 +68,7 @@ internal fun autoActionUndo(action: DraftAutoAction, actions: T1Actions) {
         DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS -> actions.undoDraftProgress(action.draftId, action.itemId)
         DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_STAGE -> actions.undoDraftStage(action.draftId)
         DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE -> actions.undoDraftExpectedClose(action.draftId)
+        DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CARE_ITEM -> actions.undoDraftCareItem(action.draftId, action.itemId)
         else -> Unit
     }
 }

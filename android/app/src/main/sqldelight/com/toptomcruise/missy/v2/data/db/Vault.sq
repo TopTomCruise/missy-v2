@@ -953,6 +953,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 updateChatEntry:
 UPDATE chat_entry SET kind = ?, text = ?, state = ?, actions = ? WHERE entry_id = ?;
 
+linkChatEntryCard:
+UPDATE chat_entry SET card_kind = ?, card_id = ? WHERE entry_id = ?;
+
 deleteChatEntry:
 DELETE FROM chat_entry WHERE entry_id = ?;
 

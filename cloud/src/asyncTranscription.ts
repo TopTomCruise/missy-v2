@@ -1,5 +1,6 @@
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
+import { companyInfoForDraft, MAX_COMPANY_INFO_TOTAL_ACTIVE, searchCompanyInfo } from "./companyInfo";
 import { readProfile } from "./userProfile";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
@@ -10,6 +11,7 @@ import type { SqlExecutor } from "./migrations";
 import type { Providers } from "./providers/index";
 import type { PushClient } from "./providers/fcm";
 import { sendDraftDoorbell } from "./push";
+import { tryAutoEvaluateDraftInDo } from "./todoAskRoute";
 import type { DraftIngest, DraftIngestResult } from "./workspace-do";
 import { Ephemeral } from "./ephemeral";
 import { compileDraftLines, estimateDraftTokens, type DraftSourceKind, type PlanContact } from "./draftProtocol";
@@ -492,6 +494,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
     if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") continue;
     const counterpartLineName = context.source === "line_call" ? context.counterpartLineName : undefined;
     const profile = readProfile(sql);
+    const companyInfo = companyInfoForDraft(searchCompanyInfo(sql, { limit: MAX_COMPANY_INFO_TOTAL_ACTIVE }), lines.map((line) => line.text).join("\n"));
     const reservedTokens = estimateDraftTokens(
       lines,
       { startedAt, timezone: context.timezone },
@@ -502,6 +505,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       contacts,
       profile,
       counterpartLineName,
+      companyInfo,
     );
     const directory = deps.env.DIRECTORY.get(deps.env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
     const spent = await directory.spend({
@@ -560,6 +564,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
         deals,
         contacts,
         profile,
+        companyInfo,
         ...(counterpartLineName === undefined ? {} : { counterpartLineName }),
       });
     } catch {
@@ -632,6 +637,18 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       });
       const draftId = (JSON.parse(result.draftJson) as { draftId?: unknown }).draftId;
       if (expireTranscriptIfDue(sql, recordingId, new Date().toISOString())) continue;
+      if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") continue;
+      // 票 #543：判斷要在工作掛上 draft_id 之前跑完，手機一看到草稿就拿得到那件待辦。
+      if (typeof draftId === "string" && draftId !== "") {
+        const askQuota = {
+          spend: async (tokens: number, atMs: number) => {
+            const s = await directory.spend({ audioMs: 0, tokens, audioLimitMs: 240 * 60_000, tokenLimit: positiveInt(deps.env.LLM_TOKENS_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY), nowMs: atMs });
+            return s.ok ? s.day : null;
+          },
+          settle: (day: string, reserved: number, actual: number | null) => settleTokens(deps, day, reserved, actual),
+        };
+        await tryAutoEvaluateDraftInDo({ sql, workspaceId: deps.workspaceId, draftId, llm: deps.providers.llm, nowMs: Date.now(), transaction: deps.transaction, quota: askQuota });
+      }
       if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") continue;
       deps.transaction(() => {
         sql.exec(

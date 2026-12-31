@@ -209,6 +209,22 @@ class CapabilityMatrixTest {
             "android:BrandImportController.view",
             "android:BrandImportController.reset",
             // 票 #495：開關改內容面板、開始與放棄收音、刪掉還沒送出的錄音
+            "android:ChatController.invite", // 公司資料頁「去對話補充」：只在手機對話裡放一句 Missy 的話
+            "android:CompanyInfoController.known", // 讀手機裡的公司資料副本
+            // 票 #527：對話傳檔的畫面狀態、手機暫存（收下檔案、收音）與到期清理；讀檔寫公司資料走 sendAttached／retry。
+            "android:ChatController.opened",
+            "android:ChatFileController.view",
+            "android:ChatFileController.lines",
+            "android:ChatFileController.history", // 組對話歷史用：讀檔回覆只帶一句標記
+            "android:ChatFileController.owner", // 系統相機、選照片回來時核對是不是同一個帳號
+            "android:ChatFileController.earlierFile",
+            "android:ChatFileController.takeOver", // 送出流程內部：雲端要看時把同一句帶上檔案再送
+            "android:ChatFileController.take",
+            "android:ChatFileController.recordVoice",
+            "android:ChatFileController.cameraDenied",
+            "android:ChatFileController.cameraUnavailable",
+            "android:ChatFileController.microphoneDenied",
+            "android:ChatFileController.reset",
             "android:T1Actions.openProfileEditor",
             "android:T1Actions.closeProfileEditor",
             "android:T1Actions.startProfileRecording",
@@ -216,6 +232,9 @@ class CapabilityMatrixTest {
             "android:T1Actions.discardProfileRecording",
             "android:ChatController.startProfileRecording",
             "android:ChatController.profileMicDenied",
+            // 票 #463：開關公司資料修改面板與出處預覽面板
+            "android:T1Actions.openCompanyCitation",
+            "android:T1Actions.closeCompanyCitation",
             // 票 #495：面板與收音的畫面狀態、讀手機快取、刪掉還沒送出的錄音；真正的寫入是 saveEditor
             "android:ProfileController.editorView",
             "android:ProfileController.recorderView",
@@ -478,6 +497,11 @@ class CapabilityMatrixTest {
             "android:BrandNoteController.close",
             // WatchController：讀取單筆追蹤（票 #434）
             "android:WatchController.find",
+            // TodoAskController：提問待辦的來源檢視、讀取與畫面投影（票 #543）
+            "android:T1Actions.openTodoAskSource",
+            "android:TodoAskController.reset",
+            "android:TodoAskController.mergeInto",
+            "android:TodoAskController.refresh",
         )
     }
 }

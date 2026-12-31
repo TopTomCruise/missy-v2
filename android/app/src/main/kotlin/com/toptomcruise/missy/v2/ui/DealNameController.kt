@@ -170,7 +170,7 @@ internal class DealNameController(
 
     /** 對話卡片「復原」改名：跟面板的「改名」同一個資料動作。 */
     suspend fun renameFromChat(dealId: String, name: String, base: Long, mutationId: String): DealWriteResult =
-        repository()?.renameDeal(dealId, name, base, mutationId) ?: DealWriteResult.Failed(DealWriteResult.RENAME_FAILED)
+        repository()?.renameDeal(dealId, name, base, mutationId, learnTerms = false) ?: DealWriteResult.Failed(DealWriteResult.RENAME_FAILED)
 
     suspend fun undoFromChat(dealId: String): BrandUndoResult =
         repository()?.undoCreateDeal(dealId) ?: BrandUndoResult.Failed(BrandUndoResult.UNAVAILABLE)

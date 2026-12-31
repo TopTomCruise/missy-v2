@@ -14,6 +14,7 @@ import com.toptomcruise.missy.v2.data.contact.KnownBrand
 import com.toptomcruise.missy.v2.data.contact.allowsBlankName
 import com.toptomcruise.missy.v2.data.contact.cloudBase
 import com.toptomcruise.missy.v2.data.contact.requiresContactMethod
+import com.toptomcruise.missy.v2.data.state.saveContactEdit
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.localContactId
 import java.security.MessageDigest
@@ -212,7 +213,7 @@ internal class ContactCardController(
             }
             problemWith(contacts, current, field, wanted)?.let { return it }
             val result = withContext(Dispatchers.IO) {
-                repo.contactCloud.edits.save(contactId, current.cloudBase(), current.toDraft().with(field, wanted), contacts::updateContact)
+                repo.saveContactEdit(contactId, current.cloudBase(), current.toDraft().with(field, wanted), contacts::updateContact)
             }
             when (result) {
                 is ContactEditResult.Written -> return written(repo, result.result)
@@ -292,7 +293,7 @@ internal class ContactCardController(
         if (all.isEmpty()) return@withContext "請至少選一個品牌。"
         val current = contacts.contact(contactId) ?: return@withContext GONE
         val draft = current.toDraft().copy(brandIds = all)
-        when (val result = repo.contactCloud.edits.save(contactId, current.cloudBase(), draft, contacts::updateContact)) {
+        when (val result = repo.saveContactEdit(contactId, current.cloudBase(), draft, contacts::updateContact)) {
             is ContactEditResult.Written -> written(repo, result.result)
             is ContactEditResult.Stale -> "這位聯絡人剛在別處改過，再按一次。"
             ContactEditResult.Gone -> GONE

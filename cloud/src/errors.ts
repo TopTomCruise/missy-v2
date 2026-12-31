@@ -18,6 +18,8 @@ export type ErrorCode =
   | "quota_exceeded"
   | "unsupported_action"
   | "upstream_unavailable"
+  /** 讀檔供應商這陣子讀不了（票 #527）：不是沒送到，手機留著檔案讓他晚點再試。 */
+  | "reader_unavailable"
   | "internal";
 
 export type ErrorClass = "auth" | "validation" | "not_found" | "conflict" | "expired" | "progress" | "quota" | "unsupported" | "upstream" | "internal";
@@ -117,6 +119,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   quota_exceeded: 429,
   unsupported_action: 422,
   upstream_unavailable: 502,
+  reader_unavailable: 503,
   internal: 500,
 };
 
@@ -132,6 +135,7 @@ const CLASS_BY_CODE: Record<ErrorCode, ErrorClass> = {
   quota_exceeded: "quota",
   unsupported_action: "unsupported",
   upstream_unavailable: "upstream",
+  reader_unavailable: "upstream",
   internal: "internal",
 };
 
@@ -171,6 +175,7 @@ const ERROR_CODES: readonly ErrorCode[] = [
   "quota_exceeded",
   "unsupported_action",
   "upstream_unavailable",
+  "reader_unavailable",
   "internal",
 ];
 

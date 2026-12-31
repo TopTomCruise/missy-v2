@@ -102,7 +102,7 @@ async function twoBrands() {
 const ask = (app: ReturnType<typeof makeApp>, who: Account, text: string, recent: readonly { kind: string; id: string; turns_ago: number }[] = []) =>
   call<TurnJson>(app, "POST", "/v1/chat/turns", {
     token: who.token,
-    json: { request_id: `req_act_ask_${(sequence += 1)}`, messages: [{ role: "CHAT_ROLE_USER", text }], recent_cards: recent },
+    json: { request_id: `req_act_ask_${(sequence += 1)}`, messages: [{ role: "CHAT_ROLE_USER", text }], recent_cards: recent, accepts_todo_answers: true },
   });
 
 const todoCard = (id: string, turnsAgo = 1) => ({ kind: "CHAT_CARD_KIND_TODO", id, turns_ago: turnsAgo });
@@ -379,7 +379,18 @@ describe("清單裡指向某一筆的動作都收得下代號", () => {
   /** 新增一個指向某一筆的動作時，這裡補它最少的欄位。 */
   const taipeiDate = (days: number): string =>
     new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date(Date.now() + days * 86_400_000));
+  /** 回答動作只收正在問的那件：先把那件待辦變成 Missy 拿出來問的（票 #543）。 */
+  const askAbout = async (who: { workspace: string }, todoId: string): Promise<void> => {
+    await runInDurableObject(env.WORKSPACE.get(env.WORKSPACE.idFromName(who.workspace)), (_instance, state) => {
+      state.storage.sql.exec(
+        "UPDATE todo SET ask_json = ?, ask_show = 2 WHERE todo_id = ?",
+        JSON.stringify({ reason: "該回覆了", doneLabel: "回了", notYetLabel: "還沒", skipLabel: "不用回" }),
+        todoId,
+      );
+    });
+  };
   const SAMPLES: Readonly<Record<string, { readonly say: string; readonly fields: Record<string, unknown> }>> = {
+    "todoAsk.answer": { say: "剛剛那件回了", fields: { answer: "done", words: "回了" } },
     "brand.rename": { say: "剛剛那家改名成青禾", fields: { displayName: "青禾" } },
     "contact.create": { say: "剛剛那家新增聯絡人王小明", fields: { name: "王小明" } },
     "deal.create": { say: "剛剛那家開一個商機叫春季檔期", fields: { name: "春季檔期" } },
@@ -396,6 +407,7 @@ describe("清單裡指向某一筆的動作都收得下代號", () => {
     const sample = SAMPLES[action];
     expect(sample, `${action} 還沒有樣本`).toBeDefined();
     const model = scriptedModel((seen) => [finish("", { actions: [{ action, fields: { ...sample!.fields, target: shownIn(seen)[0]?.code } }] })]);
+    if (action === "todoAsk.answer") await askAbout(who, who.lanTodo);
 
     const result = await ask(model.app, who, sample!.say, [todoCard(who.lanTodo)]);
 

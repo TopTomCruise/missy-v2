@@ -22,7 +22,8 @@ export function scrubReceiptQuotesForDrafts(sql: SqlExecutor, draftIds: Readonly
       }
       if (node === null || typeof node !== "object") return;
       const record = node as Record<string, unknown>;
-      if (typeof record.draftId === "string" && draftIds.has(record.draftId) && typeof record.quote === "string") {
+      const from = record.draftId ?? record.quoteDraftId;
+      if (typeof from === "string" && draftIds.has(from) && typeof record.quote === "string") {
         delete record.quote;
         changed = true;
       }

@@ -723,4 +723,14 @@ public interface DraftOrBuilder extends
    * <code>.missy.v2.SuggestedCounterpart suggested_counterpart = 33 [json_name = "suggestedCounterpart"];</code>
    */
   com.toptomcruise.missy.v2.SuggestedCounterpartOrBuilder getSuggestedCounterpartOrBuilder();
+
+  /**
+   * <pre>
+   * 票 #575：歸品牌後還在把信稿等內文換成聯絡人的正確名字；手機稍後再抓一次，期間照常可改、可複製、可寄
+   * </pre>
+   *
+   * <code>bool names_pending = 34 [json_name = "namesPending"];</code>
+   * @return The namesPending.
+   */
+  boolean getNamesPending();
 }

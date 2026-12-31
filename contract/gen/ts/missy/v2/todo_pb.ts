@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/todo.proto.
  */
 export const file_missy_v2_todo: GenFile = /*@__PURE__*/
-  fileDesc("ChNtaXNzeS92Mi90b2RvLnByb3RvEghtaXNzeS52MiKXAQoHVG9kb0R1ZRIlCgVzdGF0ZRgBIAEoDjIWLm1pc3N5LnYyLlRvZG9EdWVTdGF0ZRIqCgZkdWVfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKBnNvdXJjZRgDIAEoDjIXLm1pc3N5LnYyLlRvZG9EdWVTb3VyY2USEAoIZHVlX2RhdGUYBCABKAkiZgoPVG9kb0Nsb3NlU291cmNlEhUKDXN1Z2dlc3Rpb25faWQYASABKAkSDQoFcXVvdGUYAiABKAkSLQoJY2xvc2VkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLWAwoIVG9kb0NhcmQSFAoMd29ya3NwYWNlX2lkGAEgASgJEg8KB3RvZG9faWQYAiABKAkSEAoIZHJhZnRfaWQYAyABKAkSDAoEdGV4dBgEIAEoCRIeCgNkdWUYBSABKAsyES5taXNzeS52Mi5Ub2RvRHVlEiwKCnNvdXJjZV9yZWYYBiABKAsyGC5taXNzeS52Mi5Mb2NhbFNvdXJjZVJlZhIiCgVzdGF0ZRgHIAEoDjITLm1pc3N5LnYyLlRvZG9TdGF0ZRIxCg1zbm9vemVkX3VudGlsGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1hY2NlcHRzX2lucHV0GAkgASgIEhUKDXF1aWNrX3JlcGxpZXMYCiADKAkSEAoIcmV2aXNpb24YCyABKAMSFgoOcmVtaW5kZXJfdGl0bGUYDCABKAkSDwoHZGVhbF9pZBgNIAEoCRIvCgxjbG9zZV9zb3VyY2UYDiABKAsyGS5taXNzeS52Mi5Ub2RvQ2xvc2VTb3VyY2USKwoKYXV0b19zdGF0ZRgPIAEoDjIXLm1pc3N5LnYyLlRvZG9BdXRvU3RhdGUSFwoPZGVhbF9zaG9ydF9uYW1lGBAgASgJIvkCCgpUb2RvQWN0aW9uEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSJgoEa2luZBgCIAEoDjIYLm1pc3N5LnYyLlRvZG9BY3Rpb25LaW5kEjAKDHNub296ZV91bnRpbBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKcmVwbHlfdGV4dBgEIAEoCRIzCg5yZW1vdmFsX3JlYXNvbhgFIAEoDjIbLm1pc3N5LnYyLlN1cHByZXNzaW9uUmVhc29uEi4KCnJlcGxpZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhAKCHRpbWV6b25lGAcgASgJEgwKBHRleHQYCCABKAkSEAoIZHVlX2RhdGUYCSABKAkSKgoGZHVlX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCgljbGVhcl9kdWUYCyABKAgibgoRQ3JlYXRlVG9kb1JlcXVlc3QSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIMCgR0ZXh0GAIgASgJEhAKCGR1ZV9kYXRlGAMgASgJEhAKCGltcG9ydGVkGAQgASgIIloKElRvZG9NdXRhdGlvblJlc3VsdBIiCgdyZWNlaXB0GAEgASgLMhEubWlzc3kudjIuUmVjZWlwdBIgCgR0b2RvGAIgASgLMhIubWlzc3kudjIuVG9kb0NhcmQiLAoVVW5kb0NyZWF0ZVRvZG9SZXF1ZXN0EhMKC3JlbW92ZV9kZWFsGAEgASgIIlEKFFVuZG9DcmVhdGVUb2RvUmVzdWx0EiAKBHRvZG8YASABKAsyEi5taXNzeS52Mi5Ub2RvQ2FyZBIXCg9yZW1vdmVkX2RlYWxfaWQYAiABKAkqngEKCVRvZG9TdGF0ZRIaChZUT0RPX1NUQVRFX1VOU1BFQ0lGSUVEEAASGAoUVE9ET19TVEFURV9TVUdHRVNURUQQARIUChBUT0RPX1NUQVRFX0FEREVEEAISFgoSVE9ET19TVEFURV9TTk9PWkVEEAMSEwoPVE9ET19TVEFURV9ET05FEAQSGAoUVE9ET19TVEFURV9ESVNNSVNTRUQQBSpkCgxUb2RvRHVlU3RhdGUSHgoaVE9ET19EVUVfU1RBVEVfVU5TUEVDSUZJRUQQABIaChZUT0RPX0RVRV9TVEFURV9QRU5ESU5HEAESGAoUVE9ET19EVUVfU1RBVEVfRklYRUQQAiqRAQoNVG9kb0R1ZVNvdXJjZRIfChtUT0RPX0RVRV9TT1VSQ0VfVU5TUEVDSUZJRUQQABIZChVUT0RPX0RVRV9TT1VSQ0VfQUdFTlQQARIZChVUT0RPX0RVRV9TT1VSQ0VfSFVNQU4QAhIpCiVUT0RPX0RVRV9TT1VSQ0VfQUdFTlRfRlJPTV9VU0VSX1JFUExZEAMqvwEKDVRvZG9BdXRvU3RhdGUSHwobVE9ET19BVVRPX1NUQVRFX1VOU1BFQ0lGSUVEEAASGwoXVE9ET19BVVRPX1NUQVRFX0FQUExJRUQQARIcChhUT0RPX0FVVE9fU1RBVEVfTU9ESUZJRUQQAhIaChZUT0RPX0FVVE9fU1RBVEVfVU5ET05FEAMSGAoUVE9ET19BVVRPX1NUQVRFX0tFUFQQBBIcChhUT0RPX0FVVE9fU1RBVEVfQU5TV0VSRUQQBSrjAQoOVG9kb0FjdGlvbktpbmQSIAocVE9ET19BQ1RJT05fS0lORF9VTlNQRUNJRklFRBAAEhgKFFRPRE9fQUNUSU9OX0tJTkRfQUREEAESGwoXVE9ET19BQ1RJT05fS0lORF9TTk9PWkUQAhIbChdUT0RPX0FDVElPTl9LSU5EX1JFTU9WRRADEhoKFlRPRE9fQUNUSU9OX0tJTkRfUkVQTFkQBBIdChlUT0RPX0FDVElPTl9LSU5EX0NPTVBMRVRFEAUSIAocVE9ET19BQ1RJT05fS0lORF9VUERBVEVfVEVYVBAGQm0KH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCCVRvZG9Qcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_card, file_missy_v2_local_source, file_missy_v2_mutation]);
+  fileDesc("ChNtaXNzeS92Mi90b2RvLnByb3RvEghtaXNzeS52MiKXAQoHVG9kb0R1ZRIlCgVzdGF0ZRgBIAEoDjIWLm1pc3N5LnYyLlRvZG9EdWVTdGF0ZRIqCgZkdWVfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKBnNvdXJjZRgDIAEoDjIXLm1pc3N5LnYyLlRvZG9EdWVTb3VyY2USEAoIZHVlX2RhdGUYBCABKAkiZgoPVG9kb0Nsb3NlU291cmNlEhUKDXN1Z2dlc3Rpb25faWQYASABKAkSDQoFcXVvdGUYAiABKAkSLQoJY2xvc2VkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKuAgoHVG9kb0FzaxIOCgZyZWFzb24YASABKAkSEgoKZG9uZV9sYWJlbBgCIAEoCRIVCg1ub3RfeWV0X2xhYmVsGAMgASgJEhIKCnNraXBfbGFiZWwYBCABKAkSFQoNc3VyZmFjZWRfZGF0ZRgFIAEoCRIYChBub3RfeWV0X2R1ZV9kYXRlGAYgASgJEg0KBXF1b3RlGAcgASgJEjUKEXF1b3RlX29jY3VycmVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCg5xdW90ZV9kcmFmdF9pZBgJIAEoCRITCgtyZXN1bHRfdGV4dBgKIAEoCRIZChFuZWVkc193b25fY29uZmlybRgLIAEoCBIVCg1hd2FpdGluZ190dXJuGAwgASgIIvYDCghUb2RvQ2FyZBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHdG9kb19pZBgCIAEoCRIQCghkcmFmdF9pZBgDIAEoCRIMCgR0ZXh0GAQgASgJEh4KA2R1ZRgFIAEoCzIRLm1pc3N5LnYyLlRvZG9EdWUSLAoKc291cmNlX3JlZhgGIAEoCzIYLm1pc3N5LnYyLkxvY2FsU291cmNlUmVmEiIKBXN0YXRlGAcgASgOMhMubWlzc3kudjIuVG9kb1N0YXRlEjEKDXNub296ZWRfdW50aWwYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDWFjY2VwdHNfaW5wdXQYCSABKAgSFQoNcXVpY2tfcmVwbGllcxgKIAMoCRIQCghyZXZpc2lvbhgLIAEoAxIWCg5yZW1pbmRlcl90aXRsZRgMIAEoCRIPCgdkZWFsX2lkGA0gASgJEi8KDGNsb3NlX3NvdXJjZRgOIAEoCzIZLm1pc3N5LnYyLlRvZG9DbG9zZVNvdXJjZRIrCgphdXRvX3N0YXRlGA8gASgOMhcubWlzc3kudjIuVG9kb0F1dG9TdGF0ZRIXCg9kZWFsX3Nob3J0X25hbWUYECABKAkSHgoDYXNrGBEgASgLMhEubWlzc3kudjIuVG9kb0FzayL5AgoKVG9kb0FjdGlvbhInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEiYKBGtpbmQYAiABKA4yGC5taXNzeS52Mi5Ub2RvQWN0aW9uS2luZBIwCgxzbm9vemVfdW50aWwYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnJlcGx5X3RleHQYBCABKAkSMwoOcmVtb3ZhbF9yZWFzb24YBSABKA4yGy5taXNzeS52Mi5TdXBwcmVzc2lvblJlYXNvbhIuCgpyZXBsaWVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCgh0aW1lem9uZRgHIAEoCRIMCgR0ZXh0GAggASgJEhAKCGR1ZV9kYXRlGAkgASgJEioKBmR1ZV9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJY2xlYXJfZHVlGAsgASgIIm4KEUNyZWF0ZVRvZG9SZXF1ZXN0EicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSDAoEdGV4dBgCIAEoCRIQCghkdWVfZGF0ZRgDIAEoCRIQCghpbXBvcnRlZBgEIAEoCCJaChJUb2RvTXV0YXRpb25SZXN1bHQSIgoHcmVjZWlwdBgBIAEoCzIRLm1pc3N5LnYyLlJlY2VpcHQSIAoEdG9kbxgCIAEoCzISLm1pc3N5LnYyLlRvZG9DYXJkIiwKFVVuZG9DcmVhdGVUb2RvUmVxdWVzdBITCgtyZW1vdmVfZGVhbBgBIAEoCCJRChRVbmRvQ3JlYXRlVG9kb1Jlc3VsdBIgCgR0b2RvGAEgASgLMhIubWlzc3kudjIuVG9kb0NhcmQSFwoPcmVtb3ZlZF9kZWFsX2lkGAIgASgJIjAKC1RvZG9Bc2tMaXN0EiEKBXRvZG9zGAEgAygLMhIubWlzc3kudjIuVG9kb0NhcmQqngEKCVRvZG9TdGF0ZRIaChZUT0RPX1NUQVRFX1VOU1BFQ0lGSUVEEAASGAoUVE9ET19TVEFURV9TVUdHRVNURUQQARIUChBUT0RPX1NUQVRFX0FEREVEEAISFgoSVE9ET19TVEFURV9TTk9PWkVEEAMSEwoPVE9ET19TVEFURV9ET05FEAQSGAoUVE9ET19TVEFURV9ESVNNSVNTRUQQBSpkCgxUb2RvRHVlU3RhdGUSHgoaVE9ET19EVUVfU1RBVEVfVU5TUEVDSUZJRUQQABIaChZUT0RPX0RVRV9TVEFURV9QRU5ESU5HEAESGAoUVE9ET19EVUVfU1RBVEVfRklYRUQQAiqRAQoNVG9kb0R1ZVNvdXJjZRIfChtUT0RPX0RVRV9TT1VSQ0VfVU5TUEVDSUZJRUQQABIZChVUT0RPX0RVRV9TT1VSQ0VfQUdFTlQQARIZChVUT0RPX0RVRV9TT1VSQ0VfSFVNQU4QAhIpCiVUT0RPX0RVRV9TT1VSQ0VfQUdFTlRfRlJPTV9VU0VSX1JFUExZEAMqvwEKDVRvZG9BdXRvU3RhdGUSHwobVE9ET19BVVRPX1NUQVRFX1VOU1BFQ0lGSUVEEAASGwoXVE9ET19BVVRPX1NUQVRFX0FQUExJRUQQARIcChhUT0RPX0FVVE9fU1RBVEVfTU9ESUZJRUQQAhIaChZUT0RPX0FVVE9fU1RBVEVfVU5ET05FEAMSGAoUVE9ET19BVVRPX1NUQVRFX0tFUFQQBBIcChhUT0RPX0FVVE9fU1RBVEVfQU5TV0VSRUQQBSrjAQoOVG9kb0FjdGlvbktpbmQSIAocVE9ET19BQ1RJT05fS0lORF9VTlNQRUNJRklFRBAAEhgKFFRPRE9fQUNUSU9OX0tJTkRfQUREEAESGwoXVE9ET19BQ1RJT05fS0lORF9TTk9PWkUQAhIbChdUT0RPX0FDVElPTl9LSU5EX1JFTU9WRRADEhoKFlRPRE9fQUNUSU9OX0tJTkRfUkVQTFkQBBIdChlUT0RPX0FDVElPTl9LSU5EX0NPTVBMRVRFEAUSIAocVE9ET19BQ1RJT05fS0lORF9VUERBVEVfVEVYVBAGQm0KH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCCVRvZG9Qcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_card, file_missy_v2_local_source, file_missy_v2_mutation]);
 
 /**
  * @generated from message missy.v2.TodoDue
@@ -92,6 +92,96 @@ export type TodoCloseSource = Message<"missy.v2.TodoCloseSource"> & {
  */
 export const TodoCloseSourceSchema: GenMessage<TodoCloseSource> = /*@__PURE__*/
   messageDesc(file_missy_v2_todo, 1);
+
+/**
+ * 票 #543：Missy 要把這件待辦拿出來問時帶的東西。舊版手機忽略整個欄位，照一般待辦處理。
+ *
+ * @generated from message missy.v2.TodoAsk
+ */
+export type TodoAsk = Message<"missy.v2.TodoAsk"> & {
+  /**
+   * 為什麼現在拿出來
+   *
+   * @generated from field: string reason = 1;
+   */
+  reason: string;
+
+  /**
+   * 按下＝完成這件待辦
+   *
+   * @generated from field: string done_label = 2;
+   */
+  doneLabel: string;
+
+  /**
+   * 按下＝改期限（有 not_yet_due_date）或稍後
+   *
+   * @generated from field: string not_yet_label = 3;
+   */
+  notYetLabel: string;
+
+  /**
+   * 按下＝移除，同一商機的同一件事不再拿出來
+   *
+   * @generated from field: string skip_label = 4;
+   */
+  skipLabel: string;
+
+  /**
+   * YYYY-MM-DD；空＝現在沒有主動拿出來，到期限那天照一般到期待辦出現。
+   *
+   * @generated from field: string surfaced_date = 5;
+   */
+  surfacedDate: string;
+
+  /**
+   * @generated from field: string not_yet_due_date = 6;
+   */
+  notYetDueDate: string;
+
+  /**
+   * 依據的原句；逐字稿到期、草稿轉私人或刪除後清掉。手機逐字稿裡有同一句才標「原話」。
+   *
+   * @generated from field: string quote = 7;
+   */
+  quote: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp quote_occurred_at = 8;
+   */
+  quoteOccurredAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string quote_draft_id = 9;
+   */
+  quoteDraftId: string;
+
+  /**
+   * 剛做完那一步的結果（階段改了什麼、要不要標成交、為什麼沒改回）；沒有就空。
+   *
+   * @generated from field: string result_text = 10;
+   */
+  resultText: string;
+
+  /**
+   * @generated from field: bool needs_won_confirm = 11;
+   */
+  needsWonConfirm: boolean;
+
+  /**
+   * 回過「還沒」走稍後：之後要再拿出來得等一個當天名額，手機不能只因為到期就再問。
+   *
+   * @generated from field: bool awaiting_turn = 12;
+   */
+  awaitingTurn: boolean;
+};
+
+/**
+ * Describes the message missy.v2.TodoAsk.
+ * Use `create(TodoAskSchema)` to create a new message.
+ */
+export const TodoAskSchema: GenMessage<TodoAsk> = /*@__PURE__*/
+  messageDesc(file_missy_v2_todo, 2);
 
 /**
  * @generated from message missy.v2.TodoCard
@@ -196,6 +286,13 @@ export type TodoCard = Message<"missy.v2.TodoCard"> & {
    * @generated from field: string deal_short_name = 16;
    */
   dealShortName: string;
+
+  /**
+   * 票 #543：只有 Missy 要拿出來問的待辦才有。
+   *
+   * @generated from field: missy.v2.TodoAsk ask = 17;
+   */
+  ask?: TodoAsk | undefined;
 };
 
 /**
@@ -203,7 +300,7 @@ export type TodoCard = Message<"missy.v2.TodoCard"> & {
  * Use `create(TodoCardSchema)` to create a new message.
  */
 export const TodoCardSchema: GenMessage<TodoCard> = /*@__PURE__*/
-  messageDesc(file_missy_v2_todo, 2);
+  messageDesc(file_missy_v2_todo, 3);
 
 /**
  * @generated from message missy.v2.TodoAction
@@ -293,7 +390,7 @@ export type TodoAction = Message<"missy.v2.TodoAction"> & {
  * Use `create(TodoActionSchema)` to create a new message.
  */
 export const TodoActionSchema: GenMessage<TodoAction> = /*@__PURE__*/
-  messageDesc(file_missy_v2_todo, 3);
+  messageDesc(file_missy_v2_todo, 4);
 
 /**
  * 對話加一件待辦（票 #375）：POST /v1/deals/:dealId/todos。只在連網時送。
@@ -335,7 +432,7 @@ export type CreateTodoRequest = Message<"missy.v2.CreateTodoRequest"> & {
  * Use `create(CreateTodoRequestSchema)` to create a new message.
  */
 export const CreateTodoRequestSchema: GenMessage<CreateTodoRequest> = /*@__PURE__*/
-  messageDesc(file_missy_v2_todo, 4);
+  messageDesc(file_missy_v2_todo, 5);
 
 /**
  * @generated from message missy.v2.TodoMutationResult
@@ -357,7 +454,7 @@ export type TodoMutationResult = Message<"missy.v2.TodoMutationResult"> & {
  * Use `create(TodoMutationResultSchema)` to create a new message.
  */
 export const TodoMutationResultSchema: GenMessage<TodoMutationResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_todo, 5);
+  messageDesc(file_missy_v2_todo, 6);
 
 /**
  * 收回剛建的那一件（POST /v1/todos/:todoId/undo-create）：還沒人動過才收。
@@ -378,7 +475,7 @@ export type UndoCreateTodoRequest = Message<"missy.v2.UndoCreateTodoRequest"> & 
  * Use `create(UndoCreateTodoRequestSchema)` to create a new message.
  */
 export const UndoCreateTodoRequestSchema: GenMessage<UndoCreateTodoRequest> = /*@__PURE__*/
-  messageDesc(file_missy_v2_todo, 6);
+  messageDesc(file_missy_v2_todo, 7);
 
 /**
  * @generated from message missy.v2.UndoCreateTodoResult
@@ -404,7 +501,26 @@ export type UndoCreateTodoResult = Message<"missy.v2.UndoCreateTodoResult"> & {
  * Use `create(UndoCreateTodoResultSchema)` to create a new message.
  */
 export const UndoCreateTodoResultSchema: GenMessage<UndoCreateTodoResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_todo, 7);
+  messageDesc(file_missy_v2_todo, 8);
+
+/**
+ * 票 #543：GET /v1/todos/asks。還沒回答的，加上最近兩天回答過的（卡片要留著「復原」）。
+ *
+ * @generated from message missy.v2.TodoAskList
+ */
+export type TodoAskList = Message<"missy.v2.TodoAskList"> & {
+  /**
+   * @generated from field: repeated missy.v2.TodoCard todos = 1;
+   */
+  todos: TodoCard[];
+};
+
+/**
+ * Describes the message missy.v2.TodoAskList.
+ * Use `create(TodoAskListSchema)` to create a new message.
+ */
+export const TodoAskListSchema: GenMessage<TodoAskList> = /*@__PURE__*/
+  messageDesc(file_missy_v2_todo, 9);
 
 /**
  * @generated from enum missy.v2.TodoState

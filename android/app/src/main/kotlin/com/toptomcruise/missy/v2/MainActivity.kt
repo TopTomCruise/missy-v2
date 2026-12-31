@@ -83,6 +83,8 @@ class MainActivity : ComponentActivity() {
         if (continuation != null && continuation.isActive) continuation.resume(result.data)
     }
 
+    /** 票 #527：對話裡的拍照、選照片、用說的。 */
+    private val chatFiles = ChatFileLaunchers(this) { presenter.chatFilePlatform }
     private val homeTop = HomeTopRequest()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,6 +109,7 @@ class MainActivity : ComponentActivity() {
             runCatching { cardPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 .onFailure { presenter.finishCardPhotoPick(null) }
         }
+        chatFiles.connect()
         presenter.openCardCameraSettings = {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
         }

@@ -16,6 +16,7 @@ export interface RecordedRequest {
 
 export interface FakeReply {
   readonly status?: number;
+  readonly headers?: Record<string, string>;
   readonly json?: unknown;
   /** 直接回純文字 body（模擬 200 但截斷或壞掉的 JSON）。 */
   readonly text?: string;
@@ -147,7 +148,7 @@ export function fakeUpstream(handler: (request: RecordedRequest, index: number) 
     }
     return new Response(reply.json === undefined ? null : JSON.stringify(reply.json), {
       status: reply.status ?? 200,
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...reply.headers },
     });
   };
   return { fetch: fake as typeof fetch, requests };
@@ -171,6 +172,9 @@ export function echoed(content: string): string {
 
 /** 這次請求放在使用者訊息最後一行的核對碼。 */
 export function checkCodeOf(request: RecordedRequest): string {
-  const { messages } = JSON.parse(request.body ?? "{}") as { messages: { content: string }[] };
-  return (messages[1]?.content.split("\n").at(-1) ?? "").replace("核對碼：", "");
+  const { messages } = JSON.parse(request.body ?? "{}") as { messages: { content: string | { type: string; text?: string }[] }[] };
+  // 帶圖的訊息（票 #527）：核對碼在文字那一段。
+  const content = messages[1]?.content ?? "";
+  const text = typeof content === "string" ? content : (content.find((part) => part.type === "text")?.text ?? "");
+  return (text.split("\n").at(-1) ?? "").replace("核對碼：", "");
 }

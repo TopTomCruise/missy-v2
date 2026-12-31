@@ -2410,6 +2410,11 @@ class Vault(
         q.updateChatEntry(entry.kind.name, entry.text, entry.state.name, entry.actions, entry.id)
     }
 
+    /** 票 #527：這句話要看哪一份檔案；一般更新不動卡片欄位。 */
+    fun linkChatEntryCard(entryId: String, card: ChatCard) {
+        q.linkChatEntryCard(card.kind, card.id, entryId)
+    }
+
     fun deleteChatEntry(id: String) {
         q.deleteChatEntry(id)
     }

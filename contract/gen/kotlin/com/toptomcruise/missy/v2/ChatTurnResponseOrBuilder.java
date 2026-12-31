@@ -267,4 +267,122 @@ public interface ChatTurnResponseOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatPointOrBuilder getPointsOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.CompanyInfoCitation> 
+      getCompanyCitationsList();
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  com.toptomcruise.missy.v2.CompanyInfoCitation getCompanyCitations(int index);
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  int getCompanyCitationsCount();
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder> 
+      getCompanyCitationsOrBuilderList();
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder getCompanyCitationsOrBuilder(
+      int index);
+
+  /**
+   * <pre>
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+   * @return Whether the draftAsk field is set.
+   */
+  boolean hasDraftAsk();
+  /**
+   * <pre>
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+   * @return The draftAsk.
+   */
+  com.toptomcruise.missy.v2.ChatDraftAsk getDraftAsk();
+  /**
+   * <pre>
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatDraftAskOrBuilder getDraftAskOrBuilder();
+
+  /**
+   * <pre>
+   * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+   * </pre>
+   *
+   * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+   * @return The skippedDraftId.
+   */
+  java.lang.String getSkippedDraftId();
+  /**
+   * <pre>
+   * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+   * </pre>
+   *
+   * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+   * @return The bytes for skippedDraftId.
+   */
+  com.google.protobuf.ByteString
+      getSkippedDraftIdBytes();
+
+  /**
+   * <pre>
+   * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+   * @return Whether the file field is set.
+   */
+  boolean hasFile();
+  /**
+   * <pre>
+   * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+   * @return The file.
+   */
+  com.toptomcruise.missy.v2.ChatFileReply getFile();
+  /**
+   * <pre>
+   * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatFileReplyOrBuilder getFileOrBuilder();
 }

@@ -2,15 +2,15 @@
 // @generated from file missy/v2/terminology.proto (package missy.v2, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file missy/v2/terminology.proto.
  */
 export const file_missy_v2_terminology: GenFile = /*@__PURE__*/
-  fileDesc("ChptaXNzeS92Mi90ZXJtaW5vbG9neS5wcm90bxIIbWlzc3kudjIiNwoOUmVtZW1iZXJlZFRlcm0SEAoIb3JpZ2luYWwYASABKAkSEwoLcmVwbGFjZW1lbnQYAiABKAkiOgoPUmVtZW1iZXJlZFRlcm1zEicKBXRlcm1zGAEgAygLMhgubWlzc3kudjIuUmVtZW1iZXJlZFRlcm1CdAofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIQVGVybWlub2xvZ3lQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM");
+  fileDesc("ChptaXNzeS92Mi90ZXJtaW5vbG9neS5wcm90bxIIbWlzc3kudjIiNwoOUmVtZW1iZXJlZFRlcm0SEAoIb3JpZ2luYWwYASABKAkSEwoLcmVwbGFjZW1lbnQYAiABKAkiOgoPUmVtZW1iZXJlZFRlcm1zEicKBXRlcm1zGAEgAygLMhgubWlzc3kudjIuUmVtZW1iZXJlZFRlcm0ibAoRSnVkZ2VUZXJtc1JlcXVlc3QSJAoEa2luZBgBIAEoDjIWLm1pc3N5LnYyLlRlcm1FZGl0S2luZBIOCgZiZWZvcmUYAiABKAkSDQoFYWZ0ZXIYAyABKAkSEgoKdHJhbnNjcmlwdBgEIAEoCSI9ChJKdWRnZVRlcm1zUmVzcG9uc2USJwoFdGVybXMYASADKAsyGC5taXNzeS52Mi5SZW1lbWJlcmVkVGVybSrPAQoMVGVybUVkaXRLaW5kEh4KGlRFUk1fRURJVF9LSU5EX1VOU1BFQ0lGSUVEEAASIwofVEVSTV9FRElUX0tJTkRfQlJBTkRfQVNTSUdOTUVOVBABEh0KGVRFUk1fRURJVF9LSU5EX0JSQU5EX05BTUUQAhIcChhURVJNX0VESVRfS0lORF9ERUFMX05BTUUQAxIfChtURVJNX0VESVRfS0lORF9DT05UQUNUX05BTUUQBBIcChhURVJNX0VESVRfS0lORF9UT0RPX1RFWFQQBUJ0Ch9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQhBUZXJtaW5vbG9neVByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw");
 
 /**
  * 「記住的詞」（示意稿 D11V／FAQ）只存在手機，雲端不另存清單：
@@ -62,4 +62,107 @@ export type RememberedTerms = Message<"missy.v2.RememberedTerms"> & {
  */
 export const RememberedTermsSchema: GenMessage<RememberedTerms> = /*@__PURE__*/
   messageDesc(file_missy_v2_terminology, 1);
+
+/**
+ * @generated from message missy.v2.JudgeTermsRequest
+ */
+export type JudgeTermsRequest = Message<"missy.v2.JudgeTermsRequest"> & {
+  /**
+   * @generated from field: missy.v2.TermEditKind kind = 1;
+   */
+  kind: TermEditKind;
+
+  /**
+   * 改之前的文字
+   *
+   * @generated from field: string before = 2;
+   */
+  before: string;
+
+  /**
+   * 使用者改後的文字
+   *
+   * @generated from field: string after = 3;
+   */
+  after: string;
+
+  /**
+   * 那一場的逐字稿；沒有就空白
+   *
+   * @generated from field: string transcript = 4;
+   */
+  transcript: string;
+};
+
+/**
+ * Describes the message missy.v2.JudgeTermsRequest.
+ * Use `create(JudgeTermsRequestSchema)` to create a new message.
+ */
+export const JudgeTermsRequestSchema: GenMessage<JudgeTermsRequest> = /*@__PURE__*/
+  messageDesc(file_missy_v2_terminology, 2);
+
+/**
+ * @generated from message missy.v2.JudgeTermsResponse
+ */
+export type JudgeTermsResponse = Message<"missy.v2.JudgeTermsResponse"> & {
+  /**
+   * original 一定出現在 before 或 transcript；replacement 一定出現在 after。
+   *
+   * @generated from field: repeated missy.v2.RememberedTerm terms = 1;
+   */
+  terms: RememberedTerm[];
+};
+
+/**
+ * Describes the message missy.v2.JudgeTermsResponse.
+ * Use `create(JudgeTermsResponseSchema)` to create a new message.
+ */
+export const JudgeTermsResponseSchema: GenMessage<JudgeTermsResponse> = /*@__PURE__*/
+  messageDesc(file_missy_v2_terminology, 3);
+
+/**
+ * 票 #578：使用者改掉 Missy 寫的字之後，手機把改前改後送來問「是不是在改聽錯字」。
+ * POST /v1/terms/judge：雲端判斷完不保存任何內容，詞表仍只在手機。
+ *
+ * @generated from enum missy.v2.TermEditKind
+ */
+export enum TermEditKind {
+  /**
+   * @generated from enum value: TERM_EDIT_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * 換品牌
+   *
+   * @generated from enum value: TERM_EDIT_KIND_BRAND_ASSIGNMENT = 1;
+   */
+  BRAND_ASSIGNMENT = 1,
+
+  /**
+   * @generated from enum value: TERM_EDIT_KIND_BRAND_NAME = 2;
+   */
+  BRAND_NAME = 2,
+
+  /**
+   * @generated from enum value: TERM_EDIT_KIND_DEAL_NAME = 3;
+   */
+  DEAL_NAME = 3,
+
+  /**
+   * @generated from enum value: TERM_EDIT_KIND_CONTACT_NAME = 4;
+   */
+  CONTACT_NAME = 4,
+
+  /**
+   * @generated from enum value: TERM_EDIT_KIND_TODO_TEXT = 5;
+   */
+  TODO_TEXT = 5,
+}
+
+/**
+ * Describes the enum missy.v2.TermEditKind.
+ */
+export const TermEditKindSchema: GenEnum<TermEditKind> = /*@__PURE__*/
+  enumDesc(file_missy_v2_terminology, 0);
 

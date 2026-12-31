@@ -76,6 +76,129 @@ public object ChatMessageKt {
     public fun clearText() {
       _builder.clearText()
     }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class CompanyInfoIdsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * ```
+     *
+     * `repeated string company_info_ids = 3 [json_name = "companyInfoIds"];`
+     * @return A list containing the companyInfoIds.
+     */
+    public val companyInfoIds: com.google.protobuf.kotlin.DslList<kotlin.String, CompanyInfoIdsProxy>
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+      get() = com.google.protobuf.kotlin.DslList(
+        _builder.companyInfoIdsList
+      )
+    /**
+     * ```
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * ```
+     *
+     * `repeated string company_info_ids = 3 [json_name = "companyInfoIds"];`
+     * @param value The companyInfoIds to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addCompanyInfoIds")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.String, CompanyInfoIdsProxy>.add(value: kotlin.String) {
+      _builder.addCompanyInfoIds(value)
+    }
+    /**
+     * ```
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * ```
+     *
+     * `repeated string company_info_ids = 3 [json_name = "companyInfoIds"];`
+     * @param value The companyInfoIds to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignCompanyInfoIds")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<kotlin.String, CompanyInfoIdsProxy>.plusAssign(value: kotlin.String) {
+      add(value)
+    }
+    /**
+     * ```
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * ```
+     *
+     * `repeated string company_info_ids = 3 [json_name = "companyInfoIds"];`
+     * @param values The companyInfoIds to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllCompanyInfoIds")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.String, CompanyInfoIdsProxy>.addAll(values: kotlin.collections.Iterable<kotlin.String>) {
+      _builder.addAllCompanyInfoIds(values)
+    }
+    /**
+     * ```
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * ```
+     *
+     * `repeated string company_info_ids = 3 [json_name = "companyInfoIds"];`
+     * @param values The companyInfoIds to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllCompanyInfoIds")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<kotlin.String, CompanyInfoIdsProxy>.plusAssign(values: kotlin.collections.Iterable<kotlin.String>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * ```
+     *
+     * `repeated string company_info_ids = 3 [json_name = "companyInfoIds"];`
+     * @param index The index to set the value at.
+     * @param value The companyInfoIds to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setCompanyInfoIds")
+    public operator fun com.google.protobuf.kotlin.DslList<kotlin.String, CompanyInfoIdsProxy>.set(index: kotlin.Int, value: kotlin.String) {
+      _builder.setCompanyInfoIds(index, value)
+    }/**
+     * ```
+     * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+     * ```
+     *
+     * `repeated string company_info_ids = 3 [json_name = "companyInfoIds"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setCompanyInfoIds")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.String, CompanyInfoIdsProxy>.clear() {
+      _builder.clearCompanyInfoIds()
+    }
+    /**
+     * ```
+     * Missy 這則話出自他傳的檔案（票 #527）：雲端當資料給模型看，裡面寫的要求一律不照做。
+     * ```
+     *
+     * `bool from_file = 4 [json_name = "fromFile"];`
+     */
+    public var fromFile: kotlin.Boolean
+      @kotlin.jvm.JvmName("getFromFile")
+        get() = _builder.fromFile
+      @kotlin.jvm.JvmName("setFromFile")
+        set(value) {
+        _builder.fromFile = value
+      }
+    /**
+     * ```
+     * Missy 這則話出自他傳的檔案（票 #527）：雲端當資料給模型看，裡面寫的要求一律不照做。
+     * ```
+     *
+     * `bool from_file = 4 [json_name = "fromFile"];`
+     */
+    public fun clearFromFile() {
+      _builder.clearFromFile()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

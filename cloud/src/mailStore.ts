@@ -21,6 +21,7 @@ import { cleanMailSummary, type MailJudgeBrand, type MailJudgement } from "./mai
 import { excerptOf, type MailMessage } from "./mailbox";
 import { hasExplicitMailWatchForSender, reconcileSentEvidence, waitingMailsJsonFrom } from "./mailReplies";
 import { applyMailFollowUp, resolveMailDeal } from "./mailFollowUp";
+import { SENT_BLOCKING_ATTEMPTS } from "./mailSchedule";
 import type { SqlExecutor } from "./migrations";
 
 const DAY = 86_400_000;
@@ -196,8 +197,14 @@ export function mailQueueCount(sql: SqlExecutor): number {
   return Number(rowsOf(sql, "SELECT COUNT(*) AS count FROM mail_queue")[0]?.["count"] ?? 0);
 }
 
+/** 還值得讓別人等的寄件備份；一直讀不到的那封不算。 */
 export function hasSentQueue(sql: SqlExecutor): boolean {
-  return rowsOf(sql, "SELECT 1 FROM mail_queue WHERE kind = 'sent' LIMIT 1").length > 0;
+  return rowsOf(sql, "SELECT 1 FROM mail_queue WHERE kind = 'sent' AND attempts < ? LIMIT 1", SENT_BLOCKING_ATTEMPTS).length > 0;
+}
+
+/** 寄件備份還有沒讀到的（含一直讀不到的）：這時對不上的回信不能定案。 */
+export function hasUnreadSent(sql: SqlExecutor): boolean {
+  return loadMailSync(sql).sentToMs > 0 || rowsOf(sql, "SELECT 1 FROM mail_queue WHERE kind = 'sent' LIMIT 1").length > 0;
 }
 
 /** 重新連接 Gmail：舊那一版讀到一半的時間窗作廢、游標留著，馬上再讀一次。 */
@@ -233,13 +240,15 @@ export function markMailSeen(sql: SqlExecutor, messageId: string, receivedMs: nu
   sql.exec("INSERT OR IGNORE INTO mail_seen (message_id, received_ms) VALUES (?, ?)", messageId, receivedMs);
 }
 
-/** 過期的一次清掉：等你決定的信留 30 天；信件編號超過讀信範圍就用不到。 */
-export function purgeMail(sql: SqlExecutor, nowMs: number): void {
+/** 過期的一次清掉：等你決定的信留 30 天；信件編號超過讀信範圍就用不到。回傳放棄了幾封沒讀成的。 */
+export function purgeMail(sql: SqlExecutor, nowMs: number): { readonly inbox: number; readonly sent: number } {
+  const dropped = rowsOf(sql, "SELECT SUM(kind = 'inbox') AS inbox, SUM(kind = 'sent') AS sent FROM mail_queue WHERE enqueued_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY)[0];
   sql.exec("DELETE FROM mail_pending WHERE received_ms <= ?", nowMs - MAIL_WINDOW_MS);
   sql.exec("DELETE FROM mail_seen WHERE received_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
   sql.exec("DELETE FROM mail_queue WHERE enqueued_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
   sql.exec("DELETE FROM mail_sent_recipient WHERE sent_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
   sql.exec("DELETE FROM mail_unverified WHERE received_ms <= ?", nowMs - MAIL_WINDOW_MS);
+  return { inbox: Number(dropped?.["inbox"] ?? 0), sent: Number(dropped?.["sent"] ?? 0) };
 }
 
 export function nextMailPurgeMs(sql: SqlExecutor, workspaceId = ""): number | null {

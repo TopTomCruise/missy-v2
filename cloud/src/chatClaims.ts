@@ -50,6 +50,7 @@ const DONE_SUFFIX = /[加建記改開弄](?:好|進去|下來)/;
 const ACTION_VERBS: Readonly<Record<ChatPlannedAction["action"], string>> = {
   "todo.add": `新增|${ADD}|${NOTE}|${BUILD}|列入|放進`,
   "todo.changeDue": "改(?!版)|調|延|提前",
+  "todoAsk.answer": `${NOTE}|完成|收掉|移除|改(?!版)|延`,
   "brand.create": `新增|${ADD}|${BUILD}`,
   "contact.create": `新增|${ADD}|${BUILD}`,
   "deal.create": `新增|${ADD}|${BUILD}|開(?![會始])`,
@@ -59,6 +60,9 @@ const ACTION_VERBS: Readonly<Record<ChatPlannedAction["action"], string>> = {
   "watch.create": "盯|追蹤|提醒",
   "profile.show": "列出",
   "profile.update": "改(?!版)|更新|記住|記下",
+  "companyInfo.save": "記住|記下|存|新增",
+  "companyInfo.update": "改(?!版)|更新|修改",
+  "draft.assignBrand": "歸|放進|列入",
 };
 
 /** 遮掉名字裡的字再比；長的先遮，短名不會把長名切開。 */

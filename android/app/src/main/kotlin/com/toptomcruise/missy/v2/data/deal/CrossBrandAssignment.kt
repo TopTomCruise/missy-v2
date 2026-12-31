@@ -101,6 +101,8 @@ data class CrossBrandAssignment(
     val failureMessage: String? = null,
     /** 票 #546：4 秒內先選品牌再選商機時，復原第二步只退回第一步的品牌選擇。 */
     val restoreOnUndo: CrossBrandAssignment? = null,
+    /** 票 #578：換品牌生效後要不要拿去學聽錯字；自動配對送的與送出後的反向指令不學。 */
+    val learnTerms: Boolean = true,
 ) {
     /** 套回執時要寫下的歸案狀態；原本就未歸案的那一場，復原也是回到未歸。 */
     val placement: CrossBrandPlacement

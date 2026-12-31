@@ -54,6 +54,8 @@ import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -112,6 +114,8 @@ class ApiClient(
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
+    /** 對話帶檔案：要傳圖、可能排隊，讀得久；一樣不跟隨轉址（票 #527）。 */
+    private val longReadNoRedirectHttp = noRedirectHttp.newBuilder().readTimeout(300, TimeUnit.SECONDS).build()
     override suspend fun devSession(workspaceId: String): String = withContext(Dispatchers.IO) {
         val body = JSONObject().put("workspaceId", workspaceId).put("deviceId", deviceId.deviceId())
         val response = execute(unauthenticated("/v1/dev/session").post(body.toString().toRequestBody(jsonMedia)))
@@ -436,10 +440,20 @@ class ApiClient(
     override suspend fun chatTurn(request: ChatTurnRequest): ChatTurnResponse = chatTurn(request) {}
 
     override suspend fun chatTurn(request: ChatTurnRequest, onProgress: (String) -> Unit): ChatTurnResponse =
-        withContext(Dispatchers.IO) {
-            val built = request("/v1/chat/turns").header("accept", EVENT_STREAM)
-                .post(ProtoJson.write(request).toRequestBody(jsonMedia)).build()
-            val response = try { http.newCall(built).execute() } catch (failure: IOException) { throw ioFailure(failure) }
+        chatTurn(request, onProgress) {}
+
+    override suspend fun chatTurn(
+        request: ChatTurnRequest,
+        onProgress: (String) -> Unit,
+        onFileState: (com.toptomcruise.missy.v2.ChatFileState) -> Unit,
+    ): ChatTurnResponse = withContext(Dispatchers.IO) {
+        val built = request("/v1/chat/turns").header("accept", EVENT_STREAM)
+            .post(ProtoJson.write(request).toRequestBody(jsonMedia)).build()
+        // 帶檔案的那一次要傳圖、可能排隊，等久一點；他按取消就真的斷線，雲端跟著不讀。
+        val call = (if (request.hasFile()) longReadNoRedirectHttp else noRedirectHttp).newCall(built)
+        val cancelling = launch { try { awaitCancellation() } finally { call.cancel() } }
+        try {
+            val response = try { call.execute() } catch (failure: IOException) { throw ioFailure(failure) }
             // 舊雲端、以及開串流之前就被擋下的（額度、登入）照舊是一份 JSON。
             if (response.body?.contentType()?.subtype != "event-stream") {
                 val text = readResponse(response, signedToken(built))
@@ -448,12 +462,20 @@ class ApiClient(
             try {
                 response.use {
                     signedToken(built)?.let { token -> sessions?.observed(token, it.code, it.header(SESSION_HEADER)) }
-                    readChatEvents(checkNotNull(it.body).source(), onProgress)
+                    readChatEvents(checkNotNull(it.body).source(), onProgress, onFileState)
                 }
             } catch (failure: IOException) {
                 throw ioFailure(failure)
             }
+        } finally {
+            cancelling.cancel()
         }
+    }
+
+    override suspend fun chatVoice(wav: ByteArray): com.toptomcruise.missy.v2.ChatVoiceResult = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/chat/voice").post(wav.toRequestBody("audio/wav".toMediaType())), noRedirectHttp)
+        com.toptomcruise.missy.v2.ChatVoiceResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
 
     override suspend fun renameBrand(brandId: String, bodyJson: String): BrandMutationResult = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/brands/$brandId/renames").post(bodyJson.toRequestBody(jsonMedia)))
@@ -640,6 +662,7 @@ class ApiClient(
         com.toptomcruise.missy.v2.UserProfileAudioResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
     override suspend fun cloudCall(path: String, bodyJson: String?): String = withContext(Dispatchers.IO) { execute(request(path).apply { bodyJson?.let { post(it.toRequestBody(jsonMedia)) } }) }
+    override suspend fun cloudCallOnce(path: String, bodyJson: String): String = withContext(Dispatchers.IO) { execute(request(path).post(bodyJson.toRequestBody(jsonMedia).sendOnce()), noRedirectHttp) }
     private fun request(path: String): Request.Builder {
         // 規則：拿不到這一組的 token 就不送。帶音檔或草稿的請求不能以「沒帶身分」的
         // 形式出去（雲端只會 401，但內容已在路上了）。

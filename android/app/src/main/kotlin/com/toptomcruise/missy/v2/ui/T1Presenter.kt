@@ -14,6 +14,7 @@ import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
+import com.toptomcruise.missy.v2.data.terms.TermNews
 import com.toptomcruise.missy.v2.data.brand.UNNAMED_BRAND_NAME
 import com.toptomcruise.missy.v2.data.calendar.storageString
 import com.toptomcruise.missy.v2.data.contact.Contact
@@ -42,6 +43,7 @@ import com.toptomcruise.missy.v2.data.deal.DealUpdateFailure
 import com.toptomcruise.missy.v2.data.deal.DealUpdateSubmitResult
 import com.toptomcruise.missy.v2.data.deal.FactActionKind
 import com.toptomcruise.missy.v2.data.deal.NewBrandStart
+import com.toptomcruise.missy.v2.data.deal.moveDraftBrand
 import com.toptomcruise.missy.v2.data.deal.dealUpdateRequestId
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.state.DealFactState
@@ -54,6 +56,7 @@ import com.toptomcruise.missy.v2.data.state.DraftUi
 import com.toptomcruise.missy.v2.data.state.DueUi
 import com.toptomcruise.missy.v2.data.state.HomeUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.isTodoAskAction
 import com.toptomcruise.missy.v2.data.state.hasLocalTranscript
 import com.toptomcruise.missy.v2.data.state.readChatDeal
 import com.toptomcruise.missy.v2.data.state.todoChanges
@@ -131,6 +134,8 @@ private const val GMAIL_CANCELLED_MESSAGE = "沒有連上 Gmail，原本的狀�
 private const val GMAIL_AUTH_FAILED_MESSAGE = "Google 授權沒有成功，再試一次就好。"
 /** 本機草稿「稍後」的復原快訊用這個前綴；不是同步 mutation id。 */
 private const val DRAFT_SNOOZE_UNDO_PREFIX = "draft-snooze:"
+private const val TERM_UNDO_PREFIX = "term-learned:"
+private fun List<String>.quoted() = joinToString("") { "「$it」" }
 /** 票 #224：更新狀況輸入上限與契約 CreateDealUpdateRequest.text 相同（1–4000 字）。 */
 private const val MAX_STATUS_UPDATE_CHARS = 4_000
 private const val NOTICE_TODO_CHARS = 22
@@ -382,8 +387,9 @@ class T1Presenter(
     override val contactCards: ContactCardActions get() = contactEditor.cards
     private val segmentActions = ProcessingSegmentActions({ this.repository }, { block -> boundScope.launch { block() } }, { rebuild() }, ::notice)
     private val watches = WatchController { this.repository }; override fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = repository.startBrief(itemId, kind, ::noticeWithUndo); override fun retryBrief(clientMutationId: String) = repository.retryBrief(clientMutationId, scope); override fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String, brandName: String) = repository.actOnPendingMail(mailId, kind, brandId, brandName, scope, ::notice); override fun ackGmailExpiryNotice() = repository.ackGmailExpiryNotice(scope); override fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = repository.startImportOpportunity(opportunityId, kind, ::noticeWithUndo); override fun retryImportOpportunity(clientMutationId: String) = repository.retryImportOpportunity(clientMutationId, scope); override fun updateWatch(watchId: String, request: com.toptomcruise.missy.v2.UpdateWatchRequest) { scope.launch { watches.update(watchId, request).onFailure { notice(it.message ?: "更新失敗，請稍後再試") }; rebuild() } }; override fun stopWatch(watchId: String) { scope.launch { watches.stop(watchId).onFailure { notice(it.message ?: "停掉失敗，請稍後再試") }; rebuild() } }; override fun resumeWatch(watchId: String) { scope.launch { watches.resume(watchId).onFailure { notice(it.message ?: "復原失敗，請稍後再試") }; rebuild() } }
+    private val todoAsks = TodoAskController({ this.repository }, { sync.online }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() }
     /** 票 #495：自我介紹；收音畫面與改內容面板也走它。 */
-    private val profile = ChatProfile({ this.repository }, { sync.online }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() }
+    private val profile = ChatProfile({ this.repository }, { sync.online }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() }; private val companyInfo = ChatCompanyInfo({ this.repository }, { rebuild() }) { clock.nowMs() }; private val companyLibrary: CompanyInfoLibraryPage = CompanyInfoLibraryPage({ this.repository }, { sync.online }, { block -> boundScope.launch { block() } }, { rebuild() }, { clock.nowMs() }, object : CompanyInfoLibraryPage.Host { override fun show() { if (_ui.value.screen == T1Screen.CompanyInfo) rebuild() else turnPage { _ui.value = _ui.value.copy(screen = T1Screen.CompanyInfo, sheet = null); rebuild() } }; override fun leave() = leavePage(); override fun openChat(invitation: String?) { invitation?.let(chat::invite); openMissy() }; override fun closeChat() = closeMissy(); override fun notice(message: String) = this@T1Presenter.notice(message); override fun noticeWithUndo(message: String, undoId: String) = this@T1Presenter.noticeWithUndo(message, undoId) })
     private var profileMicPending = false
     private val chat = ChatController(
         repository = { this.repository }, brandNames = brandNames,
@@ -395,7 +401,7 @@ class T1Presenter(
         currentBrandId = { brandId.value?.takeIf { _ui.value.screen == T1Screen.Brand || _ui.value.screen == T1Screen.Deal } },
         startRecording = { (_ui.value.home.run { recording != null || interrupted != null } || this.repository.canStartRecording()).also { missyRecord() } },
         updateStatus = { dealId -> updateStatusFor(this.repository?.brandsWithDeals().orEmpty(), dealId, ::missyPickDeal, ::missyUpdateStatus) },
-        profile = profile, attended = { missyStep != null && foreground }, online = { sync.online },
+        profile = profile, companyInfo = companyInfo, moveDraftBrand = MissyRepository::moveDraftBrand, attended = { missyStep != null && foreground }, online = { sync.online }, answerTodoAsk = todoAsks::answerTyped,
         launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, clock = { clock.nowMs() },
     )
     init {
@@ -440,7 +446,7 @@ class T1Presenter(
         brandPage = null
         brandId.value = null
         brandNames.reset()
-        chat.reset()
+        chat.reset(); todoAsks.reset(); companyLibrary.reset()
         dealNames.reset()
         dealStages.reset()
         dealCloses.reset()
@@ -532,7 +538,7 @@ class T1Presenter(
         source.sync().onEach {
             val reconnected = it.online && !sync.online
             sync = it
-            if (reconnected && _ui.value.screen == T1Screen.BrandList) source.refreshBrandList()
+            if (reconnected && _ui.value.screen == T1Screen.BrandList) source.refreshBrandList() else if (reconnected && _ui.value.screen == T1Screen.CompanyInfo) companyLibrary.refresh()
             rebuild()
         }.launchIn(jobs)
         // 改期限的回執在資料層落地時就重算一次：畫面不必等下一張快照，也不靠自己記旗標。
@@ -599,6 +605,14 @@ class T1Presenter(
         }.launchIn(jobs)
         source.dealNotices.onEach { message ->
             if (_boundWorkspace.value == source.workspaceId) notice(message)
+        }.launchIn(jobs)
+        source.termLearning.news.onEach { news ->
+            // 票 #578：不蓋掉別的「復原」，也不在背景白白跳完。
+            while (!foreground || _ui.value.notice?.undo != null) delay(500)
+            if (_boundWorkspace.value == source.workspaceId) when (news) {
+                is TermNews.Learned -> noticeWithUndo("記住${news.words.quoted()}，下次照這樣寫", TERM_UNDO_PREFIX + news.token)
+                is TermNews.Full -> notice("記住的詞已滿，這次沒記${news.words.quoted()}")
+            }
         }.launchIn(jobs)
         source.brandCatalogRevision.onEach {
             contactEditor.syncKnownBrands()
@@ -684,7 +698,7 @@ class T1Presenter(
         val applyActive = currentDealId?.let { repository?.hasActiveStatusUpdateApply(it) } == true
         _ui.value = _ui.value.copy(
             missy = missyView(),
-            skipped = skippedCalls?.toView() ?: SkippedView(),
+            skipped = skippedCalls?.toView() ?: SkippedView(), companyInfo = companyLibrary.view(),
             home = homeView.copy(
                 microphoneDenied = micDenied || (homeView.recording?.error != null),
                 notificationDenied = !notificationsAllowed,
@@ -2332,12 +2346,12 @@ class T1Presenter(
 
     fun setForeground(value: Boolean) {
         foreground = value
-        if (!value) profile.interrupt()
+        if (value) todoAsks.refresh() else profile.interrupt()
     }
 
     private fun missyView(): MissyView? {
         val step = missyStep ?: return null
-        if (step == MissyStep.CHAT) return MissyView(chat = chat.view())
+        if (step == MissyStep.CHAT) return MissyView(chat = todoAsks.mergeInto(chat.view()))
         val brands = repository?.brandsWithDeals().orEmpty().map { group ->
             BrandPickerBrand(
                 group.brandId,
@@ -2354,10 +2368,8 @@ class T1Presenter(
             notice("先登入才能和 Missy 說話")
             return
         }
-        missyStep = MissyStep.CHAT
-        rebuild()
-        loadAllDeals()
-        refreshBrandsInBackground(data)
+        missyStep = MissyStep.CHAT; todoAsks.refresh(); _ui.value.notice?.undo?.clientMutationId?.takeIf(data::isTodoAskAction)?.let(::clearUndoNotice); chat.opened()
+        rebuild(); loadAllDeals(); refreshBrandsInBackground(data)
     }
 
     override fun closeMissy() {
@@ -2367,8 +2379,10 @@ class T1Presenter(
     }
 
     override fun openChatSource(sourceId: String) = chat.openSource(sourceId)
+    override fun answerTodoAsk(todoId: String, answer: TodoAskAnswer) = todoAsks.answer(todoId, answer); override fun undoTodoAsk(todoId: String) = todoAsks.undo(todoId); override fun confirmDealWonFromAsk(dealId: String) = todoAsks.confirmWon(dealId)
     override fun setChatDraft(text: String) = chat.setDraft(text)
     override fun sendChat(text: String) = chat.send(text)
+    override val chatFiles: ChatFileActions get() = chat.files; internal val chatFilePlatform get() = chat.files
     override fun retryChat(entryId: String) = chat.retry(entryId)
     override fun undoChatCard(entryId: String) = chat.undo(entryId)
     override fun openProfileEditor() = profile.form.openEditor()
@@ -2376,7 +2390,7 @@ class T1Presenter(
     override fun saveProfile(values: List<String>) = profile.form.saveEditor(values)
     override fun finishProfileRecording() = chat.finishProfileRecording()
     override fun cancelProfileRecording() = profile.form.cancelRecording()
-    override fun discardProfileRecording(entryId: String) = profile.discard(entryId)
+    override fun discardProfileRecording(entryId: String) = profile.discard(entryId); override val companyPage: CompanyInfoPageActions get() = companyLibrary; override fun setCompanyInfoEnabled(enabled: Boolean, insteadOfDelete: Boolean) = companyLibrary.setEnabled(enabled, insteadOfDelete); override fun deleteCompanyInfo() = companyLibrary.delete(); override fun restoreCompanyInfo(infoId: String) = companyLibrary.restore(infoId); override fun pickCompanyInfoChoice(group: Int, option: String) = companyLibrary.pickChoice(group, option); override fun saveCompanyInfoEdit(content: String) = companyLibrary.save(content); override fun openCompanyCitation(citationId: String) = companyInfo.openCitation(citationId); override fun closeCompanyCitation() = companyInfo.closeCitation()
     override fun startProfileRecording() {
         val data = repository ?: return
         if (data.hasMicrophonePermission()) return chat.startProfileRecording()
@@ -2429,7 +2443,7 @@ class T1Presenter(
             return closeCalendarSettings()
         }
         when (screen) {
-            T1Screen.Settings -> closeSettings()
+            T1Screen.Settings -> closeSettings(); T1Screen.CompanyInfo -> companyLibrary.back()
             T1Screen.Armed -> closeArmedPage()
             else -> leavePage()
         }
@@ -2475,7 +2489,7 @@ class T1Presenter(
     }
 
     private fun stillThere(page: PageRef): Boolean = when (page.screen) {
-        T1Screen.Home, T1Screen.Settings, T1Screen.Armed, T1Screen.BrandList, T1Screen.Brand, T1Screen.CallRecording, T1Screen.Skipped, T1Screen.MeetingPrep -> true
+        T1Screen.Home, T1Screen.Settings, T1Screen.Armed, T1Screen.BrandList, T1Screen.Brand, T1Screen.CallRecording, T1Screen.Skipped, T1Screen.MeetingPrep, T1Screen.CompanyInfo -> true
         T1Screen.Recording -> recording != null
         T1Screen.Processing -> page.processingId != null
         T1Screen.Draft, T1Screen.Pager -> page.draftId?.let { repository?.canOpenDraft(it) } == true
@@ -2915,6 +2929,7 @@ class T1Presenter(
     override fun undoDraftProgress(draftId: String, itemId: String) = draftAutoActions.undoProgress(draftId, itemId)
     override fun undoDraftStage(draftId: String) = draftAutoActions.undoStage(draftId)
     override fun undoDraftExpectedClose(draftId: String) = draftAutoActions.undoExpectedClose(draftId)
+    override fun undoDraftCareItem(draftId: String, factId: String) = draftAutoActions.undoCareItem(draftId, factId)
     override fun applyDraftStage(draftId: String, stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = draftAutoActions.applyStage(draftId, stage)
     override fun assignDraftTodoDeal(draftId: String, todoId: String, dealId: String) = draftAutoActions.answerTodo(draftId, todoId, dealId)
     override fun renameDraftBrand(draftId: String, brandId: String, newName: String) = draftAutoActions.renameBrand(draftId, brandId, newName)
@@ -3422,10 +3437,17 @@ class T1Presenter(
             speakerName = line?.speakerName?.takeIf { it.isNotBlank() },
             audioStartMs = clipStart,
             audioEndMs = clipEnd,
+            recordingId = local.recordingId,
         )
     }
 
-    override fun undo(clientMutationId: String) {
+    override fun undo(clientMutationId: String) { if (clientMutationId.startsWith(COMPANY_INFO_UNDO_PREFIX)) return clearUndoNotice(clientMutationId).also { companyLibrary.restore(clientMutationId.removePrefix(COMPANY_INFO_UNDO_PREFIX)) }
+        if (clientMutationId.startsWith(TERM_UNDO_PREFIX)) {
+            clearUndoNotice(clientMutationId)
+            val ok = repository?.termLearning?.undo(clientMutationId.removePrefix(TERM_UNDO_PREFIX)) == true
+            notice(if (ok) "已復原" else "沒有復原：後面已經改過")
+            return
+        }
         if (clientMutationId.startsWith(SKIP_RULE_UNDO_PREFIX)) {
             val ok = repository?.undoSkipRule(clientMutationId) == true
             if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) {
@@ -4412,34 +4434,7 @@ class T1Presenter(
     private fun toDealSummary(summary: DealSummaryUi): DealSummaryView =
         dealSummaryView(summary, summary.facts.map(::toDealFact), ::toSync)
 
-    private fun toDealFact(fact: DealFactUi): DealFactView = DealFactView(
-        factId = fact.factId,
-        text = fact.text,
-        state = when (fact.state) {
-            DealFactState.CONFIRMED -> DealFactStateUi.CONFIRMED
-            else -> DealFactStateUi.CUSTOMER_HOPE
-        },
-        source = fact.source?.let { source ->
-            val quote = source.quote.trim('「', '」')
-            if (source.isBusinessSupplement) {
-                DealFactSourceView(
-                    quote = quote,
-                    chip = "你補充的",
-                    isBusinessSupplement = true,
-                    timeLabel = source.occurredAtMs?.let { T1Format.dateTime(it, zone) }.orEmpty(),
-                )
-            } else {
-                DealFactSourceView(
-                    quote = quote,
-                    chip = if (source.startMs > 0) "會議 ${T1Format.timecode(source.startMs)}" else "會議",
-                )
-            }
-        },
-        asksNow = fact.asksNow,
-        laterUntilMs = fact.laterUntilMs,
-        actions = fact.actions,
-        sync = fact.sync?.let(::toSync),
-    )
+    private fun toDealFact(fact: DealFactUi): DealFactView = dealFactView(fact, zone, ::toSync)
 
     private fun toBrandPage(page: BrandPageUi): BrandPageView = BrandPageView(
         brandId = page.brandId,

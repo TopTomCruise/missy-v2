@@ -55,6 +55,14 @@ public enum DraftAutoActionKind
    * <code>DRAFT_AUTO_ACTION_KIND_CREATE_DEAL = 7;</code>
    */
   DRAFT_AUTO_ACTION_KIND_CREATE_DEAL(7),
+  /**
+   * <pre>
+   * 票 #539：這場會議合併／更新到既有的客戶在意的事（item_id 為 brand_fact_id，value.text 為這場的短話）
+   * </pre>
+   *
+   * <code>DRAFT_AUTO_ACTION_KIND_CARE_ITEM = 8;</code>
+   */
+  DRAFT_AUTO_ACTION_KIND_CARE_ITEM(8),
   UNRECOGNIZED(-1),
   ;
 
@@ -107,6 +115,14 @@ public enum DraftAutoActionKind
    * <code>DRAFT_AUTO_ACTION_KIND_CREATE_DEAL = 7;</code>
    */
   public static final int DRAFT_AUTO_ACTION_KIND_CREATE_DEAL_VALUE = 7;
+  /**
+   * <pre>
+   * 票 #539：這場會議合併／更新到既有的客戶在意的事（item_id 為 brand_fact_id，value.text 為這場的短話）
+   * </pre>
+   *
+   * <code>DRAFT_AUTO_ACTION_KIND_CARE_ITEM = 8;</code>
+   */
+  public static final int DRAFT_AUTO_ACTION_KIND_CARE_ITEM_VALUE = 8;
 
 
   public final int getNumber() {
@@ -141,6 +157,7 @@ public enum DraftAutoActionKind
       case 5: return DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE;
       case 6: return DRAFT_AUTO_ACTION_KIND_CREATE_BRAND;
       case 7: return DRAFT_AUTO_ACTION_KIND_CREATE_DEAL;
+      case 8: return DRAFT_AUTO_ACTION_KIND_CARE_ITEM;
       default: return null;
     }
   }

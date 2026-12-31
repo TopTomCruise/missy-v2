@@ -25,7 +25,14 @@ import {
   type SuggestedCounterpart,
 } from "../../contract/gen/ts/missy/v2/draft_pb.js";
 import { assignDraftTodoDealResult, AssignDraftTodoDealSchema, autoAddTodosOnAssign, createTodoAutoPlan, draftAutoAssignmentStateMessage, undoDraftAutoActionsResult, UndoDraftAutoActionsSchema } from "./draftAutoActions";
+import { applyCustomerHopes, buildBrandFactMessage, careItemDraftIds, nextCareItemSeq, reassignDraftCareItems, recordHumanAddedFact, recordHumanPendingAnswer, recordHumanSupplementEdit } from "./careItemSql";
 import { insertTodoRow, todoCardMessage, type InsertTodoInput } from "./workspaceTodos";
+import type { AskedTodo } from "./chatProtocol";
+import { detachTodoAsksForMove, markTodoAskTouched } from "./todoAskCard";
+import { askedTodos, hasTodoAskForDraft, nextTodoAskQuoteExpiryMs, purgeExpiredTodoAskQuotes, todoAskAfterAction, todoAskDueChanging, todoAskReplied } from "./todoAsk";
+import { loadTodoAskEvalContext, type TodoAskEvalContext } from "./todoAskContext";
+import type { TodoAskDecisionOutput } from "./todoAskPrompt";
+import { todoAskListJson, writeTodoAskDecision } from "./todoAskRoute";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import {
   ContactListSchema,
@@ -156,6 +163,7 @@ import type { PreSessionContext, WorkspaceContext } from "./auth";
 import { brandInUse, checkNoteUndo, dealInUse, undoOnce } from "./undoCreate";
 import { resolvedTodoDue, takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
 import { profileUpdateRequest, readProfile, updateProfile, type ProfileFields } from "./userProfile";
+import { companyInfoBatchRequest, companyInfoSearchRequest, companyInfoUndoRequest, companyInfoUpdateRequest, listCompanyInfoWire, saveCompanyInfoBatch, searchCompanyInfo, undoCompanyInfoBatch, updateCompanyInfo, type CompanyInfoRecord } from "./companyInfo"; import { changeCompanyInfoState, companyInfoLibraryWire, companyInfoStateRequest, nextCompanyInfoPurgeMs, purgeExpiredCompanyInfo, withoutRetiredCompanyInfo, type SpokenTurn } from "./companyInfoManage";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema, PendingMailActionSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { runMorningBrief } from "./briefRun";
@@ -220,6 +228,7 @@ import {
 import { nextCandidateExpiryMs } from "./dealProgressCandidates";
 import { dealAutoActions, draftAutoActions } from "./dealAutoActions";
 import { loadSimilarCandidates, recordDraftAutoEntityFacts, resolveAndCreateDraftEntities } from "./entityAutoSql";
+import { draftNamesPending, moveDraftNames, nameNewDraft, nextNamingMs, noteDraftTodoEdit, runDraftNaming } from "./draftNaming";
 import { autoUndoExtras } from "./dealAutoUndo";
 import { dealStageHistoryMessages } from "./dealRead";
 import { moveDraftStage, nextStageQuoteExpiryMs, purgeExpiredStageQuotes, recordDraftStage, recordHumanStageChange } from "./dealStageAuto";
@@ -603,7 +612,7 @@ type ReceiptOperation =
   | "contact_delete"
   | "draft_brand_assign"
   | "brand_fact_action"
-  | "deal_update_apply" | "private_deletion" | "brief_action" | "import_opportunity_action" | "watch_create" | "watch_update" | "watch_stop" | "watch_resume" | "watch_undo_create" | "watch_trigger_meeting" | "draft_auto_undo" | "draft_todo_assign" | "profile_update";
+  | "deal_update_apply" | "private_deletion" | "brief_action" | "import_opportunity_action" | "watch_create" | "watch_update" | "watch_stop" | "watch_resume" | "watch_undo_create" | "watch_trigger_meeting" | "draft_auto_undo" | "draft_todo_assign" | "profile_update" | "company_info_batch" | "company_info_update" | "company_info_undo" | "company_info_state";
 
 /**
  * v7 之後才有的操作（案子、品牌）：更早寫的舊回執沒有操作名（NULL），
@@ -626,7 +635,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "contact_delete",
   "draft_brand_assign",
   "brand_fact_action",
-  "deal_update_apply", "private_deletion", "brief_action", "import_opportunity_action", "draft_auto_undo", "draft_todo_assign", "profile_update",
+  "deal_update_apply", "private_deletion", "brief_action", "import_opportunity_action", "draft_auto_undo", "draft_todo_assign", "profile_update", "company_info_batch", "company_info_update", "company_info_undo", "company_info_state",
 ]);
 
 /**
@@ -884,6 +893,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.#alarmRunning = true;
     let retryDeadline: number | null = null;
     try {
+      // 票 #575：使用者剛歸完品牌在等，排在最前面。
+      await runDraftNaming({ env: this.env, workspaceId: this.#workspaceId, sql: this.sql(), transaction: (work) => this.ctx.storage.transactionSync(work), llm: () => createProviders(this.env, undefined, this.#workspaceId).llm });
       retryDeadline = await this.runAlarmWork();
       const transaction = <T>(work: () => T): T => this.ctx.storage.transactionSync(work);
       // 票 #433：先讀信（設上限，不擋早報）；還有沒處理完的下一分鐘接著做。
@@ -934,8 +945,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.expireDealUpdateSuggestions(nowMs);
     dealClose.purgeAllExpiredCloseQuotes(this.sql(), nowIso); // 票 #412：逐字稿到期的那句話
     purgeExpiredProgressQuotes(this.sql(), nowIso); // 票 #413：同上
-    purgeExpiredStageQuotes(this.sql(), nowIso); // 票 #509：階段原句到期
-    purgeExpiredOpportunities(this.sql(), nowMs); // 票 #444：7 天後自動收掉
+    purgeExpiredStageQuotes(this.sql(), nowIso); purgeExpiredTodoAskQuotes(this.sql(), nowIso); // 票 #509／#543：階段與提問原句到期
+    purgeExpiredOpportunities(this.sql(), nowMs); this.ctx.storage.transactionSync(() => purgeExpiredCompanyInfo(this.sql(), nowMs)); // 票 #444：7 天後自動收掉；票 #526：公司資料刪除滿 30 天
     const rows = this.sql().exec("SELECT * FROM pending_cleanup ORDER BY created_at, resource").toArray();
     let failed = 0;
     if (rows.length > 0) {
@@ -1317,33 +1328,24 @@ export class WorkspaceDO extends DurableObject<Env> {
         for (const change of decision.changes) {
           switch (change.kind) {
             case "add_fact":
-              this.sql().exec(
-                `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
-                                         state, source_json, confirmed_at, later_until, revision, updated_at)
-                 VALUES (?, '', ?, ?, NULL, ?, ?, ?, ?, ?, NULL, 1, ?)`,
-                change.factId,
-                change.brandId,
-                change.text,
-                change.occurredAt,
-                change.dealId,
-                BrandFactState.CONFIRMED,
-                this.businessSupplementSourceJson(change.quote, change.occurredAt),
-                change.occurredAt,
-                change.occurredAt,
-              );
+              recordHumanAddedFact(this.sql(), {
+                factId: change.factId,
+                brandId: BrandId.trust(change.brandId),
+                dealId: DealId.trust(change.dealId),
+                text: change.text,
+                quote: change.quote,
+                occurredAt: change.occurredAt,
+              });
               break;
             case "replace_fact": {
-              const updated = this.sql().exec(
-                `UPDATE brand_fact
-                    SET text = ?, source_json = ?, later_until = NULL, revision = revision + 1, updated_at = ?
-                  WHERE brand_fact_id = ? AND deal_id = ?`,
-                change.text,
-                this.businessSupplementSourceJson(change.quote, change.occurredAt),
-                change.occurredAt,
-                change.factId,
+              const updated = recordHumanSupplementEdit(this.sql(), {
+                factId: change.factId,
                 dealId,
-              );
-              if (updated.rowsWritten !== 1) throw new Error("取代案情時目標已不在這個商機");
+                text: change.text,
+                quote: change.quote,
+                occurredAt: change.occurredAt,
+              });
+              if (!updated) throw new Error("取代案情時目標已不在這個商機");
               break;
             }
             case "close_todo": {
@@ -1502,6 +1504,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       confirmedAt: maybeText(row, "confirmed_at"),
       laterUntil: maybeText(row, "later_until"),
       sourceJson: maybeText(row, "source_json"),
+      fromDraftIds: careItemDraftIds(this.sql(), row),
     };
   }
 
@@ -1718,7 +1721,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 票 #433：連著 Gmail 就定時看信（含待處理清單）；等你決定的信到期要刪。
     const connected = loadGmailConnection(this.sql(), this.#workspaceId)?.state === GmailConnectionState.CONNECTED;
     const mailNext = nextMailAlarmMs(sql, connected, nowMs);
-    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextStageQuoteExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs), nextAsyncAlarmMs(sql, nowMs)]) {
+    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextStageQuoteExpiryMs(sql), nextTodoAskQuoteExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs), nextAsyncAlarmMs(sql, nowMs), nextCompanyInfoPurgeMs(sql), nextNamingMs(sql, nowMs)]) {
       if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
     if (earliest === null) {
@@ -2058,29 +2061,11 @@ export class WorkspaceDO extends DurableObject<Env> {
           1,
         );
       });
-      // 客戶希望：模型只能寫這一種事實，狀態與來源由雲端決定；重播同一場也不回寫。
-      input.plan.customerHopes.forEach((hope, index) => {
-        const source = create(BrandFactSourceSchema, {
-          kind: BrandFactSourceKind.MEETING,
-          draftId,
-          quote: hope.sourceRef?.excerpt ?? "",
-          startMs: BigInt(hope.sourceRef?.startMs ?? 0),
-          occurredAt: timestampFromDate(new Date(input.startedAt)),
-        });
-        this.sql().exec(
-          `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
-                                     state, source_json, confirmed_at, later_until, revision)
-             VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL, 1)
-             ON CONFLICT (brand_fact_id) DO NOTHING`,
-          customerHopeFactIdFor(draftId, index),
-          draftId,
-          brand.brandId,
-          hope.text,
-          createdAt,
-          guess === null ? null : guess,
-          BrandFactState.CUSTOMER_HOPE,
-          JSON.stringify(toJson(BrandFactSourceSchema, source)),
-        );
+      nameNewDraft(this.sql(), draftId, brand.brandId, input.plan.nameFixes ?? []); // 票 #575
+      // 客戶希望（票 #539）：合併／更新由模型判斷，狀態、來源與復原由雲端決定。
+      applyCustomerHopes(this.sql(), {
+        draftId, brandId: brand.brandId, dealId: guess === null ? null : DealId.trust(guess), startedAt: input.startedAt, createdAt,
+        hopes: input.plan.customerHopes, newFactIdFor: (_id, index) => customerHopeFactIdFor(draftId, index),
       });
     });
 
@@ -2242,24 +2227,16 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 新事實跟著這一場的案子走；未歸案的草稿留空，之後歸案時一起搬。
     const dealId = maybeText(draftRow, "deal_id");
     const factId = brandFactIdFor(pendingId);
-    this.sql().exec(
-      `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
-                                 state, source_json, confirmed_at, later_until, revision, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1, ?)
-       ON CONFLICT (brand_fact_id) DO UPDATE SET text = excluded.text,
-         state = excluded.state, source_json = NULL, confirmed_at = excluded.confirmed_at,
-         later_until = NULL, revision = brand_fact.revision + 1, updated_at = excluded.updated_at`,
+    const dealIdTyped = dealId === null ? null : DealId.trust(dealId);
+    recordHumanPendingAnswer(this.sql(), {
       factId,
-      text(row, "draft_id"),
+      draftId: DraftId.trust(text(row, "draft_id")),
       brandId,
-      answerText,
+      dealId: dealIdTyped,
       pendingId,
+      text: answerText,
       createdAt,
-      dealId,
-      BrandFactState.CONFIRMED,
-      createdAt,
-      createdAt,
-    );
+    });
     this.sql().exec(
       "UPDATE pending SET status = ?, brand_fact_id = ?, answered_with = ?, revision = ? WHERE pending_id = ?",
       PendingStatus.ANSWERED,
@@ -2360,34 +2337,43 @@ export class WorkspaceDO extends DurableObject<Env> {
       case TodoActionKind.ADD: {
         const draftRow = maybeText(row, "draft_id") === null ? undefined : this.sql().exec("SELECT deal_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).toArray()[0];
         const addedDeal = maybeText(row, "deal_id") ?? (draftRow === undefined ? null : maybeText(draftRow, "deal_id"));
-        this.sql().exec(
-          "UPDATE todo SET state = ?, deal_id = ?, deal_follows_draft = CASE WHEN deal_id IS NULL THEN 1 ELSE deal_follows_draft END, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = 0, revision = ? WHERE todo_id = ?",
-          TodoState.ADDED,
-          addedDeal,
-          next,
-          todoId,
-        );
-        return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+        return this.ctx.storage.transactionSync(() => {
+          this.sql().exec(
+            "UPDATE todo SET state = ?, deal_id = ?, deal_follows_draft = CASE WHEN deal_id IS NULL THEN 1 ELSE deal_follows_draft END, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = 0, revision = ? WHERE todo_id = ?",
+            TodoState.ADDED,
+            addedDeal,
+            next,
+            todoId,
+          );
+          todoAskAfterAction(this.sql(), row, TodoActionKind.ADD, nowMs);
+          return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+        });
       }
       case TodoActionKind.SNOOZE: {
         if (!action.snoozeUntil) throw ApiError.badRequest("稍後需要真實的喚回時間");
         // 已加入的維持已加入、只記喚回時間（手機清單先收起來，期限提醒照響）；手機同一條規則（票 #329）。
-        this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = ?, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = 0, revision = ? WHERE todo_id = ?",
-          num(row, "state") === TodoState.ADDED ? TodoState.ADDED : TodoState.SNOOZED,
-          toJson(TimestampSchema, action.snoozeUntil),
-          next,
-          todoId,
-        );
-        return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+        return this.ctx.storage.transactionSync(() => {
+          this.sql().exec(
+            "UPDATE todo SET state = ?, snoozed_until = ?, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = 0, revision = ? WHERE todo_id = ?",
+            num(row, "state") === TodoState.ADDED ? TodoState.ADDED : TodoState.SNOOZED,
+            toJson(TimestampSchema, action.snoozeUntil!),
+            next,
+            todoId,
+          );
+          todoAskAfterAction(this.sql(), row, TodoActionKind.SNOOZE, nowMs);
+          return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+        });
       }
       case TodoActionKind.COMPLETE:
         // 完成就是 DONE；業務自己按完成的待辦不帶「被更新收掉」的來源，也不寫 Suppression。
-        this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = ?, revision = ? WHERE todo_id = ?",
-          TodoState.DONE, nowMs, next, todoId,
-        );
-        return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+        return this.ctx.storage.transactionSync(() => {
+          this.sql().exec(
+            "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = ?, revision = ? WHERE todo_id = ?",
+            TodoState.DONE, nowMs, next, todoId,
+          );
+          todoAskAfterAction(this.sql(), row, TodoActionKind.COMPLETE, nowMs);
+          return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+        });
       case TodoActionKind.REMOVE: {
         const reason = action.removalReason;
         if (
@@ -2425,6 +2411,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             `projection:todo:${todoId}`,
             removedAt,
           );
+          todoAskAfterAction(this.sql(), row, TodoActionKind.REMOVE, nowMs);
           return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next, nowMs));
         });
       }
@@ -2434,6 +2421,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         if (state === TodoState.DONE || state === TodoState.DISMISSED) return this.saveReceipt("todo_action", mutation, this.staleReceipt(mutation, "state", revision));
         return this.ctx.storage.transactionSync(() => {
           this.updateTodoDue(todoId, { ...resolved.due, state: resolved.dueState }, TodoDueSource.AGENT_FROM_USER_REPLY, next);
+          todoAskReplied(this.sql(), todoId, resolved.due.dueDate ?? "");
           return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
         });
       }
@@ -2478,11 +2466,12 @@ export class WorkspaceDO extends DurableObject<Env> {
         const next = revision + 1;
         const nowIso = new Date().toISOString();
         this.sql().exec(
-          "UPDATE brand_fact SET state = ?, confirmed_at = ?, later_until = NULL, revision = ?, updated_at = ? WHERE brand_fact_id = ?",
+          "UPDATE brand_fact SET state = ?, confirmed_at = ?, later_until = NULL, revision = ?, updated_at = ?, human_action_seq = ? WHERE brand_fact_id = ?",
           BrandFactState.CONFIRMED,
           nowIso,
           next,
           nowIso,
+          nextCareItemSeq(this.sql()),
           brandFactId,
         );
         const updated = this.sql().exec("SELECT * FROM brand_fact WHERE brand_fact_id = ?", brandFactId).toArray()[0];
@@ -2508,9 +2497,10 @@ export class WorkspaceDO extends DurableObject<Env> {
         }
         const next = revision + 1;
         this.sql().exec(
-          "UPDATE brand_fact SET later_until = ?, revision = ? WHERE brand_fact_id = ?",
+          "UPDATE brand_fact SET later_until = ?, revision = ?, human_action_seq = ? WHERE brand_fact_id = ?",
           toJson(TimestampSchema, action.laterUntil),
           next,
+          nextCareItemSeq(this.sql()),
           brandFactId,
         );
         const updated = this.sql().exec("SELECT * FROM brand_fact WHERE brand_fact_id = ?", brandFactId).toArray()[0];
@@ -2589,6 +2579,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     raw: CheckedBody<typeof TodoActionSchema>,
     due: { readonly dueDate?: string; readonly dueAt?: string },
     claim: ClaimHandover,
+    nowMs: number,
   ): Promise<string> {
     this.authorize(ctx);
     const action = openBody(TodoActionSchema, raw);
@@ -2614,6 +2605,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.ctx.storage.transactionSync(() => {
       // 只換期限與來源；待辦文字與 state 不動（回覆不是重新命名，也不是加入／稍後）。
       this.updateTodoDue(todoId, due, TodoDueSource.AGENT_FROM_USER_REPLY, next);
+      todoAskReplied(this.sql(), todoId, due.dueDate ?? "");
       const receipt = this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       this.complete(claim, receipt);
       return receipt;
@@ -2671,6 +2663,8 @@ export class WorkspaceDO extends DurableObject<Env> {
             todoId,
             dealId,
           );
+    markTodoAskTouched(this.sql(), todoId); // 票 #543：改過字的不能當沒碰過收掉
+    noteDraftTodoEdit(this.sql(), todoId); // 票 #575：改過字的不換名、不還原
     return updated.rowsWritten;
   }
   /**
@@ -2684,6 +2678,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     nextRevision: number,
     dealId?: DealId,
   ): number {
+    todoAskDueChanging(this.sql(), todoId); // 票 #543：改了日期就等到那天再出現
     const dueState = due.state ?? TodoDueState.FIXED;
     const updated =
       dealId === undefined
@@ -3007,7 +3002,21 @@ export class WorkspaceDO extends DurableObject<Env> {
   async getProfile(ctx: WorkspaceContext): Promise<ProfileFields> { this.authorize(ctx); return readProfile(this.sql()); }
   async setProfile(ctx: WorkspaceContext, raw: Parameters<typeof profileUpdateRequest>[0]): Promise<string> { this.authorize(ctx); const { clientMutationId, changes } = profileUpdateRequest(raw); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId, entityId: "user_profile" }); return this.replayReceipt("profile_update", m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt("profile_update", m, updateProfile(this.sql(), m, changes))); }
 
+  /** 票 #463：公司與產品資料的讀寫；規則在 companyInfo.ts。所有寫入同 client_mutation_id 冪等。 */
+  async listCompanyInfo(ctx: WorkspaceContext, options: { readonly query?: string; readonly includeDisabled?: boolean } = {}): Promise<string> { this.authorize(ctx); return listCompanyInfoWire(this.sql(), options); }; async companyInfoLibrary(ctx: WorkspaceContext, nowMs: number): Promise<string> { this.authorize(ctx); return companyInfoLibraryWire(this.sql(), nowMs); }; async withoutRetiredCompanyInfo(ctx: WorkspaceContext, turns: readonly SpokenTurn[]) { this.authorize(ctx); return withoutRetiredCompanyInfo(this.sql(), turns); }; async changeCompanyInfoState(ctx: WorkspaceContext, raw: Parameters<typeof companyInfoStateRequest>[0], nowIso?: string): Promise<string> { this.authorize(ctx); const input = companyInfoStateRequest(raw); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId: input.clientMutationId, entityId: input.infoId }); const done = this.replayReceipt("company_info_state", m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt("company_info_state", m, changeCompanyInfoState(this.sql(), m, input, nowIso))); await this.scheduleEarliestAlarm(); return done; }
+  async searchCompanyInfoWire(ctx: WorkspaceContext, raw: Parameters<typeof companyInfoSearchRequest>[0]): Promise<string> { this.authorize(ctx); return listCompanyInfoWire(this.sql(), companyInfoSearchRequest(raw)); }
+  async activeCompanyInfo(ctx: WorkspaceContext, limit = 20): Promise<CompanyInfoRecord[]> { this.authorize(ctx); return searchCompanyInfo(this.sql(), { limit }); }
+  async saveCompanyInfoBatch(ctx: WorkspaceContext, raw: Parameters<typeof companyInfoBatchRequest>[0], nowIso?: string): Promise<string> { this.authorize(ctx); const { clientMutationId, items } = companyInfoBatchRequest(raw, nowIso === undefined ? undefined : new Date(nowIso)); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId, entityId: "company_info" }); return this.replayReceipt("company_info_batch", m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt("company_info_batch", m, saveCompanyInfoBatch(this.sql(), m, items, nowIso))); }
+  async updateCompanyInfo(ctx: WorkspaceContext, raw: Parameters<typeof companyInfoUpdateRequest>[0], nowIso?: string): Promise<string> { this.authorize(ctx); const { clientMutationId, ...input } = companyInfoUpdateRequest(raw); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId, entityId: input.infoId }); return this.replayReceipt("company_info_update", m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt("company_info_update", m, updateCompanyInfo(this.sql(), m, input, nowIso))); }
+  async undoCompanyInfoBatch(ctx: WorkspaceContext, raw: Parameters<typeof companyInfoUndoRequest>[0], nowIso?: string): Promise<string> { this.authorize(ctx); const { clientMutationId, items } = companyInfoUndoRequest(raw); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId, entityId: "company_info" }); return this.replayReceipt("company_info_undo", m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt("company_info_undo", m, undoCompanyInfoBatch(this.sql(), m, items, nowIso))); }
+
   /** 票 #419：對話的查詢（只讀）；查法在 chatDirectory.ts 與 chatLookups.ts。 */
+  /** 票 #543：打字回答時給模型看的「正在問的待辦」。 */
+  async askedTodos(ctx: WorkspaceContext): Promise<AskedTodo[]> {
+    this.authorize(ctx);
+    return askedTodos(this.sql(), Date.now());
+  }
+
   async chatLookup(ctx: WorkspaceContext, request: ChatLookupRequest): Promise<ChatLookupHits> {
     this.authorize(ctx);
     return runChatLookup(this.sql(), this.brandRefs(), request);
@@ -3155,7 +3164,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       restoreDeal = candidate;
     }
 
-    return this.ctx.storage.transactionSync(() => {
+    const assigned = this.ctx.storage.transactionSync(() => {
       let brand: BrandRow;
       if (resolved.brandId === null) {
         brand = this.insertBrand(resolved.displayName, true);
@@ -3167,13 +3176,15 @@ export class WorkspaceDO extends DurableObject<Env> {
       }
       const brandChanged = brand.brandId !== previousBrandId;
       const nextRevision = revision + 1;
+      // 指回佔位品牌就是復原成未歸（票 #577）：記成已確認的話，清單會多一家「未命名品牌」。
+      const placeholder = targetBrand !== null && !this.visibleBrandRows().some((row) => text(row, "brand_id") === brand.brandId);
       this.sql().exec(
         `UPDATE draft SET brand_id = ?, brand_assignment_status = ?, brand_assignment_source = ?,
                           suggested_brand_name = NULL, revision = ?
          WHERE draft_id = ?`,
         brand.brandId,
-        DraftAssignmentStatus.CONFIRMED,
-        DraftAssignmentSource.HUMAN,
+        placeholder ? DraftAssignmentStatus.UNASSIGNED : DraftAssignmentStatus.CONFIRMED,
+        placeholder ? DraftAssignmentSource.UNSPECIFIED : DraftAssignmentSource.HUMAN,
         nextRevision,
         draftId,
       );
@@ -3188,12 +3199,9 @@ export class WorkspaceDO extends DurableObject<Env> {
           draftId,
         );
         this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ? AND deal_follows_draft = 1", restoreDeal.dealId, draftId);
-        this.sql().exec(
-          "UPDATE brand_fact SET brand_id = ?, deal_id = ? WHERE draft_id = ?",
-          brand.brandId,
-          restoreDeal.dealId,
-          draftId,
-        );
+        if (brandChanged || restoreDeal.dealId !== previousDealId) {
+          reassignDraftCareItems(this.sql(), { draftId, brandId: brand.brandId, dealId: restoreDeal.dealId });
+        }
       } else if (brandChanged) {
         // 案子不屬於新品牌：一起退回未歸；只搬草稿會在原案留下殘影。
         this.sql().exec(
@@ -3204,23 +3212,26 @@ export class WorkspaceDO extends DurableObject<Env> {
           draftId,
         );
         this.sql().exec("UPDATE todo SET deal_id = NULL WHERE draft_id = ? AND deal_follows_draft = 1", draftId);
-        this.sql().exec("UPDATE brand_fact SET brand_id = ?, deal_id = NULL WHERE draft_id = ?", brand.brandId, draftId);
+        reassignDraftCareItems(this.sql(), { draftId, brandId: brand.brandId, dealId: null });
       }
       // 自動填的收件人跟著品牌走（票 #314）：同一個交易，不會只換品牌、信還寄給原品牌的人。
       // 確認原品牌也重算：聯絡人在這之間刪掉或改了 Email，舊地址不能留著。
+      if (brandChanged) moveDraftNames(this.sql(), draftId, brand.brandId); // 票 #575：歸屬先完成，名字由 alarm 另外換
       this.refitDraftRecipients(draftId, brand.brandId);
       const dealNow = restoreDeal !== null ? restoreDeal.dealId : brandChanged ? null : previousDealId;
       if (restoreDeal !== null && num(draftRow, "auto_actions_enabled") === 1 && num(draftRow, "assignment_status") === DraftAssignmentStatus.UNASSIGNED) autoAddTodosOnAssign(this.sql(), draftId, restoreDeal.dealId);
       if (num(draftRow, "auto_assignment_state") === 1) this.sql().exec("UPDATE draft SET auto_assignment_state = 3 WHERE draft_id = ?", draftId);
       dealClose.moveDraftEstimate(this.sql(), draftId, previousDealId, dealNow);
       moveDraftProgress(this.sql(), draftId, previousDealId, dealNow);
-      moveDraftStage(this.sql(), draftId, previousDealId, dealNow);
+      moveDraftStage(this.sql(), draftId, previousDealId, dealNow); if (dealNow !== previousDealId) detachTodoAsksForMove(this.sql(), draftId, dealNow ?? "");
       return this.saveReceipt(
         "draft_brand_assign",
         mutation,
         this.brandAssignmentResult(this.appliedReceipt(mutation, nextRevision), brand, previousBrandId, previousDealId),
       );
     });
+    await this.scheduleEarliestAlarm();
+    return assigned;
   }
 
   /** 呼叫端負責交易。 */
@@ -3275,7 +3286,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       brandId === null
         ? this.sql()
             .exec(
-              `SELECT brand_fact.deal_id AS deal_id, brand_fact.text AS text, brand_fact.state AS state
+              `SELECT brand_fact.brand_fact_id AS brand_fact_id, brand_fact.deal_id AS deal_id, brand_fact.text AS text, brand_fact.state AS state
                  FROM brand_fact JOIN deal ON deal.deal_id = brand_fact.deal_id
                 ORDER BY MAX(COALESCE(brand_fact.updated_at, ''), COALESCE(brand_fact.confirmed_at, ''), brand_fact.created_at) DESC,
                          CASE WHEN brand_fact.updated_at IS NULL THEN 1 ELSE 0 END ASC,
@@ -3284,7 +3295,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             .toArray()
         : this.sql()
             .exec(
-              `SELECT brand_fact.deal_id AS deal_id, brand_fact.text AS text, brand_fact.state AS state
+              `SELECT brand_fact.brand_fact_id AS brand_fact_id, brand_fact.deal_id AS deal_id, brand_fact.text AS text, brand_fact.state AS state
                  FROM brand_fact JOIN deal ON deal.deal_id = brand_fact.deal_id
                 WHERE deal.brand_id = ?
                 ORDER BY MAX(COALESCE(brand_fact.updated_at, ''), COALESCE(brand_fact.confirmed_at, ''), brand_fact.created_at) DESC,
@@ -3301,6 +3312,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (facts.length >= MAX_DEAL_FACTS || content.length === 0) continue;
       // 契約的 PAUSED 屬 #61，目前沒有寫入者；不是客戶希望的一律照已確認的事實帶（不當成期望）。
       facts.push({
+        factId: text(fact, "brand_fact_id"),
         text: content,
         state: factStateOf(fact) === BrandFactState.CUSTOMER_HOPE ? "customer_hope" : "confirmed",
       });
@@ -3609,7 +3621,12 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.authorize(ctx);
     const { mutation, completedItemIds } = openBody(DismissDealStageSuggestionSchema, raw);
     return dismissStageSuggestion(this.dealWriteHost("progress"), dealIdRaw, this.mutationOf(mutation), completedItemIds);
-  }
+  } async listTodoAsks(ctx: WorkspaceContext, nowMs: number): Promise<string> { this.authorize(ctx); return this.ctx.storage.transactionSync(() => todoAskListJson(this.sql(), this.#workspaceId, nowMs)); }
+  async todoAskEvalContext(ctx: WorkspaceContext, draftId: string) { this.authorize(ctx); return loadTodoAskEvalContext(this.sql(), draftId); }
+  async applyTodoAskDecision(ctx: WorkspaceContext, evalCtx: TodoAskEvalContext, decision: TodoAskDecisionOutput, nowMs: number): Promise<void> { this.authorize(ctx); this.ctx.storage.transactionSync(() => writeTodoAskDecision(this.sql(), evalCtx, decision, nowMs)); }
+  async hasTodoAskForDraft(ctx: WorkspaceContext, draftId: string, dealId: string): Promise<boolean> { this.authorize(ctx); return hasTodoAskForDraft(this.sql(), draftId, dealId); }
+  async hasReceipt(ctx: WorkspaceContext, operation: "draft_assign", clientMutationId: string): Promise<boolean> { this.authorize(ctx); return this.sql().exec("SELECT 1 AS hit FROM receipt WHERE client_mutation_id = ? AND operation = ?", clientMutationId, operation).toArray().length > 0; }
+
   // ---------------------------------------------------------------- 往來紀錄（票 #396）
 
   async createDealNote(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof CreateDealNoteSchema>): Promise<string> {
@@ -3778,9 +3795,11 @@ export class WorkspaceDO extends DurableObject<Env> {
       // 這一場的待辦與事實跟著草稿走：只搬草稿會在原案留下殘影（改選要一次搬完）。
       dealClose.moveDraftEstimate(this.sql(), draftId, currentDeal, deal.dealId);
       moveDraftProgress(this.sql(), draftId, currentDeal, deal.dealId);
-      moveDraftStage(this.sql(), draftId, currentDeal, deal.dealId);
+      moveDraftStage(this.sql(), draftId, currentDeal, deal.dealId); detachTodoAsksForMove(this.sql(), draftId, deal.dealId);
       this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ? AND deal_follows_draft = 1", deal.dealId, draftId);
-      this.sql().exec("UPDATE brand_fact SET deal_id = ? WHERE draft_id = ?", deal.dealId, draftId);
+      if (currentDeal !== deal.dealId || brandId !== deal.brandId) {
+        reassignDraftCareItems(this.sql(), { draftId, brandId: deal.brandId, dealId: deal.dealId });
+      }
       if (num(draftRow, "auto_assignment_state") === 1) this.sql().exec("UPDATE draft SET auto_assignment_state = 3 WHERE draft_id = ?", draftId);
       if (num(draftRow, "auto_actions_enabled") === 1 && num(draftRow, "assignment_status") === DraftAssignmentStatus.UNASSIGNED) autoAddTodosOnAssign(this.sql(), draftId, deal.dealId);
       return this.saveReceipt("draft_assign", mutation, this.dealMutationResult(this.appliedReceipt(mutation, nextRevision), deal));
@@ -3800,6 +3819,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.ctx.storage.transactionSync(() =>
       undoDraftAutoActionsResult({
         sql: this.sql(),
+        workspaceId: this.#workspaceId,
         draftId,
         mutation,
         request,
@@ -3807,10 +3827,8 @@ export class WorkspaceDO extends DurableObject<Env> {
         staleReceipt: (revision) => this.receiptOf(this.staleReceipt(mutation, "revision", revision)),
         draftJson: () => this.draftJson(draftId),
         saveReceipt: (json) => this.saveReceipt("draft_auto_undo", mutation, json),
-        extras: (keptCount) => autoUndoExtras(this.sql(), draftId, keptCount, (dealId) => {
-          const deal = this.loadDeal(dealId);
-          return deal === null ? null : this.dealMessage(deal);
-        }),
+        onBrandReverted: (brandId) => { const parsed = BrandId.parse(brandId); if (parsed !== null) { moveDraftNames(this.sql(), draftId, parsed); this.refitDraftRecipients(draftId, parsed); } },
+        extras: (keptCount, detachedDealId) => autoUndoExtras(this.sql(), draftId, keptCount, (dealId) => { const deal = this.loadDeal(dealId); return deal === null ? null : this.dealMessage(deal); }, detachedDealId),
       }),
     );
   }
@@ -4354,24 +4372,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   private brandFactMessage(row: unknown): BrandFact {
-    const dealId = maybeText(row, "deal_id");
-    const source = factSourceFrom(maybeText(row, "source_json"));
-    const confirmedAt = maybeText(row, "confirmed_at");
-    const laterUntil = maybeText(row, "later_until");
-    return create(BrandFactSchema, {
-      workspaceId: this.#workspaceId,
-      brandFactId: text(row, "brand_fact_id"),
-      brandId: text(row, "brand_id"),
-      text: text(row, "text"),
-      pendingId: maybeText(row, "pending_id") ?? "",
-      createdAt: timestampFromDate(new Date(text(row, "created_at"))),
-      ...(dealId === null ? {} : { dealId }),
-      state: factStateOf(row),
-      ...(source === null ? {} : { source }),
-      ...(confirmedAt === null ? {} : { confirmedAt: timestampFromDate(new Date(confirmedAt)) }),
-      ...(laterUntil === null ? {} : { laterUntil: timestampFromDate(new Date(laterUntil)) }),
-      revision: BigInt(factRevisionOf(row)),
-    });
+    return buildBrandFactMessage(this.sql(), this.#workspaceId, row);
   }
 
   /** 動作的回執多帶更新後的那一筆事實：手機不必再拉一次就有確認時間與新版本。 */
@@ -4663,6 +4664,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           ...(suggestedName === null || suggestedName.length === 0 ? {} : { suggestedDealShortName: suggestedName }),
           ...(deal === null ? {} : { dealShortName: deal.shortName }),
           brandId,
+          namesPending: draftNamesPending(text(row, "name_fixes_json")),
           ...(brand === null ? {} : { brandDisplayName: brand.displayName }),
           brandAssignmentStatus: num(row, "brand_assignment_status") as DraftAssignmentStatus,
           brandAssignmentSource: num(row, "brand_assignment_source") as DraftAssignmentSource,

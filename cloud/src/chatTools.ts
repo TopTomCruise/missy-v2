@@ -4,12 +4,14 @@
  */
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import type { ChatHistoryBasis, ChatHistoryEntry, ChatHistoryKind } from "./chatHistory";
+import type { CompanyInfoRecord } from "./companyInfo";
+import type { UnassignedMeeting } from "./chatMeetings";
 import type { BrandHit, BrandQuery, ChatRecord, ChatRecordKind, ChatRecordRef, ContactHit, ContactQuery, DealHit, DealQuery } from "./chatDirectory";
 import type { WatchHit } from "./chatWatches";
 import { fold, type TodoHit, type TodoQuery } from "./chatLookups";
 import type { OptionLookup } from "./chatOptions";
 import { HISTORY_KIND_LABELS } from "./chatPoints";
-import type { ChatContext, ChatPicked, ChatRecordText, ChatShownEntry, ChatTarget, ShownCard } from "./chatProtocol";
+import type { AskedTodo, ChatAskedEntry, ChatContext, ChatPicked, ChatRecordText, ChatShownEntry, ChatTarget, ShownCard } from "./chatProtocol";
 import { maskPhones } from "./phoneMask";
 
 export interface ChatToolSpec {
@@ -31,6 +33,12 @@ export interface ChatLookups {
   history(brandId: string): Promise<readonly ChatHistoryEntry[]>;
   /** 正在盯的規則（票 #434）。 */
   watches?(brandId?: string): Promise<readonly WatchHit[]>;
+  /** 啟用中的公司與產品資料（票 #463）。 */
+  companyInfo?(query: string): Promise<readonly CompanyInfoRecord[]>;
+  /** 依 id 直接重讀啟用中的公司資料（超過 20 則仍取得到舊出處，票 #463）。 */
+  companyInfoByIds?(ids: readonly string[]): Promise<readonly CompanyInfoRecord[]>;
+  /** 還沒歸品牌的會議（票 #577）。 */
+  unassigned?(asked: readonly string[]): Promise<readonly UnassignedMeeting[]>;
 }
 
 /** 看過紀錄的一家；`records` 是商機現況以外的筆數。 */
@@ -79,6 +87,8 @@ export interface ChatLookupSession extends OptionLookup {
   records(): readonly ChatRecordText[];
   /** 把手機帶來的卡片換成代號（票 #420）；問模型之前叫。 */
   shown(cards: readonly ShownCard[]): Promise<readonly ChatShownEntry[]>;
+  /** Missy 正在問的待辦換成代號（票 #543）；問模型之前叫。 */
+  asked(todos: readonly AskedTodo[]): Promise<readonly ChatAskedEntry[]>;
   /** 代號指的那一筆現在的樣子；刪掉的是 null，不認得的代號不在裡面。 */
   targets(codes: readonly string[]): Promise<ReadonlyMap<string, ChatTarget | null>>;
   pick(codes: unknown): ChatPicks;
@@ -88,6 +98,14 @@ export interface ChatLookupSession extends OptionLookup {
   sources(codes: readonly string[]): Promise<ReadonlyMap<string, ChatHistoryEntry>>;
   /** 最近一次查到東西的查詢裡有哪幾家（票 #436、#421）。 */
   foundBrands(): readonly string[];
+  /** 是否查過公司與產品資料（票 #463）。 */
+  queriedCompanyInfo(): boolean;
+  /** 公司資料搜尋曾經命中的總則數（票 #463）。 */
+  companyInfoHits(): number;
+  /** 這輪 search_company_info 實際回傳過的代號清單（c1、c2…）（票 #463）。 */
+  companyInfoCodes(): readonly string[];
+  /** 依代號重讀仍存在的啟用中公司資料（票 #463）。 */
+  companyInfoEntries(codes: readonly string[]): Promise<ReadonlyMap<string, CompanyInfoRecord>>;
 }
 
 export const MAX_CHAT_CARDS = 5;
@@ -138,6 +156,32 @@ export const FINISH_TOOL: ChatToolSpec = {
         type: "array",
         items: text,
         description: "reply 是選擇題時讓他按的 2～4 個選項：某一筆放代號（b2、d1、p1、t1），其他放按鈕上的字（例如 週五、要、不用）；不是選擇題就空陣列",
+      },
+      companySources: {
+        type: "array",
+        items: text,
+        description: "回答公司或產品問題時引用的 company_info 代號（c1、c2…），最多 2 則；查不到或不是產品問題就空陣列",
+      },
+      web: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "使用者自己打過的那個網址，照抄" },
+          use: { type: "string", description: "save（他明說要記成公司資料）或 answer（問這個網頁、要重點）" },
+        },
+        required: ["url", "use"],
+        description: "要讀他貼的網頁時才給；網頁由程式讀，你看不到內容。不用讀就不要放",
+      },
+      file: {
+        type: "object",
+        properties: {
+          use: { type: "string", description: "save（他明說要記成公司資料）、answer（問檔案內容、要重點）、ask（看不出要怎麼用）" },
+        },
+        required: ["use"],
+        description: "attachment 或要重讀 earlierFile 時才給；檔案由程式讀，你看不到內容。跟檔案無關就不要放",
+      },
+      companyNotFound: {
+        type: "boolean",
+        description: "查過 search_company_info 後，公司資料裡確實沒有這題答案時設為 true；有查到答案（即使答案內容含「沒有」，如「沒有附安裝」）設為 false 並附 companySources",
       },
     },
     // 防資料錯：不必填時真模型會整個漏掉 actions（要新增的事就沒了）或 cards。
@@ -260,6 +304,18 @@ const SEARCH_WATCHES: ChatToolSpec = {
   },
 };
 
+const SEARCH_COMPANY_INFO: ChatToolSpec = {
+  name: "search_company_info",
+  description:
+    "查使用者自己存下來的公司與產品資料（報價、型號代碼、規格、交期、保固、年約、MOQ、付款、安裝等；不含客戶商機紀錄）。query 留空可列出最多 20 則最新啟用資料，讓你能判斷同義問法。回傳 total 與 items（代號 c1、c2…、category、content、sourceLabel、sourceDate）。",
+  parameters: {
+    type: "object",
+    properties: {
+      query: { type: "string", description: "要找的產品代碼或短詞（例如 SL-240、保固、交期）；不確定用詞或想瀏覽全部可留空字串" },
+    },
+  },
+};
+
 const brandCode = (index: number): string => `b${index + 1}`;
 
 const given = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -300,6 +356,11 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
   const entries = new Map<string, ChatHistoryEntry>();
   const entryCodes = new Map<string, string>();
   const read = new Map<string, ChatHistoryBrand>();
+  /** 公司資料代號 → 那一筆（票 #463）。 */
+  const companyMap = new Map<string, CompanyInfoRecord>();
+  const companyCodes = new Map<string, string>();
+  let companyQueried = false;
+  let companyHitTotal = 0;
   let latestBrands: readonly string[] = [];
   const sawBrands = (brandIds: readonly string[]): void => {
     for (const brandId of brandIds) {
@@ -538,6 +599,30 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
     },
   };
 
+  const searchCompanyInfoTool: ChatQueryTool = {
+    spec: SEARCH_COMPANY_INFO,
+    progress: "正在查公司資料",
+    async run(args) {
+      companyQueried = true;
+      const query = given(args["query"]);
+      const hits = lookups.companyInfo === undefined ? [] : await lookups.companyInfo(query);
+      if (hits.length > companyHitTotal) companyHitTotal = hits.length;
+      const items = hits.map((entry) => {
+        const code = companyCodes.get(entry.infoId) ?? `c${companyCodes.size + 1}`;
+        companyCodes.set(entry.infoId, code);
+        companyMap.set(code, entry);
+        return {
+          code,
+          category: entry.category,
+          content: maskPhones(entry.content),
+          sourceLabel: entry.source.label,
+          sourceDate: entry.source.date,
+        };
+      });
+      return { total: items.length, items };
+    },
+  };
+
   const current = async (codes: readonly string[]) => {
     const wanted = [...new Set(codes)].flatMap((code) => {
       const brand = context.brands.find((_brand, index) => brandCode(index) === code);
@@ -563,7 +648,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
   });
 
   return {
-    tools: [searchTodos, searchBrands, searchDeals, searchContacts, readHistory, searchWatches],
+    tools: [searchTodos, searchBrands, searchDeals, searchContacts, readHistory, searchWatches, searchCompanyInfoTool],
     looked: () => matches.length > 0 || read.size > 0 || showed,
     // 品牌清單連代號本來就在給模型的資料裡，不用查也指得到。
     known: (code) => cards.has(code) || seenBrands.has(code) || context.brands.some((_brand, index) => brandCode(index) === code),
@@ -585,7 +670,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
     async optionCards(codes) {
       return new Map((await current(codes)).flatMap(({ code, card, record }) => (record === null ? [] : [[code, card] as const])));
     },
-    queried: () => matches.length > 0 || read.size > 0,
+    queried: () => matches.length > 0 || read.size > 0 || companyQueried,
     records: () => [...records.values()],
     async shown(wanted) {
       if (wanted.length === 0) return [];
@@ -616,6 +701,29 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
         };
       });
     },
+    async asked(todos) {
+      if (todos.length === 0) return [];
+      const found = await lookups.records(todos.map((todo) => ({ kind: "todo" as const, id: todo.todoId })));
+      return todos.flatMap((todo, index): ChatAskedEntry[] => {
+        const record = found[index] ?? null;
+        const code = record === null ? null : recordCode(record);
+        if (record === null || code === null) return [];
+        sawBrands(record.brandIds);
+        const name = maskPhones(record.name);
+        const deal = maskPhones(record.dealName);
+        keep(name, record.brandIds);
+        keep(deal, record.brandIds);
+        return [{
+          code,
+          name,
+          ...(record.brandNames.length === 0 ? {} : { brand: record.brandNames.join("、") }),
+          ...(deal === "" ? {} : { deal }),
+          ...(record.due === "" ? {} : { due: record.due }),
+          why: maskPhones(todo.why),
+          buttons: todo.buttons,
+        }];
+      });
+    },
     async targets(codes) {
       return new Map((await current(codes)).map(({ code, card, record }): [string, ChatTarget | null] => [code, record === null ? null : toTarget(record, card)]));
     },
@@ -640,5 +748,31 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
       return new Map(wanted.filter(({ entry }) => now.has(entryKey(entry))).map(({ code, entry }) => [code, entry] as const));
     },
     foundBrands: () => latestBrands,
+    queriedCompanyInfo: () => companyQueried,
+    companyInfoHits: () => companyHitTotal,
+    companyInfoCodes: () => [...companyMap.keys()],
+    async companyInfoEntries(codes) {
+      if (codes.length === 0) return new Map();
+      const wanted = [...new Set(codes.map((code) => code.trim()).filter((code) => code !== ""))];
+      const wantedIds = wanted.flatMap((code) => {
+        const seen = companyMap.get(code);
+        return seen === undefined ? [] : [seen.infoId];
+      });
+      if (wantedIds.length === 0) return new Map();
+      const liveList =
+        lookups.companyInfoByIds !== undefined
+          ? await lookups.companyInfoByIds(wantedIds)
+          : lookups.companyInfo !== undefined
+            ? await lookups.companyInfo("")
+            : [];
+      const byId = new Map(liveList.map((entry) => [entry.infoId, entry]));
+      const result = new Map<string, CompanyInfoRecord>();
+      for (const code of wanted) {
+        const seen = companyMap.get(code);
+        const live = seen === undefined ? undefined : byId.get(seen.infoId);
+        if (live !== undefined) result.set(code, live);
+      }
+      return result;
+    },
   };
 }

@@ -397,6 +397,33 @@ private static final long serialVersionUID = 0L;
     return newDeal_;
   }
 
+  public static final int FILE_ITEM_FIELD_NUMBER = 9;
+  private int fileItem_ = 0;
+  /**
+   * <pre>
+   * 他要把上一則讀檔回覆記成待辦：第幾點（從 1 起），0＝整則。有它時 text 是空的，手機從那一則照抄（票 #527）。
+   * </pre>
+   *
+   * <code>optional uint32 file_item = 9 [json_name = "fileItem"];</code>
+   * @return Whether the fileItem field is set.
+   */
+  @java.lang.Override
+  public boolean hasFileItem() {
+    return ((bitField0_ & 0x00000002) != 0);
+  }
+  /**
+   * <pre>
+   * 他要把上一則讀檔回覆記成待辦：第幾點（從 1 起），0＝整則。有它時 text 是空的，手機從那一則照抄（票 #527）。
+   * </pre>
+   *
+   * <code>optional uint32 file_item = 9 [json_name = "fileItem"];</code>
+   * @return The fileItem.
+   */
+  @java.lang.Override
+  public int getFileItem() {
+    return fileItem_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -436,6 +463,9 @@ private static final long serialVersionUID = 0L;
     if (newDeal_ != false) {
       output.writeBool(8, newDeal_);
     }
+    if (((bitField0_ & 0x00000002) != 0)) {
+      output.writeUInt32(9, fileItem_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -473,6 +503,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeBoolSize(8, newDeal_);
     }
+    if (((bitField0_ & 0x00000002) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeUInt32Size(9, fileItem_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -503,6 +537,11 @@ private static final long serialVersionUID = 0L;
         .equals(other.getDealId())) return false;
     if (getNewDeal()
         != other.getNewDeal()) return false;
+    if (hasFileItem() != other.hasFileItem()) return false;
+    if (hasFileItem()) {
+      if (getFileItem()
+          != other.getFileItem()) return false;
+    }
     if (!getBrandCase().equals(other.getBrandCase())) return false;
     switch (brandCase_) {
       case 3:
@@ -542,6 +581,10 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + NEW_DEAL_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
         getNewDeal());
+    if (hasFileItem()) {
+      hash = (37 * hash) + FILE_ITEM_FIELD_NUMBER;
+      hash = (53 * hash) + getFileItem();
+    }
     switch (brandCase_) {
       case 3:
         hash = (37 * hash) + BRAND_ID_FIELD_NUMBER;
@@ -695,6 +738,7 @@ private static final long serialVersionUID = 0L;
       dealActionIndex_ = 0;
       dealId_ = "";
       newDeal_ = false;
+      fileItem_ = 0;
       brandCase_ = 0;
       brand_ = null;
       return this;
@@ -751,6 +795,10 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000080) != 0)) {
         result.newDeal_ = newDeal_;
       }
+      if (((from_bitField0_ & 0x00000100) != 0)) {
+        result.fileItem_ = fileItem_;
+        to_bitField0_ |= 0x00000002;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -796,6 +844,9 @@ private static final long serialVersionUID = 0L;
       }
       if (other.getNewDeal() != false) {
         setNewDeal(other.getNewDeal());
+      }
+      if (other.hasFileItem()) {
+        setFileItem(other.getFileItem());
       }
       switch (other.getBrandCase()) {
         case BRAND_ID: {
@@ -879,6 +930,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000080;
               break;
             } // case 64
+            case 72: {
+              fileItem_ = input.readUInt32();
+              bitField0_ |= 0x00000100;
+              break;
+            } // case 72
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1506,6 +1562,62 @@ private static final long serialVersionUID = 0L;
     public Builder clearNewDeal() {
       bitField0_ = (bitField0_ & ~0x00000080);
       newDeal_ = false;
+      onChanged();
+      return this;
+    }
+
+    private int fileItem_ ;
+    /**
+     * <pre>
+     * 他要把上一則讀檔回覆記成待辦：第幾點（從 1 起），0＝整則。有它時 text 是空的，手機從那一則照抄（票 #527）。
+     * </pre>
+     *
+     * <code>optional uint32 file_item = 9 [json_name = "fileItem"];</code>
+     * @return Whether the fileItem field is set.
+     */
+    @java.lang.Override
+    public boolean hasFileItem() {
+      return ((bitField0_ & 0x00000100) != 0);
+    }
+    /**
+     * <pre>
+     * 他要把上一則讀檔回覆記成待辦：第幾點（從 1 起），0＝整則。有它時 text 是空的，手機從那一則照抄（票 #527）。
+     * </pre>
+     *
+     * <code>optional uint32 file_item = 9 [json_name = "fileItem"];</code>
+     * @return The fileItem.
+     */
+    @java.lang.Override
+    public int getFileItem() {
+      return fileItem_;
+    }
+    /**
+     * <pre>
+     * 他要把上一則讀檔回覆記成待辦：第幾點（從 1 起），0＝整則。有它時 text 是空的，手機從那一則照抄（票 #527）。
+     * </pre>
+     *
+     * <code>optional uint32 file_item = 9 [json_name = "fileItem"];</code>
+     * @param value The fileItem to set.
+     * @return This builder for chaining.
+     */
+    public Builder setFileItem(int value) {
+
+      fileItem_ = value;
+      bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 他要把上一則讀檔回覆記成待辦：第幾點（從 1 起），0＝整則。有它時 text 是空的，手機從那一則照抄（票 #527）。
+     * </pre>
+     *
+     * <code>optional uint32 file_item = 9 [json_name = "fileItem"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearFileItem() {
+      bitField0_ = (bitField0_ & ~0x00000100);
+      fileItem_ = 0;
       onChanged();
       return this;
     }

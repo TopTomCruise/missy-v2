@@ -36,6 +36,8 @@ private static final long serialVersionUID = 0L;
     notes_ = "";
     options_ = java.util.Collections.emptyList();
     points_ = java.util.Collections.emptyList();
+    companyCitations_ = java.util.Collections.emptyList();
+    skippedDraftId_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -51,6 +53,7 @@ private static final long serialVersionUID = 0L;
             com.toptomcruise.missy.v2.ChatTurnResponse.class, com.toptomcruise.missy.v2.ChatTurnResponse.Builder.class);
   }
 
+  private int bitField0_;
   public static final int REQUEST_ID_FIELD_NUMBER = 1;
   @SuppressWarnings("serial")
   private volatile java.lang.Object requestId_ = "";
@@ -490,6 +493,190 @@ private static final long serialVersionUID = 0L;
     return points_.get(index);
   }
 
+  public static final int COMPANY_CITATIONS_FIELD_NUMBER = 10;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.CompanyInfoCitation> companyCitations_;
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.CompanyInfoCitation> getCompanyCitationsList() {
+    return companyCitations_;
+  }
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder> 
+      getCompanyCitationsOrBuilderList() {
+    return companyCitations_;
+  }
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  @java.lang.Override
+  public int getCompanyCitationsCount() {
+    return companyCitations_.size();
+  }
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.CompanyInfoCitation getCompanyCitations(int index) {
+    return companyCitations_.get(index);
+  }
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder getCompanyCitationsOrBuilder(
+      int index) {
+    return companyCitations_.get(index);
+  }
+
+  public static final int DRAFT_ASK_FIELD_NUMBER = 11;
+  private com.toptomcruise.missy.v2.ChatDraftAsk draftAsk_;
+  /**
+   * <pre>
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+   * @return Whether the draftAsk field is set.
+   */
+  @java.lang.Override
+  public boolean hasDraftAsk() {
+    return ((bitField0_ & 0x00000001) != 0);
+  }
+  /**
+   * <pre>
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+   * @return The draftAsk.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatDraftAsk getDraftAsk() {
+    return draftAsk_ == null ? com.toptomcruise.missy.v2.ChatDraftAsk.getDefaultInstance() : draftAsk_;
+  }
+  /**
+   * <pre>
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatDraftAskOrBuilder getDraftAskOrBuilder() {
+    return draftAsk_ == null ? com.toptomcruise.missy.v2.ChatDraftAsk.getDefaultInstance() : draftAsk_;
+  }
+
+  public static final int SKIPPED_DRAFT_ID_FIELD_NUMBER = 12;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object skippedDraftId_ = "";
+  /**
+   * <pre>
+   * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+   * </pre>
+   *
+   * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+   * @return The skippedDraftId.
+   */
+  @java.lang.Override
+  public java.lang.String getSkippedDraftId() {
+    java.lang.Object ref = skippedDraftId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      skippedDraftId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+   * </pre>
+   *
+   * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+   * @return The bytes for skippedDraftId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getSkippedDraftIdBytes() {
+    java.lang.Object ref = skippedDraftId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      skippedDraftId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int FILE_FIELD_NUMBER = 13;
+  private com.toptomcruise.missy.v2.ChatFileReply file_;
+  /**
+   * <pre>
+   * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+   * @return Whether the file field is set.
+   */
+  @java.lang.Override
+  public boolean hasFile() {
+    return ((bitField0_ & 0x00000002) != 0);
+  }
+  /**
+   * <pre>
+   * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+   * @return The file.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatFileReply getFile() {
+    return file_ == null ? com.toptomcruise.missy.v2.ChatFileReply.getDefaultInstance() : file_;
+  }
+  /**
+   * <pre>
+   * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatFileReplyOrBuilder getFileOrBuilder() {
+    return file_ == null ? com.toptomcruise.missy.v2.ChatFileReply.getDefaultInstance() : file_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -530,6 +717,18 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < points_.size(); i++) {
       output.writeMessage(9, points_.get(i));
+    }
+    for (int i = 0; i < companyCitations_.size(); i++) {
+      output.writeMessage(10, companyCitations_.get(i));
+    }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      output.writeMessage(11, getDraftAsk());
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(skippedDraftId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 12, skippedDraftId_);
+    }
+    if (((bitField0_ & 0x00000002) != 0)) {
+      output.writeMessage(13, getFile());
     }
     getUnknownFields().writeTo(output);
   }
@@ -572,6 +771,21 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(9, points_.get(i));
     }
+    for (int i = 0; i < companyCitations_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(10, companyCitations_.get(i));
+    }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(11, getDraftAsk());
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(skippedDraftId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(12, skippedDraftId_);
+    }
+    if (((bitField0_ & 0x00000002) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(13, getFile());
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -605,6 +819,20 @@ private static final long serialVersionUID = 0L;
         .equals(other.getOptionsList())) return false;
     if (!getPointsList()
         .equals(other.getPointsList())) return false;
+    if (!getCompanyCitationsList()
+        .equals(other.getCompanyCitationsList())) return false;
+    if (hasDraftAsk() != other.hasDraftAsk()) return false;
+    if (hasDraftAsk()) {
+      if (!getDraftAsk()
+          .equals(other.getDraftAsk())) return false;
+    }
+    if (!getSkippedDraftId()
+        .equals(other.getSkippedDraftId())) return false;
+    if (hasFile() != other.hasFile()) return false;
+    if (hasFile()) {
+      if (!getFile()
+          .equals(other.getFile())) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -641,6 +869,20 @@ private static final long serialVersionUID = 0L;
     if (getPointsCount() > 0) {
       hash = (37 * hash) + POINTS_FIELD_NUMBER;
       hash = (53 * hash) + getPointsList().hashCode();
+    }
+    if (getCompanyCitationsCount() > 0) {
+      hash = (37 * hash) + COMPANY_CITATIONS_FIELD_NUMBER;
+      hash = (53 * hash) + getCompanyCitationsList().hashCode();
+    }
+    if (hasDraftAsk()) {
+      hash = (37 * hash) + DRAFT_ASK_FIELD_NUMBER;
+      hash = (53 * hash) + getDraftAsk().hashCode();
+    }
+    hash = (37 * hash) + SKIPPED_DRAFT_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getSkippedDraftId().hashCode();
+    if (hasFile()) {
+      hash = (37 * hash) + FILE_FIELD_NUMBER;
+      hash = (53 * hash) + getFile().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -761,13 +1003,25 @@ private static final long serialVersionUID = 0L;
 
     // Construct using com.toptomcruise.missy.v2.ChatTurnResponse.newBuilder()
     private Builder() {
-
+      maybeForceBuilderInitialization();
     }
 
     private Builder(
         com.google.protobuf.GeneratedMessage.BuilderParent parent) {
       super(parent);
-
+      maybeForceBuilderInitialization();
+    }
+    private void maybeForceBuilderInitialization() {
+      if (com.google.protobuf.GeneratedMessage
+              .alwaysUseFieldBuilders) {
+        internalGetActionsFieldBuilder();
+        internalGetCardsFieldBuilder();
+        internalGetOptionsFieldBuilder();
+        internalGetPointsFieldBuilder();
+        internalGetCompanyCitationsFieldBuilder();
+        internalGetDraftAskFieldBuilder();
+        internalGetFileFieldBuilder();
+      }
     }
     @java.lang.Override
     public Builder clear() {
@@ -806,6 +1060,24 @@ private static final long serialVersionUID = 0L;
         pointsBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000100);
+      if (companyCitationsBuilder_ == null) {
+        companyCitations_ = java.util.Collections.emptyList();
+      } else {
+        companyCitations_ = null;
+        companyCitationsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000200);
+      draftAsk_ = null;
+      if (draftAskBuilder_ != null) {
+        draftAskBuilder_.dispose();
+        draftAskBuilder_ = null;
+      }
+      skippedDraftId_ = "";
+      file_ = null;
+      if (fileBuilder_ != null) {
+        fileBuilder_.dispose();
+        fileBuilder_ = null;
+      }
       return this;
     }
 
@@ -875,6 +1147,15 @@ private static final long serialVersionUID = 0L;
       } else {
         result.points_ = pointsBuilder_.build();
       }
+      if (companyCitationsBuilder_ == null) {
+        if (((bitField0_ & 0x00000200) != 0)) {
+          companyCitations_ = java.util.Collections.unmodifiableList(companyCitations_);
+          bitField0_ = (bitField0_ & ~0x00000200);
+        }
+        result.companyCitations_ = companyCitations_;
+      } else {
+        result.companyCitations_ = companyCitationsBuilder_.build();
+      }
     }
 
     private void buildPartial0(com.toptomcruise.missy.v2.ChatTurnResponse result) {
@@ -894,6 +1175,23 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000040) != 0)) {
         result.notes_ = notes_;
       }
+      int to_bitField0_ = 0;
+      if (((from_bitField0_ & 0x00000400) != 0)) {
+        result.draftAsk_ = draftAskBuilder_ == null
+            ? draftAsk_
+            : draftAskBuilder_.build();
+        to_bitField0_ |= 0x00000001;
+      }
+      if (((from_bitField0_ & 0x00000800) != 0)) {
+        result.skippedDraftId_ = skippedDraftId_;
+      }
+      if (((from_bitField0_ & 0x00001000) != 0)) {
+        result.file_ = fileBuilder_ == null
+            ? file_
+            : fileBuilder_.build();
+        to_bitField0_ |= 0x00000002;
+      }
+      result.bitField0_ |= to_bitField0_;
     }
 
     @java.lang.Override
@@ -1035,6 +1333,43 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (companyCitationsBuilder_ == null) {
+        if (!other.companyCitations_.isEmpty()) {
+          if (companyCitations_.isEmpty()) {
+            companyCitations_ = other.companyCitations_;
+            bitField0_ = (bitField0_ & ~0x00000200);
+          } else {
+            ensureCompanyCitationsIsMutable();
+            companyCitations_.addAll(other.companyCitations_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.companyCitations_.isEmpty()) {
+          if (companyCitationsBuilder_.isEmpty()) {
+            companyCitationsBuilder_.dispose();
+            companyCitationsBuilder_ = null;
+            companyCitations_ = other.companyCitations_;
+            bitField0_ = (bitField0_ & ~0x00000200);
+            companyCitationsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetCompanyCitationsFieldBuilder() : null;
+          } else {
+            companyCitationsBuilder_.addAllMessages(other.companyCitations_);
+          }
+        }
+      }
+      if (other.hasDraftAsk()) {
+        mergeDraftAsk(other.getDraftAsk());
+      }
+      if (!other.getSkippedDraftId().isEmpty()) {
+        skippedDraftId_ = other.skippedDraftId_;
+        bitField0_ |= 0x00000800;
+        onChanged();
+      }
+      if (other.hasFile()) {
+        mergeFile(other.getFile());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -1138,6 +1473,38 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 74
+            case 82: {
+              com.toptomcruise.missy.v2.CompanyInfoCitation m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.CompanyInfoCitation.parser(),
+                      extensionRegistry);
+              if (companyCitationsBuilder_ == null) {
+                ensureCompanyCitationsIsMutable();
+                companyCitations_.add(m);
+              } else {
+                companyCitationsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 82
+            case 90: {
+              input.readMessage(
+                  internalGetDraftAskFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000400;
+              break;
+            } // case 90
+            case 98: {
+              skippedDraftId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000800;
+              break;
+            } // case 98
+            case 106: {
+              input.readMessage(
+                  internalGetFileFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00001000;
+              break;
+            } // case 106
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2793,6 +3160,724 @@ private static final long serialVersionUID = 0L;
         points_ = null;
       }
       return pointsBuilder_;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.CompanyInfoCitation> companyCitations_ =
+      java.util.Collections.emptyList();
+    private void ensureCompanyCitationsIsMutable() {
+      if (!((bitField0_ & 0x00000200) != 0)) {
+        companyCitations_ = new java.util.ArrayList<com.toptomcruise.missy.v2.CompanyInfoCitation>(companyCitations_);
+        bitField0_ |= 0x00000200;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.CompanyInfoCitation, com.toptomcruise.missy.v2.CompanyInfoCitation.Builder, com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder> companyCitationsBuilder_;
+
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.CompanyInfoCitation> getCompanyCitationsList() {
+      if (companyCitationsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(companyCitations_);
+      } else {
+        return companyCitationsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public int getCompanyCitationsCount() {
+      if (companyCitationsBuilder_ == null) {
+        return companyCitations_.size();
+      } else {
+        return companyCitationsBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoCitation getCompanyCitations(int index) {
+      if (companyCitationsBuilder_ == null) {
+        return companyCitations_.get(index);
+      } else {
+        return companyCitationsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder setCompanyCitations(
+        int index, com.toptomcruise.missy.v2.CompanyInfoCitation value) {
+      if (companyCitationsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureCompanyCitationsIsMutable();
+        companyCitations_.set(index, value);
+        onChanged();
+      } else {
+        companyCitationsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder setCompanyCitations(
+        int index, com.toptomcruise.missy.v2.CompanyInfoCitation.Builder builderForValue) {
+      if (companyCitationsBuilder_ == null) {
+        ensureCompanyCitationsIsMutable();
+        companyCitations_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        companyCitationsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder addCompanyCitations(com.toptomcruise.missy.v2.CompanyInfoCitation value) {
+      if (companyCitationsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureCompanyCitationsIsMutable();
+        companyCitations_.add(value);
+        onChanged();
+      } else {
+        companyCitationsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder addCompanyCitations(
+        int index, com.toptomcruise.missy.v2.CompanyInfoCitation value) {
+      if (companyCitationsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureCompanyCitationsIsMutable();
+        companyCitations_.add(index, value);
+        onChanged();
+      } else {
+        companyCitationsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder addCompanyCitations(
+        com.toptomcruise.missy.v2.CompanyInfoCitation.Builder builderForValue) {
+      if (companyCitationsBuilder_ == null) {
+        ensureCompanyCitationsIsMutable();
+        companyCitations_.add(builderForValue.build());
+        onChanged();
+      } else {
+        companyCitationsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder addCompanyCitations(
+        int index, com.toptomcruise.missy.v2.CompanyInfoCitation.Builder builderForValue) {
+      if (companyCitationsBuilder_ == null) {
+        ensureCompanyCitationsIsMutable();
+        companyCitations_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        companyCitationsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder addAllCompanyCitations(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.CompanyInfoCitation> values) {
+      if (companyCitationsBuilder_ == null) {
+        ensureCompanyCitationsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, companyCitations_);
+        onChanged();
+      } else {
+        companyCitationsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder clearCompanyCitations() {
+      if (companyCitationsBuilder_ == null) {
+        companyCitations_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000200);
+        onChanged();
+      } else {
+        companyCitationsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder removeCompanyCitations(int index) {
+      if (companyCitationsBuilder_ == null) {
+        ensureCompanyCitationsIsMutable();
+        companyCitations_.remove(index);
+        onChanged();
+      } else {
+        companyCitationsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoCitation.Builder getCompanyCitationsBuilder(
+        int index) {
+      return internalGetCompanyCitationsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder getCompanyCitationsOrBuilder(
+        int index) {
+      if (companyCitationsBuilder_ == null) {
+        return companyCitations_.get(index);  } else {
+        return companyCitationsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder> 
+         getCompanyCitationsOrBuilderList() {
+      if (companyCitationsBuilder_ != null) {
+        return companyCitationsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(companyCitations_);
+      }
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoCitation.Builder addCompanyCitationsBuilder() {
+      return internalGetCompanyCitationsFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.CompanyInfoCitation.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoCitation.Builder addCompanyCitationsBuilder(
+        int index) {
+      return internalGetCompanyCitationsFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.CompanyInfoCitation.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.CompanyInfoCitation.Builder> 
+         getCompanyCitationsBuilderList() {
+      return internalGetCompanyCitationsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.CompanyInfoCitation, com.toptomcruise.missy.v2.CompanyInfoCitation.Builder, com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder> 
+        internalGetCompanyCitationsFieldBuilder() {
+      if (companyCitationsBuilder_ == null) {
+        companyCitationsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.CompanyInfoCitation, com.toptomcruise.missy.v2.CompanyInfoCitation.Builder, com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder>(
+                companyCitations_,
+                ((bitField0_ & 0x00000200) != 0),
+                getParentForChildren(),
+                isClean());
+        companyCitations_ = null;
+      }
+      return companyCitationsBuilder_;
+    }
+
+    private com.toptomcruise.missy.v2.ChatDraftAsk draftAsk_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatDraftAsk, com.toptomcruise.missy.v2.ChatDraftAsk.Builder, com.toptomcruise.missy.v2.ChatDraftAskOrBuilder> draftAskBuilder_;
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     * @return Whether the draftAsk field is set.
+     */
+    public boolean hasDraftAsk() {
+      return ((bitField0_ & 0x00000400) != 0);
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     * @return The draftAsk.
+     */
+    public com.toptomcruise.missy.v2.ChatDraftAsk getDraftAsk() {
+      if (draftAskBuilder_ == null) {
+        return draftAsk_ == null ? com.toptomcruise.missy.v2.ChatDraftAsk.getDefaultInstance() : draftAsk_;
+      } else {
+        return draftAskBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     */
+    public Builder setDraftAsk(com.toptomcruise.missy.v2.ChatDraftAsk value) {
+      if (draftAskBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        draftAsk_ = value;
+      } else {
+        draftAskBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     */
+    public Builder setDraftAsk(
+        com.toptomcruise.missy.v2.ChatDraftAsk.Builder builderForValue) {
+      if (draftAskBuilder_ == null) {
+        draftAsk_ = builderForValue.build();
+      } else {
+        draftAskBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     */
+    public Builder mergeDraftAsk(com.toptomcruise.missy.v2.ChatDraftAsk value) {
+      if (draftAskBuilder_ == null) {
+        if (((bitField0_ & 0x00000400) != 0) &&
+          draftAsk_ != null &&
+          draftAsk_ != com.toptomcruise.missy.v2.ChatDraftAsk.getDefaultInstance()) {
+          getDraftAskBuilder().mergeFrom(value);
+        } else {
+          draftAsk_ = value;
+        }
+      } else {
+        draftAskBuilder_.mergeFrom(value);
+      }
+      if (draftAsk_ != null) {
+        bitField0_ |= 0x00000400;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     */
+    public Builder clearDraftAsk() {
+      bitField0_ = (bitField0_ & ~0x00000400);
+      draftAsk_ = null;
+      if (draftAskBuilder_ != null) {
+        draftAskBuilder_.dispose();
+        draftAskBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatDraftAsk.Builder getDraftAskBuilder() {
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return internalGetDraftAskFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatDraftAskOrBuilder getDraftAskOrBuilder() {
+      if (draftAskBuilder_ != null) {
+        return draftAskBuilder_.getMessageOrBuilder();
+      } else {
+        return draftAsk_ == null ?
+            com.toptomcruise.missy.v2.ChatDraftAsk.getDefaultInstance() : draftAsk_;
+      }
+    }
+    /**
+     * <pre>
+     * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatDraftAsk draft_ask = 11 [json_name = "draftAsk"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatDraftAsk, com.toptomcruise.missy.v2.ChatDraftAsk.Builder, com.toptomcruise.missy.v2.ChatDraftAskOrBuilder> 
+        internalGetDraftAskFieldBuilder() {
+      if (draftAskBuilder_ == null) {
+        draftAskBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ChatDraftAsk, com.toptomcruise.missy.v2.ChatDraftAsk.Builder, com.toptomcruise.missy.v2.ChatDraftAskOrBuilder>(
+                getDraftAsk(),
+                getParentForChildren(),
+                isClean());
+        draftAsk_ = null;
+      }
+      return draftAskBuilder_;
+    }
+
+    private java.lang.Object skippedDraftId_ = "";
+    /**
+     * <pre>
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+     * </pre>
+     *
+     * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+     * @return The skippedDraftId.
+     */
+    public java.lang.String getSkippedDraftId() {
+      java.lang.Object ref = skippedDraftId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        skippedDraftId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+     * </pre>
+     *
+     * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+     * @return The bytes for skippedDraftId.
+     */
+    public com.google.protobuf.ByteString
+        getSkippedDraftIdBytes() {
+      java.lang.Object ref = skippedDraftId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        skippedDraftId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+     * </pre>
+     *
+     * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+     * @param value The skippedDraftId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSkippedDraftId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      skippedDraftId_ = value;
+      bitField0_ |= 0x00000800;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+     * </pre>
+     *
+     * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearSkippedDraftId() {
+      skippedDraftId_ = getDefaultInstance().getSkippedDraftId();
+      bitField0_ = (bitField0_ & ~0x00000800);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+     * </pre>
+     *
+     * <code>string skipped_draft_id = 12 [json_name = "skippedDraftId"];</code>
+     * @param value The bytes for skippedDraftId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSkippedDraftIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      skippedDraftId_ = value;
+      bitField0_ |= 0x00000800;
+      onChanged();
+      return this;
+    }
+
+    private com.toptomcruise.missy.v2.ChatFileReply file_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatFileReply, com.toptomcruise.missy.v2.ChatFileReply.Builder, com.toptomcruise.missy.v2.ChatFileReplyOrBuilder> fileBuilder_;
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     * @return Whether the file field is set.
+     */
+    public boolean hasFile() {
+      return ((bitField0_ & 0x00001000) != 0);
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     * @return The file.
+     */
+    public com.toptomcruise.missy.v2.ChatFileReply getFile() {
+      if (fileBuilder_ == null) {
+        return file_ == null ? com.toptomcruise.missy.v2.ChatFileReply.getDefaultInstance() : file_;
+      } else {
+        return fileBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     */
+    public Builder setFile(com.toptomcruise.missy.v2.ChatFileReply value) {
+      if (fileBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        file_ = value;
+      } else {
+        fileBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00001000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     */
+    public Builder setFile(
+        com.toptomcruise.missy.v2.ChatFileReply.Builder builderForValue) {
+      if (fileBuilder_ == null) {
+        file_ = builderForValue.build();
+      } else {
+        fileBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00001000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     */
+    public Builder mergeFile(com.toptomcruise.missy.v2.ChatFileReply value) {
+      if (fileBuilder_ == null) {
+        if (((bitField0_ & 0x00001000) != 0) &&
+          file_ != null &&
+          file_ != com.toptomcruise.missy.v2.ChatFileReply.getDefaultInstance()) {
+          getFileBuilder().mergeFrom(value);
+        } else {
+          file_ = value;
+        }
+      } else {
+        fileBuilder_.mergeFrom(value);
+      }
+      if (file_ != null) {
+        bitField0_ |= 0x00001000;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     */
+    public Builder clearFile() {
+      bitField0_ = (bitField0_ & ~0x00001000);
+      file_ = null;
+      if (fileBuilder_ != null) {
+        fileBuilder_.dispose();
+        fileBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatFileReply.Builder getFileBuilder() {
+      bitField0_ |= 0x00001000;
+      onChanged();
+      return internalGetFileFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatFileReplyOrBuilder getFileOrBuilder() {
+      if (fileBuilder_ != null) {
+        return fileBuilder_.getMessageOrBuilder();
+      } else {
+        return file_ == null ?
+            com.toptomcruise.missy.v2.ChatFileReply.getDefaultInstance() : file_;
+      }
+    }
+    /**
+     * <pre>
+     * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatFileReply file = 13 [json_name = "file"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatFileReply, com.toptomcruise.missy.v2.ChatFileReply.Builder, com.toptomcruise.missy.v2.ChatFileReplyOrBuilder> 
+        internalGetFileFieldBuilder() {
+      if (fileBuilder_ == null) {
+        fileBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ChatFileReply, com.toptomcruise.missy.v2.ChatFileReply.Builder, com.toptomcruise.missy.v2.ChatFileReplyOrBuilder>(
+                getFile(),
+                getParentForChildren(),
+                isClean());
+        file_ = null;
+      }
+      return fileBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatTurnResponse)

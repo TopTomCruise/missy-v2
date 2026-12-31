@@ -66,5 +66,32 @@ public interface ChatOptionOrBuilder extends
   com.google.protobuf.ByteString
       getLabelBytes();
 
+  /**
+   * <pre>
+   * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];</code>
+   * @return Whether the picks field is set.
+   */
+  boolean hasPicks();
+  /**
+   * <pre>
+   * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];</code>
+   * @return The picks.
+   */
+  com.toptomcruise.missy.v2.ChatCardRef getPicks();
+  /**
+   * <pre>
+   * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatCardRef picks = 3 [json_name = "picks"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatCardRefOrBuilder getPicksOrBuilder();
+
   com.toptomcruise.missy.v2.ChatOption.ChoiceCase getChoiceCase();
 }

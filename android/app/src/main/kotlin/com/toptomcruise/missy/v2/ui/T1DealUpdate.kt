@@ -304,23 +304,31 @@ internal fun DealUpdateSkippedCard(views: List<DealUpdateSkippedView>, modifier:
 }
 
 @Composable
-internal fun TodoReceiptRow(todo: DealTodoView, modifier: Modifier = Modifier) {
-    Row(
+internal fun TodoReceiptRow(todo: DealTodoView, modifier: Modifier = Modifier, onReopen: (() -> Unit)? = null) {
+    Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(MissyRadii.compactMax)).background(MissyColors.doneTint)
             .padding(MissySpacing.x12).testTag("todo-receipt:${todo.todoId}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
     ) {
-        Icon(Icons.Rounded.Check, contentDescription = null, tint = MissyColors.done, modifier = Modifier.size(18.dp))
-        Chip("已收掉", MissyColors.raised, MissyColors.done)
-        T1Text(todo.text, MissyType.titleRow, modifier = Modifier.weight(1f))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+        ) {
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = MissyColors.done, modifier = Modifier.size(18.dp))
+            Chip("已收掉", MissyColors.raised, MissyColors.done)
+            T1Text(todo.text, MissyType.titleRow, modifier = Modifier.weight(1f))
+        }
+        if (todo.missyEvidence.isNotBlank()) Meta("依據：${todo.missyEvidence}")
+        if (onReopen != null && todo.actions.reopen) {
+            SmallPillButton(text = "復原", onClick = onReopen, modifier = Modifier.testTag("todo-reopen:${todo.todoId}"))
+        }
     }
 }
 
 @Composable
 internal fun DealUpdateClosedTodoRow(todo: DealTodoView, actions: T1Actions, modifier: Modifier = Modifier) {
     if (!todo.justClosedByUpdate) {
-        TodoReceiptRow(todo, modifier)
+        TodoReceiptRow(todo, modifier) { actions.todo(todo.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD) }
         return
     }
     LaunchedEffect(todo.todoId, todo.justClosedByUpdate) {

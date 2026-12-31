@@ -144,6 +144,8 @@ class DealFakeCloud(
     var onAssignComputed: (() -> Unit)? = null
     /** 改選品牌已套用但回應還沒回來：模擬慢網路時使用者又按了一次。 */
     var brandAssignGate: CompletableDeferred<Unit>? = null
+    /** 票 #577：不列出的備用品牌，改回它那一場就是未歸。 */
+    val unlistedBrandIds = mutableSetOf<String>()
     private var newDealCounter = 0
 
     /** 雲端每份草稿都帶自己的 brand_id 與 brand_display_name；替身直接照草稿回傳。 */
@@ -1121,12 +1123,27 @@ class DealFakeCloud(
             undoAutoReceipts[clientId] = result
             return result
         }
+        // 票 #577：模型歸入的既有品牌，沒有要保留的內容就退回未歸；回應仍帶原商機現況。
+        val detach = (body.scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ALL ||
+            body.scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT) &&
+            draft.brandAssignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED &&
+            draft.brandAssignmentSource == com.toptomcruise.missy.v2.DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_MODEL &&
+            kept + fieldKept == 0
+        if (detach) changed = true
         val nextRevision = if (changed) draft.revision + 1 else draft.revision
         val updated = draft.toBuilder()
             .setAutoAssignmentState(assignment)
-            .clearTodos().addAllTodos(todos)
+            .clearTodos().addAllTodos(if (detach) todos.map { it.toBuilder().setDealId("").setDealShortName("").build() } else todos)
             .clearAutoActions().addAllAutoActions(actions)
             .setRevision(nextRevision)
+            .apply {
+                if (detach) {
+                    setBrandId("brand_unassigned_$draftId").setBrandDisplayName("").clearBrandAssignmentSource()
+                    setBrandAssignmentStatus(com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED)
+                    setDealId("").setDealShortName("")
+                    setAssignmentStatus(com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED)
+                }
+            }
             .build()
         serverDrafts[draftId] = updated
         val dealId = draft.dealId
@@ -1493,7 +1510,13 @@ class DealFakeCloud(
         val updatedDraft = draft.toBuilder()
             .setBrandId(targetBrandId)
             .setBrandDisplayName(targetBrandName)
-            .setBrandAssignmentStatus(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+            .setBrandAssignmentStatus(
+                if (targetBrandId in unlistedBrandIds) {
+                    DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED
+                } else {
+                    DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+                },
+            )
             .setBrandAssignmentSource(DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_HUMAN)
             .setDealId(targetDeal?.dealId.orEmpty())
             .setDealShortName(targetDeal?.shortName.orEmpty())

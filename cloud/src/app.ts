@@ -40,10 +40,9 @@ import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTo
 import { contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { buildImportUserMessage, checkImportRows, importBatches, importSystem, materializeImport } from "./brandImport";
 import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM, runOpportunitySelection } from "./importOpportunities";
-import { UpdateUserProfileRequestSchema } from "../../contract/gen/ts/missy/v2/profile_pb.js";
-import { profileWire } from "./userProfile";
-import { handleProfileAudio } from "./profileAudioRoute";
-import { handleMeetingPrep } from "./meetingPrepRoute";
+import { ChangeCompanyInfoStateRequestSchema, SaveCompanyInfoBatchRequestSchema, SearchCompanyInfoRequestSchema, UndoCompanyInfoBatchRequestSchema, UpdateCompanyInfoRequestSchema } from "../../contract/gen/ts/missy/v2/company_info_pb.js"; import { companyInfoForDraft, MAX_COMPANY_INFO_TOTAL_ACTIVE } from "./companyInfo"; import { UpdateUserProfileRequestSchema } from "../../contract/gen/ts/missy/v2/profile_pb.js"; import { profileWire } from "./userProfile";
+import { handleProfileAudio } from "./profileAudioRoute"; import { handleChatVoice } from "./chatVoiceRoute";
+import { handleMeetingPrep } from "./meetingPrepRoute"; import { handleTermJudge } from "./termJudgeRoute"; import { draftIdFromJson, handleListTodoAsks, runAssignAndAutoEvaluate, tryAutoEvaluateTodoAsk, type TodoAskRouteDeps } from "./todoAskRoute";
 import { checkBody, openBody, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
@@ -54,6 +53,7 @@ import { chatSystemPrompt } from "./chatPrompt";
 import { buildChatUserMessage, chatTurns, type ChatContext } from "./chatProtocol";
 import { CreateWatchRequestSchema, TriggerMeetingWatchRequestSchema, UpdateWatchRequestSchema, WatchMutationRequestSchema } from "../../contract/gen/ts/missy/v2/watch_pb.js";
 import { chatResponse, shownCard, shownCards } from "./chatWire";
+import { chatFileContext, estimateFileTokens, FILE_LATER_REPLY, type ChatFileHooks } from "./chatFile";
 import { checkedDeletionBody } from "./privateDeletion";
 import {
   MAX_EVENT_JUDGEMENT_EVENTS,
@@ -235,12 +235,11 @@ function activeLlmKeyName(env: Env): string {
 }
 
 function mapSummarizeFailure(failure: LlmFailure, env: Env): ApiError {
+  if (failure === "reader_exhausted") return new ApiError("reader_unavailable", FILE_LATER_REPLY);
   if (failure === "model_config") {
     return new ApiError("internal", `伺服器設定錯誤：${activeLlmKeyName(env)} 或模型設定有誤`, { status: 500 });
   }
-  return failure === SummarizeFailure.INPUT_REJECTED
-    ? new ApiError("bad_request", "上游拒絕了這份輸入")
-    : new ApiError("upstream_unavailable", "摘要服務暫時不可用");
+  return failure === SummarizeFailure.INPUT_REJECTED ? new ApiError("bad_request", "上游拒絕了這份輸入") : new ApiError("upstream_unavailable", "摘要服務暫時不可用");
 }
 
 function callJudgementEnum(outcome: CallJudgementOutcome): CallJudgementResult {
@@ -460,7 +459,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
           configured:
             spec.kind === "stt"
               ? (c.env.SONIOX_API_KEY ?? "").length > 0
-              : spec.kind === "llm"
+              : spec.kind === "llm" || spec.kind === "web_reader"
                 ? (spec.provider !== undefined ? (llmApiKeyFor(c.env, spec.provider) ?? "").length > 0 : false)
                 : (c.env.GEMINI_API_KEY ?? "").length > 0,
         })),
@@ -1003,8 +1002,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   });
 
   // ---------------------------------------------------------------- 會後草稿
-
-
+  const askDeps: TodoAskRouteDeps = { workspace: (c) => workspace(c as unknown as Context<AppEnv>), traceId: (c) => (c as unknown as Context<AppEnv>).get("traceId"), durableObject: (c) => durableObject(c as unknown as Context<AppEnv>), llm: (c) => providersFor((c as unknown as Context<AppEnv>).env).llm, now: deps.now, spendQuota: (c, k) => spendQuota(c as unknown as Context<AppEnv>, k), settleTokenQuota: (c, d, r, a) => settleTokenQuota(c as unknown as Context<AppEnv>, d, r, a), refundTokenQuota: (c, d, r, a) => refundTokenQuota(c as unknown as Context<AppEnv>, d, r, a), jsonResponse };
   registerRoute(app, { method: "POST", path: "/v1/recordings/:recordingId/draft", name: "draft_create" }, async (c) => {
     const ctx = workspace(c);
     const recordingId = RecordingId.parse(c.req.param("recordingId"));
@@ -1078,13 +1076,11 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       const providers = providersFor(c.env);
       // 品牌清單是這個帳號的全部品牌；案子清單在已指定品牌時只給那個品牌，
       // 未指定時附上品牌 id 讓模型先挑品牌再挑該品牌的案子（寫入前再由 DO 驗）。
-      const brands = await stub.brandCandidates(ctx);
-      const deals = await stub.dealCandidates(ctx, requestedBrandId);
-      const contacts = await stub.contactCandidates(ctx, requestedBrandId);
-      const profile = await stub.getProfile(ctx);
+      const [brands, deals, contacts, profile, allCompanyInfo] = await Promise.all([stub.brandCandidates(ctx), stub.dealCandidates(ctx, requestedBrandId), stub.contactCandidates(ctx, requestedBrandId), stub.getProfile(ctx), stub.activeCompanyInfo(ctx, MAX_COMPANY_INFO_TOTAL_ACTIVE)]);
+      const companyInfo = companyInfoForDraft(allCompanyInfo, lines.map((line) => line.text).join("\n"));
       const meeting = { startedAt, timezone: request.timezone };
-      // 配額預留要和實際送出的 prompt 同一份（含品牌、案子與聯絡人清單），不然會少扣。
-      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms, contacts, profile, counterpartLineName);
+      // 配額預留要和實際送出的 prompt 同一份（含品牌、案子、聯絡人、自我介紹與公司資料清單），不然會少扣。
+      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms, contacts, profile, counterpartLineName, companyInfo);
       reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
 
       const draftingAt = deps.now();
@@ -1101,6 +1097,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         contacts,
         rememberedTerms,
         profile,
+        companyInfo,
         ...(counterpartLineName === undefined ? {} : { counterpartLineName }),
       });
       if (drafted.run !== undefined) {
@@ -1129,7 +1126,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       await stub.completeMutation(ctx, claimed.claim, result.draftJson);
       finished = true;
       await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
-      return jsonResponse(JSON.parse(result.draftJson), result.created ? 201 : 200);
+      if (result.created) await tryAutoEvaluateTodoAsk(c, draftIdFromJson(result.draftJson), askDeps);
+      return jsonResponse(JSON.parse((result.created ? await stub.peekDraft(ctx, recordingId, request.revokePrivateDeletionId).catch(() => null) : null) ?? result.draftJson), result.created ? 201 : 200); // 判斷後重讀，帶上剛開的待辦
     } catch (error) {
       // 這次沒有草稿：記號與預扣的額度一起退回，同一個 recording 重送可以重做。
       await stub.releaseMutation(ctx, claimed.claim);
@@ -1197,25 +1195,25 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       throw ApiError.badRequest("對話的請求格式不正確");
     }
     if (!isSafeIdPart(request.requestId)) throw ApiError.badRequest("request_id 格式不正確");
-    const checked = chatTurns(
-      request.messages.map((message) => ({ role: message.role === ChatRole.MISSY ? "missy" : "user", text: message.text })),
-    );
+    const checked = chatTurns(await durableObject(c).withoutRetiredCompanyInfo(ctx,
+      request.messages.map((message) => ({ role: message.role === ChatRole.MISSY ? "missy" as const : "user" as const, text: message.text, companyInfoIds: message.companyInfoIds, fromFile: message.fromFile })),
+    ));
     if (!checked.ok) throw ApiError.badRequest(checked.reason);
     // 品牌清單雲端自己讀：不收手機傳來的清單。
-    const [brands, gmail, profile] = await Promise.all([durableObject(c).brandCandidates(ctx), durableObject(c).gmailConnection(ctx), durableObject(c).getProfile(ctx)]);
+    const [brands, gmail, profile, companyItems, askedTodos] = await Promise.all([durableObject(c).brandCandidates(ctx), durableObject(c).gmailConnection(ctx), durableObject(c).getProfile(ctx), durableObject(c).activeCompanyInfo(ctx, 20), durableObject(c).askedTodos(ctx)]);
     const context: ChatContext = {
-      profile, acceptsProfile: request.acceptsProfile,
+      profile, acceptsProfile: request.acceptsProfile, ...chatFileContext(request),
+      acceptsCompanyInfo: request.acceptsCompanyInfo, companyInfoCount: companyItems.length,
       turns: checked.turns, brands, currentBrandId: request.currentBrandId,
       recentCards: shownCards(request.recentCards), acceptsPoints: request.acceptsPoints,
-      gmailConnected: gmail?.state === GmailConnectionState.CONNECTED,
+      gmailConnected: gmail?.state === GmailConnectionState.CONNECTED, acceptsDraftBrand: request.acceptsDraftBrand, draftAsks: request.draftAsks, askedTodos, acceptsTodoAnswers: request.acceptsTodoAnswers,
       ...(request.picked === undefined ? {} : (() => { const p = shownCard(request.picked); return p === null ? {} : { picked: p }; })()),
     };
-
     const providers = providersFor(c.env);
-    const reservedTokens = estimateTextTokens(chatSystemPrompt() + buildChatUserMessage(context));
+    const reservedTokens = estimateTextTokens(chatSystemPrompt() + buildChatUserMessage(context)) + estimateFileTokens(context.file);
     // 額度在開串流之前扣：用完仍是 HTTP 429。
     const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
-    const answer = async (onProgress?: (label: string) => void): Promise<ChatTurnResponse> => {
+    const answer = async (onProgress?: (label: string) => void, hooks?: ChatFileHooks): Promise<ChatTurnResponse> => {
       let actualTokens: number | null = null;
       let outcome: "ok" | "failed" = "failed";
       try {
@@ -1223,7 +1221,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
           llm: providers.llm,
           workspaceId: ctx.workspaceId,
           traceId: c.get("traceId"),
-          context,
+          context, web: providers.web, files: providers.files, ...hooks,
           lookups: chatLookupsOver((lookup) => durableObject(c).chatLookup(ctx, lookup), deps.now),
           ...(onProgress === undefined ? {} : { onProgress }),
         });
@@ -1379,7 +1377,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const receipt = await durableObject(c).applyBriefAction(workspace(c), c.req.param("itemId"), raw, deps.now());
     return jsonResponse(JSON.parse(receipt), 200);
   });
-  registerRoute(app, { method: "POST", path: "/v1/meeting-prep", name: "meeting_prep" }, (c) => handleMeetingPrep({ env: c.env, ctx: workspace(c), stub: durableObject(c), req: c.req.raw, deps: { ...(deps.providers === undefined ? {} : { providers: deps.providers }), providersFor, now: deps.now } }));
+  registerRoute(app, { method: "POST", path: "/v1/meeting-prep", name: "meeting_prep" }, (c) => handleMeetingPrep({ env: c.env, ctx: workspace(c), stub: durableObject(c), req: c.req.raw, deps: { ...(deps.providers === undefined ? {} : { providers: deps.providers }), providersFor, now: deps.now } }));; registerRoute(app, { method: "POST", path: "/v1/terms/judge", name: "term_judge" }, (c) => handleTermJudge({ env: c.env, ctx: workspace(c), traceId: c.get("traceId"), stub: durableObject(c), req: c.req.raw, llm: () => providersFor(c.env).llm, now: deps.now }));
 
   // ---------------------------------------------------------------- 案子
 
@@ -1471,7 +1469,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const result = await durableObject(c).dismissStageSuggestion(workspace(c), c.req.param("dealId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
-
+  registerRoute(app, { method: "GET", path: "/v1/todos/asks", name: "todo_ask_list" }, (c) => handleListTodoAsks(c as unknown as Context<never, string>, askDeps));
   /** 往來紀錄（票 #396）：新增、修改、刪除都只走連網。 */
   registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/notes", name: "deal_note_create" }, async (c) => {
     const raw = await checkedBody(c, CreateDealNoteSchema);
@@ -1582,7 +1580,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   /** 歸案：確認、改選、開新案都是同一個指令；改選失敗（含版本被別人推進）就全部不動。 */
   registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/assignments", name: "draft_assign" }, async (c) => {
     const raw = await checkedBody(c, AssignDraftSchema);
-    const result = await durableObject(c).assignDraft(workspace(c), c.req.param("draftId"), raw);
+    const result = await runAssignAndAutoEvaluate(c, c.req.param("draftId"), raw, () => durableObject(c).assignDraft(workspace(c), c.req.param("draftId"), raw), askDeps);
     return jsonResponse(JSON.parse(result), 200);
   });
   registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/auto-actions/undo", name: "draft_auto_undo" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).undoDraftAutoActions(workspace(c), c.req.param("draftId"), await checkedBody(c, UndoDraftAutoActionsSchema))), 200));
@@ -1739,7 +1737,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         // 看不出期限是使用者要處理的（改個說法），不是伺服器壞了：4xx、不改任何狀態。
         throw ApiError.badRequest("看不出回覆裡的期限，換句話說再送一次");
       }
-      const receipt = await stub.finishTodoReply(ctx, todoId, raw, parsed.value, claimed.claim);
+      const receipt = await stub.finishTodoReply(ctx, todoId, raw, parsed.value, claimed.claim, deps.now());
       finished = true;
       await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
       return jsonResponse(JSON.parse(receipt), 200);
@@ -1765,7 +1763,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
   registerRoute(app, { method: "GET", path: "/v1/profile", name: "profile_get" }, async (c) => jsonResponse(profileWire(await durableObject(c).getProfile(workspace(c))), 200));
   registerRoute(app, { method: "POST", path: "/v1/profile", name: "profile_update" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).setProfile(workspace(c), await checkedBody(c, UpdateUserProfileRequestSchema))), 200));
-  registerRoute(app, { method: "POST", path: "/v1/profile/audio", name: "profile_audio" }, (c) => handleProfileAudio({ env: c.env, ctx: workspace(c), traceId: c.get("traceId"), stub: durableObject(c), req: c.req.raw, providers: () => providersFor(c.env), now: deps.now }));
+  registerRoute(app, { method: "POST", path: "/v1/profile/audio", name: "profile_audio" }, (c) => handleProfileAudio({ env: c.env, ctx: workspace(c), traceId: c.get("traceId"), stub: durableObject(c), req: c.req.raw, providers: () => providersFor(c.env), now: deps.now })); registerRoute(app, { method: "POST", path: "/v1/chat/voice", name: "chat_voice" }, (c) => handleChatVoice({ env: c.env, ctx: workspace(c), traceId: c.get("traceId"), stub: durableObject(c), req: c.req.raw, providers: () => providersFor(c.env), now: deps.now }));
+  registerRoute(app, { method: "GET", path: "/v1/company-info", name: "company_info_list" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).listCompanyInfo(workspace(c))), 200));
+  registerRoute(app, { method: "GET", path: "/v1/company-info/library", name: "company_info_library" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).companyInfoLibrary(workspace(c), deps.now())), 200)); registerRoute(app, { method: "POST", path: "/v1/company-info/state", name: "company_info_state" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).changeCompanyInfoState(workspace(c), await checkedBody(c, ChangeCompanyInfoStateRequestSchema), new Date(deps.now()).toISOString())), 200)); registerRoute(app, { method: "POST", path: "/v1/company-info/search", name: "company_info_search" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).searchCompanyInfoWire(workspace(c), await checkedBody(c, SearchCompanyInfoRequestSchema))), 200));
+  registerRoute(app, { method: "POST", path: "/v1/company-info/batch", name: "company_info_batch" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).saveCompanyInfoBatch(workspace(c), await checkedBody(c, SaveCompanyInfoBatchRequestSchema), new Date(deps.now()).toISOString())), 200));
+  registerRoute(app, { method: "POST", path: "/v1/company-info/update", name: "company_info_update" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).updateCompanyInfo(workspace(c), await checkedBody(c, UpdateCompanyInfoRequestSchema), new Date(deps.now()).toISOString())), 200));
+  registerRoute(app, { method: "POST", path: "/v1/company-info/undo", name: "company_info_undo" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).undoCompanyInfoBatch(workspace(c), await checkedBody(c, UndoCompanyInfoBatchRequestSchema), new Date(deps.now()).toISOString())), 200));
   registerRoute(app, { method: "GET", path: "/v1/watches", name: "watches_list" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).listWatches(workspace(c), deps.now())), 200));
   registerRoute(app, { method: "POST", path: "/v1/watches", name: "watch_create" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).watchOp(workspace(c), "create", "", await checkedBody(c, CreateWatchRequestSchema), deps.now())), 200));
   registerRoute(app, { method: "POST", path: "/v1/watches/:watchId/update", name: "watch_update" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).watchOp(workspace(c), "update", c.req.param("watchId"), await checkedBody(c, UpdateWatchRequestSchema), deps.now())), 200));

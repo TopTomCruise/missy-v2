@@ -6,6 +6,8 @@ import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2"
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { CompanyInfoCitation, CompanyInfoDraft } from "./company_info_pb.js";
+import { file_missy_v2_company_info } from "./company_info_pb.js";
 import type { UserProfile, UserProfileChange } from "./profile_pb.js";
 import { file_missy_v2_profile } from "./profile_pb.js";
 import type { WatchKind } from "./watch_pb.js";
@@ -16,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/chat.proto.
  */
 export const file_missy_v2_chat: GenFile = /*@__PURE__*/
-  fileDesc("ChNtaXNzeS92Mi9jaGF0LnByb3RvEghtaXNzeS52MiI9CgtDaGF0TWVzc2FnZRIgCgRyb2xlGAEgASgOMhIubWlzc3kudjIuQ2hhdFJvbGUSDAoEdGV4dBgCIAEoCSLtAQoPQ2hhdFR1cm5SZXF1ZXN0EhIKCnJlcXVlc3RfaWQYASABKAkSJwoIbWVzc2FnZXMYAiADKAsyFS5taXNzeS52Mi5DaGF0TWVzc2FnZRIYChBjdXJyZW50X2JyYW5kX2lkGAMgASgJEisKDHJlY2VudF9jYXJkcxgEIAMoCzIVLm1pc3N5LnYyLkNoYXRDYXJkUmVmEiUKBnBpY2tlZBgFIAEoCzIVLm1pc3N5LnYyLkNoYXRDYXJkUmVmEhYKDmFjY2VwdHNfcG9pbnRzGAYgASgIEhcKD2FjY2VwdHNfcHJvZmlsZRgHIAEoCCJBCg9DaGF0QnJhbmRDcmVhdGUSFAoMZGlzcGxheV9uYW1lGAEgASgJEhgKEGNyZWF0ZV9kdXBsaWNhdGUYAiABKAgiFAoSQ2hhdFJlY29yZGluZ1N0YXJ0IicKFENoYXREZWFsVXBkYXRlU3VibWl0Eg8KB2RlYWxfaWQYASABKAkiUwoPQ2hhdEJyYW5kUmVuYW1lEhEKCWJyYW5kX2lkcxgBIAMoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSFwoPYWxsb3dfZHVwbGljYXRlGAMgASgIIscBChFDaGF0Q29udGFjdENyZWF0ZRIMCgRuYW1lGAEgASgJEg0KBWVtYWlsGAIgASgJEg4KBnBob25lcxgDIAMoCRINCgV0aXRsZRgEIAEoCRIRCglsaW5lX25hbWUYBSABKAkSDwoHY29tcGFueRgGIAEoCRISCghicmFuZF9pZBgHIAEoCUgAEhwKEmJyYW5kX2FjdGlvbl9pbmRleBgIIAEoDUgAEhcKD2FsbG93X2R1cGxpY2F0ZRgJIAEoCEIHCgVicmFuZCKKAQoOQ2hhdERlYWxDcmVhdGUSEgoKc2hvcnRfbmFtZRgBIAEoCRISCghicmFuZF9pZBgCIAEoCUgAEhwKEmJyYW5kX2FjdGlvbl9pbmRleBgDIAEoDUgAEhcKD2FsbG93X2R1cGxpY2F0ZRgEIAEoCBIQCghzZXBhcmF0ZRgFIAEoCEIHCgVicmFuZCLUAQoLQ2hhdFRvZG9BZGQSDAoEdGV4dBgBIAEoCRIQCghkdWVfZGF0ZRgCIAEoCRISCghicmFuZF9pZBgDIAEoCUgAEhwKEmJyYW5kX2FjdGlvbl9pbmRleBgEIAEoDUgAEhEKCWRlYWxfbmFtZRgFIAEoCRIeChFkZWFsX2FjdGlvbl9pbmRleBgGIAEoDUgBiAEBEg8KB2RlYWxfaWQYByABKAkSEAoIbmV3X2RlYWwYCCABKAhCBwoFYnJhbmRCFAoSX2RlYWxfYWN0aW9uX2luZGV4Is4BChFDaGF0VG9kb0NoYW5nZUR1ZRIPCgd0b2RvX2lkGAEgASgJEgwKBHRleHQYAiABKAkSEAoIZHVlX2RhdGUYAyABKAkSGQoRcHJldmlvdXNfZHVlX2RhdGUYBCABKAkSMwoPcHJldmlvdXNfZHVlX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1iYXNlX3JldmlzaW9uGAYgASgDEg8KB2RlYWxfaWQYByABKAkSEAoIZHJhZnRfaWQYCCABKAkiyQIKD0NoYXRXYXRjaENyZWF0ZRISCghicmFuZF9pZBgBIAEoCUgAEhwKEmJyYW5kX2FjdGlvbl9pbmRleBgCIAEoDUgAEg8KB2RlYWxfaWQYAyABKAkSEQoJZGVhbF9uYW1lGAQgASgJEiEKBGtpbmQYBSABKA4yEy5taXNzeS52Mi5XYXRjaEtpbmQSEgoKcXVpZXRfZGF5cxgGIAEoDRITCgt0YXJnZXRfZGF0ZRgHIAEoCRITCgt0aW1lX29mX2RheRgIIAEoCRIVCg1jb250YWN0X2xhYmVsGAkgASgJEhUKDXJlbWluZGVyX3RleHQYCiABKAkSEgoKZXhwaXJlc19vbhgLIAEoCRIaChJmYWxsYmFja19mcm9tX21haWwYDCABKAgSGAoQbW92ZWRfdG9fbW9ybmluZxgNIAEoCEIHCgVicmFuZCI5Cg9DaGF0UHJvZmlsZVNob3cSJgoHcHJvZmlsZRgBIAEoCzIVLm1pc3N5LnYyLlVzZXJQcm9maWxlImkKEUNoYXRQcm9maWxlVXBkYXRlEiwKB2NoYW5nZXMYASADKAsyGy5taXNzeS52Mi5Vc2VyUHJvZmlsZUNoYW5nZRImCgdwcm9maWxlGAIgASgLMhUubWlzc3kudjIuVXNlclByb2ZpbGUi6wQKCkNoYXRBY3Rpb24SDgoGYWN0aW9uGAEgASgJEjEKDGJyYW5kX2NyZWF0ZRgCIAEoCzIZLm1pc3N5LnYyLkNoYXRCcmFuZENyZWF0ZUgAEjcKD3JlY29yZGluZ19zdGFydBgDIAEoCzIcLm1pc3N5LnYyLkNoYXRSZWNvcmRpbmdTdGFydEgAEjwKEmRlYWxfdXBkYXRlX3N1Ym1pdBgEIAEoCzIeLm1pc3N5LnYyLkNoYXREZWFsVXBkYXRlU3VibWl0SAASMQoMYnJhbmRfcmVuYW1lGAUgASgLMhkubWlzc3kudjIuQ2hhdEJyYW5kUmVuYW1lSAASNQoOY29udGFjdF9jcmVhdGUYBiABKAsyGy5taXNzeS52Mi5DaGF0Q29udGFjdENyZWF0ZUgAEi8KC2RlYWxfY3JlYXRlGAcgASgLMhgubWlzc3kudjIuQ2hhdERlYWxDcmVhdGVIABIpCgh0b2RvX2FkZBgIIAEoCzIVLm1pc3N5LnYyLkNoYXRUb2RvQWRkSAASMQoMd2F0Y2hfY3JlYXRlGAkgASgLMhkubWlzc3kudjIuQ2hhdFdhdGNoQ3JlYXRlSAASNgoPdG9kb19jaGFuZ2VfZHVlGAogASgLMhsubWlzc3kudjIuQ2hhdFRvZG9DaGFuZ2VEdWVIABIxCgxwcm9maWxlX3Nob3cYCyABKAsyGS5taXNzeS52Mi5DaGF0UHJvZmlsZVNob3dIABI1Cg5wcm9maWxlX3VwZGF0ZRgMIAEoCzIbLm1pc3N5LnYyLkNoYXRQcm9maWxlVXBkYXRlSABCCAoGZmllbGRzInUKC0NoYXRDYXJkUmVmEiQKBGtpbmQYASABKA4yFi5taXNzeS52Mi5DaGF0Q2FyZEtpbmQSCgoCaWQYAiABKAkSDwoHZGVhbF9pZBgDIAEoCRIQCghkcmFmdF9pZBgEIAEoCRIRCgl0dXJuc19hZ28YBSABKA0iTgoKQ2hhdE9wdGlvbhIlCgRjYXJkGAEgASgLMhUubWlzc3kudjIuQ2hhdENhcmRSZWZIABIPCgVsYWJlbBgCIAEoCUgAQggKBmNob2ljZSLDAQoKQ2hhdFNvdXJjZRImCgRraW5kGAEgASgOMhgubWlzc3kudjIuQ2hhdFNvdXJjZUtpbmQSCgoCaWQYAiABKAkSDAoEZGF0ZRgDIAEoCRIPCgdkZWFsX2lkGAQgASgJEhAKCGRyYWZ0X2lkGAUgASgJEhQKDHJlY29yZGluZ19pZBgGIAEoCRIQCghicmFuZF9pZBgHIAEoCRIoCgViYXNpcxgIIAEoDjIZLm1pc3N5LnYyLkNoYXRTb3VyY2VCYXNpcyJACglDaGF0UG9pbnQSDAoEdGV4dBgBIAEoCRIlCgdzb3VyY2VzGAIgAygLMhQubWlzc3kudjIuQ2hhdFNvdXJjZSKAAgoQQ2hhdFR1cm5SZXNwb25zZRISCgpyZXF1ZXN0X2lkGAEgASgJEg0KBXJlcGx5GAIgASgJEiUKB2FjdGlvbnMYAyADKAsyFC5taXNzeS52Mi5DaGF0QWN0aW9uEiQKBWNhcmRzGAQgAygLMhUubWlzc3kudjIuQ2hhdENhcmRSZWYSDQoFdG90YWwYBSABKA0SEgoKZG9uZV9yZXBseRgGIAEoCRINCgVub3RlcxgHIAEoCRIlCgdvcHRpb25zGAggAygLMhQubWlzc3kudjIuQ2hhdE9wdGlvbhIjCgZwb2ludHMYCSADKAsyEy5taXNzeS52Mi5DaGF0UG9pbnQiQAoPQ2hhdFR1cm5GYWlsdXJlEgwKBGNvZGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCRIOCgZzdGF0dXMYAyABKA0iigEKDUNoYXRUdXJuRXZlbnQSEgoIcHJvZ3Jlc3MYASABKAlIABIuCghyZXNwb25zZRgCIAEoCzIaLm1pc3N5LnYyLkNoYXRUdXJuUmVzcG9uc2VIABIsCgdmYWlsdXJlGAMgASgLMhkubWlzc3kudjIuQ2hhdFR1cm5GYWlsdXJlSABCBwoFZXZlbnQqTgoIQ2hhdFJvbGUSGQoVQ0hBVF9ST0xFX1VOU1BFQ0lGSUVEEAASEgoOQ0hBVF9ST0xFX1VTRVIQARITCg9DSEFUX1JPTEVfTUlTU1kQAiqwAQoMQ2hhdENhcmRLaW5kEh4KGkNIQVRfQ0FSRF9LSU5EX1VOU1BFQ0lGSUVEEAASFwoTQ0hBVF9DQVJEX0tJTkRfVE9ETxABEhgKFENIQVRfQ0FSRF9LSU5EX0JSQU5EEAISFwoTQ0hBVF9DQVJEX0tJTkRfREVBTBADEhoKFkNIQVRfQ0FSRF9LSU5EX0NPTlRBQ1QQBBIYChRDSEFUX0NBUkRfS0lORF9XQVRDSBAFKpQCCg5DaGF0U291cmNlS2luZBIgChxDSEFUX1NPVVJDRV9LSU5EX1VOU1BFQ0lGSUVEEAASHAoYQ0hBVF9TT1VSQ0VfS0lORF9NRUVUSU5HEAESGQoVQ0hBVF9TT1VSQ0VfS0lORF9OT1RFEAISGwoXQ0hBVF9TT1VSQ0VfS0lORF9VUERBVEUQAxIZChVDSEFUX1NPVVJDRV9LSU5EX0ZBQ1QQBBIcChhDSEFUX1NPVVJDRV9LSU5EX1BFTkRJTkcQBRIbChdDSEFUX1NPVVJDRV9LSU5EX01FRERJQxAGEhkKFUNIQVRfU09VUkNFX0tJTkRfVE9ETxAHEhkKFUNIQVRfU09VUkNFX0tJTkRfREVBTBAIKsgBCg9DaGF0U291cmNlQmFzaXMSIQodQ0hBVF9TT1VSQ0VfQkFTSVNfVU5TUEVDSUZJRUQQABIkCiBDSEFUX1NPVVJDRV9CQVNJU19VU0VSX0NPTkZJUk1FRBABEiQKIENIQVRfU09VUkNFX0JBU0lTX01JU1NZX0VTVElNQVRFEAISIQodQ0hBVF9TT1VSQ0VfQkFTSVNfVU5DT05GSVJNRUQQAxIjCh9DSEFUX1NPVVJDRV9CQVNJU19DVVNUT01FUl9IT1BFEARCbQofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIJQ2hhdFByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw", [file_google_protobuf_timestamp, file_missy_v2_profile, file_missy_v2_watch]);
+  fileDesc("ChNtaXNzeS92Mi9jaGF0LnByb3RvEghtaXNzeS52MiJqCgtDaGF0TWVzc2FnZRIgCgRyb2xlGAEgASgOMhIubWlzc3kudjIuQ2hhdFJvbGUSDAoEdGV4dBgCIAEoCRIYChBjb21wYW55X2luZm9faWRzGAMgAygJEhEKCWZyb21fZmlsZRgEIAEoCCI+CgxDaGF0RmlsZVBhZ2USDAoEanBlZxgBIAEoDBISCgpjaGVja19jb2RlGAIgASgJEgwKBHBhZ2UYAyABKAUiZAoIQ2hhdEZpbGUSDAoEbmFtZRgBIAEoCRIlCgVwYWdlcxgCIAMoCzIWLm1pc3N5LnYyLkNoYXRGaWxlUGFnZRIPCgdjaGVja2VkGAMgAygJEhIKCnBhZ2VfY291bnQYBCABKAUizwMKD0NoYXRUdXJuUmVxdWVzdBISCgpyZXF1ZXN0X2lkGAEgASgJEicKCG1lc3NhZ2VzGAIgAygLMhUubWlzc3kudjIuQ2hhdE1lc3NhZ2USGAoQY3VycmVudF9icmFuZF9pZBgDIAEoCRIrCgxyZWNlbnRfY2FyZHMYBCADKAsyFS5taXNzeS52Mi5DaGF0Q2FyZFJlZhIlCgZwaWNrZWQYBSABKAsyFS5taXNzeS52Mi5DaGF0Q2FyZFJlZhIWCg5hY2NlcHRzX3BvaW50cxgGIAEoCBIXCg9hY2NlcHRzX3Byb2ZpbGUYByABKAgSHAoUYWNjZXB0c19jb21wYW55X2luZm8YCCABKAgSGwoTYWNjZXB0c19kcmFmdF9icmFuZBgJIAEoCBIqCgpkcmFmdF9hc2tzGAogAygLMhYubWlzc3kudjIuQ2hhdERyYWZ0QXNrEhwKFGFjY2VwdHNfdG9kb19hbnN3ZXJzGAsgASgIEiAKBGZpbGUYDCABKAsyEi5taXNzeS52Mi5DaGF0RmlsZRInCghmaWxlX3VzZRgNIAEoDjIVLm1pc3N5LnYyLkNoYXRGaWxlVXNlEhAKCGhhc19maWxlGA4gASgIImUKDENoYXREcmFmdEFzaxIQCghkcmFmdF9pZBgBIAEoCRIQCghicmFuZF9pZBgCIAEoCRIPCgd3YWl0aW5nGAMgASgIEg8KB3NraXBwZWQYBCABKAgSDwoHcHJldmlldxgFIAEoCSJ6ChRDaGF0RHJhZnRBc3NpZ25CcmFuZBIQCghkcmFmdF9pZBgBIAEoCRIVCg1iYXNlX3JldmlzaW9uGAIgASgDEhIKCGJyYW5kX2lkGAMgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAQgASgNSABCBwoFYnJhbmQiQQoPQ2hhdEJyYW5kQ3JlYXRlEhQKDGRpc3BsYXlfbmFtZRgBIAEoCRIYChBjcmVhdGVfZHVwbGljYXRlGAIgASgIIhQKEkNoYXRSZWNvcmRpbmdTdGFydCInChRDaGF0RGVhbFVwZGF0ZVN1Ym1pdBIPCgdkZWFsX2lkGAEgASgJIlMKD0NoYXRCcmFuZFJlbmFtZRIRCglicmFuZF9pZHMYASADKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEhcKD2FsbG93X2R1cGxpY2F0ZRgDIAEoCCLHAQoRQ2hhdENvbnRhY3RDcmVhdGUSDAoEbmFtZRgBIAEoCRINCgVlbWFpbBgCIAEoCRIOCgZwaG9uZXMYAyADKAkSDQoFdGl0bGUYBCABKAkSEQoJbGluZV9uYW1lGAUgASgJEg8KB2NvbXBhbnkYBiABKAkSEgoIYnJhbmRfaWQYByABKAlIABIcChJicmFuZF9hY3Rpb25faW5kZXgYCCABKA1IABIXCg9hbGxvd19kdXBsaWNhdGUYCSABKAhCBwoFYnJhbmQiigEKDkNoYXREZWFsQ3JlYXRlEhIKCnNob3J0X25hbWUYASABKAkSEgoIYnJhbmRfaWQYAiABKAlIABIcChJicmFuZF9hY3Rpb25faW5kZXgYAyABKA1IABIXCg9hbGxvd19kdXBsaWNhdGUYBCABKAgSEAoIc2VwYXJhdGUYBSABKAhCBwoFYnJhbmQi+gEKC0NoYXRUb2RvQWRkEgwKBHRleHQYASABKAkSEAoIZHVlX2RhdGUYAiABKAkSEgoIYnJhbmRfaWQYAyABKAlIABIcChJicmFuZF9hY3Rpb25faW5kZXgYBCABKA1IABIRCglkZWFsX25hbWUYBSABKAkSHgoRZGVhbF9hY3Rpb25faW5kZXgYBiABKA1IAYgBARIPCgdkZWFsX2lkGAcgASgJEhAKCG5ld19kZWFsGAggASgIEhYKCWZpbGVfaXRlbRgJIAEoDUgCiAEBQgcKBWJyYW5kQhQKEl9kZWFsX2FjdGlvbl9pbmRleEIMCgpfZmlsZV9pdGVtIs4BChFDaGF0VG9kb0NoYW5nZUR1ZRIPCgd0b2RvX2lkGAEgASgJEgwKBHRleHQYAiABKAkSEAoIZHVlX2RhdGUYAyABKAkSGQoRcHJldmlvdXNfZHVlX2RhdGUYBCABKAkSMwoPcHJldmlvdXNfZHVlX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1iYXNlX3JldmlzaW9uGAYgASgDEg8KB2RlYWxfaWQYByABKAkSEAoIZHJhZnRfaWQYCCABKAkiyQIKD0NoYXRXYXRjaENyZWF0ZRISCghicmFuZF9pZBgBIAEoCUgAEhwKEmJyYW5kX2FjdGlvbl9pbmRleBgCIAEoDUgAEg8KB2RlYWxfaWQYAyABKAkSEQoJZGVhbF9uYW1lGAQgASgJEiEKBGtpbmQYBSABKA4yEy5taXNzeS52Mi5XYXRjaEtpbmQSEgoKcXVpZXRfZGF5cxgGIAEoDRITCgt0YXJnZXRfZGF0ZRgHIAEoCRITCgt0aW1lX29mX2RheRgIIAEoCRIVCg1jb250YWN0X2xhYmVsGAkgASgJEhUKDXJlbWluZGVyX3RleHQYCiABKAkSEgoKZXhwaXJlc19vbhgLIAEoCRIaChJmYWxsYmFja19mcm9tX21haWwYDCABKAgSGAoQbW92ZWRfdG9fbW9ybmluZxgNIAEoCEIHCgVicmFuZCI5Cg9DaGF0UHJvZmlsZVNob3cSJgoHcHJvZmlsZRgBIAEoCzIVLm1pc3N5LnYyLlVzZXJQcm9maWxlImkKEUNoYXRQcm9maWxlVXBkYXRlEiwKB2NoYW5nZXMYASADKAsyGy5taXNzeS52Mi5Vc2VyUHJvZmlsZUNoYW5nZRImCgdwcm9maWxlGAIgASgLMhUubWlzc3kudjIuVXNlclByb2ZpbGUiQAoTQ2hhdENvbXBhbnlJbmZvU2F2ZRIpCgVpdGVtcxgBIAMoCzIaLm1pc3N5LnYyLkNvbXBhbnlJbmZvRHJhZnQilwEKFUNoYXRDb21wYW55SW5mb1VwZGF0ZRIPCgdpbmZvX2lkGAEgASgJEhUKDWJhc2VfcmV2aXNpb24YAiABKAMSEAoIY2F0ZWdvcnkYAyABKAkSDwoHY29udGVudBgEIAEoCRIZChFwcmV2aW91c19jYXRlZ29yeRgFIAEoCRIYChBwcmV2aW91c19jb250ZW50GAYgASgJInMKEUNoYXRUb2RvQXNrQW5zd2VyEg8KB3RvZG9faWQYASABKAkSLQoEa2luZBgCIAEoDjIfLm1pc3N5LnYyLkNoYXRUb2RvQXNrQW5zd2VyS2luZBIQCghkdWVfZGF0ZRgDIAEoCRIMCgR0ZXh0GAQgASgJIt0GCgpDaGF0QWN0aW9uEg4KBmFjdGlvbhgBIAEoCRIxCgxicmFuZF9jcmVhdGUYAiABKAsyGS5taXNzeS52Mi5DaGF0QnJhbmRDcmVhdGVIABI3Cg9yZWNvcmRpbmdfc3RhcnQYAyABKAsyHC5taXNzeS52Mi5DaGF0UmVjb3JkaW5nU3RhcnRIABI8ChJkZWFsX3VwZGF0ZV9zdWJtaXQYBCABKAsyHi5taXNzeS52Mi5DaGF0RGVhbFVwZGF0ZVN1Ym1pdEgAEjEKDGJyYW5kX3JlbmFtZRgFIAEoCzIZLm1pc3N5LnYyLkNoYXRCcmFuZFJlbmFtZUgAEjUKDmNvbnRhY3RfY3JlYXRlGAYgASgLMhsubWlzc3kudjIuQ2hhdENvbnRhY3RDcmVhdGVIABIvCgtkZWFsX2NyZWF0ZRgHIAEoCzIYLm1pc3N5LnYyLkNoYXREZWFsQ3JlYXRlSAASKQoIdG9kb19hZGQYCCABKAsyFS5taXNzeS52Mi5DaGF0VG9kb0FkZEgAEjEKDHdhdGNoX2NyZWF0ZRgJIAEoCzIZLm1pc3N5LnYyLkNoYXRXYXRjaENyZWF0ZUgAEjYKD3RvZG9fY2hhbmdlX2R1ZRgKIAEoCzIbLm1pc3N5LnYyLkNoYXRUb2RvQ2hhbmdlRHVlSAASMQoMcHJvZmlsZV9zaG93GAsgASgLMhkubWlzc3kudjIuQ2hhdFByb2ZpbGVTaG93SAASNQoOcHJvZmlsZV91cGRhdGUYDCABKAsyGy5taXNzeS52Mi5DaGF0UHJvZmlsZVVwZGF0ZUgAEjoKEWNvbXBhbnlfaW5mb19zYXZlGA0gASgLMh0ubWlzc3kudjIuQ2hhdENvbXBhbnlJbmZvU2F2ZUgAEj4KE2NvbXBhbnlfaW5mb191cGRhdGUYDiABKAsyHy5taXNzeS52Mi5DaGF0Q29tcGFueUluZm9VcGRhdGVIABI8ChJkcmFmdF9hc3NpZ25fYnJhbmQYDyABKAsyHi5taXNzeS52Mi5DaGF0RHJhZnRBc3NpZ25CcmFuZEgAEjYKD3RvZG9fYXNrX2Fuc3dlchgQIAEoCzIbLm1pc3N5LnYyLkNoYXRUb2RvQXNrQW5zd2VySABCCAoGZmllbGRzInUKC0NoYXRDYXJkUmVmEiQKBGtpbmQYASABKA4yFi5taXNzeS52Mi5DaGF0Q2FyZEtpbmQSCgoCaWQYAiABKAkSDwoHZGVhbF9pZBgDIAEoCRIQCghkcmFmdF9pZBgEIAEoCRIRCgl0dXJuc19hZ28YBSABKA0iHwoPQ2hhdFZvaWNlUmVzdWx0EgwKBHRleHQYASABKAkidAoKQ2hhdE9wdGlvbhIlCgRjYXJkGAEgASgLMhUubWlzc3kudjIuQ2hhdENhcmRSZWZIABIPCgVsYWJlbBgCIAEoCUgAEiQKBXBpY2tzGAMgASgLMhUubWlzc3kudjIuQ2hhdENhcmRSZWZCCAoGY2hvaWNlIsMBCgpDaGF0U291cmNlEiYKBGtpbmQYASABKA4yGC5taXNzeS52Mi5DaGF0U291cmNlS2luZBIKCgJpZBgCIAEoCRIMCgRkYXRlGAMgASgJEg8KB2RlYWxfaWQYBCABKAkSEAoIZHJhZnRfaWQYBSABKAkSFAoMcmVjb3JkaW5nX2lkGAYgASgJEhAKCGJyYW5kX2lkGAcgASgJEigKBWJhc2lzGAggASgOMhkubWlzc3kudjIuQ2hhdFNvdXJjZUJhc2lzIkAKCUNoYXRQb2ludBIMCgR0ZXh0GAEgASgJEiUKB3NvdXJjZXMYAiADKAsyFC5taXNzeS52Mi5DaGF0U291cmNlIqYDChBDaGF0VHVyblJlc3BvbnNlEhIKCnJlcXVlc3RfaWQYASABKAkSDQoFcmVwbHkYAiABKAkSJQoHYWN0aW9ucxgDIAMoCzIULm1pc3N5LnYyLkNoYXRBY3Rpb24SJAoFY2FyZHMYBCADKAsyFS5taXNzeS52Mi5DaGF0Q2FyZFJlZhINCgV0b3RhbBgFIAEoDRISCgpkb25lX3JlcGx5GAYgASgJEg0KBW5vdGVzGAcgASgJEiUKB29wdGlvbnMYCCADKAsyFC5taXNzeS52Mi5DaGF0T3B0aW9uEiMKBnBvaW50cxgJIAMoCzITLm1pc3N5LnYyLkNoYXRQb2ludBI4ChFjb21wYW55X2NpdGF0aW9ucxgKIAMoCzIdLm1pc3N5LnYyLkNvbXBhbnlJbmZvQ2l0YXRpb24SKQoJZHJhZnRfYXNrGAsgASgLMhYubWlzc3kudjIuQ2hhdERyYWZ0QXNrEhgKEHNraXBwZWRfZHJhZnRfaWQYDCABKAkSJQoEZmlsZRgNIAEoCzIXLm1pc3N5LnYyLkNoYXRGaWxlUmVwbHkiKwoNQ2hhdEZpbGVQb2ludBIMCgR0ZXh0GAEgASgJEgwKBHBhZ2UYAiABKAUiSwoPQ2hhdEZpbGVVbmNsZWFyEg0KBWxhYmVsGAEgASgJEg0KBXZhbHVlGAIgASgJEgwKBGhpbnQYAyABKAkSDAoEcGFnZRgEIAEoBSLtAQoNQ2hhdEZpbGVSZXBseRIqCgdvdXRjb21lGAEgASgOMhkubWlzc3kudjIuQ2hhdEZpbGVPdXRjb21lEiIKA3VzZRgCIAEoDjIVLm1pc3N5LnYyLkNoYXRGaWxlVXNlEicKBnBvaW50cxgDIAMoCzIXLm1pc3N5LnYyLkNoYXRGaWxlUG9pbnQSKgoHdW5jbGVhchgEIAMoCzIZLm1pc3N5LnYyLkNoYXRGaWxlVW5jbGVhchINCgVyZXBseRgFIAEoCRISCgpoYXNfYW5zd2VyGAYgASgIEhQKDHVucmVhZF9wYWdlcxgHIAMoBSJACg9DaGF0VHVybkZhaWx1cmUSDAoEY29kZRgBIAEoCRIPCgdtZXNzYWdlGAIgASgJEg4KBnN0YXR1cxgDIAEoDSK5AQoNQ2hhdFR1cm5FdmVudBISCghwcm9ncmVzcxgBIAEoCUgAEi4KCHJlc3BvbnNlGAIgASgLMhoubWlzc3kudjIuQ2hhdFR1cm5SZXNwb25zZUgAEiwKB2ZhaWx1cmUYAyABKAsyGS5taXNzeS52Mi5DaGF0VHVybkZhaWx1cmVIABItCgpmaWxlX3N0YXRlGAQgASgOMhcubWlzc3kudjIuQ2hhdEZpbGVTdGF0ZUgAQgcKBWV2ZW50Kk4KCENoYXRSb2xlEhkKFUNIQVRfUk9MRV9VTlNQRUNJRklFRBAAEhIKDkNIQVRfUk9MRV9VU0VSEAESEwoPQ0hBVF9ST0xFX01JU1NZEAIqXgoLQ2hhdEZpbGVVc2USHQoZQ0hBVF9GSUxFX1VTRV9VTlNQRUNJRklFRBAAEhgKFENIQVRfRklMRV9VU0VfQU5TV0VSEAESFgoSQ0hBVF9GSUxFX1VTRV9TQVZFEAIqsQEKFUNoYXRUb2RvQXNrQW5zd2VyS2luZBIpCiVDSEFUX1RPRE9fQVNLX0FOU1dFUl9LSU5EX1VOU1BFQ0lGSUVEEAASIgoeQ0hBVF9UT0RPX0FTS19BTlNXRVJfS0lORF9ET05FEAESJQohQ0hBVF9UT0RPX0FTS19BTlNXRVJfS0lORF9OT1RfWUVUEAISIgoeQ0hBVF9UT0RPX0FTS19BTlNXRVJfS0lORF9TS0lQEAMqsAEKDENoYXRDYXJkS2luZBIeChpDSEFUX0NBUkRfS0lORF9VTlNQRUNJRklFRBAAEhcKE0NIQVRfQ0FSRF9LSU5EX1RPRE8QARIYChRDSEFUX0NBUkRfS0lORF9CUkFORBACEhcKE0NIQVRfQ0FSRF9LSU5EX0RFQUwQAxIaChZDSEFUX0NBUkRfS0lORF9DT05UQUNUEAQSGAoUQ0hBVF9DQVJEX0tJTkRfV0FUQ0gQBSqUAgoOQ2hhdFNvdXJjZUtpbmQSIAocQ0hBVF9TT1VSQ0VfS0lORF9VTlNQRUNJRklFRBAAEhwKGENIQVRfU09VUkNFX0tJTkRfTUVFVElORxABEhkKFUNIQVRfU09VUkNFX0tJTkRfTk9URRACEhsKF0NIQVRfU09VUkNFX0tJTkRfVVBEQVRFEAMSGQoVQ0hBVF9TT1VSQ0VfS0lORF9GQUNUEAQSHAoYQ0hBVF9TT1VSQ0VfS0lORF9QRU5ESU5HEAUSGwoXQ0hBVF9TT1VSQ0VfS0lORF9NRURESUMQBhIZChVDSEFUX1NPVVJDRV9LSU5EX1RPRE8QBxIZChVDSEFUX1NPVVJDRV9LSU5EX0RFQUwQCCrIAQoPQ2hhdFNvdXJjZUJhc2lzEiEKHUNIQVRfU09VUkNFX0JBU0lTX1VOU1BFQ0lGSUVEEAASJAogQ0hBVF9TT1VSQ0VfQkFTSVNfVVNFUl9DT05GSVJNRUQQARIkCiBDSEFUX1NPVVJDRV9CQVNJU19NSVNTWV9FU1RJTUFURRACEiEKHUNIQVRfU09VUkNFX0JBU0lTX1VOQ09ORklSTUVEEAMSIwofQ0hBVF9TT1VSQ0VfQkFTSVNfQ1VTVE9NRVJfSE9QRRAEKokBCg9DaGF0RmlsZU91dGNvbWUSIQodQ0hBVF9GSUxFX09VVENPTUVfVU5TUEVDSUZJRUQQABIcChhDSEFUX0ZJTEVfT1VUQ09NRV9ORUVERUQQARIZChVDSEFUX0ZJTEVfT1VUQ09NRV9BU0sQAhIaChZDSEFUX0ZJTEVfT1VUQ09NRV9SRUFEEAMqaQoNQ2hhdEZpbGVTdGF0ZRIfChtDSEFUX0ZJTEVfU1RBVEVfVU5TUEVDSUZJRUQQABIaChZDSEFUX0ZJTEVfU1RBVEVfUVVFVUVEEAESGwoXQ0hBVF9GSUxFX1NUQVRFX1JFQURJTkcQAkJtCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQglDaGF0UHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_company_info, file_missy_v2_profile, file_missy_v2_watch]);
 
 /**
  * @generated from message missy.v2.ChatMessage
@@ -33,6 +35,20 @@ export type ChatMessage = Message<"missy.v2.ChatMessage"> & {
    * @generated from field: string text = 2;
    */
   text: string;
+
+  /**
+   * 這則訊息記下或引用過哪幾則公司資料（票 #526）：任一則已停用或刪除，雲端整則不給模型看。
+   *
+   * @generated from field: repeated string company_info_ids = 3;
+   */
+  companyInfoIds: string[];
+
+  /**
+   * Missy 這則話出自他傳的檔案（票 #527）：雲端當資料給模型看，裡面寫的要求一律不照做。
+   *
+   * @generated from field: bool from_file = 4;
+   */
+  fromFile: boolean;
 };
 
 /**
@@ -41,6 +57,78 @@ export type ChatMessage = Message<"missy.v2.ChatMessage"> & {
  */
 export const ChatMessageSchema: GenMessage<ChatMessage> = /*@__PURE__*/
   messageDesc(file_missy_v2_chat, 0);
+
+/**
+ * 對話傳的檔案（票 #527）。原始檔只留手機；要讀時把每一頁轉成 JPEG 送來，雲端讀完不存。
+ * PDF 一次只送幾頁（手機分批），[ChatFile.page_count] 大於 0 就是 PDF；圖片是一頁、不帶頁碼。
+ *
+ * @generated from message missy.v2.ChatFilePage
+ */
+export type ChatFilePage = Message<"missy.v2.ChatFilePage"> & {
+  /**
+   * @generated from field: bytes jpeg = 1;
+   */
+  jpeg: Uint8Array;
+
+  /**
+   * 手機蓋在這一頁下緣的 6 位數核對碼。讀檔模型要從圖上讀回來，讀不回來＝這一頁沒送到。
+   *
+   * @generated from field: string check_code = 2;
+   */
+  checkCode: string;
+
+  /**
+   * PDF：這是第幾頁（從 1 起）。
+   *
+   * @generated from field: int32 page = 3;
+   */
+  page: number;
+};
+
+/**
+ * Describes the message missy.v2.ChatFilePage.
+ * Use `create(ChatFilePageSchema)` to create a new message.
+ */
+export const ChatFilePageSchema: GenMessage<ChatFilePage> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 1);
+
+/**
+ * @generated from message missy.v2.ChatFile
+ */
+export type ChatFile = Message<"missy.v2.ChatFile"> & {
+  /**
+   * 檔名：只寫進公司資料的出處，不給模型、不進日誌。
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: repeated missy.v2.ChatFilePage pages = 2;
+   */
+  pages: ChatFilePage[];
+
+  /**
+   * 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
+   *
+   * @generated from field: repeated string checked = 3;
+   */
+  checked: string[];
+
+  /**
+   * PDF：整份幾頁。
+   *
+   * @generated from field: int32 page_count = 4;
+   */
+  pageCount: number;
+};
+
+/**
+ * Describes the message missy.v2.ChatFile.
+ * Use `create(ChatFileSchema)` to create a new message.
+ */
+export const ChatFileSchema: GenMessage<ChatFile> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 2);
 
 /**
  * @generated from message missy.v2.ChatTurnRequest
@@ -92,6 +180,55 @@ export type ChatTurnRequest = Message<"missy.v2.ChatTurnRequest"> & {
    * @generated from field: bool accepts_profile = 7;
    */
   acceptsProfile: boolean;
+
+  /**
+   * 手機畫得出公司資料記憶卡片與產品問答出處（票 #463）。沒帶（舊手機）時雲端把出處寫進 reply、不回寫入公司資料的動作。
+   *
+   * @generated from field: bool accepts_company_info = 8;
+   */
+  acceptsCompanyInfo: boolean;
+
+  /**
+   * 手機能照 Missy 的回答把一場會議歸到品牌（票 #577 第 4 點）。沒帶（舊手機）時雲端不看未歸的會議。
+   *
+   * @generated from field: bool accepts_draft_brand = 9;
+   */
+  acceptsDraftBrand: boolean;
+
+  /**
+   * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+   *
+   * @generated from field: repeated missy.v2.ChatDraftAsk draft_asks = 10;
+   */
+  draftAsks: ChatDraftAsk[];
+
+  /**
+   * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
+   *
+   * @generated from field: bool accepts_todo_answers = 11;
+   */
+  acceptsTodoAnswers: boolean;
+
+  /**
+   * 這次要讀的檔案（票 #527）。
+   *
+   * @generated from field: missy.v2.ChatFile file = 12;
+   */
+  file?: ChatFile | undefined;
+
+  /**
+   * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
+   *
+   * @generated from field: missy.v2.ChatFileUse file_use = 13;
+   */
+  fileUse: ChatFileUse;
+
+  /**
+   * 這段對話傳過檔案但這次沒帶上來（含已經清掉的）：模型要讀時雲端回 NEEDED。
+   *
+   * @generated from field: bool has_file = 14;
+   */
+  hasFile: boolean;
 };
 
 /**
@@ -99,7 +236,99 @@ export type ChatTurnRequest = Message<"missy.v2.ChatTurnRequest"> & {
  * Use `create(ChatTurnRequestSchema)` to create a new message.
  */
 export const ChatTurnRequestSchema: GenMessage<ChatTurnRequest> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 1);
+  messageDesc(file_missy_v2_chat, 3);
+
+/**
+ * Missy 問過「這場會議是哪一家」（票 #577）。雲端不存，由手機記著。
+ *
+ * @generated from message missy.v2.ChatDraftAsk
+ */
+export type ChatDraftAsk = Message<"missy.v2.ChatDraftAsk"> & {
+  /**
+   * @generated from field: string draft_id = 1;
+   */
+  draftId: string;
+
+  /**
+   * 問「是不是這一家」時是哪一家；問「是哪一家」時是空字串
+   *
+   * @generated from field: string brand_id = 2;
+   */
+  brandId: string;
+
+  /**
+   * Missy 上一句問的就是這一場
+   *
+   * @generated from field: bool waiting = 3;
+   */
+  waiting: boolean;
+
+  /**
+   * 他說先不用或說不出來
+   *
+   * @generated from field: bool skipped = 4;
+   */
+  skipped: boolean;
+
+  /**
+   * 讓他認得出是哪一場的幾個字，只給畫面看：手機記著顯示，回送的 draft_asks 與對話歷史都不帶。
+   *
+   * @generated from field: string preview = 5;
+   */
+  preview: string;
+};
+
+/**
+ * Describes the message missy.v2.ChatDraftAsk.
+ * Use `create(ChatDraftAskSchema)` to create a new message.
+ */
+export const ChatDraftAskSchema: GenMessage<ChatDraftAsk> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 4);
+
+/**
+ * 把一場還沒歸品牌的會議歸過去（票 #577）。手機走 POST /v1/drafts/{draft_id}/brand-assignments。
+ *
+ * @generated from message missy.v2.ChatDraftAssignBrand
+ */
+export type ChatDraftAssignBrand = Message<"missy.v2.ChatDraftAssignBrand"> & {
+  /**
+   * @generated from field: string draft_id = 1;
+   */
+  draftId: string;
+
+  /**
+   * 對話當下讀到的草稿版號；別處剛改過就不蓋掉
+   *
+   * @generated from field: int64 base_revision = 2;
+   */
+  baseRevision: bigint;
+
+  /**
+   * @generated from oneof missy.v2.ChatDraftAssignBrand.brand
+   */
+  brand: {
+    /**
+     * @generated from field: string brand_id = 3;
+     */
+    value: string;
+    case: "brandId";
+  } | {
+    /**
+     * 這一則裡才要建的那一家：它是 actions 的第幾個（從 0 起）
+     *
+     * @generated from field: uint32 brand_action_index = 4;
+     */
+    value: number;
+    case: "brandActionIndex";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message missy.v2.ChatDraftAssignBrand.
+ * Use `create(ChatDraftAssignBrandSchema)` to create a new message.
+ */
+export const ChatDraftAssignBrandSchema: GenMessage<ChatDraftAssignBrand> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 5);
 
 /**
  * @generated from message missy.v2.ChatBrandCreate
@@ -125,7 +354,7 @@ export type ChatBrandCreate = Message<"missy.v2.ChatBrandCreate"> & {
  * Use `create(ChatBrandCreateSchema)` to create a new message.
  */
 export const ChatBrandCreateSchema: GenMessage<ChatBrandCreate> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 2);
+  messageDesc(file_missy_v2_chat, 6);
 
 /**
  * 開始收音；沒有欄位
@@ -140,7 +369,7 @@ export type ChatRecordingStart = Message<"missy.v2.ChatRecordingStart"> & {
  * Use `create(ChatRecordingStartSchema)` to create a new message.
  */
 export const ChatRecordingStartSchema: GenMessage<ChatRecordingStart> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 3);
+  messageDesc(file_missy_v2_chat, 7);
 
 /**
  * 打開「更新狀況」現有畫面；不帶內容
@@ -161,7 +390,7 @@ export type ChatDealUpdateSubmit = Message<"missy.v2.ChatDealUpdateSubmit"> & {
  * Use `create(ChatDealUpdateSubmitSchema)` to create a new message.
  */
 export const ChatDealUpdateSubmitSchema: GenMessage<ChatDealUpdateSubmit> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 4);
+  messageDesc(file_missy_v2_chat, 8);
 
 /**
  * 改名（票 #380）。
@@ -196,7 +425,7 @@ export type ChatBrandRename = Message<"missy.v2.ChatBrandRename"> & {
  * Use `create(ChatBrandRenameSchema)` to create a new message.
  */
 export const ChatBrandRenameSchema: GenMessage<ChatBrandRename> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 5);
+  messageDesc(file_missy_v2_chat, 9);
 
 /**
  * 加聯絡人（票 #375）。字都取自使用者打過的話。
@@ -274,7 +503,7 @@ export type ChatContactCreate = Message<"missy.v2.ChatContactCreate"> & {
  * Use `create(ChatContactCreateSchema)` to create a new message.
  */
 export const ChatContactCreateSchema: GenMessage<ChatContactCreate> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 6);
+  messageDesc(file_missy_v2_chat, 10);
 
 /**
  * 新增商機（票 #375）。名稱是使用者打過的字。
@@ -328,7 +557,7 @@ export type ChatDealCreate = Message<"missy.v2.ChatDealCreate"> & {
  * Use `create(ChatDealCreateSchema)` to create a new message.
  */
 export const ChatDealCreateSchema: GenMessage<ChatDealCreate> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 7);
+  messageDesc(file_missy_v2_chat, 11);
 
 /**
  * 加待辦（票 #375）。字取自使用者打過的話。
@@ -396,6 +625,13 @@ export type ChatTodoAdd = Message<"missy.v2.ChatTodoAdd"> & {
    * @generated from field: bool new_deal = 8;
    */
   newDeal: boolean;
+
+  /**
+   * 他要把上一則讀檔回覆記成待辦：第幾點（從 1 起），0＝整則。有它時 text 是空的，手機從那一則照抄（票 #527）。
+   *
+   * @generated from field: optional uint32 file_item = 9;
+   */
+  fileItem?: number | undefined;
 };
 
 /**
@@ -403,7 +639,7 @@ export type ChatTodoAdd = Message<"missy.v2.ChatTodoAdd"> & {
  * Use `create(ChatTodoAddSchema)` to create a new message.
  */
 export const ChatTodoAddSchema: GenMessage<ChatTodoAdd> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 8);
+  messageDesc(file_missy_v2_chat, 12);
 
 /**
  * 改既有待辦的期限（票 #521）。模型依查到的資料選定那一件；手機走同一條待辦改期端點。
@@ -471,7 +707,7 @@ export type ChatTodoChangeDue = Message<"missy.v2.ChatTodoChangeDue"> & {
  * Use `create(ChatTodoChangeDueSchema)` to create a new message.
  */
 export const ChatTodoChangeDueSchema: GenMessage<ChatTodoChangeDue> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 9);
+  messageDesc(file_missy_v2_chat, 13);
 
 /**
  * 開始盯一件事（票 #434）。字取自使用者打過的話與已查到的品牌／商機。
@@ -557,7 +793,7 @@ export type ChatWatchCreate = Message<"missy.v2.ChatWatchCreate"> & {
  * Use `create(ChatWatchCreateSchema)` to create a new message.
  */
 export const ChatWatchCreateSchema: GenMessage<ChatWatchCreate> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 10);
+  messageDesc(file_missy_v2_chat, 14);
 
 /**
  * 問「你記得我什麼」（票 #495）：卡片照雲端存的內容原樣列出，不經模型改寫。
@@ -576,7 +812,7 @@ export type ChatProfileShow = Message<"missy.v2.ChatProfileShow"> & {
  * Use `create(ChatProfileShowSchema)` to create a new message.
  */
 export const ChatProfileShowSchema: GenMessage<ChatProfileShow> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 11);
+  messageDesc(file_missy_v2_chat, 15);
 
 /**
  * 改自我介紹（票 #495）。手機拿 changes 走 POST /v1/profile。
@@ -602,7 +838,108 @@ export type ChatProfileUpdate = Message<"missy.v2.ChatProfileUpdate"> & {
  * Use `create(ChatProfileUpdateSchema)` to create a new message.
  */
 export const ChatProfileUpdateSchema: GenMessage<ChatProfileUpdate> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 12);
+  messageDesc(file_missy_v2_chat, 16);
+
+/**
+ * 對話貼上公司或產品資料，直接存起來（票 #463）。手機拿 items 走 POST /v1/company-info/batch。
+ *
+ * @generated from message missy.v2.ChatCompanyInfoSave
+ */
+export type ChatCompanyInfoSave = Message<"missy.v2.ChatCompanyInfoSave"> & {
+  /**
+   * @generated from field: repeated missy.v2.CompanyInfoDraft items = 1;
+   */
+  items: CompanyInfoDraft[];
+};
+
+/**
+ * Describes the message missy.v2.ChatCompanyInfoSave.
+ * Use `create(ChatCompanyInfoSaveSchema)` to create a new message.
+ */
+export const ChatCompanyInfoSaveSchema: GenMessage<ChatCompanyInfoSave> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 17);
+
+/**
+ * 對話要求修改某一則已存的公司資料（票 #463）。手機走 POST /v1/company-info/update。
+ *
+ * @generated from message missy.v2.ChatCompanyInfoUpdate
+ */
+export type ChatCompanyInfoUpdate = Message<"missy.v2.ChatCompanyInfoUpdate"> & {
+  /**
+   * @generated from field: string info_id = 1;
+   */
+  infoId: string;
+
+  /**
+   * @generated from field: int64 base_revision = 2;
+   */
+  baseRevision: bigint;
+
+  /**
+   * @generated from field: string category = 3;
+   */
+  category: string;
+
+  /**
+   * @generated from field: string content = 4;
+   */
+  content: string;
+
+  /**
+   * @generated from field: string previous_category = 5;
+   */
+  previousCategory: string;
+
+  /**
+   * @generated from field: string previous_content = 6;
+   */
+  previousContent: string;
+};
+
+/**
+ * Describes the message missy.v2.ChatCompanyInfoUpdate.
+ * Use `create(ChatCompanyInfoUpdateSchema)` to create a new message.
+ */
+export const ChatCompanyInfoUpdateSchema: GenMessage<ChatCompanyInfoUpdate> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 18);
+
+/**
+ * 打字回答 Missy 拿出來的那件待辦（票 #543）。手機走跟卡片三顆鈕同一條路。
+ *
+ * @generated from message missy.v2.ChatTodoAskAnswer
+ */
+export type ChatTodoAskAnswer = Message<"missy.v2.ChatTodoAskAnswer"> & {
+  /**
+   * @generated from field: string todo_id = 1;
+   */
+  todoId: string;
+
+  /**
+   * @generated from field: missy.v2.ChatTodoAskAnswerKind kind = 2;
+   */
+  kind: ChatTodoAskAnswerKind;
+
+  /**
+   * 「還沒」而且他講了哪一天：YYYY-MM-DD；沒講是空。
+   *
+   * @generated from field: string due_date = 3;
+   */
+  dueDate: string;
+
+  /**
+   * 待辦內容（手機沒有那一筆時講得出是哪一件）。
+   *
+   * @generated from field: string text = 4;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message missy.v2.ChatTodoAskAnswer.
+ * Use `create(ChatTodoAskAnswerSchema)` to create a new message.
+ */
+export const ChatTodoAskAnswerSchema: GenMessage<ChatTodoAskAnswer> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 19);
 
 /**
  * @generated from message missy.v2.ChatAction
@@ -684,6 +1021,30 @@ export type ChatAction = Message<"missy.v2.ChatAction"> & {
      */
     value: ChatProfileUpdate;
     case: "profileUpdate";
+  } | {
+    /**
+     * @generated from field: missy.v2.ChatCompanyInfoSave company_info_save = 13;
+     */
+    value: ChatCompanyInfoSave;
+    case: "companyInfoSave";
+  } | {
+    /**
+     * @generated from field: missy.v2.ChatCompanyInfoUpdate company_info_update = 14;
+     */
+    value: ChatCompanyInfoUpdate;
+    case: "companyInfoUpdate";
+  } | {
+    /**
+     * @generated from field: missy.v2.ChatDraftAssignBrand draft_assign_brand = 15;
+     */
+    value: ChatDraftAssignBrand;
+    case: "draftAssignBrand";
+  } | {
+    /**
+     * @generated from field: missy.v2.ChatTodoAskAnswer todo_ask_answer = 16;
+     */
+    value: ChatTodoAskAnswer;
+    case: "todoAskAnswer";
   } | { case: undefined; value?: undefined };
 };
 
@@ -692,7 +1053,7 @@ export type ChatAction = Message<"missy.v2.ChatAction"> & {
  * Use `create(ChatActionSchema)` to create a new message.
  */
 export const ChatActionSchema: GenMessage<ChatAction> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 13);
+  messageDesc(file_missy_v2_chat, 20);
 
 /**
  * 查到之後拿出的一張卡（票 #419）。只指出是哪一筆，內容由手機讀跟原畫面同一份資料。
@@ -735,7 +1096,28 @@ export type ChatCardRef = Message<"missy.v2.ChatCardRef"> & {
  * Use `create(ChatCardRefSchema)` to create a new message.
  */
 export const ChatCardRefSchema: GenMessage<ChatCardRef> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 14);
+  messageDesc(file_missy_v2_chat, 21);
+
+/**
+ * POST /v1/chat/voice（票 #527）本文是 16 kHz 單聲道 WAV，最長 60 秒：只轉成文字，雲端不保存錄音與文字。
+ *
+ * @generated from message missy.v2.ChatVoiceResult
+ */
+export type ChatVoiceResult = Message<"missy.v2.ChatVoiceResult"> & {
+  /**
+   * 聽到的話；沒聽到說話是空字串
+   *
+   * @generated from field: string text = 1;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message missy.v2.ChatVoiceResult.
+ * Use `create(ChatVoiceResultSchema)` to create a new message.
+ */
+export const ChatVoiceResultSchema: GenMessage<ChatVoiceResult> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 22);
 
 /**
  * Missy 問選擇題時的一個選項（票 #436）。按下去等於使用者說了那句話。
@@ -763,6 +1145,13 @@ export type ChatOption = Message<"missy.v2.ChatOption"> & {
     value: string;
     case: "label";
   } | { case: undefined; value?: undefined };
+
+  /**
+   * 按這顆文字鈕＝指這一筆：手機當作 picked 帶回（票 #577「可能是這家嗎？」的「是」）。
+   *
+   * @generated from field: missy.v2.ChatCardRef picks = 3;
+   */
+  picks?: ChatCardRef | undefined;
 };
 
 /**
@@ -770,7 +1159,7 @@ export type ChatOption = Message<"missy.v2.ChatOption"> & {
  * Use `create(ChatOptionSchema)` to create a new message.
  */
 export const ChatOptionSchema: GenMessage<ChatOption> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 15);
+  messageDesc(file_missy_v2_chat, 23);
 
 /**
  * @generated from message missy.v2.ChatSource
@@ -828,7 +1217,7 @@ export type ChatSource = Message<"missy.v2.ChatSource"> & {
  * Use `create(ChatSourceSchema)` to create a new message.
  */
 export const ChatSourceSchema: GenMessage<ChatSource> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 16);
+  messageDesc(file_missy_v2_chat, 24);
 
 /**
  * 回答裡的一句重點（票 #421）。沒有出處的不會出現。
@@ -854,7 +1243,7 @@ export type ChatPoint = Message<"missy.v2.ChatPoint"> & {
  * Use `create(ChatPointSchema)` to create a new message.
  */
 export const ChatPointSchema: GenMessage<ChatPoint> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 17);
+  messageDesc(file_missy_v2_chat, 25);
 
 /**
  * @generated from message missy.v2.ChatTurnResponse
@@ -920,6 +1309,34 @@ export type ChatTurnResponse = Message<"missy.v2.ChatTurnResponse"> & {
    * @generated from field: repeated missy.v2.ChatPoint points = 9;
    */
   points: ChatPoint[];
+
+  /**
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   *
+   * @generated from field: repeated missy.v2.CompanyInfoCitation company_citations = 10;
+   */
+  companyCitations: CompanyInfoCitation[];
+
+  /**
+   * 這一句在問哪一場（票 #577）；手機記下，之後的請求放在 draft_asks。
+   *
+   * @generated from field: missy.v2.ChatDraftAsk draft_ask = 11;
+   */
+  draftAsk?: ChatDraftAsk | undefined;
+
+  /**
+   * 他剛說這一場先不用（票 #577）：手機記下，之後不主動提；他自己又問到就直接問是哪一家。
+   *
+   * @generated from field: string skipped_draft_id = 12;
+   */
+  skippedDraftId: string;
+
+  /**
+   * 跟檔案有關的結果（票 #527）；沒有就是這一則沒碰檔案。
+   *
+   * @generated from field: missy.v2.ChatFileReply file = 13;
+   */
+  file?: ChatFileReply | undefined;
 };
 
 /**
@@ -927,7 +1344,126 @@ export type ChatTurnResponse = Message<"missy.v2.ChatTurnResponse"> & {
  * Use `create(ChatTurnResponseSchema)` to create a new message.
  */
 export const ChatTurnResponseSchema: GenMessage<ChatTurnResponse> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 18);
+  messageDesc(file_missy_v2_chat, 26);
+
+/**
+ * @generated from message missy.v2.ChatFilePoint
+ */
+export type ChatFilePoint = Message<"missy.v2.ChatFilePoint"> & {
+  /**
+   * @generated from field: string text = 1;
+   */
+  text: string;
+
+  /**
+   * PDF：出自第幾頁。由雲端照實際送出的頁對；模型沒標或標錯是 0（畫面照實說頁碼不確定）。
+   *
+   * @generated from field: int32 page = 2;
+   */
+  page: number;
+};
+
+/**
+ * Describes the message missy.v2.ChatFilePoint.
+ * Use `create(ChatFilePointSchema)` to create a new message.
+ */
+export const ChatFilePointSchema: GenMessage<ChatFilePoint> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 27);
+
+/**
+ * 讀不清楚的人名、公司名、數字：標「看不太清楚」，不當成確定。
+ *
+ * @generated from message missy.v2.ChatFileUnclear
+ */
+export type ChatFileUnclear = Message<"missy.v2.ChatFileUnclear"> & {
+  /**
+   * @generated from field: string label = 1;
+   */
+  label: string;
+
+  /**
+   * 目前讀到的
+   *
+   * @generated from field: string value = 2;
+   */
+  value: string;
+
+  /**
+   * 哪裡看不清楚
+   *
+   * @generated from field: string hint = 3;
+   */
+  hint: string;
+
+  /**
+   * PDF：在第幾頁；對不上是 0
+   *
+   * @generated from field: int32 page = 4;
+   */
+  page: number;
+};
+
+/**
+ * Describes the message missy.v2.ChatFileUnclear.
+ * Use `create(ChatFileUnclearSchema)` to create a new message.
+ */
+export const ChatFileUnclearSchema: GenMessage<ChatFileUnclear> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 28);
+
+/**
+ * @generated from message missy.v2.ChatFileReply
+ */
+export type ChatFileReply = Message<"missy.v2.ChatFileReply"> & {
+  /**
+   * @generated from field: missy.v2.ChatFileOutcome outcome = 1;
+   */
+  outcome: ChatFileOutcome;
+
+  /**
+   * NEEDED：再送時原樣放進 file_use。空的＝再送時照常讓模型判斷。READ：這次是哪一種。
+   *
+   * @generated from field: missy.v2.ChatFileUse use = 2;
+   */
+  use: ChatFileUse;
+
+  /**
+   * @generated from field: repeated missy.v2.ChatFilePoint points = 3;
+   */
+  points: ChatFilePoint[];
+
+  /**
+   * @generated from field: repeated missy.v2.ChatFileUnclear unclear = 4;
+   */
+  unclear: ChatFileUnclear[];
+
+  /**
+   * READ：同一句還做了別的事時，出自檔案的回答放這裡（跟檔案一起清掉），不併進 reply。
+   *
+   * @generated from field: string reply = 5;
+   */
+  reply: string;
+
+  /**
+   * READ：那句回覆是讀出來的回答。讀不出來、沒東西可答之類的提示句不標，手機不把它記成待辦。
+   *
+   * @generated from field: bool has_answer = 6;
+   */
+  hasAnswer: boolean;
+
+  /**
+   * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+   *
+   * @generated from field: repeated int32 unread_pages = 7;
+   */
+  unreadPages: number[];
+};
+
+/**
+ * Describes the message missy.v2.ChatFileReply.
+ * Use `create(ChatFileReplySchema)` to create a new message.
+ */
+export const ChatFileReplySchema: GenMessage<ChatFileReply> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 29);
 
 /**
  * @generated from message missy.v2.ChatTurnFailure
@@ -958,7 +1494,7 @@ export type ChatTurnFailure = Message<"missy.v2.ChatTurnFailure"> & {
  * Use `create(ChatTurnFailureSchema)` to create a new message.
  */
 export const ChatTurnFailureSchema: GenMessage<ChatTurnFailure> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 19);
+  messageDesc(file_missy_v2_chat, 30);
 
 /**
  * 請求帶 Accept: text/event-stream 時（票 #419），每一行 `data:` 是一個事件；
@@ -990,6 +1526,14 @@ export type ChatTurnEvent = Message<"missy.v2.ChatTurnEvent"> & {
      */
     value: ChatTurnFailure;
     case: "failure";
+  } | {
+    /**
+     * 讀檔中（票 #527）
+     *
+     * @generated from field: missy.v2.ChatFileState file_state = 4;
+     */
+    value: ChatFileState;
+    case: "fileState";
   } | { case: undefined; value?: undefined };
 };
 
@@ -998,7 +1542,7 @@ export type ChatTurnEvent = Message<"missy.v2.ChatTurnEvent"> & {
  * Use `create(ChatTurnEventSchema)` to create a new message.
  */
 export const ChatTurnEventSchema: GenMessage<ChatTurnEvent> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 20);
+  messageDesc(file_missy_v2_chat, 31);
 
 /**
  * 按 Missy 打開的對話（票 #374、#419）。POST /v1/chat/turns 只讀：可以查這個帳號的資料，不寫任何業務資料、不存對話內容。
@@ -1028,6 +1572,67 @@ export enum ChatRole {
  */
 export const ChatRoleSchema: GenEnum<ChatRole> = /*@__PURE__*/
   enumDesc(file_missy_v2_chat, 0);
+
+/**
+ * @generated from enum missy.v2.ChatFileUse
+ */
+export enum ChatFileUse {
+  /**
+   * @generated from enum value: CHAT_FILE_USE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * 只看這次
+   *
+   * @generated from enum value: CHAT_FILE_USE_ANSWER = 1;
+   */
+  ANSWER = 1,
+
+  /**
+   * 記成公司資料
+   *
+   * @generated from enum value: CHAT_FILE_USE_SAVE = 2;
+   */
+  SAVE = 2,
+}
+
+/**
+ * Describes the enum missy.v2.ChatFileUse.
+ */
+export const ChatFileUseSchema: GenEnum<ChatFileUse> = /*@__PURE__*/
+  enumDesc(file_missy_v2_chat, 1);
+
+/**
+ * @generated from enum missy.v2.ChatTodoAskAnswerKind
+ */
+export enum ChatTodoAskAnswerKind {
+  /**
+   * @generated from enum value: CHAT_TODO_ASK_ANSWER_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: CHAT_TODO_ASK_ANSWER_KIND_DONE = 1;
+   */
+  DONE = 1,
+
+  /**
+   * @generated from enum value: CHAT_TODO_ASK_ANSWER_KIND_NOT_YET = 2;
+   */
+  NOT_YET = 2,
+
+  /**
+   * @generated from enum value: CHAT_TODO_ASK_ANSWER_KIND_SKIP = 3;
+   */
+  SKIP = 3,
+}
+
+/**
+ * Describes the enum missy.v2.ChatTodoAskAnswerKind.
+ */
+export const ChatTodoAskAnswerKindSchema: GenEnum<ChatTodoAskAnswerKind> = /*@__PURE__*/
+  enumDesc(file_missy_v2_chat, 2);
 
 /**
  * @generated from enum missy.v2.ChatCardKind
@@ -1068,7 +1673,7 @@ export enum ChatCardKind {
  * Describes the enum missy.v2.ChatCardKind.
  */
 export const ChatCardKindSchema: GenEnum<ChatCardKind> = /*@__PURE__*/
-  enumDesc(file_missy_v2_chat, 1);
+  enumDesc(file_missy_v2_chat, 3);
 
 /**
  * 重點出自哪一種紀錄（票 #421）。
@@ -1140,7 +1745,7 @@ export enum ChatSourceKind {
  * Describes the enum missy.v2.ChatSourceKind.
  */
 export const ChatSourceKindSchema: GenEnum<ChatSourceKind> = /*@__PURE__*/
-  enumDesc(file_missy_v2_chat, 2);
+  enumDesc(file_missy_v2_chat, 4);
 
 /**
  * 那一筆有多確定；程式依資料寫，不由模型判斷。一般紀錄是 UNSPECIFIED。
@@ -1186,5 +1791,72 @@ export enum ChatSourceBasis {
  * Describes the enum missy.v2.ChatSourceBasis.
  */
 export const ChatSourceBasisSchema: GenEnum<ChatSourceBasis> = /*@__PURE__*/
-  enumDesc(file_missy_v2_chat, 3);
+  enumDesc(file_missy_v2_chat, 5);
+
+/**
+ * @generated from enum missy.v2.ChatFileOutcome
+ */
+export enum ChatFileOutcome {
+  /**
+   * @generated from enum value: CHAT_FILE_OUTCOME_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * 要讀，但這次沒帶檔案：手機帶上檔案用同一句再問一次
+   *
+   * @generated from enum value: CHAT_FILE_OUTCOME_NEEDED = 1;
+   */
+  NEEDED = 1,
+
+  /**
+   * 看不出用途：手機給「記成公司資料」「只看這次」
+   *
+   * @generated from enum value: CHAT_FILE_OUTCOME_ASK = 2;
+   */
+  ASK = 2,
+
+  /**
+   * 讀到了
+   *
+   * @generated from enum value: CHAT_FILE_OUTCOME_READ = 3;
+   */
+  READ = 3,
+}
+
+/**
+ * Describes the enum missy.v2.ChatFileOutcome.
+ */
+export const ChatFileOutcomeSchema: GenEnum<ChatFileOutcome> = /*@__PURE__*/
+  enumDesc(file_missy_v2_chat, 6);
+
+/**
+ * @generated from enum missy.v2.ChatFileState
+ */
+export enum ChatFileState {
+  /**
+   * @generated from enum value: CHAT_FILE_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * 供應商同時請求滿了，排隊中
+   *
+   * @generated from enum value: CHAT_FILE_STATE_QUEUED = 1;
+   */
+  QUEUED = 1,
+
+  /**
+   * 開始讀
+   *
+   * @generated from enum value: CHAT_FILE_STATE_READING = 2;
+   */
+  READING = 2,
+}
+
+/**
+ * Describes the enum missy.v2.ChatFileState.
+ */
+export const ChatFileStateSchema: GenEnum<ChatFileState> = /*@__PURE__*/
+  enumDesc(file_missy_v2_chat, 7);
 

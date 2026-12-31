@@ -1,9 +1,14 @@
+import { readingOf, WEB_READ_SYSTEM, webReadUser } from "../webReading";
+import { fileReadCall, queuedWhileBusy, throttled, withImages } from "../fileReading";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { buildDealUpdateUserMessage, dealUpdateSystemPrompt, materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import { BRIEF_SYSTEM, buildBriefUserMessage, readBriefPicks } from "../briefPlan";
 import { buildImportUserMessage, importSystem, readImportPlan } from "../brandImport";
 import { buildOpportunityUserMessage, OPPORTUNITY_SYSTEM, readOpportunityPicks } from "../importOpportunities";
+import { TERM_JUDGE_SYSTEM, buildTermJudgeUserMessage, readTermJudgement } from "../termJudge";
+import { NAME_FIX_SYSTEM, buildNameFixUserMessage, readNameFixes } from "../draftNames";
 import { buildMeetingPrepUserMessage, MEETING_PREP_SYSTEM, readMeetingPrepOutput } from "../meetingPrepPlan";
+import { buildTodoAskDecisionUser, parseTodoAskDecision, TODO_ASK_DECISION_SYSTEM } from "../todoAskPrompt";
 import { FOLLOW_UP_JUDGE_SYSTEM, MAIL_JUDGE_SYSTEM, buildFollowUpUserMessage, buildMailJudgeUserMessage, readFollowUpDecision, readMailJudgement } from "../mailJudgement";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import {
@@ -19,8 +24,7 @@ import { mintTraceId, type TraceId, type WorkspaceId } from "../ids";
 import { logModelCall, type ModelCallEndReason, type ModelCallFinishReason, type ModelCallPurpose } from "../log";
 import { finishReasonOf, usageDetailsOf } from "../providerUsage";
 import { extractWrappedJsonObject } from "./jsonExtract";
-import type { ChatStep, ChatStepMessage, ChatToolCall, DraftCallFailure, DraftRun, BriefClient,
-  MailJudgeClient, MeetingPrepClient, LlmClient, LlmFailure, LlmResult } from "./llm";
+import type { ChatStep, ChatStepMessage, ChatToolCall, DraftCallFailure, DraftRun, BriefClient, WebReaderClient, FileReaderClient, MailJudgeClient, MeetingPrepClient, LlmClient, LlmFailure, LlmResult } from "./llm";
 import { llmApiKeyName, llmProviderOf, type ZdrEndpoint } from "./zdr";
 
 /**
@@ -72,7 +76,7 @@ const TODO_REPLY_SYSTEM = `你是 Missy 的待辦期限解析器。使用者訊�
  * 每次嘗試在使用者訊息最後一行放一次性核對碼，抄不回來的回應一律不收。
  * 這一句固定不變，指示快取才留得住。
  */
-const ACK_INSTRUCTION = `另外，輸出的 JSON 物件要多一個欄位 "ack"：照抄使用者訊息最後一行的核對碼。`;
+const ACK_INSTRUCTION = `另外，輸出的 JSON 物件要多一個欄位 "ack"：照抄使用者訊息最後一行的核對碼，只填代碼本身，不要連「核對碼：」一起抄。`;
 
 /** 工具呼叫沒有整份 JSON 可放 `ack`：每個工具的參數多一欄（票 #419）。 */
 const TOOL_ACK_INSTRUCTION = `另外，每次呼叫工具，引數都要多一個欄位 "ack"：照抄使用者訊息最後一行的核對碼。`;
@@ -192,6 +196,7 @@ type StreamAttempt = {
 function finalFailure(code: DraftCallFailure): LlmFailure | null {
   if (code === "input_rejected") return SummarizeFailure.INPUT_REJECTED;
   if (code === "model_config") return "model_config";
+  if (code === "exhausted") return "reader_exhausted";
   return code === "redirect" ? SummarizeFailure.UPSTREAM_UNAVAILABLE : null;
 }
 
@@ -240,8 +245,8 @@ async function commandCodeSessionId(workspaceId: WorkspaceId | null, traceId: Tr
   return `missy-${hex}`;
 }
 
-export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: OpenkodoOptions): LlmClient & BriefClient & MailJudgeClient {
-  if (endpoint.kind !== "llm") throw new Error("LLM client 只能用 kind=llm 的 ZDR endpoint 建構");
+export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: OpenkodoOptions): LlmClient & BriefClient & MailJudgeClient & WebReaderClient & FileReaderClient {
+  if (endpoint.kind !== "llm" && endpoint.kind !== "web_reader") throw new Error("LLM client 只能用 kind=llm 或 web_reader 的 ZDR endpoint 建構");
   const provider = llmProviderOf(endpoint);
   const keyName = llmApiKeyName(provider);
   if (options.apiKey.length === 0) throw new Error(`${provider} client 缺少 ${keyName}`);
@@ -358,8 +363,8 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
         return attempt({ ok: false, code: "input_rejected" });
       }
       if (!response.ok) {
-        await response.body?.cancel();
-        return attempt({ ok: false, code: "http_error" });
+        await response.body?.cancel().catch(() => {}); // 分類看標頭：本文剛好斷線也不能改判成網路錯誤再送一次。
+        return attempt({ ok: false, code: response.status === 429 && endpoint.kind === "web_reader" ? throttled(response.headers, startedAt + totalMs) : "http_error" });
       }
       receivedHeaders = true;
       if (response.body === null) return attempt({ ok: false, code: "empty_content" });
@@ -488,14 +493,14 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
 
   /** 一問一答、整份回應是一個 JSON 物件的那幾種（草稿、改寫、待辦回覆、更新狀況）。 */
   const jsonCall =
-    <T>(system: string, user: string, accept: (value: unknown) => T | null) =>
+    <T>(system: string, user: string, accept: (value: unknown) => T | null, images: readonly string[] = []) =>
     (call: number): Prepared<T> => {
       const { code, prefix } = preparedCall(call);
       return {
         request: {
           messages: [
             { role: "system", content: `${prefix}${system}\n\n${ACK_INSTRUCTION}` },
-            { role: "user", content: `${user}\n核對碼：${code}` },
+            { role: "user", content: withImages(`${user}\n核對碼：${code}`, images) },
           ],
           ...(provider === "commandcode" ? {} : { response_format: { type: "json_object" } }),
         },
@@ -522,10 +527,13 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
     meta: { readonly purpose: ModelCallPurpose; readonly workspaceId: WorkspaceId | null; readonly traceId: TraceId },
     copies = 1,
     deadlineAt = Date.now() + totalTimeoutMs,
+    tries = attempts,
+    /** 手機不等了就不再送下一次（票 #527：重試也不重送圖片）。 */
+    signal?: AbortSignal,
   ): Promise<{ readonly result: LlmResult<T>; readonly run: DraftRun }> {
     // 重試共用同一個 deadline；手機只有 300 秒，不能每次嘗試各拿 240 秒。
     const remaining = (): number => deadlineAt - Date.now();
-    const maxCalls = copies === 1 ? attempts : Math.min(MAX_DRAFT_CALLS, attempts + copies - 1);
+    const maxCalls = copies === 1 ? tries : Math.min(MAX_DRAFT_CALLS, attempts + copies - 1);
     const spent = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
     let thinking = 0;
     let reported = false;
@@ -593,7 +601,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
       return outcome;
     }
 
-    while (calls < maxCalls && remaining() > 0) {
+    while (calls < maxCalls && remaining() > 0 && signal?.aborted !== true) {
       const width = calls === 0 ? Math.min(copies, maxCalls) : 1;
       const cancel = new AbortController();
       const round: {
@@ -637,6 +645,15 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
   ): Promise<LlmResult<T>> => (await complete(jsonCall(system, user, accept), meta)).result;
 
   return {
+    async readFile(request) {
+      const meta = { purpose: "file_read" as const, workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() };
+      const prepare = jsonCall(...fileReadCall(request)), deadline = Math.min(request.deadlineAt, Date.now() + totalTimeoutMs);
+      return queuedWhileBusy(() => complete(prepare, meta, 1, deadline, attempts, request.signal), request, { deadline, stepMs: retryDelayMs * 4 });
+    },
+    async readWeb(request) {
+      const meta = { purpose: "web_read" as const, workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() };
+      return (await complete(jsonCall(WEB_READ_SYSTEM, webReadUser(request), readingOf), meta, 1, Math.min(request.deadlineAt, Date.now() + totalTimeoutMs))).result;
+    },
     async chat(request) {
       const tools = request.tools.map((tool) => ({
         type: "function",
@@ -684,6 +701,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
         request.contacts ?? [],
         request.profile,
         request.counterpartLineName,
+        request.companyInfo,
       );
       const { result, run } = await complete(
         jsonCall(draftSystemPrompt(source), user, (raw) => materializeDraftPlan(raw, lines, request.timezone, rememberedTerms)),
@@ -761,6 +779,10 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
         traceId: request.traceId ?? mintTraceId(),
       });
     },
+    nameContacts: async (request) => (await complete(jsonCall(NAME_FIX_SYSTEM, buildNameFixUserMessage(request), readNameFixes), { purpose: "draft_names", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() }, 1, Date.now() + Math.min(60_000, totalTimeoutMs), 1)).result, // 只打一次（票 #575：失敗就維持原字）
+    async judgeTerms(request) {
+      return (await complete(jsonCall(TERM_JUDGE_SYSTEM, buildTermJudgeUserMessage(request), readTermJudgement), { purpose: "term_judge", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() }, 1, undefined, 1)).result; // 只打一次（票 #578：失敗就這次不記）
+    },
     async meetingPrep(request) {
       return single(MEETING_PREP_SYSTEM, buildMeetingPrepUserMessage(request), readMeetingPrepOutput, {
         purpose: "meeting_prep",
@@ -769,13 +791,10 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
       });
     },
     async dealUpdate(request) {
-      const user = buildDealUpdateUserMessage(request.context, request.inputText);
-      return single(
-        dealUpdateSystemPrompt(),
-        user,
-        (raw) => materializeDealUpdatePlan(raw, request.inputText, request.context),
-        { purpose: "deal_update", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() },
-      );
+      return single(dealUpdateSystemPrompt(), buildDealUpdateUserMessage(request.context, request.inputText), (raw) => materializeDealUpdatePlan(raw, request.inputText, request.context), { purpose: "deal_update", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() });
+    },
+    async judgeTodoAsk(request) {
+      return single(TODO_ASK_DECISION_SYSTEM, buildTodoAskDecisionUser(request), parseTodoAskDecision, { purpose: "todo_ask_judge", workspaceId: request.workspaceId, traceId: request.traceId ?? mintTraceId() });
     },
   };
 }

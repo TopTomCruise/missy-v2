@@ -92,6 +92,15 @@ internal class DraftAutoActionsController(
         "沒有復原：預期成交日後面已經改過",
     )
 
+    fun undoCareItem(draftId: String, factId: String) = run(
+        draftId,
+        DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_CARE_ITEM,
+        "",
+        "已復原這次更新",
+        "沒有復原：這件你後來改過",
+        itemId = factId,
+    )
+
     /** 待確認的階段按「用這次」：走原本改階段端點，成功後補拉商機快照讓自動項目變成已由你決定。 */
     fun applyStage(draftId: String, stage: DealPhase) {
         val data = repository() ?: return
@@ -161,7 +170,7 @@ internal class DraftAutoActionsController(
         } ?: return@submitRename RenameOutcome(false, BrandRenameResult.UNAVAILABLE)
         val key = "brand_ren|$brandId|$base|$newName"
         val mutationId = mutationIds.getOrPut(key) { "draft_auto_ren_" + UUID.randomUUID().toString().replace("-", "") }
-        val result = data.renameBrand(brandId, newName, base, mutationId)
+        val result = data.renameBrand(brandId, newName, base, mutationId, draftId = draftId)
         if (result !is BrandRenameResult.Failed) mutationIds.remove(key)
         when (result) {
             BrandRenameResult.Renamed -> RenameOutcome(true, "品牌已改名為「$newName」")
@@ -178,7 +187,7 @@ internal class DraftAutoActionsController(
         } ?: return@submitRename RenameOutcome(false, DealWriteResult.RENAME_FAILED)
         val key = "deal_ren|$dealId|$base|$newName"
         val mutationId = mutationIds.getOrPut(key) { "draft_auto_ren_" + UUID.randomUUID().toString().replace("-", "") }
-        val result = data.renameDeal(dealId, newName, base, mutationId)
+        val result = data.renameDeal(dealId, newName, base, mutationId, draftId = draftId)
         if (result !is DealWriteResult.Failed) mutationIds.remove(key)
         when (result) {
             is DealWriteResult.Saved -> RenameOutcome(true, "商機已改名為「$newName」")

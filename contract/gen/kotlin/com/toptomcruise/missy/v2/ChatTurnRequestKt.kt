@@ -356,6 +356,276 @@ public object ChatTurnRequestKt {
     public fun clearAcceptsProfile() {
       _builder.clearAcceptsProfile()
     }
+
+    /**
+     * ```
+     * 手機畫得出公司資料記憶卡片與產品問答出處（票 #463）。沒帶（舊手機）時雲端把出處寫進 reply、不回寫入公司資料的動作。
+     * ```
+     *
+     * `bool accepts_company_info = 8 [json_name = "acceptsCompanyInfo"];`
+     */
+    public var acceptsCompanyInfo: kotlin.Boolean
+      @kotlin.jvm.JvmName("getAcceptsCompanyInfo")
+        get() = _builder.acceptsCompanyInfo
+      @kotlin.jvm.JvmName("setAcceptsCompanyInfo")
+        set(value) {
+        _builder.acceptsCompanyInfo = value
+      }
+    /**
+     * ```
+     * 手機畫得出公司資料記憶卡片與產品問答出處（票 #463）。沒帶（舊手機）時雲端把出處寫進 reply、不回寫入公司資料的動作。
+     * ```
+     *
+     * `bool accepts_company_info = 8 [json_name = "acceptsCompanyInfo"];`
+     */
+    public fun clearAcceptsCompanyInfo() {
+      _builder.clearAcceptsCompanyInfo()
+    }
+
+    /**
+     * ```
+     * 手機能照 Missy 的回答把一場會議歸到品牌（票 #577 第 4 點）。沒帶（舊手機）時雲端不看未歸的會議。
+     * ```
+     *
+     * `bool accepts_draft_brand = 9 [json_name = "acceptsDraftBrand"];`
+     */
+    public var acceptsDraftBrand: kotlin.Boolean
+      @kotlin.jvm.JvmName("getAcceptsDraftBrand")
+        get() = _builder.acceptsDraftBrand
+      @kotlin.jvm.JvmName("setAcceptsDraftBrand")
+        set(value) {
+        _builder.acceptsDraftBrand = value
+      }
+    /**
+     * ```
+     * 手機能照 Missy 的回答把一場會議歸到品牌（票 #577 第 4 點）。沒帶（舊手機）時雲端不看未歸的會議。
+     * ```
+     *
+     * `bool accepts_draft_brand = 9 [json_name = "acceptsDraftBrand"];`
+     */
+    public fun clearAcceptsDraftBrand() {
+      _builder.clearAcceptsDraftBrand()
+    }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class DraftAsksProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];`
+     */
+     public val draftAsks: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatDraftAsk, DraftAsksProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.draftAsksList
+      )
+    /**
+     * ```
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];`
+     * @param value The draftAsks to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addDraftAsks")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatDraftAsk, DraftAsksProxy>.add(value: com.toptomcruise.missy.v2.ChatDraftAsk) {
+      _builder.addDraftAsks(value)
+    }
+    /**
+     * ```
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];`
+     * @param value The draftAsks to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignDraftAsks")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatDraftAsk, DraftAsksProxy>.plusAssign(value: com.toptomcruise.missy.v2.ChatDraftAsk) {
+      add(value)
+    }
+    /**
+     * ```
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];`
+     * @param values The draftAsks to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllDraftAsks")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatDraftAsk, DraftAsksProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.ChatDraftAsk>) {
+      _builder.addAllDraftAsks(values)
+    }
+    /**
+     * ```
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];`
+     * @param values The draftAsks to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllDraftAsks")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatDraftAsk, DraftAsksProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.ChatDraftAsk>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];`
+     * @param index The index to set the value at.
+     * @param value The draftAsks to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setDraftAsks")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatDraftAsk, DraftAsksProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.ChatDraftAsk) {
+      _builder.setDraftAsks(index, value)
+    }
+    /**
+     * ```
+     * 手機記得 Missy 問過哪幾場（照 ChatTurnResponse.draft_ask 原樣帶回）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatDraftAsk draft_asks = 10 [json_name = "draftAsks"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearDraftAsks")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatDraftAsk, DraftAsksProxy>.clear() {
+      _builder.clearDraftAsks()
+    }
+
+    /**
+     * ```
+     * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
+     * ```
+     *
+     * `bool accepts_todo_answers = 11 [json_name = "acceptsTodoAnswers"];`
+     */
+    public var acceptsTodoAnswers: kotlin.Boolean
+      @kotlin.jvm.JvmName("getAcceptsTodoAnswers")
+        get() = _builder.acceptsTodoAnswers
+      @kotlin.jvm.JvmName("setAcceptsTodoAnswers")
+        set(value) {
+        _builder.acceptsTodoAnswers = value
+      }
+    /**
+     * ```
+     * 手機能照打字回答 Missy 拿出來的那件待辦（票 #543）。沒帶（舊手機）時雲端請他更新，不回回答動作。
+     * ```
+     *
+     * `bool accepts_todo_answers = 11 [json_name = "acceptsTodoAnswers"];`
+     */
+    public fun clearAcceptsTodoAnswers() {
+      _builder.clearAcceptsTodoAnswers()
+    }
+
+    /**
+     * ```
+     * 這次要讀的檔案（票 #527）。
+     * ```
+     *
+     * `.missy.v2.ChatFile file = 12 [json_name = "file"];`
+     */
+    public var file: com.toptomcruise.missy.v2.ChatFile
+      @kotlin.jvm.JvmName("getFile")
+        get() = _builder.file
+      @kotlin.jvm.JvmName("setFile")
+        set(value) {
+        _builder.file = value
+      }
+    /**
+     * ```
+     * 這次要讀的檔案（票 #527）。
+     * ```
+     *
+     * `.missy.v2.ChatFile file = 12 [json_name = "file"];`
+     */
+    public fun clearFile() {
+      _builder.clearFile()
+    }
+    /**
+     * ```
+     * 這次要讀的檔案（票 #527）。
+     * ```
+     *
+     * `.missy.v2.ChatFile file = 12 [json_name = "file"];`
+     * @return Whether the file field is set.
+     */
+    public fun hasFile(): kotlin.Boolean {
+      return _builder.hasFile()
+    }
+
+    public val ChatTurnRequestKt.Dsl.fileOrNull: com.toptomcruise.missy.v2.ChatFile?
+      get() = _builder.fileOrNull
+
+    /**
+     * ```
+     * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
+     * ```
+     *
+     * `.missy.v2.ChatFileUse file_use = 13 [json_name = "fileUse"];`
+     */
+    public var fileUse: com.toptomcruise.missy.v2.ChatFileUse
+      @kotlin.jvm.JvmName("getFileUse")
+        get() = _builder.fileUse
+      @kotlin.jvm.JvmName("setFileUse")
+        set(value) {
+        _builder.fileUse = value
+      }
+    public var fileUseValue: kotlin.Int
+      @kotlin.jvm.JvmName("getFileUseValue")
+        get() = _builder.fileUseValue
+      @kotlin.jvm.JvmName("setFileUseValue")
+        set(value) {
+        _builder.fileUseValue = value
+      }
+    /**
+     * ```
+     * 他按了「整理重點」「只看這次」「記成公司資料」：用途已經定了，不問對話模型。沒按就不帶。
+     * ```
+     *
+     * `.missy.v2.ChatFileUse file_use = 13 [json_name = "fileUse"];`
+     */
+    public fun clearFileUse() {
+      _builder.clearFileUse()
+    }
+
+    /**
+     * ```
+     * 這段對話傳過檔案但這次沒帶上來（含已經清掉的）：模型要讀時雲端回 NEEDED。
+     * ```
+     *
+     * `bool has_file = 14 [json_name = "hasFile"];`
+     */
+    public var hasFile: kotlin.Boolean
+      @kotlin.jvm.JvmName("getHasFile")
+        get() = _builder.hasFile
+      @kotlin.jvm.JvmName("setHasFile")
+        set(value) {
+        _builder.hasFile = value
+      }
+    /**
+     * ```
+     * 這段對話傳過檔案但這次沒帶上來（含已經清掉的）：模型要讀時雲端回 NEEDED。
+     * ```
+     *
+     * `bool has_file = 14 [json_name = "hasFile"];`
+     */
+    public fun clearHasFile() {
+      _builder.clearHasFile()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic
@@ -364,4 +634,7 @@ public inline fun com.toptomcruise.missy.v2.ChatTurnRequest.copy(block: `com.top
 
 public val com.toptomcruise.missy.v2.ChatTurnRequestOrBuilder.pickedOrNull: com.toptomcruise.missy.v2.ChatCardRef?
   get() = if (hasPicked()) getPicked() else null
+
+public val com.toptomcruise.missy.v2.ChatTurnRequestOrBuilder.fileOrNull: com.toptomcruise.missy.v2.ChatFile?
+  get() = if (hasFile()) getFile() else null
 
