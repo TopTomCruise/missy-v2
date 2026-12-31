@@ -271,10 +271,11 @@ function fileReply(file: NonNullable<ChatAnswer["file"]>) {
       return {
         outcome: ChatFileOutcome.READ,
         use: FILE_USES[file.use],
-        points: file.points.map((text) => ({ text })),
+        points: file.points.map((point) => ({ ...point })),
         unclear: file.unclear.map((entry) => ({ ...entry })),
         ...(file.reply === undefined ? {} : { reply: file.reply }),
         ...(file.hasAnswer === undefined ? {} : { hasAnswer: true }),
+        ...(file.unreadPages === undefined ? {} : { unreadPages: [...file.unreadPages] }),
       };
   }
 }

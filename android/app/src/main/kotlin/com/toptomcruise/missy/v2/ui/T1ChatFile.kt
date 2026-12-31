@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -63,7 +67,7 @@ internal fun ChatFileRow(file: ChatFileChip) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        FileThumb()
+        FileThumb(file.pdf)
         Column(Modifier.padding(end = 8.dp)) {
             T1Text(file.name, MissyType.titleRow, MissyColors.textInverse, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (file.sub.isNotEmpty()) T1Text(file.sub, MissyType.meta, MissyColors.textInverse)
@@ -86,7 +90,10 @@ internal fun ChatFileBlockView(block: ChatFileBlock, online: Boolean, actions: T
     val files = actions.chatFiles
     when (block) {
         is ChatFileBlock.Reading -> BrandCard(modifier = Modifier.testTag("chat-reading")) {
-            CardHead(ChatImageIcon, MissyColors.missyTint, MissyColors.textPrimary, "正在讀檔案", block.name)
+            CardHead(if (block.total > 0) ChatDocumentIcon else ChatImageIcon, MissyColors.missyTint, MissyColors.textPrimary, "正在讀檔案", block.name) {
+                if (block.total > 0) Chip("第 ${block.page} / ${numberWithUnit(block.total, "頁")}", MissyColors.sunken, MissyColors.textPrimary)
+            }
+            if (block.total > 0) Progress((block.page - 1).coerceAtLeast(0).toFloat() / block.total, MissyColors.textPrimary)
             HorizontalDivider(color = MissyColors.borderSubtle)
             Meta("讀完馬上回你，現在可以先聊別的事。", modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
         }
@@ -100,15 +107,7 @@ internal fun ChatFileBlockView(block: ChatFileBlock, online: Boolean, actions: T
             }
         }
         is ChatFileBlock.Points -> BrandCard(modifier = Modifier.testTag("chat-file-points:${block.entryId}")) {
-            block.points.forEachIndexed { index, point ->
-                if (index > 0) HorizontalDivider(color = MissyColors.borderSubtle)
-                Text(
-                    noOrphan(point),
-                    style = MissyType.body,
-                    color = MissyColors.textPrimary,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                )
-            }
+            Points(block.entryId, block.points, block.pages, files)
             if (block.canSave) {
                 HorizontalDivider(color = MissyColors.borderSubtle)
                 Row(
@@ -126,6 +125,21 @@ internal fun ChatFileBlockView(block: ChatFileBlock, online: Boolean, actions: T
                 }
             }
         }
+        is ChatFileBlock.Partial -> BrandCard(modifier = Modifier.testTag("chat-file-partial:${block.entryId}")) {
+            CardHead(Icons.Rounded.Warning, MissyColors.highlighterTint, MissyColors.highlighterText, block.title, block.name)
+            Progress(block.fraction, MissyColors.highlighter)
+            if (block.points.isNotEmpty()) {
+                HorizontalDivider(color = MissyColors.borderSubtle)
+                Points(block.entryId, block.points, block.pages, files)
+            }
+            HorizontalDivider(color = MissyColors.borderSubtle)
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Buttons {
+                    PrimaryPillButton("繼續讀剩下的", { files.resumeReading(block.entryId) }, enabled = online, modifier = Modifier.testTag("chat-file-resume:${block.entryId}"))
+                    if (block.canStop) SecondaryPillButton("先不讀了", { files.stopReading(block.entryId) }, modifier = Modifier.testTag("chat-file-stop:${block.entryId}"))
+                }
+            }
+        }
         is ChatFileBlock.Unclear -> UnclearCard(block, files)
         is ChatFileBlock.Ask -> Buttons {
             PrimaryPillButton("記成公司資料", { files.choose(block.entryId, save = true) }, enabled = online, modifier = Modifier.testTag("chat-file-save:${block.entryId}"))
@@ -139,6 +153,50 @@ internal fun ChatFileBlockView(block: ChatFileBlock, online: Boolean, actions: T
             PrimaryPillButton("換一份檔案", files::openPicker, modifier = Modifier.testTag("chat-file-another:${block.entryId}"))
             if (block.retake) SecondaryPillButton("改用拍照", files::takePhoto, modifier = Modifier.testTag("chat-file-retake:${block.entryId}"))
             SecondaryPillButton("移掉這份", { files.discard(block.entryId) }, modifier = Modifier.testTag("chat-file-discard:${block.entryId}"))
+        }
+    }
+}
+
+/** 重點；PDF 的每一句下面接它出自第幾頁，點了看原頁。 */
+@Composable
+private fun Points(entryId: String, points: List<String>, pages: List<Int>, files: ChatFileActions) {
+    points.forEachIndexed { index, point ->
+        if (index > 0) HorizontalDivider(color = MissyColors.borderSubtle)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(noOrphan(point), style = MissyType.body, color = MissyColors.textPrimary)
+            val page = pages.getOrNull(index)
+            if (page != null && page > 0) {
+                PenChip("第 ${numberWithUnit(page, "頁")}", { files.openPage(entryId, page) }, Modifier.testTag("chat-file-page:$page"))
+            } else if (page == 0) {
+                Meta("頁碼不確定")
+            }
+        }
+    }
+}
+
+@Composable
+private fun Progress(fraction: Float, color: Color) {
+    Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp).fillMaxWidth().height(8.dp).background(MissyColors.sunken, CircleShape)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(8.dp).background(color, CircleShape))
+    }
+}
+
+/** 點「第 N 頁」看的原頁。 */
+@Composable
+internal fun ChatPageSourceSheet(source: ChatPageSourceView, files: ChatFileActions) {
+    MissyBottomSheet(title = "來源：第 ${numberWithUnit(source.page, "頁")}", onDismissRequest = files::closePage) {
+        Column(Modifier.fillMaxWidth().testTag("chat-page-source")) {
+            val image = source.image
+            if (image != null) {
+                Image(
+                    image.asImageBitmap(),
+                    contentDescription = "第 ${numberWithUnit(source.page, "頁")}",
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier.fillMaxWidth().border(1.dp, MissyColors.borderSubtle),
+                )
+            } else {
+                Meta(if (source.failed) "這一頁畫不出來。" else "正在打開…")
+            }
         }
     }
 }
@@ -222,7 +280,7 @@ private fun UnclearRow(row: ChatUnclearValue, modifier: Modifier, onOpen: () -> 
                     Chip("看不太清楚", MissyColors.highlighterTint, MissyColors.highlighterText, Icons.Rounded.Warning)
                 }
             }
-            val hint = if (row.confirmed) "你已確認・點這列可再改" else row.hint
+            val hint = located(row.page, if (row.confirmed) "你已確認・點這列可再改" else row.hint)
             if (hint.isNotBlank()) Meta(hint, color = if (row.confirmed) MissyColors.textSecondary else MissyColors.highlighterText)
         }
         Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted, modifier = Modifier.size(20.dp))

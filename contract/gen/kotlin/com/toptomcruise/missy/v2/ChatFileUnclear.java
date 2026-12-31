@@ -183,6 +183,21 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int PAGE_FIELD_NUMBER = 4;
+  private int page_ = 0;
+  /**
+   * <pre>
+   * PDF：在第幾頁；對不上是 0
+   * </pre>
+   *
+   * <code>int32 page = 4 [json_name = "page"];</code>
+   * @return The page.
+   */
+  @java.lang.Override
+  public int getPage() {
+    return page_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -206,6 +221,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(hint_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 3, hint_);
     }
+    if (page_ != 0) {
+      output.writeInt32(4, page_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -223,6 +241,10 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(hint_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(3, hint_);
+    }
+    if (page_ != 0) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeInt32Size(4, page_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -245,6 +267,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getValue())) return false;
     if (!getHint()
         .equals(other.getHint())) return false;
+    if (getPage()
+        != other.getPage()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -262,6 +286,8 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getValue().hashCode();
     hash = (37 * hash) + HINT_FIELD_NUMBER;
     hash = (53 * hash) + getHint().hashCode();
+    hash = (37 * hash) + PAGE_FIELD_NUMBER;
+    hash = (53 * hash) + getPage();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -400,6 +426,7 @@ private static final long serialVersionUID = 0L;
       label_ = "";
       value_ = "";
       hint_ = "";
+      page_ = 0;
       return this;
     }
 
@@ -442,6 +469,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000004) != 0)) {
         result.hint_ = hint_;
       }
+      if (((from_bitField0_ & 0x00000008) != 0)) {
+        result.page_ = page_;
+      }
     }
 
     @java.lang.Override
@@ -470,6 +500,9 @@ private static final long serialVersionUID = 0L;
         hint_ = other.hint_;
         bitField0_ |= 0x00000004;
         onChanged();
+      }
+      if (other.getPage() != 0) {
+        setPage(other.getPage());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -512,6 +545,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000004;
               break;
             } // case 26
+            case 32: {
+              page_ = input.readInt32();
+              bitField0_ |= 0x00000008;
+              break;
+            } // case 32
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -781,6 +819,50 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       hint_ = value;
       bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+
+    private int page_ ;
+    /**
+     * <pre>
+     * PDF：在第幾頁；對不上是 0
+     * </pre>
+     *
+     * <code>int32 page = 4 [json_name = "page"];</code>
+     * @return The page.
+     */
+    @java.lang.Override
+    public int getPage() {
+      return page_;
+    }
+    /**
+     * <pre>
+     * PDF：在第幾頁；對不上是 0
+     * </pre>
+     *
+     * <code>int32 page = 4 [json_name = "page"];</code>
+     * @param value The page to set.
+     * @return This builder for chaining.
+     */
+    public Builder setPage(int value) {
+
+      page_ = value;
+      bitField0_ |= 0x00000008;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * PDF：在第幾頁；對不上是 0
+     * </pre>
+     *
+     * <code>int32 page = 4 [json_name = "page"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearPage() {
+      bitField0_ = (bitField0_ & ~0x00000008);
+      page_ = 0;
       onChanged();
       return this;
     }

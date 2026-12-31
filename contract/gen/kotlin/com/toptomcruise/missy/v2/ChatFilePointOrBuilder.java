@@ -21,4 +21,14 @@ public interface ChatFilePointOrBuilder extends
    */
   com.google.protobuf.ByteString
       getTextBytes();
+
+  /**
+   * <pre>
+   * PDF：出自第幾頁。由雲端照實際送出的頁對；模型沒標或標錯是 0（畫面照實說頁碼不確定）。
+   * </pre>
+   *
+   * <code>int32 page = 2 [json_name = "page"];</code>
+   * @return The page.
+   */
+  int getPage();
 }

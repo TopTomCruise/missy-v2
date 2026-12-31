@@ -117,4 +117,33 @@ public interface ChatFileReplyOrBuilder extends
    * @return The hasAnswer.
    */
   boolean getHasAnswer();
+
+  /**
+   * <pre>
+   * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+   * </pre>
+   *
+   * <code>repeated int32 unread_pages = 7 [json_name = "unreadPages"];</code>
+   * @return A list containing the unreadPages.
+   */
+  java.util.List<java.lang.Integer> getUnreadPagesList();
+  /**
+   * <pre>
+   * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+   * </pre>
+   *
+   * <code>repeated int32 unread_pages = 7 [json_name = "unreadPages"];</code>
+   * @return The count of unreadPages.
+   */
+  int getUnreadPagesCount();
+  /**
+   * <pre>
+   * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+   * </pre>
+   *
+   * <code>repeated int32 unread_pages = 7 [json_name = "unreadPages"];</code>
+   * @param index The index of the element to return.
+   * @return The unreadPages at the given index.
+   */
+  int getUnreadPages(int index);
 }

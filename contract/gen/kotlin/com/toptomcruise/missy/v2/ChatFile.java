@@ -188,6 +188,21 @@ private static final long serialVersionUID = 0L;
     return checked_.getByteString(index);
   }
 
+  public static final int PAGE_COUNT_FIELD_NUMBER = 4;
+  private int pageCount_ = 0;
+  /**
+   * <pre>
+   * PDF：整份幾頁。
+   * </pre>
+   *
+   * <code>int32 page_count = 4 [json_name = "pageCount"];</code>
+   * @return The pageCount.
+   */
+  @java.lang.Override
+  public int getPageCount() {
+    return pageCount_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -210,6 +225,9 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < checked_.size(); i++) {
       com.google.protobuf.GeneratedMessage.writeString(output, 3, checked_.getRaw(i));
+    }
+    if (pageCount_ != 0) {
+      output.writeInt32(4, pageCount_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -235,6 +253,10 @@ private static final long serialVersionUID = 0L;
       size += dataSize;
       size += 1 * getCheckedList().size();
     }
+    if (pageCount_ != 0) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeInt32Size(4, pageCount_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -256,6 +278,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getPagesList())) return false;
     if (!getCheckedList()
         .equals(other.getCheckedList())) return false;
+    if (getPageCount()
+        != other.getPageCount()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -277,6 +301,8 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + CHECKED_FIELD_NUMBER;
       hash = (53 * hash) + getCheckedList().hashCode();
     }
+    hash = (37 * hash) + PAGE_COUNT_FIELD_NUMBER;
+    hash = (53 * hash) + getPageCount();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -418,6 +444,7 @@ private static final long serialVersionUID = 0L;
       bitField0_ = (bitField0_ & ~0x00000002);
       checked_ =
           com.google.protobuf.LazyStringArrayList.emptyList();
+      pageCount_ = 0;
       return this;
     }
 
@@ -470,6 +497,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000004) != 0)) {
         checked_.makeImmutable();
         result.checked_ = checked_;
+      }
+      if (((from_bitField0_ & 0x00000008) != 0)) {
+        result.pageCount_ = pageCount_;
       }
     }
 
@@ -526,6 +556,9 @@ private static final long serialVersionUID = 0L;
         }
         onChanged();
       }
+      if (other.getPageCount() != 0) {
+        setPageCount(other.getPageCount());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -576,6 +609,11 @@ private static final long serialVersionUID = 0L;
               checked_.add(s);
               break;
             } // case 26
+            case 32: {
+              pageCount_ = input.readInt32();
+              bitField0_ |= 0x00000008;
+              break;
+            } // case 32
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1068,6 +1106,50 @@ private static final long serialVersionUID = 0L;
       ensureCheckedIsMutable();
       checked_.add(value);
       bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+
+    private int pageCount_ ;
+    /**
+     * <pre>
+     * PDF：整份幾頁。
+     * </pre>
+     *
+     * <code>int32 page_count = 4 [json_name = "pageCount"];</code>
+     * @return The pageCount.
+     */
+    @java.lang.Override
+    public int getPageCount() {
+      return pageCount_;
+    }
+    /**
+     * <pre>
+     * PDF：整份幾頁。
+     * </pre>
+     *
+     * <code>int32 page_count = 4 [json_name = "pageCount"];</code>
+     * @param value The pageCount to set.
+     * @return This builder for chaining.
+     */
+    public Builder setPageCount(int value) {
+
+      pageCount_ = value;
+      bitField0_ |= 0x00000008;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * PDF：整份幾頁。
+     * </pre>
+     *
+     * <code>int32 page_count = 4 [json_name = "pageCount"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearPageCount() {
+      bitField0_ = (bitField0_ & ~0x00000008);
+      pageCount_ = 0;
       onChanged();
       return this;
     }

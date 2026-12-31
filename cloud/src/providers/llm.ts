@@ -263,7 +263,8 @@ export interface FileReadRequest {
   readonly traceId?: TraceId;
   readonly question: string;
   readonly use: "save" | "answer";
-  readonly pages: readonly { readonly jpegBase64: string; readonly checkCode: string }[];
+  /** [page]：PDF 的第幾頁；圖片是 0。 */
+  readonly pages: readonly { readonly jpegBase64: string; readonly checkCode: string; readonly page?: number }[];
   /** 他核對過的值。 */
   readonly checked?: readonly string[];
   readonly deadlineAt: number;

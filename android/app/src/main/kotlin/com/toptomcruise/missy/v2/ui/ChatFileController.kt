@@ -7,10 +7,12 @@ import com.toptomcruise.missy.v2.ChatFileOutcome
 import com.toptomcruise.missy.v2.ChatFilePage
 import com.toptomcruise.missy.v2.ChatFileState
 import com.toptomcruise.missy.v2.ChatFileUse
+import com.toptomcruise.missy.v2.ChatTurnRequest
 import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.data.chat.ChatCard
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
 import com.toptomcruise.missy.v2.data.chat.ChatFileImport
+import com.toptomcruise.missy.v2.data.chat.ChatFileMeta
 import com.toptomcruise.missy.v2.data.chat.ChatFileReplyRecord
 import com.toptomcruise.missy.v2.data.chat.ChatFiles
 import com.toptomcruise.missy.v2.data.chat.ChatKind
@@ -22,6 +24,7 @@ import com.toptomcruise.missy.v2.data.chat.PhoneMask
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.io.File
 import java.io.InputStream
 import java.util.Locale
@@ -29,6 +32,7 @@ import kotlin.math.ceil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -49,6 +53,7 @@ private const val TICK_MS = 100L
 /** 讀檔回覆帶進下一句歷史的只有這一句，不帶讀出的內容。 */
 private const val FILE_HISTORY = "（讀他傳的檔案回的話）"
 internal const val FILE_ANSWER_NOTE = "隨手傳的圖片一天後會清掉，不會留在公司資料裡。"
+internal const val PDF_ANSWER_NOTE = "隨手傳的檔案一天後會清掉，不會留在公司資料裡。"
 internal const val FILE_SAVE_NOTE = "原始檔一天後會清掉，上面記下的內容會留著。"
 
 internal fun fileSize(bytes: Long): String {
@@ -65,16 +70,17 @@ internal fun fileSize(bytes: Long): String {
  * 「一次一件」；讀回來要做的事仍交給同一套動作。
  */
 internal class ChatFileController(
-    private val repository: () -> MissyRepository?,
+    internal val repository: () -> MissyRepository?,
     private val online: () -> Boolean,
     private val launchBound: (suspend () -> Unit) -> Job,
-    private val rebuild: () -> Unit,
-    private val clock: () -> Long,
-    private val host: ChatFileHost,
+    internal val rebuild: () -> Unit,
+    internal val clock: () -> Long,
+    internal val host: ChatFileHost,
 ) : ChatFileActions {
     /** 畫面接上系統相機、選照片與麥克風權限。 */
     var camera: () -> Unit = {}
     var photos: () -> Unit = {}
+    var documents: () -> Unit = {}
     var microphone: () -> Unit = {}
 
     /** 相機正在寫的那一張。 */
@@ -85,6 +91,10 @@ internal class ChatFileController(
     private val running = mutableSetOf<String>()
     private val queued = mutableSetOf<String>()
     private val jobs = mutableMapOf<String, Job>()
+    /** 正在讀的 PDF 這一批從第幾頁起。 */
+    internal val progress = mutableMapOf<String, Int>()
+    /** 點開看的那一頁。 */
+    private var source: ChatPageSourceView? = null
     private var editing: Pair<String, Int>? = null
     private var recorder: ChatVoiceRecording? = null
     private var voice: ChatVoiceView? = null
@@ -100,19 +110,28 @@ internal class ChatFileController(
         jobs.clear()
         running.clear()
         queued.clear()
+        progress.clear()
         picking = false
         editing = null
+        source = null
         dropRecording()
     }
 
     fun view(data: MissyRepository): ChatComposerFileView = ChatComposerFileView(
-        attached = data.chat.files.attached()?.let { ChatFileChip(it.name, "$PICTURE・${fileSize(it.bytes)}") },
+        attached = data.chat.files.attached()?.let(::chip),
         picking = picking,
         voice = voice,
         unclear = editing?.let { (entryId, index) ->
-            record(data.chat.log.entry(entryId))?.unclear?.getOrNull(index)?.let { ChatUnclearSheetView(entryId, index, it.label, it.value, it.hint) }
+            record(data.chat.log.entry(entryId))?.unclear?.getOrNull(index)?.let { ChatUnclearSheetView(entryId, index, it.label, it.value, located(it.page, it.hint)) }
         },
+        source = source,
     )
+
+    private fun chip(meta: ChatFileMeta) = if (meta.pages > 0) {
+        ChatFileChip(meta.name, "${numberWithUnit(meta.pages, "頁")}・${fileSize(meta.bytes)}", pdf = true)
+    } else {
+        ChatFileChip(meta.name, "$PICTURE・${fileSize(meta.bytes)}")
+    }
 
     // ---------------------------------------------------------------- 選檔
 
@@ -133,6 +152,11 @@ internal class ChatFileController(
     override fun pickPhoto() {
         show(false)
         photos()
+    }
+
+    override fun pickDocument() {
+        show(false)
+        documents()
     }
 
     fun cameraDenied() = host.composerNote("沒有相機權限，請到系統設定打開")
@@ -157,14 +181,15 @@ internal class ChatFileController(
                     host.composerNote(null)
                 }
                 is ChatFileImport.TooLarge -> reject(data, "too_large", result.name, result.bytes)
-                is ChatFileImport.Unreadable -> reject(data, "unreadable", result.name, result.bytes)
+                is ChatFileImport.Unreadable -> reject(data, "unreadable", result.name, result.bytes, result.pdf)
+                is ChatFileImport.Encrypted -> reject(data, "encrypted", result.name, result.bytes, pdf = true)
             }
             rebuild()
         }
     }
 
-    private fun reject(data: MissyRepository, reason: String, name: String, bytes: Long) {
-        val actions = JSONObject().put("name", name).put("bytes", bytes).toString()
+    private fun reject(data: MissyRepository, reason: String, name: String, bytes: Long, pdf: Boolean = name.endsWith(".pdf", ignoreCase = true)) {
+        val actions = JSONObject().put("name", name).put("bytes", bytes).put("pdf", pdf).toString()
         data.chat.log.add(
             ChatEntry(newId(), ChatKind.USER, "", ChatState.DONE, ChatCard(ChatCard.FILE_REJECTED, reason), actions, clock()),
             ChatFiles.KEEP_MS,
@@ -188,6 +213,7 @@ internal class ChatFileController(
         val entry = data.chat.log.entry(entryId) ?: return
         jobs.remove(entryId)?.cancel()
         data.chat.log.remove(entryId)
+        data.chat.log.remove(pdfRecordId(entryId))
         entry.card?.takeIf { it.kind in USER_FILE && !asked(data, it.id) }?.let { data.chat.files.remove(it.id) }
         rebuild()
     }
@@ -257,9 +283,55 @@ internal class ChatFileController(
     override fun cancelQueued(entryId: String) {
         if (entryId !in queued) return
         val data = repository() ?: return
+        // 已經讀到一部分的 PDF：停下來就好，讀到的留著。
+        if (pdfRecord(data, entryId) != null) return stopReading(pdfRecordId(entryId))
         val fileId = data.chat.log.entry(entryId)?.card?.id
         discard(entryId)
         if (fileId == null || !asked(data, fileId)) host.composerNote(REMOVED_TEXT)
+    }
+
+    override fun resumeReading(recordId: String) {
+        val data = repository() ?: return
+        val entry = data.chat.log.entry(recordId.removeSuffix(":pdf")) ?: return
+        if (entry.id in running || !online()) return
+        read(data, entry)
+    }
+
+    override fun stopReading(recordId: String) {
+        val data = repository() ?: return
+        val entry = data.chat.log.entry(recordId.removeSuffix(":pdf")) ?: return
+        jobs.remove(entry.id)?.cancel()
+        running -= entry.id
+        queued -= entry.id
+        val record = pdfRecord(data, entry.id) ?: return
+        val stopped = record.copy(pdf = record.pdf!!.copy(stopped = true))
+        data.chat.log.entry(recordId)?.let { data.chat.log.update(it.copy(actions = stopped.write())) }
+        launchBound {
+            settle(data, entry, stopped)
+            if (repository() === data) rebuild()
+        }
+        rebuild()
+    }
+
+    // ---------------------------------------------------------------- 原頁
+
+    override fun openPage(recordId: String, page: Int) {
+        val data = repository() ?: return
+        val fileId = data.chat.log.entry(recordId)?.card?.id ?: return
+        source = ChatPageSourceView(page, null)
+        rebuild()
+        launchBound {
+            val image = withContext(Dispatchers.IO) { data.chat.files.preview(fileId, page) }
+            if (repository() === data && source?.page == page) {
+                source = ChatPageSourceView(page, image, failed = image == null)
+                rebuild()
+            }
+        }
+    }
+
+    override fun closePage() {
+        source = null
+        rebuild()
     }
 
     /** 接著問：最近傳過哪一份（沒傳過＝null）。清掉了也算傳過，雲端要看時才能照實說。 */
@@ -290,9 +362,13 @@ internal class ChatFileController(
             try {
                 perform(data, entry)
             } finally {
-                running -= entry.id
-                queued -= entry.id
-                jobs -= entry.id
+                // 被叫停的那一次晚一步才收尾，不能清掉接著開始的下一次。
+                if (jobs[entry.id] === coroutineContext[Job]) {
+                    running -= entry.id
+                    queued -= entry.id
+                    progress -= entry.id
+                    jobs -= entry.id
+                }
                 if (repository() === data) rebuild()
             }
         }
@@ -302,13 +378,12 @@ internal class ChatFileController(
         // 上次已經聽懂、只是沒做完：照那一份做，不再送一次檔案。
         entry.actions?.let(::parse)?.let { return finish(data, entry, it) }
         val fileId = entry.card?.id ?: return
+        val pdf = withContext(Dispatchers.IO) { data.chat.files.meta(fileId)?.takeIf { it.pages > 0 } }
+        if (repository() !== data) return
+        if (pdf != null) return readPdf(data, entry, pdf)
         val loaded = withContext(Dispatchers.IO) { data.chat.files.meta(fileId)?.let { meta -> data.chat.files.page(fileId)?.let { meta to it } } }
         if (repository() !== data) return
-        if (loaded == null) {
-            say(data, "${entry.id}:reply", CLEARED_TEXT)
-            data.chat.log.update(entry.copy(state = ChatState.DONE))
-            return
-        }
+        if (loaded == null) return cleared(data, entry)
         val (meta, page) = loaded
         val mask = PhoneMask()
         val request = host.fileRequest(data, entry, mask).toBuilder()
@@ -324,14 +399,7 @@ internal class ChatFileController(
             }
             .build()
         val response = try {
-            data.chat.turn(request, onFileState = { state ->
-                launchBound {
-                    if (entry.id in running) {
-                        if (state == ChatFileState.CHAT_FILE_STATE_QUEUED) queued += entry.id else queued -= entry.id
-                        rebuild()
-                    }
-                }
-            }) {}
+            turn(data, entry, request)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: ApiException) {
@@ -345,14 +413,36 @@ internal class ChatFileController(
         finish(data, entry, unmaskPlan(response, mask, entry.text))
     }
 
+    internal suspend fun turn(data: MissyRepository, entry: ChatEntry, request: ChatTurnRequest): ChatTurnResponse =
+        data.chat.turn(request, onFileState = { state ->
+            launchBound {
+                if (entry.id in running) {
+                    if (state == ChatFileState.CHAT_FILE_STATE_QUEUED) queued += entry.id else queued -= entry.id
+                    rebuild()
+                }
+            }
+        }) {}
+
+    internal fun cleared(data: MissyRepository, entry: ChatEntry) {
+        say(data, "${entry.id}:reply", CLEARED_TEXT)
+        data.chat.log.update(entry.copy(state = ChatState.DONE))
+    }
+
     /** 這份檔案他核對過的值：讀檔時帶上，不進對話歷史。 */
-    private fun checked(data: MissyRepository, fileId: String): List<String> = data.chat.log.entries()
+    internal fun checked(data: MissyRepository, fileId: String): List<String> = confirmed(data, fileId).map { "${it.label}：${it.value}" }
+
+    /** PDF 的一批：只帶這幾頁核對過的值，前面寫第幾頁。不知道在哪一頁的不帶（寧可再問一次）。 */
+    internal fun checked(data: MissyRepository, meta: ChatFileMeta, pages: List<Int>): List<String> = confirmed(data, meta.id).mapNotNull {
+        val page = if (it.page == 0 && meta.pages == 1) 1 else it.page
+        if (page in pages) "第 ${numberWithUnit(page, "頁")}・${it.label}：${it.value}" else null
+    }.distinct()
+
+    private fun confirmed(data: MissyRepository, fileId: String): List<ChatUnclearValue> = data.chat.log.entries()
         .filter { it.card?.id == fileId }
         .flatMap { record(it)?.unclear.orEmpty() }
         .filter { it.confirmed }
-        .map { "${it.label}：${it.value}" }
 
-    private suspend fun finish(data: MissyRepository, entry: ChatEntry, plan: ChatTurnResponse) {
+    internal suspend fun finish(data: MissyRepository, entry: ChatEntry, plan: ChatTurnResponse) {
         val fileId = entry.card?.id.orEmpty()
         if (plan.hasFile()) {
             val file = plan.file
@@ -387,7 +477,7 @@ internal class ChatFileController(
     }
 
     /** 重送也不會成功的（額度用完、被擋下）：說原因；輸入列空著就把檔案和字放回去，其他停在「沒送到」。 */
-    private fun failed(data: MissyRepository, entry: ChatEntry, error: ApiException) {
+    internal fun failed(data: MissyRepository, entry: ChatEntry, error: ApiException) {
         if (error.code == ApiException.CODE_READER_UNAVAILABLE) {
             data.chat.log.update(entry.copy(state = ChatState.FILE_LATER, actions = null))
             return
@@ -405,7 +495,7 @@ internal class ChatFileController(
     }
 
     /** 出自檔案的回覆跟檔案同一刻到期，不從回覆那一刻重新算。 */
-    private fun reply(data: MissyRepository, id: String, fileId: String, text: String, record: ChatFileReplyRecord) {
+    internal fun reply(data: MissyRepository, id: String, fileId: String, text: String, record: ChatFileReplyRecord) {
         val imported = data.chat.files.meta(fileId)?.createdAtMs ?: return
         val now = clock()
         data.chat.log.add(
@@ -414,14 +504,14 @@ internal class ChatFileController(
         )
     }
 
-    private fun say(data: MissyRepository, id: String, text: String) =
+    internal fun say(data: MissyRepository, id: String, text: String) =
         data.chat.log.add(ChatEntry(id, ChatKind.MISSY, text, ChatState.DONE, createdAtMs = clock()))
 
-    private fun parse(json: String): ChatTurnResponse? = runCatching {
+    internal fun parse(json: String): ChatTurnResponse? = runCatching {
         ChatTurnResponse.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
     }.getOrNull()
 
-    private fun record(entry: ChatEntry?): ChatFileReplyRecord? =
+    internal fun record(entry: ChatEntry?): ChatFileReplyRecord? =
         entry?.takeIf { it.card?.kind == ChatCard.FILE_REPLY }?.let { ChatFileReplyRecord.parse(it.actions) }
 
     // ---------------------------------------------------------------- 看不清楚的值
@@ -463,7 +553,17 @@ internal class ChatFileController(
             entry.kind == ChatKind.USER && card.kind == ChatCard.FILE_REJECTED -> rejected(entry, card.id)
             entry.kind == ChatKind.USER && card.kind in USER_FILE -> sent(data, entry, card.id, shown)
             // 檔案清掉了，讀出的內容跟著不顯示（對話開著也一樣）。
-            card.kind == ChatCard.FILE_REPLY -> if (data.chat.files.meta(card.id) == null) emptyList() else listOf(replied(data, entry, card.id))
+            card.kind == ChatCard.FILE_REPLY -> {
+                val meta = data.chat.files.meta(card.id)
+                val record = record(entry)
+                when {
+                    meta == null -> emptyList()
+                    record?.pdf == null -> listOf(replied(data, entry, card.id))
+                    // 還在讀：只顯示進度那張。
+                    entry.id.removeSuffix(":pdf") in running -> emptyList()
+                    else -> pdfLines(entry, record, meta.name, PDF_ANSWER_NOTE.takeIf { data.chat.log.fileNoteAt == entry.id })
+                }
+            }
             else -> null
         }
     }
@@ -472,14 +572,25 @@ internal class ChatFileController(
         val saved = runCatching { JSONObject(checkNotNull(entry.actions)) }.getOrNull() ?: JSONObject()
         val large = reason == "too_large"
         val size = fileSize(saved.optLong("bytes"))
-        val chip = ChatFileChip(saved.optString("name"), "$PICTURE・$size")
-        val said = if (large) {
+        val pdf = saved.optBoolean("pdf")
+        val chip = ChatFileChip(saved.optString("name"), "${if (pdf) "PDF" else PICTURE}・$size", pdf = pdf)
+        val encrypted = reason == "encrypted"
+        val said = if (encrypted) {
+            "這份 PDF 有設密碼，我打不開。換一份沒有密碼的檔案，或直接拍給我看。"
+        } else if (large) {
             "這份檔案有 $size，超過 50\u00A0MB 上限。請壓小一點或分開傳。"
         } else {
             "這份檔案壞掉了，打不開。換一份正常的，或直接拍給我看。"
         }
         return listOf(
-            ChatItemView(entry.id, mine = true, text = "", fileChip = chip, failure = if (large) "超過 50\u00A0MB" else "檔案壞掉了"),
+            ChatItemView(
+                entry.id, mine = true, text = "", fileChip = chip,
+                failure = when {
+                    encrypted -> "有密碼，讀不到"
+                    large -> "超過 50\u00A0MB"
+                    else -> "檔案壞掉了"
+                },
+            ),
             ChatItemView("${entry.id}:rejected", mine = false, text = said, fileBlock = ChatFileBlock.Rejected(entry.id, retake = !large)),
         )
     }
@@ -487,12 +598,14 @@ internal class ChatFileController(
     private fun sent(data: MissyRepository, entry: ChatEntry, fileId: String, shown: MutableSet<String>): List<ChatItemView> {
         val meta = data.chat.files.meta(fileId)
         val chip = if (shown.add(fileId)) {
-            meta?.let { ChatFileChip(it.name, "$PICTURE・${fileSize(it.bytes)}") } ?: ChatFileChip("檔案已清掉", "")
+            meta?.let(::chip) ?: ChatFileChip("檔案已清掉", "")
         } else {
             null
         }
+        // 讀到一部分的 PDF 由那張卡接手（繼續讀）；只有動作還沒做到的才算沒送到。
+        val partly = pdfRecord(data, entry.id)?.pdf?.let { it.remaining.isNotEmpty() || it.plan == null } == true
         val later = entry.state == ChatState.FILE_LATER && entry.id !in running
-        val stuck = entry.state != ChatState.DONE && !later && entry.id !in running
+        val stuck = entry.state != ChatState.DONE && !later && !partly && entry.id !in running
         val own = ChatItemView(entry.id, mine = true, text = entry.text, fileChip = chip, failure = "沒送到".takeIf { stuck })
         val name = meta?.name.orEmpty()
         return when {
@@ -504,7 +617,13 @@ internal class ChatFileController(
                     fileBlock = ChatFileBlock.Queued(entry.id, name),
                 ),
             )
-            entry.id in running -> listOf(own, ChatItemView("${entry.id}:reading", mine = false, text = "", fileBlock = ChatFileBlock.Reading(entry.id, name)))
+            entry.id in running -> listOf(
+                own,
+                ChatItemView(
+                    "${entry.id}:reading", mine = false, text = "",
+                    fileBlock = ChatFileBlock.Reading(entry.id, name, page = progress[entry.id] ?: 0, total = meta?.pages ?: 0),
+                ),
+            )
             later -> listOf(own, ChatItemView("${entry.id}:later", mine = false, text = LATER_TEXT, fileBlock = ChatFileBlock.Unsent(entry.id, "再試一次")))
             stuck -> listOf(
                 own,

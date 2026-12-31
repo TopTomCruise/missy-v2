@@ -15,7 +15,7 @@ import java.io.File
 import java.util.UUID
 
 /**
- * 票 #527：對話裡「拍照」「選照片」「用說的」要用到的系統畫面與權限。
+ * 票 #527：對話裡「拍照」「選照片」「選檔案」「用說的」要用到的系統畫面與權限。
  * 要在 Activity 開始前建好（當成欄位）；[connect] 每次重建畫面都接一次。
  */
 internal class ChatFileLaunchers(
@@ -49,6 +49,9 @@ internal class ChatFileLaunchers(
     private val picker = activity.registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (sameOwner()) uri?.let(::picked)
     }
+    private val document = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (sameOwner()) uri?.let(::picked)
+    }
     private val microphone = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!sameOwner()) return@registerForActivityResult
         if (granted) files().recordVoice() else files().microphoneDenied()
@@ -66,6 +69,11 @@ internal class ChatFileLaunchers(
         files().photos = {
             owner = files().owner()
             runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        }
+        files().documents = {
+            owner = files().owner()
+            // 只列真的讀得了的格式。
+            runCatching { document.launch(arrayOf("application/pdf", "image/*")) }
         }
         files().microphone = {
             owner = files().owner()
@@ -89,7 +97,7 @@ internal class ChatFileLaunchers(
     }
 
     private fun picked(uri: Uri) {
-        var name = "照片"
+        var name = "檔案"
         var bytes: Long? = null
         runCatching {
             activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {

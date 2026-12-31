@@ -818,6 +818,8 @@ class FakeCloudApi : CloudApi {
     /** 帶檔案的那一次先回報的狀態、卡住的閘。 */
     var fileStates: List<com.toptomcruise.missy.v2.ChatFileState> = emptyList()
     var fileGate: CompletableDeferred<Unit>? = null
+    /** 前幾個帶檔案的請求先放行（分批讀的中途卡住）。 */
+    var fileGateAfter = 0
     var voiceText: String = ""
     var voiceFailure: ApiException? = null
     val voiceCalls = mutableListOf<ByteArray>()
@@ -829,7 +831,7 @@ class FakeCloudApi : CloudApi {
     ): com.toptomcruise.missy.v2.ChatTurnResponse {
         if (request.hasFile()) {
             fileStates.forEach(onFileState)
-            fileGate?.await()
+            if (chatCalls.count { it.hasFile() } >= fileGateAfter) fileGate?.await()
         }
         return chatTurn(request, onProgress)
     }

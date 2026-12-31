@@ -61,4 +61,14 @@ public interface ChatFileUnclearOrBuilder extends
    */
   com.google.protobuf.ByteString
       getHintBytes();
+
+  /**
+   * <pre>
+   * PDF：在第幾頁；對不上是 0
+   * </pre>
+   *
+   * <code>int32 page = 4 [json_name = "page"];</code>
+   * @return The page.
+   */
+  int getPage();
 }

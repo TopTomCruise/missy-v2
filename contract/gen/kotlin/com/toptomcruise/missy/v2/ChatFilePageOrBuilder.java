@@ -35,4 +35,14 @@ public interface ChatFilePageOrBuilder extends
    */
   com.google.protobuf.ByteString
       getCheckCodeBytes();
+
+  /**
+   * <pre>
+   * PDF：這是第幾頁（從 1 起）。
+   * </pre>
+   *
+   * <code>int32 page = 3 [json_name = "page"];</code>
+   * @return The page.
+   */
+  int getPage();
 }

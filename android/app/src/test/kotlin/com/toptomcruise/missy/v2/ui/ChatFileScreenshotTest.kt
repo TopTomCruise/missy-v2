@@ -59,6 +59,64 @@ private val blurry = chat(
     ),
 )
 
+private val pdfChip = ChatFileChip("2027_森川照明_型錄報價.pdf", "12 頁・3.4 MB", pdf = true)
+private val contract = ChatFileChip("年度經銷合約草案.pdf", "44 頁・8.2 MB", pdf = true)
+
+private fun asked(text: String, file: ChatFileChip = pdfChip, failure: String? = null) =
+    ChatItemView("u1", mine = true, text = text, fileChip = file, failure = failure)
+
+private val pdfPoints = listOf("SL-240 崁燈 1,450 元；SL-510 軌道燈 2,800 元", "年約滿 50 盞享 85 折", "常備款交期 14 天，保固 3 年")
+
+private fun partial(title: String, fraction: Float, canStop: Boolean, lead: String) = chat(
+    asked("幫我整理這份合約的重點", contract),
+    missy(
+        lead,
+        ChatFileBlock.Partial(
+            "u1:pdf", contract.name, title, fraction,
+            listOf("年度採購滿 200 萬元，隔年續約享基本 82 折。", "未滿一年提前解約，須補回已享專案折扣差額。"),
+            listOf(6, 14), canStop,
+        ),
+    ),
+)
+
+private fun page(): Bitmap = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888).also { bitmap ->
+    val canvas = Canvas(bitmap)
+    canvas.drawColor(android.graphics.Color.WHITE)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 36f }
+    listOf("森川照明 2027 產品型錄", "SL-240 崁燈　單價 1,450 元", "SL-510 軌道燈　單價 2,800 元", "年約滿 50 盞享 85 折")
+        .forEachIndexed { index, line -> canvas.drawText(line, 40f, 90f + index * 70f, paint) }
+}
+
+private fun pdfStates(): List<Pair<String, ChatView>> = listOf(
+    "Pdf_attached" to ChatView(file = ChatComposerFileView(attached = pdfChip)),
+    "Pdf_reading" to chat(
+        asked("整理重點"),
+        ChatItemView("u1:reading", mine = false, text = "", fileBlock = ChatFileBlock.Reading("u1", pdfChip.name, page = 9, total = 12)),
+        ChatItemView("u2", mine = true, text = "順便幫我查今天下午有幾場會？"),
+        ChatItemView("u2:reply", mine = false, text = "今天下午有兩場：14:00 和晴禾餐飲、16:30 和禾日選物。"),
+    ),
+    "Pdf_answer" to chat(
+        asked("整理重點"),
+        missy("幫你整理好重點了，點頁碼可以看原文。", ChatFileBlock.Points("u1:pdf", pdfPoints, canSave = true, pages = listOf(3, 7, 0)), PDF_ANSWER_NOTE),
+    ),
+    "Pdf_source" to ChatView(file = ChatComposerFileView(source = ChatPageSourceView(3, page()))),
+    "Pdf_partial" to partial("只讀到第 40 / 44 頁", 40f / 44f, true, "這份有 44 頁，目前只讀到第 40 頁。先整理讀到的部分，剩下的要不要接著讀？"),
+    "Pdf_partial_stopped" to partial("只讀到第 40 / 44 頁", 40f / 44f, false, "已停在第 40 頁，以下先整理讀到的部分。"),
+    "Pdf_unread_page" to partial("還有 1 頁沒讀到", 43f / 44f, true, "第 3 頁沒讀到，以下只整理讀到的部分。"),
+    "Pdf_encrypted" to chat(
+        asked("", ChatFileChip("合約_密碼保護.pdf", "PDF・1.1 MB", pdf = true), "有密碼，讀不到"),
+        missy("這份 PDF 有設密碼，我打不開。換一份沒有密碼的檔案，或直接拍給我看。", ChatFileBlock.Rejected("u1", retake = true)),
+    ),
+    "Pdf_corrupted" to chat(
+        asked("", ChatFileChip("掃描附件_損壞.pdf", "PDF・88 KB", pdf = true), "檔案壞掉了"),
+        missy("這份檔案壞掉了，打不開。換一份正常的，或直接拍給我看。", ChatFileBlock.Rejected("u1", retake = true)),
+    ),
+    "Pdf_too_large" to chat(
+        asked("", ChatFileChip("大型產品型錄.pdf", "PDF・58 MB", pdf = true), "超過 50 MB"),
+        missy("這份檔案有 58 MB，超過 50 MB 上限。請壓小一點或分開傳。", ChatFileBlock.Rejected("u1", retake = false)),
+    ),
+)
+
 internal val chatFileStates: List<Pair<String, ChatView>> = listOf(
     "Idle" to ChatView(),
     "Picker" to ChatView(file = ChatComposerFileView(picking = true)),
@@ -144,7 +202,7 @@ class ChatFileScreenshotTest {
         }
         out.mkdirs()
         val percent = (fontScale * 100).toInt()
-        for ((name, state) in chatFileStates) {
+        for ((name, state) in chatFileStates + pdfStates()) {
             shown.value = state
             generation.intValue++
             compose.waitForIdle()

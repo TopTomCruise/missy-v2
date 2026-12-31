@@ -25,12 +25,12 @@ type Part = { readonly type: string; readonly text?: string; readonly image_url?
 const decode = (base64: string): Uint8Array => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
 
 /** 測試用的一頁：JPEG 開頭加上寫在上面的核對碼。 */
-export function testPage(code: string, body = "page"): { readonly jpeg: string; readonly check_code: string } {
+export function testPage(code: string, body = "page", page?: number): { readonly jpeg: string; readonly check_code: string; readonly page?: number } {
   const bytes = [0xff, 0xd8, 0xff, 0xe0, ...new TextEncoder().encode(`${body}|STAMP:${code}|`), 0xff, 0xd9];
-  return { jpeg: btoa(String.fromCharCode(...bytes)), check_code: code };
+  return { jpeg: btoa(String.fromCharCode(...bytes)), check_code: code, ...(page === undefined ? {} : { page }) };
 }
 
-export function scriptedFileReader(options: { readonly dropImages?: boolean; readonly attempts?: number } = {}, ...turns: FileTurn[]) {
+export function scriptedFileReader(options: { readonly dropImages?: boolean; readonly dropImage?: number; readonly attempts?: number } = {}, ...turns: FileTurn[]) {
   const seen: FileSaw[] = [];
   const upstream = fakeUpstream((request, index) => {
     const turn = turns[Math.min(index, turns.length - 1)];
@@ -40,7 +40,9 @@ export function scriptedFileReader(options: { readonly dropImages?: boolean; rea
     const list: Part[] = typeof parts === "string" ? [{ type: "text", text: parts }] : (parts ?? []);
     const text = list.find((part) => part.type === "text")?.text ?? "";
     // 「拿掉圖片」＝上游收下請求、模型卻沒看到圖（實測過的壞法）。
-    const images = options.dropImages === true ? [] : list.flatMap((part) => (part.image_url ? [decode(part.image_url.url.split(",")[1] ?? "")] : []));
+    const sent = list.flatMap((part) => (part.image_url ? [decode(part.image_url.url.split(",")[1] ?? "")] : []));
+    // 只漏掉一張（票 #527 PDF）：模型看到的是其他幾頁。
+    const images = options.dropImages === true ? [] : sent.filter((_, at) => at !== options.dropImage);
     const saw: FileSaw = {
       model: body.model,
       system: typeof body.messages[0]?.content === "string" ? body.messages[0].content : "",

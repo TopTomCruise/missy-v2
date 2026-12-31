@@ -275,7 +275,100 @@ public object ChatFileReplyKt {
     public fun clearHasAnswer() {
       _builder.clearHasAnswer()
     }
-  }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class UnreadPagesProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+     * ```
+     *
+     * `repeated int32 unread_pages = 7 [json_name = "unreadPages"];`
+     */
+     public val unreadPages: com.google.protobuf.kotlin.DslList<kotlin.Int, UnreadPagesProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.unreadPagesList
+      )
+    /**
+     * ```
+     * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+     * ```
+     *
+     * `repeated int32 unread_pages = 7 [json_name = "unreadPages"];`
+     * @param value The unreadPages to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addUnreadPages")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.Int, UnreadPagesProxy>.add(value: kotlin.Int) {
+      _builder.addUnreadPages(value)
+    }/**
+     * ```
+     * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+     * ```
+     *
+     * `repeated int32 unread_pages = 7 [json_name = "unreadPages"];`
+     * @param value The unreadPages to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignUnreadPages")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<kotlin.Int, UnreadPagesProxy>.plusAssign(value: kotlin.Int) {
+      add(value)
+    }/**
+     * ```
+     * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+     * ```
+     *
+     * `repeated int32 unread_pages = 7 [json_name = "unreadPages"];`
+     * @param values The unreadPages to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllUnreadPages")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.Int, UnreadPagesProxy>.addAll(values: kotlin.collections.Iterable<kotlin.Int>) {
+      _builder.addAllUnreadPages(values)
+    }/**
+     * ```
+     * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+     * ```
+     *
+     * `repeated int32 unread_pages = 7 [json_name = "unreadPages"];`
+     * @param values The unreadPages to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllUnreadPages")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<kotlin.Int, UnreadPagesProxy>.plusAssign(values: kotlin.collections.Iterable<kotlin.Int>) {
+      addAll(values)
+    }/**
+     * ```
+     * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+     * ```
+     *
+     * `repeated int32 unread_pages = 7 [json_name = "unreadPages"];`
+     * @param index The index to set the value at.
+     * @param value The unreadPages to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setUnreadPages")
+    public operator fun com.google.protobuf.kotlin.DslList<kotlin.Int, UnreadPagesProxy>.set(index: kotlin.Int, value: kotlin.Int) {
+      _builder.setUnreadPages(index, value)
+    }/**
+     * ```
+     * READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+     * ```
+     *
+     * `repeated int32 unread_pages = 7 [json_name = "unreadPages"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearUnreadPages")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.Int, UnreadPagesProxy>.clear() {
+      _builder.clearUnreadPages()
+    }}
 }
 @kotlin.jvm.JvmSynthetic
 public inline fun com.toptomcruise.missy.v2.ChatFileReply.copy(block: `com.toptomcruise.missy.v2`.ChatFileReplyKt.Dsl.() -> kotlin.Unit): com.toptomcruise.missy.v2.ChatFileReply =

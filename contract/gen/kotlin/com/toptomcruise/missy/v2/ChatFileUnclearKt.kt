@@ -98,6 +98,31 @@ public object ChatFileUnclearKt {
     public fun clearHint() {
       _builder.clearHint()
     }
+
+    /**
+     * ```
+     * PDF：在第幾頁；對不上是 0
+     * ```
+     *
+     * `int32 page = 4 [json_name = "page"];`
+     */
+    public var page: kotlin.Int
+      @kotlin.jvm.JvmName("getPage")
+        get() = _builder.page
+      @kotlin.jvm.JvmName("setPage")
+        set(value) {
+        _builder.page = value
+      }
+    /**
+     * ```
+     * PDF：在第幾頁；對不上是 0
+     * ```
+     *
+     * `int32 page = 4 [json_name = "page"];`
+     */
+    public fun clearPage() {
+      _builder.clearPage()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

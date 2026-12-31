@@ -25,10 +25,13 @@ message ChatMessage {
 }
 
 // 對話傳的檔案（票 #527）。原始檔只留手機；要讀時把每一頁轉成 JPEG 送來，雲端讀完不存。
+// PDF 一次只送幾頁（手機分批），[ChatFile.page_count] 大於 0 就是 PDF；圖片是一頁、不帶頁碼。
 message ChatFilePage {
   bytes jpeg = 1;
   // 手機蓋在這一頁下緣的 6 位數核對碼。讀檔模型要從圖上讀回來，讀不回來＝這一頁沒送到。
   string check_code = 2;
+  // PDF：這是第幾頁（從 1 起）。
+  int32 page = 3;
 }
 
 message ChatFile {
@@ -37,6 +40,8 @@ message ChatFile {
   repeated ChatFilePage pages = 2;
   // 他在手機上核對過的值（「金額：128,800」）。只給讀檔模型，不給對話模型。
   repeated string checked = 3;
+  // PDF：整份幾頁。
+  int32 page_count = 4;
 }
 
 enum ChatFileUse {
@@ -388,6 +393,8 @@ enum ChatFileOutcome {
 
 message ChatFilePoint {
   string text = 1;
+  // PDF：出自第幾頁。由雲端照實際送出的頁對；模型沒標或標錯是 0（畫面照實說頁碼不確定）。
+  int32 page = 2;
 }
 
 // 讀不清楚的人名、公司名、數字：標「看不太清楚」，不當成確定。
@@ -395,6 +402,7 @@ message ChatFileUnclear {
   string label = 1;
   string value = 2; // 目前讀到的
   string hint = 3;  // 哪裡看不清楚
+  int32 page = 4;   // PDF：在第幾頁；對不上是 0
 }
 
 message ChatFileReply {
@@ -407,6 +415,8 @@ message ChatFileReply {
   string reply = 5;
   // READ：那句回覆是讀出來的回答。讀不出來、沒東西可答之類的提示句不標，手機不把它記成待辦。
   bool has_answer = 6;
+  // READ 且是 PDF：這次送了、模型卻沒看到的頁。手機照實說那幾頁沒讀到。
+  repeated int32 unread_pages = 7;
 }
 
 message ChatTurnFailure {

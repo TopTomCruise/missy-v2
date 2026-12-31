@@ -44,6 +44,31 @@ public object ChatFilePointKt {
     public fun clearText() {
       _builder.clearText()
     }
+
+    /**
+     * ```
+     * PDF：出自第幾頁。由雲端照實際送出的頁對；模型沒標或標錯是 0（畫面照實說頁碼不確定）。
+     * ```
+     *
+     * `int32 page = 2 [json_name = "page"];`
+     */
+    public var page: kotlin.Int
+      @kotlin.jvm.JvmName("getPage")
+        get() = _builder.page
+      @kotlin.jvm.JvmName("setPage")
+        set(value) {
+        _builder.page = value
+      }
+    /**
+     * ```
+     * PDF：出自第幾頁。由雲端照實際送出的頁對；模型沒標或標錯是 0（畫面照實說頁碼不確定）。
+     * ```
+     *
+     * `int32 page = 2 [json_name = "page"];`
+     */
+    public fun clearPage() {
+      _builder.clearPage()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

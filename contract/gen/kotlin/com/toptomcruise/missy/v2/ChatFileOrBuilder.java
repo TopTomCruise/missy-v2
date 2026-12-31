@@ -94,4 +94,14 @@ public interface ChatFileOrBuilder extends
    */
   com.google.protobuf.ByteString
       getCheckedBytes(int index);
+
+  /**
+   * <pre>
+   * PDF：整份幾頁。
+   * </pre>
+   *
+   * <code>int32 page_count = 4 [json_name = "pageCount"];</code>
+   * @return The pageCount.
+   */
+  int getPageCount();
 }

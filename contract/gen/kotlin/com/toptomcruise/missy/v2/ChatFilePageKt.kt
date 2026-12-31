@@ -12,6 +12,7 @@ public inline fun chatFilePage(block: com.toptomcruise.missy.v2.ChatFilePageKt.D
 /**
  * ```
  * 對話傳的檔案（票 #527）。原始檔只留手機；要讀時把每一頁轉成 JPEG 送來，雲端讀完不存。
+ * PDF 一次只送幾頁（手機分批），[ChatFile.page_count] 大於 0 就是 PDF；圖片是一頁、不帶頁碼。
  * ```
  *
  * Protobuf type `missy.v2.ChatFilePage`
@@ -72,6 +73,31 @@ public object ChatFilePageKt {
      */
     public fun clearCheckCode() {
       _builder.clearCheckCode()
+    }
+
+    /**
+     * ```
+     * PDF：這是第幾頁（從 1 起）。
+     * ```
+     *
+     * `int32 page = 3 [json_name = "page"];`
+     */
+    public var page: kotlin.Int
+      @kotlin.jvm.JvmName("getPage")
+        get() = _builder.page
+      @kotlin.jvm.JvmName("setPage")
+        set(value) {
+        _builder.page = value
+      }
+    /**
+     * ```
+     * PDF：這是第幾頁（從 1 起）。
+     * ```
+     *
+     * `int32 page = 3 [json_name = "page"];`
+     */
+    public fun clearPage() {
+      _builder.clearPage()
     }
   }
 }

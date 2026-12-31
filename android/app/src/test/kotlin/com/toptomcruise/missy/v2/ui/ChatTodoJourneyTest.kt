@@ -1124,6 +1124,32 @@ class ChatTodoJourneyTest {
         assertEquals("全系列保固 3 年。", todoText(createdTodo()))
     }
 
+    @Test
+    fun PDF的第二點建成待辦_照抄第二句重點() {
+        java.io.File(context.filesDir, "chat-files").deleteRecursively()
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        val (brand, _) = brandWithDeal("週年慶")
+        api.fallback.chatModel = {
+            val reply = ChatFileReply.newBuilder().setOutcome(ChatFileOutcome.CHAT_FILE_OUTCOME_READ).setUse(ChatFileUse.CHAT_FILE_USE_ANSWER)
+                .addPoints(ChatFilePoint.newBuilder().setText("舊報價交期 14 天。").setPage(1))
+                .addPoints(ChatFilePoint.newBuilder().setText("SL-240 單價 1,450 元。").setPage(2))
+                // PDF 的待確認欄位和重點同時在畫面上：點數照重點算。
+                .addUnclear(ChatFileUnclear.newBuilder().setLabel("聯絡人").setValue("王小明").setPage(2))
+            ChatTurnResponse.newBuilder().setFile(reply).build()
+        }
+        show()
+        repository.chat.files.pdf = FakePdf(2)
+        openChat()
+        val bytes = "%PDF-1.7".toByteArray()
+        compose.runOnUiThread { presenter.value.chatFilePlatform.take("型錄.pdf", bytes.size.toLong(), { java.io.ByteArrayInputStream(bytes) }) }
+        settle { exists("chat-attached") }
+        compose.onNodeWithTag("chat-quick-answer").performClick()
+        settle { count("SL-240 單價 1,450 元。") > 0 }
+
+        askFileTodo(brand, 2)
+        assertEquals("SL-240 單價 1,450 元。", todoText(createdTodo()))
+    }
+
     /** 選一張照片、按「整理重點」，雲端回這幾點（或幾欄看不清楚）。[answered]＝[said] 是讀出來的回答。 */
     private fun readPhoto(
         items: List<String> = emptyList(),

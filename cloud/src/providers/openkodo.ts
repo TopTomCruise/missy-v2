@@ -363,7 +363,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
         return attempt({ ok: false, code: "input_rejected" });
       }
       if (!response.ok) {
-        await response.body?.cancel();
+        await response.body?.cancel().catch(() => {}); // 分類看標頭：本文剛好斷線也不能改判成網路錯誤再送一次。
         return attempt({ ok: false, code: response.status === 429 && endpoint.kind === "web_reader" ? throttled(response.headers, startedAt + totalMs) : "http_error" });
       }
       receivedHeaders = true;
