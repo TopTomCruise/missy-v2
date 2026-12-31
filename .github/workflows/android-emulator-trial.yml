@@ -194,8 +194,12 @@ jobs:
           echo "install_sec=$(($(date +%s) - t0))" >> "$GITHUB_OUTPUT"
           adb shell settings put global hide_error_dialogs 1
           adb shell run-as "$pkg" mkdir -p files/trial-in
-          adb exec-in run-as "$pkg" sh -c "'cat > files/trial-in/heavy-40.pdf'" < "$RUNNER_TEMP/heavy-40.pdf"
-          adb shell run-as "$pkg" ls -l files/trial-in
+          adb push "$RUNNER_TEMP/heavy-40.pdf" /data/local/tmp/heavy-40.pdf
+          adb shell "cat /data/local/tmp/heavy-40.pdf | run-as $pkg sh -c 'cat > files/trial-in/heavy-40.pdf'"
+          want="$(stat -c %s "$RUNNER_TEMP/heavy-40.pdf")"
+          got="$(adb shell run-as "$pkg" stat -c %s files/trial-in/heavy-40.pdf | tr -d '\r')"
+          echo "heavy-40.pdf runner=$want device=$got"
+          test "$want" = "$got"
 
           adb logcat -G 4M || true
           adb logcat -c || true
