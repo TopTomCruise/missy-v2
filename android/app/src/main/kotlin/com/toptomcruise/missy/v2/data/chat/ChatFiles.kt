@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Paint
+import android.os.SystemClock
+import android.util.Log
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffFiles
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -113,6 +115,7 @@ class ChatFiles(
     fun pages(id: String, numbers: List<Int>): List<ChatFilePageData>? {
         stored(id) ?: return null
         val codes = mutableSetOf<String>()
+        val started = SystemClock.elapsedRealtime()
         return runCatching {
             pdf.open(File(File(root, id), ORIGINAL)).use { document ->
                 numbers.mapNotNull { number ->
@@ -122,7 +125,10 @@ class ChatFiles(
                         ?.let { ChatFilePageData(it, code, number) }
                 }
             }
-        }.getOrDefault(emptyList())
+        }.getOrDefault(emptyList()).also {
+            // 實機量轉頁耗時用；只有頁數和時間，沒有檔名與內容。
+            Log.i("MissyPdf", "pages=${it.size}/${numbers.size} ms=${SystemClock.elapsedRealtime() - started}")
+        }
     }
 
     /** 點「第 N 頁」看的那一張（不加核對碼）。 */
