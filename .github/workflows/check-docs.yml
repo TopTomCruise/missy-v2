@@ -86,8 +86,10 @@ jobs:
         run: node --test scripts/check-code-budget.test.mjs
       - name: 統籌決策題庫與離線重播
         run: node --test scripts/decisions/replay.test.mjs
-      - name: 成本品質比較、檢查效益量測與交接完整性
-        run: node --test scripts/eval/compare.test.mjs scripts/eval/check-effectiveness.test.mjs scripts/eval/check-handoff.test.mjs
+      - name: 提問前決策分流與唯讀演練
+        run: node --test scripts/decisions/gate.test.mjs scripts/decisions/review.test.mjs scripts/decisions/extra.test.mjs
+      - name: 成本品質比較、檢查效益量測、交接完整性與規則盲測
+        run: node --test scripts/eval/compare.test.mjs scripts/eval/check-effectiveness.test.mjs scripts/eval/check-handoff.test.mjs scripts/eval/rule-ablation.test.mjs
       - name: 提案前核對與重用檢查
         run: node --test scripts/preflight/check.test.mjs
       - run: node scripts/check-docs.mjs
