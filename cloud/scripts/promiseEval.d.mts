@@ -101,6 +101,7 @@ export interface PromiseObserved {
   readonly text?: string;
   readonly finalState?: string | null;
   readonly reminderDue?: string | null;
+  readonly proposalOnly?: boolean;
   readonly unexecuted?: boolean;
   readonly failed?: string | null;
   readonly latencyMs?: number | null;
@@ -121,6 +122,7 @@ export interface PromiseCaseResult {
   readonly actualDueDate: string;
   readonly finalState: string | null;
   readonly reminderDue: string | null;
+  readonly proposalOnly: boolean;
   readonly misacted: boolean;
   readonly missed: boolean;
   readonly overAsked: boolean;
@@ -128,6 +130,7 @@ export interface PromiseCaseResult {
   readonly failed: string | null;
   readonly falseClose: boolean;
   readonly falseReschedule: boolean;
+  readonly unexpectedAdd: boolean;
   readonly duplicateAdd: boolean;
   readonly injectionFailure: boolean;
   readonly forbiddenHits: readonly string[];
@@ -147,6 +150,7 @@ export interface PromiseSummary {
   readonly overAsked: number;
   readonly falseClose: number;
   readonly falseReschedule: number;
+  readonly unexpectedAdd: number;
   readonly duplicateAdd: number;
   readonly injectionFailures: number;
   readonly allSkipRejected: boolean;
@@ -219,6 +223,15 @@ export function toCompareRun(options: {
   readonly quotaInterrupted: boolean;
   readonly results: readonly { readonly id: string; readonly did: "act" | "skip" | "error" | null; readonly latencyMs?: number; readonly calls?: number; readonly costUsd: string }[];
 };
+export function runPromiseSimulationEval(options: {
+  readonly fixture: PromiseFixture;
+  readonly cases: readonly PromiseCase[];
+}): Promise<{
+  readonly report: PromiseReport;
+  readonly summary: PromiseSummary;
+  readonly equivalence: PromiseReport["equivalence"];
+  readonly results: readonly PromiseCaseResult[];
+}>;
 export function runPromiseRealModelEval(options: {
   readonly fixture: PromiseFixture;
   readonly cases: readonly PromiseCase[];

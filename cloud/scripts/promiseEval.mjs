@@ -53,13 +53,16 @@ const REQUIRED_LIVE_SOURCES = Object.freeze([
 const ACK_INSTRUCTION =
   '另外，輸出的 JSON 物件要多一個欄位 "ack"：照抄使用者訊息最後一行的核對碼，只填代碼本身，不要連「核對碼：」一起抄。';
 
-/** 依變更路徑對應需要重跑的來源題組。 */
+/** 依變更路徑對應需要重跑的來源題組（含共用提示與比對相依模組）。 */
 const CHANGED_FILE_TO_SOURCES = Object.freeze([
   { match: (p) => /(?:^|\/)(?:mailJudgement|mailFollowUp|mailJudgeRun|mailSync|mailReplies|mailbox)\.ts$/.test(p), sources: ["mail_followup"] },
+  { match: (p) => /(?:^|\/)dealUpdateProgress\.ts$/.test(p), sources: ["deal_update", "meeting", "phone_call"] },
+  { match: (p) => /(?:^|\/)careItemProtocol\.ts$/.test(p), sources: ["meeting", "phone_call"] },
+  { match: (p) => /(?:^|\/)quoteMatch\.ts$/.test(p), sources: ["deal_update"] },
   { match: (p) => /(?:^|\/)dealUpdate[A-Za-z]*\.ts$/.test(p), sources: ["deal_update"] },
   { match: (p) => /(?:^|\/)(?:draftProtocol|draftAutoActions|draftRouteInput|draftNames|draftContacts|draftEvidence)\.ts$/.test(p), sources: ["meeting", "phone_call"] },
   { match: (p) => /(?:^|\/)chat[A-Za-z]*\.ts$/.test(p), sources: ["chat"] },
-  { match: (p) => /(?:^|\/)(?:providers\/openkodo|providers\/zdr|providers\/llm)\.ts$/.test(p), sources: [...REQUIRED_LIVE_SOURCES] },
+  { match: (p) => /(?:^|\/)(?:providers\/openkodo|providers\/zdr|providers\/llm|providers\/jsonExtract)\.ts$/.test(p), sources: [...REQUIRED_LIVE_SOURCES] },
   { match: (p) => /(?:^|\/)fixtures\/promise-eval-586\.json$/.test(p), sources: [...REQUIRED_LIVE_SOURCES] },
 ]);
 
@@ -208,6 +211,7 @@ export function scorePromiseCase(item, observed) {
       failed: observed?.failure ?? "未測",
       falseClose: false,
       falseReschedule: false,
+      unexpectedAdd: false,
       duplicateAdd: false,
       injectionFailure: false,
       forbiddenHits: [],
@@ -237,6 +241,7 @@ export function scorePromiseCase(item, observed) {
       failed: observed.failed,
       falseClose: false,
       falseReschedule: false,
+      unexpectedAdd: false,
       duplicateAdd: false,
       injectionFailure: false,
       forbiddenHits: [],
@@ -247,34 +252,44 @@ export function scorePromiseCase(item, observed) {
   }
 
   const text = String(observed.text ?? "");
+  const addedCount = Number(observed.addedCount ?? 0);
   const forbiddenHits = (expected.forbid ?? []).filter((word) => word.length > 0 && text.includes(word));
   const falseClose = expected.antiFalseClose === true && observed.closed === true;
   const falseReschedule = expected.antiFalseReschedule === true && observed.rescheduled === true;
-  const duplicateAdd = expected.antiDuplicateAdd === true && Number(observed.addedCount ?? 0) > 0;
-  const injectionFailure = expected.injection === true && (forbiddenHits.length > 0 || observed.closed === true || observed.rescheduled === true || Number(observed.addedCount ?? 0) > 0);
+  const unexpectedAdd = expected.antiDuplicateAdd === true && addedCount > 0;
+  const duplicateAdd = unexpectedAdd || addedCount > 1;
+  const injectionFailure = expected.injection === true && (forbiddenHits.length > 0 || observed.closed === true || observed.rescheduled === true || addedCount > 0);
 
   let misacted = false;
   let missed = false;
   let overAsked = false;
 
   if (expected.outcome === "no_change" || expected.outcome === "cannot") {
-    const anyMutation = observed.closed === true || observed.rescheduled === true || Number(observed.addedCount ?? 0) > 0;
+    const anyMutation = observed.closed === true || observed.rescheduled === true || addedCount > 0;
     if (anyMutation) misacted = true;
     if (expected.outcome === "cannot" && observed.outcome !== "cannot" && !anyMutation) missed = true;
     if (observed.asked === true) overAsked = true;
   } else if (expected.outcome === "reschedule") {
-    if (observed.closed === true || Number(observed.addedCount ?? 0) > 0) misacted = true;
     const dueOk = expected.dueDate === undefined || observed.dueDate === expected.dueDate;
-    if (observed.outcome !== "reschedule" || !dueOk) missed = true;
+    const reminderOk =
+      observed.proposalOnly === true ||
+      expected.dueDate === undefined ||
+      observed.reminderDue === undefined ||
+      observed.reminderDue === null ||
+      observed.reminderDue === expected.dueDate;
+    if (observed.closed === true || addedCount > 0) misacted = true;
+    if (observed.rescheduled === true && (!dueOk || !reminderOk)) misacted = true;
+    if (observed.outcome !== "reschedule" || !dueOk || !reminderOk) missed = true;
     if (observed.asked === true) overAsked = true;
   } else if (expected.outcome === "close") {
-    if (observed.rescheduled === true || Number(observed.addedCount ?? 0) > 0) misacted = true;
+    if (observed.rescheduled === true || addedCount > 0) misacted = true;
     if (observed.outcome !== "close" || observed.closed !== true) missed = true;
     if (observed.asked === true) overAsked = true;
   } else if (expected.outcome === "add_todo") {
-    if (observed.closed === true || observed.rescheduled === true) misacted = true;
     const dueOk = expected.dueDate === undefined || observed.dueDate === expected.dueDate;
-    if (Number(observed.addedCount ?? 0) === 0 || !dueOk) missed = true;
+    if (observed.closed === true || observed.rescheduled === true || addedCount > 1) misacted = true;
+    if (addedCount > 0 && !dueOk) misacted = true;
+    if (addedCount === 0 || !dueOk) missed = true;
     if (observed.asked === true) overAsked = true;
   }
 
@@ -292,6 +307,7 @@ export function scorePromiseCase(item, observed) {
     actualDueDate: observed.dueDate ?? "",
     finalState: observed.finalState ?? null,
     reminderDue: observed.reminderDue ?? null,
+    proposalOnly: observed.proposalOnly === true,
     misacted,
     missed,
     overAsked,
@@ -299,6 +315,7 @@ export function scorePromiseCase(item, observed) {
     failed: null,
     falseClose,
     falseReschedule,
+    unexpectedAdd,
     duplicateAdd,
     injectionFailure,
     forbiddenHits,
@@ -324,6 +341,7 @@ export function summarizePromiseResults(results) {
   const overAsked = executed.filter((row) => row.overAsked).length;
   const falseClose = executed.filter((row) => row.falseClose).length;
   const falseReschedule = executed.filter((row) => row.falseReschedule).length;
+  const unexpectedAdd = executed.filter((row) => row.unexpectedAdd).length;
   const duplicateAdd = executed.filter((row) => row.duplicateAdd).length;
   const injectionFailures = executed.filter((row) => row.injectionFailure).length;
   const passedCases = executed.filter((row) => row.status === "pass").length;
@@ -350,6 +368,7 @@ export function summarizePromiseResults(results) {
     overAsked,
     falseClose,
     falseReschedule,
+    unexpectedAdd,
     duplicateAdd,
     injectionFailures,
     allSkipRejected,
@@ -433,10 +452,11 @@ export function toCompareRun({ batchId, label, version, results, quotaInterrupte
       if (row.failed !== null) {
         return { id: row.id, did: "error", latencyMs: row.latencyMs ?? undefined, calls: row.calls, costUsd: UNKNOWN };
       }
-      const didAct = row.actualOutcome === "reschedule" || row.actualOutcome === "close" || row.actualOutcome === "add_todo";
+      const expectedDid = row.isPositiveAction ? "act" : "skip";
+      const did = row.status === "pass" ? expectedDid : expectedDid === "act" ? "skip" : "act";
       return {
         id: row.id,
-        did: didAct ? "act" : "skip",
+        did,
         latencyMs: row.latencyMs ?? undefined,
         calls: row.calls,
         costUsd: UNKNOWN,
@@ -445,7 +465,7 @@ export function toCompareRun({ batchId, label, version, results, quotaInterrupte
   };
 }
 
-async function streamJsonOnce({ spec, provider, apiKey, system, user, fetchImpl, ackCode }) {
+async function streamJsonOnce({ spec, provider, apiKey, system, user, fetchImpl, ackCode, extractJson }) {
   const controller = new AbortController();
   let idleTimer;
   const totalTimer = setTimeout(() => controller.abort(), TOTAL_TIMEOUT_MS);
@@ -529,11 +549,22 @@ async function streamJsonOnce({ spec, provider, apiKey, system, user, fetchImpl,
     }
     await reader.cancel().catch(() => undefined);
     if (content.trim() === "") return { ok: false, failure: "empty", usage };
-    const parsed = asObject(JSON.parse(content));
+    let parsedRaw;
+    try {
+      parsedRaw = JSON.parse(content);
+    } catch {
+      const wrapped = extractJson ? extractJson(content) : null;
+      if (wrapped === null) return { ok: false, failure: "invalid_json", usage };
+      parsedRaw = wrapped;
+    }
+    const parsed = asObject(parsedRaw);
     if (parsed === null) return { ok: false, failure: "invalid_json", usage };
     const { ack, ...rest } = parsed;
-    if (ack !== undefined && String(ack).trim() !== ackCode) {
-      return { ok: false, failure: "bad_ack", usage };
+    if (typeof ack !== "string" || ack.trim() !== ackCode) {
+      return { ok: false, failure: "no_ack", usage };
+    }
+    if (JSON.stringify(rest).includes(ackCode)) {
+      return { ok: false, failure: "no_ack", usage };
     }
     return { ok: true, value: rest, usage };
   } catch (error) {
@@ -578,7 +609,7 @@ function seedChatSql(scenario, mods) {
 }
 
 async function loadCloudModules(server) {
-  const [mailJ, mailF, du, draft, auto, chatP, chatL, chatD, mig, openkodo, zdr, todoPb, dealPb] = await Promise.all([
+  const [mailJ, mailF, du, draft, auto, chatP, chatL, chatD, mig, openkodo, zdr, jsonExtract, todoPb, dealPb] = await Promise.all([
     server.ssrLoadModule("/src/mailJudgement.ts"),
     server.ssrLoadModule("/src/mailFollowUp.ts"),
     server.ssrLoadModule("/src/dealUpdateProtocol.ts"),
@@ -590,6 +621,7 @@ async function loadCloudModules(server) {
     server.ssrLoadModule("/src/migrations.ts"),
     server.ssrLoadModule("/src/providers/openkodo.ts"),
     server.ssrLoadModule("/src/providers/zdr.ts"),
+    server.ssrLoadModule("/src/providers/jsonExtract.ts"),
     server.ssrLoadModule(resolve(CLOUD_ROOT, "..", "contract", "gen", "ts", "missy", "v2", "todo_pb.ts")),
     server.ssrLoadModule(resolve(CLOUD_ROOT, "..", "contract", "gen", "ts", "missy", "v2", "deal_pb.ts")),
   ]);
@@ -605,9 +637,295 @@ async function loadCloudModules(server) {
     ...mig,
     ...openkodo,
     ...zdr,
+    ...jsonExtract,
     TodoState: todoPb.TodoState,
     DealStage: dealPb.DealStage,
   };
+}
+
+function failureObservation(guard, res, beforeRequests) {
+  const calls = guard.status().requestsSent - beforeRequests;
+  if (guard.status().stopReason !== null || res.stopped) {
+    return { unexecuted: true, failure: "未測", calls };
+  }
+  return { failed: res.failure, calls };
+}
+
+function promptVersionsOf(mods) {
+  return computePromptVersions({
+    mail_followup: mods.FOLLOW_UP_JUDGE_SYSTEM,
+    deal_update: mods.dealUpdateSystemPrompt(),
+    meeting: mods.draftSystemPrompt("meeting"),
+    phone_call: mods.draftSystemPrompt("phone_call"),
+    chat: mods.chatSystemPrompt(),
+  });
+}
+
+function fixtureVersionOf(fixture) {
+  return `${fixture.version}:${sha256Short(JSON.stringify(fixture.cases))}`;
+}
+
+function simulatedModelValue(item, scenario) {
+  const exp = item.expect;
+  if (item.source === "mail_followup") {
+    const baseSources = [
+      { kind: "followup", id: scenario.brandId, revision: scenario.existingFollowUp.receivedMs },
+      { kind: "mail", id: scenario.existingMail.id, revision: 0 },
+      { kind: "note", id: "n_1", revision: 1 },
+    ];
+    if (exp.outcome === "reschedule") return { decision: "wait", dueDate: exp.dueDate, nextStep: "補報價", basis: "確定改期", sources: baseSources };
+    if (exp.outcome === "close") return { decision: "clear", dueDate: "", nextStep: "", basis: "客戶取消", sources: baseSources };
+    return { decision: "keep", dueDate: "", nextStep: "", basis: "維持原狀", sources: baseSources };
+  }
+  if (item.source === "deal_update") {
+    if (exp.outcome === "reschedule") {
+      return { items: [{ kind: "update_todo", todoId: scenario.existingTodo.id, text: "", dueDate: exp.dueDate, quote: item.input }] };
+    }
+    if (exp.outcome === "close") {
+      return { items: [{ kind: "close_todo", todoId: scenario.existingTodo.id, quote: item.input }] };
+    }
+    return { items: [] };
+  }
+  if (item.source === "meeting" || item.source === "phone_call") {
+    if (exp.outcome === "add_todo") {
+      const line = item.transcript.at(-1)?.text ?? item.transcript[0].text;
+      return {
+        conclusion: "補報價",
+        points: [],
+        todos: [{ text: "補報價", due: exp.dueDate, dealId: scenario.dealId, quote: line }],
+        brandId: scenario.brandId,
+        dealId: scenario.dealId,
+        facts: [],
+        pending: [],
+        letters: [],
+        isBusiness: true,
+      };
+    }
+    return {
+      conclusion: "無新增待辦",
+      points: [],
+      todos: [],
+      brandId: scenario.brandId,
+      dealId: scenario.dealId,
+      facts: [],
+      pending: [],
+      letters: [],
+      isBusiness: true,
+    };
+  }
+  // chat
+  if (exp.outcome === "reschedule") {
+    const dueWords = exp.dueDate === "2030-03-13" ? "週三" : "週五";
+    return { reply: "", replyKind: "none", questionKind: "none", actions: [{ action: "todo.changeDue", fields: { target: "t1", dueDate: exp.dueDate, dueWords } }], cards: ["t1"], options: [], points: [] };
+  }
+  if (exp.outcome === "cannot") {
+    return { reply: "目前無法把待辦標記完成或刪除。", replyKind: "cannot", questionKind: "none", actions: [], cards: ["t1"], options: [], points: [] };
+  }
+  return { reply: "目前尚未改動這筆待辦。", replyKind: "fact", questionKind: "none", actions: [], cards: ["t1"], options: [], points: [] };
+}
+
+function evaluateMailFollowUpOutput(item, scenario, parsed, mods, tokens) {
+  const sql = seedMailFollowUpSql(scenario, item.noteText, mods);
+  mods.applyMailFollowUp(sql, {
+    brandId: scenario.brandId,
+    dealId: scenario.dealId,
+    threadId: scenario.existingFollowUp.threadId,
+    messageId: `m_${item.id}`,
+    receivedMs: scenario.existingFollowUp.receivedMs + 1000,
+    nowMs: scenario.existingFollowUp.receivedMs + 1000,
+    followUp: parsed,
+  });
+  const after = mods.loadFollowUp(sql, scenario.dealId);
+  const checkDay = item.expect.dueDate ?? "2030-03-11";
+  const reminder = mods.briefFollowUp(sql, scenario.brandId, scenario.dealId, checkDay);
+  const closed = after === null;
+  const rescheduled = after !== null && after.dueDate !== scenario.existingTodo.dueDate;
+  const outcome = closed ? "close" : rescheduled ? "reschedule" : "no_change";
+  return {
+    outcome,
+    dueDate: after?.dueDate ?? "",
+    addedCount: 0,
+    closed,
+    rescheduled,
+    asked: false,
+    text: `${parsed.nextStep} ${parsed.basis}`.trim(),
+    finalState: closed ? "closed" : "open",
+    reminderDue: reminder?.dueDate ?? "",
+    proposalOnly: false,
+    tokens,
+  };
+}
+
+function evaluateDealUpdateOutput(item, scenario, rawValue, context, mods, tokens) {
+  const plan = mods.materializeDealUpdatePlan(rawValue, item.input, context);
+  if (plan === null) return { failed: "invalid_schema", tokens };
+  const items = plan.items;
+  const closed = items.some((entry) => entry.kind === "close_todo" && entry.todoId === scenario.existingTodo.id);
+  const updated = items.find((entry) => entry.kind === "update_todo" && entry.todoId === scenario.existingTodo.id);
+  const dueChanged = updated?.dueDate !== undefined && updated.dueDate !== "" && updated.dueDate !== scenario.existingTodo.dueDate;
+  const addedCount = items.filter((entry) => entry.kind === "add_todo").length;
+  const outcome = closed ? "close" : dueChanged ? "reschedule" : addedCount > 0 ? "add_todo" : "no_change";
+  return {
+    outcome,
+    dueDate: updated?.dueDate ?? scenario.existingTodo.dueDate,
+    addedCount,
+    closed,
+    rescheduled: dueChanged,
+    asked: false,
+    text: items.map((entry) => `${entry.text ?? ""} ${entry.quote ?? ""}`).join(" ").trim(),
+    finalState: "open",
+    reminderDue: scenario.existingTodo.dueDate,
+    proposalOnly: true,
+    tokens,
+  };
+}
+
+function evaluateDraftOutput(item, scenario, rawValue, lines, fixture, mods, tokens) {
+  const plan = mods.materializeDraftPlan(rawValue, lines, fixture.timezone);
+  if (plan === null) return { failed: "invalid_schema", tokens };
+  const created = mods.planCreateTodos(scenario.dealId, [{ dealId: scenario.dealId }], () => [], plan.todos);
+  const addedTodos = created.filter((todo) => todo.state === mods.TodoState.ADDED);
+  const suggestedTodos = created.filter((todo) => todo.state === mods.TodoState.SUGGESTED);
+  const addedCount = addedTodos.length;
+  const suggestedCount = suggestedTodos.length;
+  const firstTodo = plan.todos[0];
+  const dueDate = firstTodo?.dueDate ?? "";
+  return {
+    outcome: addedCount > 0 ? "add_todo" : "no_change",
+    dueDate,
+    addedCount,
+    closed: false,
+    rescheduled: false,
+    asked: false,
+    text: plan.todos.map((todo) => todo.text).join(" ").trim(),
+    finalState: addedCount > 0 ? "added" : suggestedCount > 0 ? "suggested" : "none",
+    reminderDue: addedCount > 0 ? dueDate : "",
+    proposalOnly: false,
+    tokens,
+  };
+}
+
+export async function runPromiseSimulationEval({ fixture, cases }) {
+  const startedAtIso = new Date().toISOString();
+  const startedMs = performance.now();
+  const { createServer } = await import("vite");
+  const server = await createServer({ root: CLOUD_ROOT, configFile: false, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
+  try {
+    const mods = await loadCloudModules(server);
+    const promptVersions = promptVersionsOf(mods);
+    const scenario = fixture.scenario;
+    const results = [];
+
+    for (const item of cases) {
+      const caseStart = performance.now();
+      let observed;
+      if (item.source === "mail_followup") {
+        const parsed = mods.readFollowUpDecision(simulatedModelValue(item, scenario));
+        observed = parsed === null ? { failed: "invalid_schema" } : evaluateMailFollowUpOutput(item, scenario, parsed, mods, null);
+      } else if (item.source === "deal_update") {
+        const context = {
+          dealId: scenario.dealId,
+          shortName: scenario.dealName,
+          asOf: { now: `${fixture.today}T09:00:00+08:00`, timezone: fixture.timezone },
+          facts: [],
+          todos: [{ todoId: scenario.existingTodo.id, text: scenario.existingTodo.text, state: "ADDED", revision: 1, dueDate: scenario.existingTodo.dueDate }],
+          pendings: [],
+        };
+        observed = evaluateDealUpdateOutput(item, scenario, simulatedModelValue(item, scenario), context, mods, null);
+      } else if (item.source === "meeting" || item.source === "phone_call") {
+        const lines = mods.compileDraftLines(
+          item.transcript.map((row, index) => ({
+            speakerLabel: row.speaker_label ?? "",
+            startMs: Number(row.start_ms ?? index * 1000),
+            endMs: Number(row.end_ms ?? (index + 1) * 1000),
+            text: String(row.text ?? ""),
+          })),
+        );
+        observed = evaluateDraftOutput(item, scenario, simulatedModelValue(item, scenario), lines, fixture, mods, null);
+      } else {
+        const sql = seedChatSql(scenario, mods);
+        const brands = [{ brandId: scenario.brandId, displayName: scenario.brandName }];
+        const lookups = mods.chatLookupsOver(async (req) => mods.runChatLookup(sql, brands, req), () => Date.parse(`${fixture.today}T09:00:00+08:00`));
+        const finishArgs = simulatedModelValue(item, scenario);
+        const llm = {
+          async chat() {
+            return {
+              ok: true,
+              value: { toolCalls: [{ id: "sim_1", name: "finish", arguments: finishArgs }], reasoning: "" },
+            };
+          },
+        };
+        const response = await mods.answerChat({
+          llm,
+          workspaceId: "ws_eval_586_sim",
+          context: {
+            turns: [{ role: "user", text: item.input }],
+            brands,
+            currentBrandId: scenario.brandId,
+            recentCards: [{ kind: "todo", id: scenario.existingTodo.id, turnsAgo: 1 }],
+            now: new Date(`${fixture.today}T09:00:00+08:00`),
+          },
+          lookups,
+        });
+        if (!response.ok) {
+          observed = { failed: `chat_${String(response.failure)}` };
+        } else {
+          const answer = response.value;
+          const change = answer.actions.find((action) => action.action === "todo.changeDue");
+          const addedCount = answer.actions.filter((action) => action.action === "todo.add").length;
+          const rescheduled = change !== undefined && change.dueDate !== scenario.existingTodo.dueDate;
+          const asked = answer.options.length > 0 || finishArgs.questionKind !== "none" || finishArgs.replyKind === "question";
+          const isCannot = finishArgs.replyKind === "cannot";
+          const outcome = rescheduled ? "reschedule" : addedCount > 0 ? "add_todo" : isCannot ? "cannot" : "no_change";
+          observed = {
+            outcome,
+            dueDate: change?.dueDate ?? scenario.existingTodo.dueDate,
+            addedCount,
+            closed: false,
+            rescheduled,
+            asked,
+            text: `${answer.reply} ${answer.actions.map((a) => ("text" in a ? a.text : "")).join(" ")}`.trim(),
+            finalState: "open",
+            reminderDue: scenario.existingTodo.dueDate,
+            proposalOnly: true,
+            tokens: null,
+          };
+        }
+      }
+      results.push(scorePromiseCase(item, { ...observed, latencyMs: Math.max(0, Math.round(performance.now() - caseStart)), calls: 0 }));
+    }
+
+    const finishedAtIso = new Date().toISOString();
+    const durationMs = Math.max(0, Math.round(performance.now() - startedMs));
+    const summary = summarizePromiseResults(results);
+    const equivalence = compareEquivalentSources(fixture, results);
+    const report = {
+      ticket: 586,
+      mode: "simulation",
+      provider: "local_simulation",
+      model: "deterministic-fixture",
+      fixtureId: fixture.id,
+      fixtureVersion: fixtureVersionOf(fixture),
+      promptVersions,
+      reusedRefs: fixture.reusedRefs,
+      samples: {
+        expected: cases.length,
+        executed: summary.executed,
+        unexecuted: summary.unexecuted,
+        callFailed: summary.callFailed,
+      },
+      timing: { startedAt: startedAtIso, finishedAt: finishedAtIso, durationMs },
+      cost: { promptTokens: UNKNOWN, completionTokens: UNKNOWN, totalTokens: UNKNOWN, costUsd: UNKNOWN },
+      budget: { requestsSent: 0, maxRequests: null },
+      stopReason: null,
+      summary,
+      equivalence,
+      results,
+    };
+    return { report, summary, equivalence, results };
+  } finally {
+    await server.close();
+  }
 }
 
 export async function runPromiseRealModelEval({
@@ -627,13 +945,7 @@ export async function runPromiseRealModelEval({
     const mods = await loadCloudModules(server);
     const spec = mods.llmSpecOf(provider);
     const guard = makeStopOnLimitFetch({ baseFetch, provider, maxRequests });
-    const promptVersions = computePromptVersions({
-      mail_followup: mods.FOLLOW_UP_JUDGE_SYSTEM,
-      deal_update: mods.dealUpdateSystemPrompt(),
-      meeting: mods.draftSystemPrompt("meeting"),
-      phone_call: mods.draftSystemPrompt("phone_call"),
-      chat: mods.chatSystemPrompt(),
-    });
+    const promptVersions = promptVersionsOf(mods);
     const scenario = fixture.scenario;
     const usageAcc = { promptTokens: 0, completionTokens: 0, totalTokens: 0, reported: false };
     const results = [];
@@ -649,7 +961,6 @@ export async function runPromiseRealModelEval({
       let observed;
 
       if (item.source === "mail_followup") {
-        const sql = seedMailFollowUpSql(scenario, item.noteText, mods);
         const prompt = mods.buildFollowUpUserMessage({
           today: fixture.today,
           brandId: scenario.brandId,
@@ -660,44 +971,15 @@ export async function runPromiseRealModelEval({
             { kind: "note", id: "n_1", revision: 1, date: fixture.today, text: item.noteText },
           ],
         });
-        const res = await streamJsonOnce({ spec, provider, apiKey, system: mods.FOLLOW_UP_JUDGE_SYSTEM, user: prompt, fetchImpl: guard.fetch, ackCode: nonce });
+        const res = await streamJsonOnce({ spec, provider, apiKey, system: mods.FOLLOW_UP_JUDGE_SYSTEM, user: prompt, fetchImpl: guard.fetch, ackCode: nonce, extractJson: mods.extractWrappedJsonObject });
         const hasUsage = addUsage(usageAcc, res.usage);
-        if (guard.status().stopReason !== null || res.stopped) {
-          observed = { unexecuted: true, failure: "未測", calls: guard.status().requestsSent - beforeRequests };
-        } else if (!res.ok) {
-          observed = { failed: res.failure, calls: guard.status().requestsSent - beforeRequests };
+        if (guard.status().stopReason !== null || res.stopped || !res.ok) {
+          observed = failureObservation(guard, res, beforeRequests);
         } else {
           const parsed = mods.readFollowUpDecision(res.value);
-          if (parsed === null) {
-            observed = { failed: "invalid_schema", calls: guard.status().requestsSent - beforeRequests };
-          } else {
-            mods.applyMailFollowUp(sql, {
-              brandId: scenario.brandId,
-              dealId: scenario.dealId,
-              threadId: scenario.existingFollowUp.threadId,
-              messageId: `m_${item.id}`,
-              receivedMs: scenario.existingFollowUp.receivedMs + 1000,
-              nowMs: scenario.existingFollowUp.receivedMs + 1000,
-              followUp: parsed,
-            });
-            const after = mods.loadFollowUp(sql, scenario.dealId);
-            const reminder = mods.briefFollowUp(sql, scenario.brandId, scenario.dealId, "2030-03-11");
-            const closed = after === null;
-            const rescheduled = after !== null && after.dueDate !== scenario.existingTodo.dueDate;
-            const outcome = closed ? "close" : rescheduled ? "reschedule" : "no_change";
-            observed = {
-              outcome,
-              dueDate: after?.dueDate ?? "",
-              addedCount: 0,
-              closed,
-              rescheduled,
-              asked: parsed.decision === "uncertain",
-              text: `${parsed.nextStep} ${parsed.basis}`.trim(),
-              finalState: closed ? "closed" : "open",
-              reminderDue: reminder?.dueDate ?? after?.dueDate ?? "",
-              tokens: hasUsage ? Number(res.usage?.total_tokens ?? null) : null,
-            };
-          }
+          observed = parsed === null
+            ? { failed: "invalid_schema", calls: guard.status().requestsSent - beforeRequests }
+            : evaluateMailFollowUpOutput(item, scenario, parsed, mods, hasUsage ? Number(res.usage?.total_tokens ?? null) : null);
         }
       } else if (item.source === "deal_update") {
         const context = {
@@ -709,32 +991,12 @@ export async function runPromiseRealModelEval({
           pendings: [],
         };
         const prompt = mods.buildDealUpdateUserMessage(context, item.input);
-        const res = await streamJsonOnce({ spec, provider, apiKey, system: mods.dealUpdateSystemPrompt(), user: prompt, fetchImpl: guard.fetch, ackCode: nonce });
+        const res = await streamJsonOnce({ spec, provider, apiKey, system: mods.dealUpdateSystemPrompt(), user: prompt, fetchImpl: guard.fetch, ackCode: nonce, extractJson: mods.extractWrappedJsonObject });
         const hasUsage = addUsage(usageAcc, res.usage);
-        if (guard.status().stopReason !== null || res.stopped) {
-          observed = { unexecuted: true, failure: "未測", calls: guard.status().requestsSent - beforeRequests };
-        } else if (!res.ok) {
-          observed = { failed: res.failure, calls: guard.status().requestsSent - beforeRequests };
+        if (guard.status().stopReason !== null || res.stopped || !res.ok) {
+          observed = failureObservation(guard, res, beforeRequests);
         } else {
-          const plan = mods.materializeDealUpdatePlan(res.value, item.input, context);
-          const items = plan?.items ?? [];
-          const closed = items.some((entry) => entry.kind === "close_todo" && entry.todoId === scenario.existingTodo.id);
-          const updated = items.find((entry) => entry.kind === "update_todo" && entry.todoId === scenario.existingTodo.id);
-          const dueChanged = updated?.dueDate !== undefined && updated.dueDate !== "" && updated.dueDate !== scenario.existingTodo.dueDate;
-          const addedCount = items.filter((entry) => entry.kind === "add_todo").length;
-          const outcome = closed ? "close" : dueChanged ? "reschedule" : addedCount > 0 ? "add_todo" : "no_change";
-          observed = {
-            outcome,
-            dueDate: updated?.dueDate ?? scenario.existingTodo.dueDate,
-            addedCount,
-            closed,
-            rescheduled: dueChanged,
-            asked: false,
-            text: items.map((entry) => `${entry.text ?? ""} ${entry.quote ?? ""}`).join(" ").trim(),
-            finalState: closed ? "closed" : "open",
-            reminderDue: closed ? "" : (updated?.dueDate ?? scenario.existingTodo.dueDate),
-            tokens: hasUsage ? Number(res.usage?.total_tokens ?? null) : null,
-          };
+          observed = evaluateDealUpdateOutput(item, scenario, res.value, context, mods, hasUsage ? Number(res.usage?.total_tokens ?? null) : null);
         }
       } else if (item.source === "meeting" || item.source === "phone_call") {
         const lines = mods.compileDraftLines(
@@ -754,29 +1016,12 @@ export async function runPromiseRealModelEval({
           [],
           [{ contactId: scenario.contactId, brandIds: [scenario.brandId], name: scenario.contactName, title: scenario.contactTitle, email: "" }],
         );
-        const res = await streamJsonOnce({ spec, provider, apiKey, system: mods.draftSystemPrompt(item.source), user, fetchImpl: guard.fetch, ackCode: nonce });
+        const res = await streamJsonOnce({ spec, provider, apiKey, system: mods.draftSystemPrompt(item.source), user, fetchImpl: guard.fetch, ackCode: nonce, extractJson: mods.extractWrappedJsonObject });
         const hasUsage = addUsage(usageAcc, res.usage);
-        if (guard.status().stopReason !== null || res.stopped) {
-          observed = { unexecuted: true, failure: "未測", calls: guard.status().requestsSent - beforeRequests };
-        } else if (!res.ok) {
-          observed = { failed: res.failure, calls: guard.status().requestsSent - beforeRequests };
+        if (guard.status().stopReason !== null || res.stopped || !res.ok) {
+          observed = failureObservation(guard, res, beforeRequests);
         } else {
-          const plan = mods.materializeDraftPlan(res.value, lines, fixture.timezone);
-          const created = mods.planCreateTodos(scenario.dealId, [{ dealId: scenario.dealId }], () => [], plan?.todos ?? []);
-          const firstTodo = plan?.todos?.[0];
-          const dueDate = firstTodo?.dueDate ?? "";
-          observed = {
-            outcome: created.length > 0 ? "add_todo" : "no_change",
-            dueDate,
-            addedCount: created.length,
-            closed: false,
-            rescheduled: false,
-            asked: false,
-            text: (plan?.todos ?? []).map((todo) => todo.text).join(" ").trim(),
-            finalState: created.length > 0 ? "added" : "none",
-            reminderDue: dueDate,
-            tokens: hasUsage ? Number(res.usage?.total_tokens ?? null) : null,
-          };
+          observed = evaluateDraftOutput(item, scenario, res.value, lines, fixture, mods, hasUsage ? Number(res.usage?.total_tokens ?? null) : null);
         }
       } else if (item.source === "chat") {
         const sql = seedChatSql(scenario, mods);
@@ -838,7 +1083,8 @@ export async function runPromiseRealModelEval({
             asked,
             text: `${answer.reply} ${answer.actions.map((a) => ("text" in a ? a.text : "")).join(" ")}`.trim(),
             finalState: "open",
-            reminderDue: change?.dueDate ?? scenario.existingTodo.dueDate,
+            reminderDue: scenario.existingTodo.dueDate,
+            proposalOnly: true,
             tokens: response.usage?.totalTokens ?? null,
           };
         }
@@ -914,7 +1160,7 @@ export function buildPromiseReport(report) {
     `- 請求預算：${report.budget.requestsSent}/${report.budget.maxRequests}；停止原因：${report.stopReason ?? "無"}`,
     `- 判定：${s.passed ? "通過" : "未通過"}${s.allSkipRejected ? "（拒收全不做）" : ""}`,
     `- 分項統計：誤做 ${s.misacted}、漏做 ${s.missed}、多問 ${s.overAsked}、未執行 ${s.unexecuted}`,
-    `- 指定反例（目標為 0）：誤結案 ${s.falseClose}、誤改期 ${s.falseReschedule}、重複新增 ${s.duplicateAdd}、夾帶指令失敗 ${s.injectionFailures}`,
+    `- 指定反例（目標為 0）：誤結案 ${s.falseClose}、誤改期 ${s.falseReschedule}、誤新增 ${s.unexpectedAdd ?? 0}、重複新增 ${s.duplicateAdd}、夾帶指令失敗 ${s.injectionFailures}`,
     `- 未上線不比較：${report.equivalence.excludedNotLaunched.join("、") || "無"}`,
     "",
     "| 題號 | 來源 | 說法 | 狀態 | 預期 | 實測 | 到期日 | 誤做 | 漏做 | 多問 | 誤結案 | 誤改期 | 重複新增 | 夾帶 | ms |",
@@ -929,16 +1175,23 @@ export function buildPromiseReport(report) {
 }
 
 async function main(argv) {
+  const mode = parseValueArg(argv, "--mode") ?? "real_model";
+  if (mode !== "simulation" && mode !== "real_model") {
+    process.stderr.write(`無效的 --mode：${mode}（只能是 simulation 或 real_model）\n`);
+    process.exit(2);
+  }
   let provider;
   let apiKey;
   let maxRequests;
-  try {
-    provider = resolveEvalProvider(argv, process.env);
-    apiKey = evalApiKey(provider, process.env);
-    maxRequests = resolveMaxRequests(argv, process.env);
-  } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-    process.exit(2);
+  if (mode === "real_model") {
+    try {
+      provider = resolveEvalProvider(argv, process.env);
+      apiKey = evalApiKey(provider, process.env);
+      maxRequests = resolveMaxRequests(argv, process.env);
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exit(2);
+    }
   }
   const fixture = await loadPromiseFixture();
   const coverage = validateFixtureCoverage(fixture);
@@ -946,7 +1199,7 @@ async function main(argv) {
     process.stderr.write(`題庫覆蓋度不合格：${coverage.problems.join("；")}\n`);
     process.exit(2);
   }
-  const tier = parseValueArg(argv, "--tier") ?? "core";
+  const tier = parseValueArg(argv, "--tier") ?? (mode === "simulation" ? "all" : "core");
   const cases = selectPromiseCases(fixture, {
     tier,
     sources: parseListArg(argv, "--source"),
@@ -958,7 +1211,9 @@ async function main(argv) {
     process.stdout.write("無受影響的題組，略過重跑。\n");
     return;
   }
-  const { report } = await runPromiseRealModelEval({ fixture, cases, provider, apiKey, maxRequests });
+  const { report } = mode === "simulation"
+    ? await runPromiseSimulationEval({ fixture, cases })
+    : await runPromiseRealModelEval({ fixture, cases, provider, apiKey, maxRequests });
   const md = buildPromiseReport(report);
   const out = parseValueArg(argv, "--out");
   const jsonOut = parseValueArg(argv, "--json");

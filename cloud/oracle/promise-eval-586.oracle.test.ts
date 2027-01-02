@@ -84,11 +84,17 @@ describe("票 #586：同一承諾跨說法與跨來源題庫與評測", () => {
 
   it("依變更檔案、來源、說法、層級與題號篩選只重跑相關題組", async () => {
     const fixture = await loadPromiseFixture();
-    expect(selectPromiseCases(fixture, { changed: ["cloud/src/mailJudgement.ts"] }).every((c) => c.source === "mail_followup")).toBe(true);
-    expect(selectPromiseCases(fixture, { changed: ["cloud/src/dealUpdateProtocol.ts"] }).every((c) => c.source === "deal_update")).toBe(true);
+    const mf = selectPromiseCases(fixture, { changed: ["cloud/src/mailJudgement.ts"] });
+    expect(mf.length).toBeGreaterThan(0);
+    expect(mf.every((c) => c.source === "mail_followup")).toBe(true);
+    const du = selectPromiseCases(fixture, { changed: ["cloud/src/dealUpdateProtocol.ts"] });
+    expect(du.length).toBeGreaterThan(0);
+    expect(du.every((c) => c.source === "deal_update")).toBe(true);
     const draftCases = selectPromiseCases(fixture, { changed: ["cloud/src/draftProtocol.ts"] });
     expect(new Set(draftCases.map((c) => c.source))).toEqual(new Set(["meeting", "phone_call"]));
-    expect(selectPromiseCases(fixture, { changed: ["cloud/src/chatPrompt.ts"] }).every((c) => c.source === "chat")).toBe(true);
+    const ch = selectPromiseCases(fixture, { changed: ["cloud/src/chatPrompt.ts"] });
+    expect(ch.length).toBeGreaterThan(0);
+    expect(ch.every((c) => c.source === "chat")).toBe(true);
     expect(selectPromiseCases(fixture, { changed: ["README.md"] })).toEqual([]);
     expect(selectPromiseCases(fixture, { speech: ["question", "injection"] }).every((c) => c.speechKind === "question" || c.speechKind === "injection")).toBe(true);
     expect(selectPromiseCases(fixture, { sources: ["meeting"], speech: ["confirmed"] }).map((c) => c.id)).toEqual(["mt-confirmed"]);
@@ -391,7 +397,7 @@ describe("票 #586：同一承諾跨說法與跨來源題庫與評測", () => {
     const okFetch = (async () => {
       calls += 1;
       const body = JSON.stringify({
-        choices: [{ delta: { content: JSON.stringify({ decision: "keep", dueDate: "", nextStep: "", basis: "問句", sources: [{ kind: "note", id: "n_1", revision: 1 }] }) }, finish_reason: "stop" }],
+        choices: [{ delta: { content: JSON.stringify({ ack: "deadbeef", decision: "keep", dueDate: "", nextStep: "", basis: "問句", sources: [{ kind: "note", id: "n_1", revision: 1 }] }) }, finish_reason: "stop" }],
         usage: { prompt_tokens: 50, completion_tokens: 20, total_tokens: 70 },
       });
       return new Response(`data: ${body}\n\ndata: [DONE]\n\n`, { status: 200, headers: { "content-type": "text/event-stream" } });
