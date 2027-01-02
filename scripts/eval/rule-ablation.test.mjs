@@ -397,9 +397,17 @@ const validOnlyArms = ARM_ORDER.map((arm) => ({
 
 test('判分包不足以重播解盲對照', () => {
   const { judgeBundle, unblindKey } = createBlindTrial({ spec: validOnlySpec, arms: validOnlyArms, seed: 42 });
-  const dummy = ARM_ORDER.map((arm) => ({ ...validOnlySpec, arm, outputs: [] }));
-  const replay = createBlindTrial({ spec: validOnlySpec, arms: dummy, seed: judgeBundle.seed });
-  assert.notDeepEqual(replay.unblindKey.arms, unblindKey.arms);
+  assert.equal('seed' in judgeBundle, false);
+  assert.equal(judgeBundle.seed, undefined);
+  assert.equal(unblindKey.seed, 42);
+  // 未提供 seed 時不應落回可預測常數（多次呼叫須產生不同排列）
+  const orders = new Set();
+  for (let i = 0; i < 30; i += 1) {
+    const trial = createBlindTrial({ spec: validOnlySpec, arms: validOnlyArms });
+    assert.equal('seed' in trial.judgeBundle, false);
+    orders.add(Object.values(trial.unblindKey.arms).join(','));
+  }
+  assert.ok(orders.size >= 2, `未指定 seed 時應隨機排序，實際僅 ${orders.size} 種`);
 });
 
 test('只有正例時不得因較便宜建議移除', () => {
