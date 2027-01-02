@@ -108,7 +108,11 @@ function looksSemantic(expr) {
   return SEMANTIC_GRAMMAR.test(expr) || CJK_ALTERNATION.test(expr);
 }
 
-/** 掃描所有單行正規表示式字面值與 `new RegExp(...)`（含多行陣列 `.join("|")`）。 */
+/** 非正則字串語意比對的窄特徵（只抓高信度語意片語與詞彙清單，避免誤擋顯示格式與資料檢查）。 */
+const NON_REGEX_SEMANTIC_PHRASE =
+  /已經|已完成|搞定|好了|還沒確定|尚未確定|不確定|已補報價|沒回覆|未回覆|尚未回覆|已讀不回|音訊全無|石沉大海|沒辦法|不支援|要不要|是否確定|確定要|寄出|刪掉|逾期|過期/;
+
+/** 掃描所有單行正規表示式字面值、`new RegExp(...)`（含多行陣列 `.join("|")`）與高信度非正則字串語意比對。 */
 export function findSemanticKeywordPatterns(source) {
   const clean = stripComments(source);
   const hits = [];
@@ -136,6 +140,27 @@ export function findSemanticKeywordPatterns(source) {
     if (!usedInRegExp.has(name) && !/(?:\(\?:|\(\?!|\(\?<!|\(\?=)/.test(expr)) continue;
     if (CJK_ALTERNATION.test(expr) && SEMANTIC_GRAMMAR.test(expr) && !isWhitelisted(expr)) {
       hits.push(expr.replace(/\s+/g, " ").trim().slice(0, 80));
+    }
+  }
+
+  // 4. Non-regex direct string semantic checks: `.includes("已讀不回")`, `.startsWith("...")`, `.endsWith("...")`, `.indexOf("...")`
+  const directStringCheck = /\.(?:includes|startsWith|endsWith|indexOf)\s*\(\s*(["'`])([^"'`\n]{2,20})\1/g;
+  for (const match of clean.matchAll(directStringCheck)) {
+    const term = match[2] ?? "";
+    if (CJK.test(term) && !isWhitelisted(term) && NON_REGEX_SEMANTIC_PHRASE.test(term)) {
+      hits.push(match[0].trim().slice(0, 80));
+    }
+  }
+
+  // 5. Non-regex keyword array matching: `["已寄", "完成", "搞定"].some((w) => ...)`
+  const keywordArrayCheck = /\[([^\[\]]{2,200})\]\s*\.\s*(?:some|every|find|includes)\s*\(/g;
+  for (const match of clean.matchAll(keywordArrayCheck)) {
+    const items = match[1] ?? "";
+    const cjkItems = [...items.matchAll(/(["'`])([^"'`\n]*[\u4e00-\u9fff][^"'`\n]*)\1/g)].map((m) => m[2] ?? "");
+    if (cjkItems.length < 2) continue;
+    const joined = cjkItems.join("|");
+    if (!isWhitelisted(joined) && (SEMANTIC_GRAMMAR.test(joined) || NON_REGEX_SEMANTIC_PHRASE.test(joined))) {
+      hits.push(match[0].replace(/\s+/g, " ").trim().slice(0, 80));
     }
   }
 

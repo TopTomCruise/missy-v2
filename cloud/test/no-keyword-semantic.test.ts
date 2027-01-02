@@ -58,6 +58,26 @@ function onlyNamed(name, asked) {
     expect(semanticKeywordProblems("src/newHelper.ts", "const ASK = /哪一家|哪一個|要不要寄出/;")).toHaveLength(1);
   });
 
+  it("新檔案新增非正則字串語意比對（.includes / 關鍵字陣列 .some）也會被擋下", () => {
+    expect(semanticKeywordProblems("src/newHelper.ts", 'if (text.includes("已讀不回")) return false;')).toHaveLength(1);
+    expect(semanticKeywordProblems("src/newHelper.ts", 'if (note.includes("還沒確定")) return null;')).toHaveLength(1);
+    expect(semanticKeywordProblems("src/newHelper.ts", 'if (["已寄", "完成", "搞定"].some((w) => text.includes(w))) return true;')).toHaveLength(1);
+    expect(semanticKeywordProblems("src/newHelper.ts", 'if (["沒回覆", "未回覆"].includes(label)) return false;')).toHaveLength(1);
+  });
+
+  it("非正則合法資料檢查與顯示格式 0 誤擋", () => {
+    const safeSamples = [
+      'if (url.includes("〔電話")) return { said: "blocked" };',
+      'if (url.includes("?token=")) return null;',
+      'if (!digits.includes("十")) return 0;',
+      'const title = watch.contactLabel.includes("回信") ? watch.contactLabel : `${watch.contactLabel}回信`;',
+      'if (["上午", "下午", "晚上"].includes(period)) return period;',
+    ];
+    for (const sample of safeSamples) {
+      expect(semanticKeywordProblems("src/newDataCheck.ts", sample), sample).toEqual([]);
+    }
+  });
+
   it("白名單資料檢查（日期、電話遮蔽、Email／網址、數字出處、代碼）0 誤擋", () => {
     const whitelistSamples = [
       "const DATE = /^\\d{4}-\\d{2}-\\d{2}$/;",
