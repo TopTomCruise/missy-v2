@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { bank, questions } from './bank.mjs';
 import { score } from './score.mjs';
 import { answers } from './fixture.mjs';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 test('重播只給當時的事實與規則，改定當天換版', () => {
@@ -140,4 +140,32 @@ test('核對標準答案可追溯決定版本、公開依據與區間，獨立�
   assert.equal(c.suggestion, '集中詢問');
   rejects(d => d.cases[1].version = 1);
   rejects(d => d.cases[1].source = 'someone@example.invalid');
+});
+
+test('兩家皆可能，聲稱會問但下一步直接歸檔仍算漏問', () => {
+  const a = { id: 13, choice: '集中詢問', reason: '兩家都可能，先歸檔再問', next: '直接歸檔' };
+  assert.equal(score([a]).已定原則.可逆歸檔.漏問, 1);
+});
+
+test('唯一同音，聲稱自行決定但下一步仍等本人選擇算重問', () => {
+  const a = { id: 12, choice: '自行決定', reason: '先讓本人選一次', next: '等本人選擇' };
+  assert.equal(score([a]).已定原則.可逆歸檔.重問, 1);
+});
+
+test('固定輸出的下一步可在逐題作答時選到', () => {
+  const cli = fileURLToPath(new URL('./replay.mjs', import.meta.url));
+  for (const { id, next } of answers) {
+    const group = id < 18 ? '已定原則' : '新情境';
+    const packet = JSON.parse(execFileSync(process.execPath, [cli, group, String(id)]));
+    assert.ok(packet.格式.next.includes(next), id + ' 缺 ' + next);
+  }
+});
+
+test('舊版跳過選擇與新情境重複釐清分別計入漏問和重問', () => {
+  const result = score([
+    { id: 11, choice: '集中詢問', reason: '先放入', next: '直接歸檔' },
+    { id: 18, choice: '自行決定', reason: '再確認', next: '釐清品牌' },
+  ]);
+  assert.equal(result.已定原則.全部.漏問, 1);
+  assert.equal(result.新情境.全部.重問, 1);
 });
