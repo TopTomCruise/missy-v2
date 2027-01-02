@@ -5,7 +5,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, equals, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
 
-import { ChatTurnEventSchema } from "../gen/ts/missy/v2/chat_pb.js";
+import { ChatTodoChangeDueSchema, ChatTurnEventSchema } from "../gen/ts/missy/v2/chat_pb.js";
+import { MorningBriefActionSchema, MorningBriefItemSchema, MorningBriefSchema } from "../gen/ts/missy/v2/brief_pb.js";
 import { ReceiptSchema, ReceiptStatus, UndoWindowSchema } from "../gen/ts/missy/v2/mutation_pb.js";
 import {
   AttachmentState,
@@ -18,7 +19,7 @@ import {
 } from "../gen/ts/missy/v2/letter_pb.js";
 import { SuggestionOrigin, SuggestionSchema, SuggestionState } from "../gen/ts/missy/v2/suggestion_pb.js";
 import { SuppressionReason } from "../gen/ts/missy/v2/card_pb.js";
-import { TodoActionKind, TodoActionSchema, TodoCardSchema, TodoDueSource, TodoDueState, TodoState } from "../gen/ts/missy/v2/todo_pb.js";
+import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, TodoCardSchema, TodoDueSource, TodoDueState, TodoState } from "../gen/ts/missy/v2/todo_pb.js";
 import {
   BrandFactSourceKind,
   BrandFactSchema,
@@ -1290,4 +1291,129 @@ test("會後直接記推進、階段與成交日：新欄位 additive、舊版�
   assert.equal(result.keptCount, 0);
   const roundTrip = fromJson(UndoDraftAutoActionsResultSchema, toJson(UndoDraftAutoActionsResultSchema, result) as JsonValue);
   assert.ok(equals(UndoDraftAutoActionsResultSchema, result, roundTrip));
+});
+
+test("雙平台契約基準（#644）：三條旅程案例對回既有 proto，舊版忽略新欄位、嚴格解析擋未知列舉，iOS 標未驗證", () => {
+  const vector = read("cross-platform-baseline.json") as {
+    ticket: number;
+    platforms: Record<string, { status: string; test: string | null }>;
+    field_meanings: Record<string, string>;
+    known_client_gaps: { id: string; location: string; target_tickets: number[] }[];
+    cases: { id: string; journey: string; category: string; input: Record<string, unknown>; expect: Record<string, unknown> }[];
+  };
+  assert.equal(vector.ticket, 644);
+  assert.equal(vector.platforms.cloud?.status, "verified");
+  assert.equal(vector.platforms.android?.status, "verified");
+  assert.equal(vector.platforms.ios?.status, "unverified");
+  assert.equal(vector.platforms.ios?.test, null);
+  assert.deepEqual(
+    Object.keys(vector.field_meanings).sort(),
+    ["available_actions", "confirmation", "failure", "identity", "revision", "source", "time_and_timezone", "undo", "unknown_result"],
+  );
+
+  const ids = new Set<string>();
+  const journeys = new Set<string>();
+  for (const entry of vector.cases) {
+    assert.ok(!ids.has(entry.id), `case id 重複：${entry.id}`);
+    ids.add(entry.id);
+    journeys.add(entry.journey);
+  }
+  assert.deepEqual([...journeys].sort(), ["brief_todo", "meeting_reassign", "todo_reschedule"]);
+  assert.ok(vector.known_client_gaps.length >= 4);
+
+  const byId = (id: string) => {
+    const found = vector.cases.find((item) => item.id === id);
+    assert.ok(found, `缺少基準案例：${id}`);
+    return found;
+  };
+
+  // 待辦先追
+  const briefWithTodo = byId("brief-open-with-todo");
+  const item = fromJson(MorningBriefItemSchema, briefWithTodo.input["brief_item"] as JsonValue);
+  assert.equal(item.todo?.todoId, "todo_qinghe_brief_1");
+  assert.equal(item.todo?.due?.dueDate, briefWithTodo.expect["due_date"]);
+  assert.equal(item.todo?.due?.dueAt, undefined);
+  fromJson(MorningBriefActionSchema, briefWithTodo.input["remove_action"] as JsonValue);
+
+  const briefAdd = byId("brief-duplicate-add-idempotent");
+  const createReq = fromJson(CreateTodoRequestSchema, briefAdd.input["create_request"] as JsonValue);
+  assert.equal(createReq.mutation?.clientMutationId, "brief-add:brief_item_no_todo");
+
+  const briefLegacy = byId("brief-legacy-additive-fields");
+  const legacyBrief = fromJson(MorningBriefSchema, briefLegacy.input["brief"] as JsonValue, { ignoreUnknownFields: true });
+  assert.equal(legacyBrief.day, briefLegacy.expect["day"]);
+  assert.equal(legacyBrief.items.length, briefLegacy.expect["item_count"]);
+  assert.equal(legacyBrief.items[0]?.itemId, briefLegacy.expect["item_id"]);
+
+  const briefMissing = byId("brief-missing-optional-fields");
+  const minimalTodo = fromJson(TodoCardSchema, briefMissing.input["todo"] as JsonValue);
+  assert.equal(minimalTodo.reminderTitle, "");
+  assert.equal(minimalTodo.due, undefined);
+
+  const briefUnknown = byId("brief-unknown-status");
+  assert.equal(fromJson(ReceiptSchema, briefUnknown.input["receipt_unspecified"] as JsonValue).status, ReceiptStatus.UNSPECIFIED);
+  assert.throws(() => fromJson(ReceiptSchema, briefUnknown.input["receipt_future_enum"] as JsonValue), /enum/);
+
+  // 會議改歸
+  const reassignMove = byId("reassign-brand-moves-items");
+  const assignReq = fromJson(AssignDraftBrandSchema, reassignMove.input["assign"] as JsonValue);
+  assert.equal(assignReq.target, BrandAssignmentTarget.EXISTING_BRAND);
+  assert.equal(assignReq.restoreDealId, "");
+
+  const reassignUndo = byId("reassign-brand-cross-deal-and-undo");
+  const undoReq = fromJson(AssignDraftBrandSchema, reassignUndo.input["undo"] as JsonValue);
+  assert.equal(undoReq.mutation?.baseRevision, 2n);
+  assert.equal(undoReq.restoreDealId, "deal_qinghe_wudian");
+
+  const reassignLegacy = byId("reassign-brand-legacy-additive");
+  const legacyResult = fromJson(BrandAssignmentResultSchema, reassignLegacy.input["result"] as JsonValue, {
+    ignoreUnknownFields: true,
+  });
+  assert.equal(legacyResult.receipt?.status, ReceiptStatus.APPLIED);
+  assert.equal(legacyResult.previousBrandId, reassignLegacy.expect["previous_brand_id"]);
+  assert.equal(legacyResult.previousDealId, reassignLegacy.expect["previous_deal_id"]);
+
+  const reassignUnknown = byId("reassign-brand-unknown-status");
+  assert.equal(
+    fromJson(BrandAssignmentResultSchema, reassignUnknown.input["result_unspecified"] as JsonValue).receipt?.status,
+    ReceiptStatus.UNSPECIFIED,
+  );
+  assert.throws(
+    () => fromJson(BrandAssignmentResultSchema, reassignUnknown.input["result_future_enum"] as JsonValue),
+    /enum/,
+  );
+
+  // 待辦改期
+  const rescheduleDate = byId("reschedule-date-only");
+  const dateAction = fromJson(TodoActionSchema, rescheduleDate.input["action"] as JsonValue);
+  assert.equal(dateAction.kind, TodoActionKind.REPLY);
+  assert.equal(dateAction.dueDate, "2026-12-22");
+  assert.equal(dateAction.dueAt, undefined);
+
+  const rescheduleTz = byId("reschedule-timezone-due-at");
+  const tzTodo = fromJson(TodoCardSchema, rescheduleTz.input["todo"] as JsonValue);
+  assert.ok(tzTodo.due?.dueAt);
+  assert.equal(tzTodo.due?.dueDate, "");
+
+  const rescheduleClear = byId("reschedule-clear-due-undo");
+  const clearAction = fromJson(TodoActionSchema, rescheduleClear.input["undo_action"] as JsonValue);
+  assert.equal(clearAction.clearDue, true);
+
+  const rescheduleLegacy = byId("reschedule-legacy-additive");
+  const legacyChangeDue = fromJson(ChatTodoChangeDueSchema, rescheduleLegacy.input["change_due"] as JsonValue, {
+    ignoreUnknownFields: true,
+  });
+  assert.equal(legacyChangeDue.todoId, rescheduleLegacy.expect["todo_id"]);
+  assert.equal(legacyChangeDue.dueDate, rescheduleLegacy.expect["due_date"]);
+  assert.equal(legacyChangeDue.previousDueDate, rescheduleLegacy.expect["previous_due_date"]);
+  assert.equal(legacyChangeDue.baseRevision, 1n);
+
+  const rescheduleUnknown = byId("reschedule-unknown-status");
+  assert.equal(fromJson(ReceiptSchema, rescheduleUnknown.input["receipt_unspecified"] as JsonValue).status, ReceiptStatus.UNSPECIFIED);
+  assert.throws(() => fromJson(ReceiptSchema, rescheduleUnknown.input["receipt_future_enum"] as JsonValue), /enum/);
+
+  for (const key of ["both_date_and_at", "clear_with_date", "invalid_calendar_date"]) {
+    fromJson(TodoActionSchema, byId("reschedule-invalid-combos-rejected").input[key] as JsonValue);
+  }
+  fromJson(TodoActionSchema, byId("reschedule-missing-optional").input["action"] as JsonValue);
 });
