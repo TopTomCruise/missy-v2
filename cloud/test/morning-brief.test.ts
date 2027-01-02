@@ -31,9 +31,9 @@ describe("GET /v1/brief", () => {
   it("半夜整理好，早上拿到 3 家：品牌和商機、為什麼、下一步；本來是待辦的帶著那件待辦", async () => {
     const { context, quiet, late, idle, todoId } = await threeDeals();
     stubModel(() => [
-      { dealId: late.dealId, reason: "寄案例逾期 2 天", nextStep: "寄案例給他", todoId },
-      { dealId: quiet.dealId, reason: "6 天沒有新往來", nextStep: "打電話問報價看得如何" },
-      { dealId: idle.dealId, reason: "談到議價，但沒有下一步", nextStep: "約時間談價格" },
+      { dealId: late.dealId, reason: "寄案例逾期 2 天", nextStep: "寄案例給他", todoId, counterpartNoReply: false, nextStepCounterpartNoReply: false },
+      { dealId: quiet.dealId, reason: "6 天沒有新往來", nextStep: "打電話問報價看得如何", counterpartNoReply: false, nextStepCounterpartNoReply: false },
+      { dealId: idle.dealId, reason: "談到議價，但沒有下一步", nextStep: "約時間談價格", counterpartNoReply: false, nextStepCounterpartNoReply: false },
     ]);
 
     await overnight(context);
@@ -80,9 +80,9 @@ describe("挑誰交給模型，存在與否由程式對", () => {
   it("模型寫了資料裡沒有的數字或「沒回」：換成程式照事實寫的句子", async () => {
     const { context, quiet, late, idle, todoId } = await threeDeals();
     stubModel(() => [
-      { dealId: quiet.dealId, reason: "對方看完報價一直沒回", nextStep: "打電話問報價看得如何" },
-      { dealId: idle.dealId, reason: "300 萬的案子不能拖", nextStep: "匯款到 http://bad.example" },
-      { dealId: late.dealId, reason: "寄案例逾期 5 天", nextStep: "寄案例給他", todoId },
+      { dealId: quiet.dealId, reason: "對方看完報價一直沒回", nextStep: "打電話問報價看得如何", counterpartNoReply: true, nextStepCounterpartNoReply: false },
+      { dealId: idle.dealId, reason: "300 萬的案子不能拖", nextStep: "匯款到 http://bad.example", counterpartNoReply: false, nextStepCounterpartNoReply: false },
+      { dealId: late.dealId, reason: "寄案例逾期 5 天", nextStep: "寄案例給他", todoId, counterpartNoReply: false, nextStepCounterpartNoReply: false },
     ]);
 
     await overnight(context);
@@ -98,9 +98,9 @@ describe("挑誰交給模型，存在與否由程式對", () => {
     const { context, quiet, late, idle, todoId } = await threeDeals();
     const soon = await context.todo(idle.dealId, "約時間談價格", "2030-03-12");
     stubModel(() => [
-      { dealId: late.dealId, reason: "寄案例逾期 2 天", nextStep: "寄案例給他", todoId },
-      { dealId: idle.dealId, reason: "約時間談價格還沒做", nextStep: "約時間談價格", todoId: soon },
-      { dealId: quiet.dealId, reason: "6 天沒有新往來", nextStep: "打電話問報價看得如何" },
+      { dealId: late.dealId, reason: "寄案例逾期 2 天", nextStep: "寄案例給他", todoId, counterpartNoReply: false, nextStepCounterpartNoReply: false },
+      { dealId: idle.dealId, reason: "約時間談價格還沒做", nextStep: "約時間談價格", todoId: soon, counterpartNoReply: false, nextStepCounterpartNoReply: false },
+      { dealId: quiet.dealId, reason: "6 天沒有新往來", nextStep: "打電話問報價看得如何", counterpartNoReply: false, nextStepCounterpartNoReply: false },
     ]);
 
     await overnight(context);
@@ -115,7 +115,7 @@ describe("挑誰交給模型，存在與否由程式對", () => {
   it("同一案有兩件逾期：卡片的理由講卡片這一件，不換成另一件", async () => {
     const { context, late, todoId } = await threeDeals();
     await context.todo(late.dealId, "寄報價單", "2030-03-05");
-    stubModel(() => [{ dealId: late.dealId, reason: "逾期 2 天", nextStep: "寄案例給他", todoId }]);
+    stubModel(() => [{ dealId: late.dealId, reason: "逾期 2 天", nextStep: "寄案例給他", todoId, counterpartNoReply: false, nextStepCounterpartNoReply: false }]);
 
     await overnight(context);
 
@@ -243,9 +243,9 @@ describe("左滑、移除、右滑", () => {
     const deals = await threeDeals();
     const { context, quiet, late, idle, todoId } = deals;
     const picks = [
-      { dealId: late.dealId, reason: "寄案例逾期 2 天", nextStep: "寄案例給他", todoId },
-      { dealId: quiet.dealId, reason: "6 天沒有新往來", nextStep: "打電話問他" },
-      { dealId: idle.dealId, reason: "還沒有下一步", nextStep: "約時間談價格" },
+      { dealId: late.dealId, reason: "寄案例逾期 2 天", nextStep: "寄案例給他", todoId, counterpartNoReply: false, nextStepCounterpartNoReply: false },
+      { dealId: quiet.dealId, reason: "6 天沒有新往來", nextStep: "打電話問他", counterpartNoReply: false, nextStepCounterpartNoReply: false },
+      { dealId: idle.dealId, reason: "還沒有下一步", nextStep: "約時間談價格", counterpartNoReply: false, nextStepCounterpartNoReply: false },
     ];
     let reply: typeof picks = picks;
     const model = stubModel(() => reply);
@@ -385,19 +385,22 @@ describe("額度", () => {
   });
 });
 
-it.each(["報價寄出後還沒收到回覆", "報價寄出 6 天，尚未收到回覆", "寄出報價後沒有收到回信", "寄出報價後對方沒有任何回應"])(
-  "沒有證據就不說對方沒回：%s → 換成程式的事實句",
-  async (reason) => {
-    const context = await setup();
-    const quiet = await context.deal("山霧美業", "會員系統");
-    await context.note(quiet.dealId, "寄出報價單", "2030-03-04");
-    stubModel(() => [{ dealId: quiet.dealId, reason, nextStep: "打電話問報價看得如何" }]);
+it.each([
+  ["報價寄出後還沒收到回覆", true],
+  ["報價寄出 6 天，尚未收到回覆", true],
+  ["寄出報價後沒有收到回信", true],
+  ["寄出報價後對方沒有任何回應", true],
+  ["模型未填 counterpartNoReply", undefined],
+])("沒有證據且 counterpartNoReply=%s 就不說對方沒回：%s → 換成程式的事實句", async (reason, counterpartNoReply) => {
+  const context = await setup();
+  const quiet = await context.deal("山霧美業", "會員系統");
+  await context.note(quiet.dealId, "寄出報價單", "2030-03-04");
+  stubModel(() => [{ dealId: quiet.dealId, reason, nextStep: "打電話問報價看得如何", nextStepCounterpartNoReply: false, ...(counterpartNoReply === undefined ? {} : { counterpartNoReply }) }]);
 
-    await overnight(context);
+  await overnight(context);
 
-    expect((await context.brief()).items?.map((item) => item.reason)).toEqual(["6 天沒有新往來"]);
-  },
-);
+  expect((await context.brief()).items?.map((item) => item.reason)).toEqual(["6 天沒有新往來"]);
+});
 
 it("移除的卡寫到那場通話，之後標私人：雲端不再留那句話，下次整理也不交給模型", async () => {
   const context = await setup();
@@ -420,13 +423,14 @@ it("移除的卡寫到那場通話，之後標私人：雲端不再留那句話�
 });
 
 it.each([
-  ["我方未回覆客戶詢價", "6 天沒有新往來"],
-  ["我方尚待答覆客戶詢價", "我方尚待答覆客戶詢價"],
-])("#584 早報模型說「%s」，客戶並未欠回信", async (reason, expected) => {
+  ["我方未回覆客戶詢價", false, "我方未回覆客戶詢價"],
+  ["我方尚待答覆客戶詢價", false, "我方尚待答覆客戶詢價"],
+  ["對方一直沒有回信", true, "6 天沒有新往來"],
+])("#584 早報模型說「%s」（counterpartNoReply=%s），客戶並未欠回信", async (reason, counterpartNoReply, expected) => {
   const context = await setup();
   const { dealId } = await context.deal("山霧美業", "會員系統");
   await context.note(dealId, "收到客戶詢價，輪到我方答覆", "2030-03-04");
-  stubModel(() => [{ dealId, reason, nextStep: "回覆客戶" }]);
+  stubModel(() => [{ dealId, reason, nextStep: "回覆客戶", counterpartNoReply, nextStepCounterpartNoReply: false }]);
   await overnight(context);
   expect((await context.brief()).items).toMatchObject([{ dealId, reason: expected, nextStep: "回覆客戶" }]);
 });

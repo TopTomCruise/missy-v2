@@ -633,8 +633,8 @@ describe("舊手機與查法", () => {
     for (const name of ["甲", "乙", "丙", "丁"]) await addBrand(account, `${name}公司`);
     const model = scriptedModel(
       () => [callTool("search_brands", { keyword: "山嵐" })],
-      () => [finish("你是問哪一家？")],
-      () => [finish("你是問哪一家？")],
+      () => [finish("你是問哪一家？", { replyKind: "question", questionKind: "pick_brand" })],
+      () => [finish("你是問哪一家？", { replyKind: "question", questionKind: "pick_brand" })],
     );
 
     const result = await ask(model.app, account, "山嵐的案子到哪了");
@@ -715,7 +715,7 @@ describe("問某一家的進度（票 #540）", () => {
       (seen) => [callTool("search_deals", { brandCode: seen.user.brands[0]?.code, status: "open" })],
       (seen) => {
         const listed = (seen.results.at(-1) as { deals: { code: string }[] }).deals;
-        return [finishWith([], { reply: "你想看哪個商機的進度？", options: listed.map((deal) => deal.code) })];
+        return [finishWith([], { reply: "你想看哪個商機的進度？", replyKind: "question", questionKind: "pick_record", options: listed.map((deal) => deal.code) })];
       },
     );
 
@@ -733,11 +733,11 @@ describe("問某一家的進度（票 #540）", () => {
     const dealB = await dealIn(account, "門市茶包");
     const model = scriptedModel(
       (seen) => [callTool("read_history", { brandCode: seen.user.brands[0]?.code })],
-      () => [finishWith([], { reply: "你想看哪個商機的進度？", options: [] })],
+      () => [finishWith([], { reply: "你想看哪個商機的進度？", replyKind: "question", questionKind: "pick_record", options: [] })],
       (seen) => [callTool("search_deals", { brandCode: seen.user.brands[0]?.code, status: "open" })],
       (seen) => {
         const listed = (seen.results.at(-1) as { deals: { code: string }[] }).deals;
-        return [finishWith([], { reply: "你想看哪個商機的進度？", options: listed.map((deal) => deal.code) })];
+        return [finishWith([], { reply: "你想看哪個商機的進度？", replyKind: "question", questionKind: "pick_record", options: listed.map((deal) => deal.code) })];
       },
     );
 

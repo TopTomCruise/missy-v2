@@ -233,7 +233,7 @@ describe("只是問這個網頁", () => {
 
   it("看不出用途：照模型給的兩個選項讓他按，不先抓", async () => {
     const world = await setup({
-      model: [() => [callTool("finish", { reply: "這個網址要怎麼用？", actions: [], cards: [], options: ["整理重點", "記成公司資料"], points: [] })]],
+      model: [() => [callTool("finish", { reply: "這個網址要怎麼用？", replyKind: "question", questionKind: "choice", actions: [], cards: [], options: ["整理重點", "記成公司資料"], points: [] })]],
     });
 
     const { body } = await world.send([user(HOME)]);

@@ -91,7 +91,7 @@ const wantsFile =
   () => [callTool("finish", { reply: "", actions, cards: [], options: [], points: [], file: { use } })];
 const justSays =
   (reply: string, actions: readonly unknown[] = []): ModelTurn =>
-  () => [callTool("finish", { reply, actions, cards: [], options: [], points: [] })];
+  () => [callTool("finish", { reply, replyKind: reply === "" ? "none" : "chat", actions, cards: [], options: [], points: [] })];
 
 describe("打字問附上的照片", () => {
   it("用途由對話模型判斷；它只知道有附檔案", async () => {

@@ -566,10 +566,11 @@ internal class ChatController(
         if (writes.isEmpty()) return
         val spot = data.chat.log.entry("$userId:reply") ?: return
         val made = leftDone && writes.all { index -> written(data, "$userId:$index") }
-        val silent = writes.all { plan.actionsList[it].hasTodoAskAnswer() }; val told = made && !silent && plan.doneReply.isNotBlank() // 票 #543：他那句就是回答，下面只接結果卡
-        data.chat.log.update(spot.copy(text = if (told) plan.doneReply else if (made && !silent) plan.reply else plan.notes))
-        // 模型那句已經講了做了什麼：手機的「加好了。」「改好了。」不再重複。
-        if (!told) return
+        val silent = writes.all { plan.actionsList[it].hasTodoAskAnswer() } // 票 #543：他那句就是回答，下面只接結果卡
+        val concluded = concludeReply(plan = plan, allWritten = made, silent = silent)
+        data.chat.log.update(spot.copy(text = concluded.text))
+        // 只有明確帶了整體完成句且全部寫成功時，手機的「加好了。」「改好了。」才不再重複。
+        if (!concluded.clearCardPrefix) return
         data.chat.log.entries().filter { it.id.startsWith("$userId:") && it.kind == ChatKind.CARD }.forEach {
             val kept = if (it.text == RENAMED_TEXT) "" else it.text.removePrefix(CREATED_TEXT)
             if (kept != it.text) data.chat.log.update(it.copy(text = kept))

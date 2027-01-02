@@ -131,7 +131,21 @@ export const FINISH_TOOL: ChatToolSpec = {
   parameters: {
     type: "object",
     properties: {
-      reply: { type: "string", description: "對他說的一句話；沒有要說的給空字串" },
+      reply: { type: "string", description: "對他說的一句話；沒有要說的給空字串。絕對不要寫「已新增／已改好／已記下／已完成／加好了」等完成語句（完成文案由手機依實際結果產生）" },
+      replyKind: {
+        type: "string",
+        enum: ["none", "chat", "fact", "question", "cannot", "note_todo", "capabilities", "list_brands", "completion"],
+        description: "明確標示 reply 屬於哪一類：none（空字串）、chat（招呼／閒聊）、fact（查到資料的事實或挑選理由，不可宣稱動作已完成）、question（提問）、cannot（做不到的說明）、note_todo（做不到但同時用 todo.add 先記成待辦）、capabilities（說明能做什麼）、list_brands（列出品牌清單）、completion（宣稱動作已完成，程式會忽略並交由手機依執行結果產生）",
+      },
+      questionKind: {
+        type: "string",
+        enum: ["none", "pick_brand", "pick_record", "confirm_side_effect", "choice", "open"],
+        description: "明確標示這則回覆在問哪一類問題：none（不是提問）、pick_brand（問哪一家品牌）、pick_record（問哪一個商機／聯絡人／待辦／紀錄）、confirm_side_effect（確認寄出或刪除，一律不給選項按鈕）、choice（日期／要不要／哪一種等選擇題）、open（名稱／內容／金額等開放式提問）",
+      },
+      answeringPriorAsk: {
+        type: "boolean",
+        description: "使用者最後一則只打了單純名稱或內容，且確實是在回答你上一則的提問時給 true，否則 false",
+      },
       actions: { type: "array", items: { type: "object" }, description: '要做的動作：[{"action":"動作名稱","fields":{}}]；沒有就空陣列' },
       cards: { type: "array", items: text, description: "要拿出的卡片：查詢結果或 shown 裡的代號（例如 t1、b2、d1、p1），最多 5 個；沒有就空陣列" },
       points: {
@@ -184,8 +198,8 @@ export const FINISH_TOOL: ChatToolSpec = {
         description: "查過 search_company_info 後，公司資料裡確實沒有這題答案時設為 true；有查到答案（即使答案內容含「沒有」，如「沒有附安裝」）設為 false 並附 companySources",
       },
     },
-    // 防資料錯：不必填時真模型會整個漏掉 actions（要新增的事就沒了）或 cards。
-    required: ["reply", "actions", "cards", "options", "points"],
+    // 防資料錯：不必填時真模型會整個漏掉 actions（要新增的事就沒了）、cards 或明確語意欄位（票 #499）。
+    required: ["reply", "replyKind", "questionKind", "actions", "cards", "options", "points"],
   },
 };
 

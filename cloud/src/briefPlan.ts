@@ -56,14 +56,20 @@ export interface BriefPick {
   readonly nextStep: string;
   /** 下一步就是這件待辦；沒有是空字串。 */
   readonly todoId: string;
+  /** 票 #499：模型明確標示理由是否宣稱「對方／客戶未回覆」。缺漏時 fail-closed 視為 true。 */
+  readonly counterpartNoReply?: boolean;
+  /** 票 #499：模型明確標示下一步是否宣稱「對方／客戶未回覆」。缺漏時 fail-closed 視為 true。 */
+  readonly nextStepCounterpartNoReply?: boolean;
 }
 
 export const referable = (todo: BriefTodo): boolean => !todo.snoozed;
 
 export const BRIEF_SYSTEM = `你是 Missy，幫一位業務決定「今天先追哪幾家」。下面是他還沒結束的商機，日期與天數都已經算好。
 挑最多 3 個今天最該追的商機（同一個品牌只挑一個），照急迫程度排；沒有值得追的就少挑或不挑。
-只回 JSON：{"items":[{"dealId":"…","reason":"…","nextStep":"…","todoId":"…"}]}
+只回 JSON：{"items":[{"dealId":"…","reason":"…","nextStep":"…","todoId":"…","counterpartNoReply":false,"nextStepCounterpartNoReply":false}]}
 - reason：為什麼今天要追，一句、30 字以內，只能講資料裡看得到的事。天數照抄資料裡算好的，不要自己算日期。
+- counterpartNoReply：必填布林值。如果 reason 在說「對方／客戶沒回、沒回覆、已讀不回、尚未回覆」，填 true；其他情況（包含「我方未回覆客戶詢價」「我方尚待答覆」等輪到我方做的事）填 false。
+- nextStepCounterpartNoReply：必填布林值。如果 nextStep 在說「對方／客戶沒回、沒回覆、已讀不回、尚未回覆」，填 true；其他情況填 false。
 - 沒有客戶回覆與否的證據時，不可以說對方沒回、沒回覆、已讀不回；只能說幾天沒有新往來。
 - nextStep：他今天可以做的下一步，一句、30 字以內。金額、人名、數量照資料原文，資料裡沒有的不要寫。
 - todoId：下一步就是「待辦」裡已經有的那一件時，一定要填它的 id；其他情況不要這個欄位。
@@ -126,34 +132,38 @@ export function readBriefPicks(raw: unknown): BriefPick[] | null {
   if (!Array.isArray(items)) return null;
   return items.flatMap((item: unknown) => {
     if (typeof item !== "object" || item === null) return [];
-    const { dealId, reason, nextStep, todoId } = item as Record<string, unknown>;
+    const { dealId, reason, nextStep, todoId, counterpartNoReply, nextStepCounterpartNoReply } = item as Record<string, unknown>;
     if (typeof dealId !== "string" || typeof reason !== "string" || typeof nextStep !== "string") return [];
-    return [{ dealId, reason: reason.trim(), nextStep: nextStep.trim(), todoId: typeof todoId === "string" ? todoId : "" }];
+    return [{
+      dealId,
+      reason: reason.trim(),
+      nextStep: nextStep.trim(),
+      todoId: typeof todoId === "string" ? todoId : "",
+      ...(typeof counterpartNoReply === "boolean" ? { counterpartNoReply } : {}),
+      ...(typeof nextStepCounterpartNoReply === "boolean" ? { nextStepCounterpartNoReply } : {}),
+    }];
   });
 }
 
 const numbersIn = (text: string): string[] => (text.normalize("NFKC").match(/\d+/g) ?? []).map((digits) => String(Number(digits)));
-/** 「對方沒回」的各種講法；資料裡沒有原句就不准寫。 */
-const NOT_REPLIED = new RegExp(
-  [
-    "[沒未]有?回[覆應信音訊]?(?![報診款收國購饋簽去來])",
-    // 沒收到回覆、尚未獲得回應、沒有任何下文：否定詞到「回覆」之間隔著幾個字。
-    "[沒未無][^，。；！？、,;!?「」]{0,6}?(?:回覆|回應|回信|回音|回訊|回話|答覆|下文|消息|音訊)",
-    "不回[覆應信訊]|已讀不回|音訊全無|石沉大海",
-    "等(?:待)?(?:對方|客戶|他|她)?(?:的)?(?:回覆|回應|回信|回音|消息)",
-  ].join("|"),
-);
 const LINK = /https?:|www\.|[\w.+-]+@[\w-]+\.[a-z]{2,}/i;
 const NAME_CLAIM = /[\u4e00-\u9fff]{1,2}(?:董|總|經理|老闆|店長|先生|小姐)/g;
 
-/** 這句話裡沒有資料裡沒有的東西：數字對得上、沒有憑空說對方沒回、沒有人名或原話、沒有網址信箱。 */
-export function groundedText(sentence: string, material: string, maxChars: number): boolean {
+export interface GroundedOptions {
+  /** 模型明確標示這句是否宣稱「對方沒回信」（票 #499，不用中文詞彙猜）。 */
+  readonly counterpartNoReply?: boolean;
+  /** 資料裡真的有「寄出後沒回」證據。 */
+  readonly allowNoReply?: boolean;
+}
+
+/** 這句話裡沒有資料裡沒有的東西：數字對得上、沒有在缺證據時宣稱對方沒回、沒有人名或原話、沒有網址信箱。 */
+export function groundedText(sentence: string, material: string, maxChars: number, options: GroundedOptions = {}): boolean {
   if (sentence === "" || [...sentence].length > maxChars || LINK.test(sentence)) return false;
+  // 票 #499（fail-closed）：缺證據時，除非模型明確標示 counterpartNoReply: false，否則一律不放行。
+  if (options.allowNoReply !== true && options.counterpartNoReply !== false) return false;
   // 編號裡的亂數不算資料裡有的數字。
   const known = new Set(numbersIn(material.replace(/\b(?:deal|todo)_\w+/g, "")));
   if (numbersIn(sentence).some((number) => !known.has(number))) return false;
-  const claim = NOT_REPLIED.exec(sentence)?.[0];
-  if (claim !== undefined && !material.includes(claim)) return false;
   for (const match of sentence.matchAll(/[「『"“]([^」』"”]{1,30})[」』"”]/g)) {
     const quoted = match[1]?.trim() ?? "";
     if (quoted !== "" && !material.includes(quoted)) return false;
@@ -161,8 +171,8 @@ export function groundedText(sentence: string, material: string, maxChars: numbe
   return ![...sentence.matchAll(NAME_CLAIM)].some((match) => !material.includes(match[0]));
 }
 
-export function grounded(sentence: string, material: string): boolean {
-  return groundedText(sentence, material, MAX_LINE_CHARS);
+export function grounded(sentence: string, material: string, options: GroundedOptions = {}): boolean {
+  return groundedText(sentence, material, MAX_LINE_CHARS, options);
 }
 
 export const followUpReason = (followUp: BriefFollowUp): string => {
@@ -185,9 +195,9 @@ export function factReason(candidate: BriefCandidate, cardTodoId = ""): string {
   return candidate.todos.some((todo) => todo.added) ? "還沒結束，今天看一下進度" : "還沒有下一步";
 }
 
-/** 卡片本身就是一件待辦時，理由照抄待辦、或只是再講一次它逾期了：下一步那行已經看得到。 */
+/** 卡片本身就是一件待辦時，理由照抄待辦文字就重複了；逾期待辦統一由程式算天數。 */
 const repeatsTodo = (reason: string, todo: BriefTodo): boolean =>
-  reason.includes(oneLine(todo.text, 20)) || (todo.overdueDays > 0 && /逾期|過期/.test(reason));
+  reason.includes(oneLine(todo.text, 20));
 
 /**
  * 模型挑的對照事實收成最多 3 張：商機要在候選裡、一個品牌一張、待辦要是這一案還能做的。
@@ -196,12 +206,12 @@ const repeatsTodo = (reason: string, todo: BriefTodo): boolean =>
 export function materializeBrief(picks: readonly BriefPick[], candidates: readonly BriefCandidate[]): BriefPick[] {
   const byDeal = new Map(candidates.map((candidate) => [candidate.dealId, candidate]));
   const chosen = new Set(picks.map((pick) => pick.dealId));
-  const due = candidates
+  const due: BriefPick[] = candidates
     .filter((candidate) => candidate.followUp != null && !chosen.has(candidate.dealId))
-    .map((candidate) => ({ dealId: candidate.dealId, reason: factReason(candidate), nextStep: candidate.followUp!.nextStep, todoId: "" }));
-  const carried = candidates
+    .map((candidate) => ({ dealId: candidate.dealId, reason: factReason(candidate), nextStep: candidate.followUp!.nextStep, todoId: "", counterpartNoReply: false, nextStepCounterpartNoReply: false }));
+  const carried: BriefPick[] = candidates
     .filter((candidate) => candidate.carried !== "" && !chosen.has(candidate.dealId))
-    .map((candidate) => ({ dealId: candidate.dealId, reason: factReason(candidate), nextStep: candidate.carried, todoId: "" }));
+    .map((candidate) => ({ dealId: candidate.dealId, reason: factReason(candidate), nextStep: candidate.carried, todoId: "", counterpartNoReply: false, nextStepCounterpartNoReply: false }));
   const brands = new Set<string>();
   const result: BriefPick[] = [];
   for (const pick of [...due, ...carried, ...picks]) {
@@ -211,11 +221,22 @@ export function materializeBrief(picks: readonly BriefPick[], candidates: readon
     const material = candidateBlock(candidate);
     const usable = candidate.todos.filter(referable);
     const todo = usable.find((item) => item.todoId === pick.todoId) ?? usable.find((item) => item.text === pick.nextStep);
-    const usableReason = grounded(pick.reason, material) && !(todo !== undefined && repeatsTodo(pick.reason, todo));
+    const allowNoReply = candidate.sentNoReplyDays != null && candidate.sentNoReplyDays > 0;
+    const claimsNoReply = pick.counterpartNoReply ?? true;
+    const nextClaimsNoReply = pick.nextStepCounterpartNoReply ?? true;
+    const overdueCard = todo !== undefined && todo.overdueDays > 0;
+    const usableReason =
+      !overdueCard &&
+      grounded(pick.reason, material, { counterpartNoReply: claimsNoReply, allowNoReply }) &&
+      !(todo !== undefined && repeatsTodo(pick.reason, todo));
     result.push({
       dealId: candidate.dealId,
       reason: usableReason ? pick.reason : factReason(candidate, todo?.todoId),
-      nextStep: todo?.text ?? (grounded(pick.nextStep, material) ? pick.nextStep : candidate.followUp?.nextStep ?? `聯絡${oneLine(candidate.brandName, 20)}，把下一步定下來`),
+      nextStep:
+        todo?.text ??
+        (grounded(pick.nextStep, material, { counterpartNoReply: nextClaimsNoReply, allowNoReply })
+          ? pick.nextStep
+          : candidate.followUp?.nextStep ?? `聯絡${oneLine(candidate.brandName, 20)}，把下一步定下來`),
       todoId: todo?.todoId ?? "",
     });
   }

@@ -9,8 +9,8 @@ import { MAX_CONTACT_NAME_CHARS, MAX_CONTACT_TITLE_CHARS } from "./contacts";
 import { MAX_DEAL_SHORT_NAME_CHARS, normalizeDealShortName } from "./deals";
 import { meLine, mergedProfile, onlyProfile, profileShow, profileUpdate, UNKEPT_REPLY, withoutRepeatedShow, type ProfileContext, type ProfilePlanned } from "./chatProfile";
 import { bare, fold } from "./chatText";
-import { DECLINING, followedBy, withoutClaims, withoutDoneTalk, withoutNoTool, withoutUnbacked } from "./chatClaims";
-import type { ChatAsk } from "./chatOptions";
+import { followedBy, isDecliningKind, keepModelReply, readReplyKind } from "./chatClaims";
+import { readQuestionKind, type ChatAsk, type ChatQuestionKind } from "./chatOptions";
 import { dueWithinTable, droppedTimeWords, MAX_TODO_TEXT_CHARS, timeDroppedReply } from "./chatTodos";
 import { formatDateTable } from "./draftProtocol";
 import { MASKED_PHONE } from "./phoneMask";
@@ -125,6 +125,8 @@ export interface ChatPlan {
   readonly actions: readonly ChatPlannedAction[];
   /** 回的那句是誰問的（票 #436）：`model`＝用模型給的選項；程式問的帶自己的；沒有這欄＝沒有選項。 */
   readonly ask?: ChatAsk | "model";
+  /** 問題類型（票 #499）：由模型明確回傳或程式指定，不用中文句型猜。 */
+  readonly questionKind?: ChatQuestionKind;
 }
 
 /** 給模型指名品牌用的短代號；照清單順序，只在這一次呼叫裡有效。 */
@@ -210,12 +212,12 @@ type Materialized =
   | { readonly ok: true; readonly action: DraftedAction; readonly note?: string }
   | { readonly ok: false; readonly reply: string; readonly ask?: ChatAsk };
 
-/** 整句只有名字、Missy 上一句也不是在問名字：他沒說要做什麼，模型猜的不算。 */
-function onlyNamed(name: string, turns: readonly ChatTurn[]): boolean {
+/** 整句只有名字、且模型沒確認是在回答上一則提問（或根本沒有上一則 Missy 提問）：先問一句，不直接建。 */
+function onlyNamed(name: string, turns: readonly ChatTurn[], answeringPriorAsk: boolean): boolean {
   const latest = turns.at(-1);
   if (latest === undefined || bare(latest.text) !== bare(name)) return false;
-  const asked = turns.filter((turn) => turn.role === "missy").at(-1)?.text ?? "";
-  return !(/[？?]|嗎/.test(asked) && /品牌|聯絡人|商機|待辦|名|哪一|什麼事/.test(asked));
+  if (answeringPriorAsk && turns.slice(0, -1).some((turn) => turn.role === "missy")) return false;
+  return true;
 }
 
 const confirm = (reply: string): Materialized => ({ ok: false, reply, ask: { kind: "yesNo" } });
@@ -226,13 +228,13 @@ const whichBrand = (reply: string, brands: readonly { readonly brandId: string }
   ask: { kind: "brands", brandIds: brands.map((brand) => brand.brandId) },
 });
 
-function brandCreate(fields: Record<string, unknown> | null, context: ChatContext): Materialized {
+function brandCreate(fields: Record<string, unknown> | null, context: ChatContext, answeringPriorAsk = false): Materialized {
   const raw = fields?.["displayName"];
   if (typeof raw !== "string") return { ok: false, reply: ASK_NAME_REPLY };
   const typed = typedByUser(raw, context.turns);
   const name = normalizeBrandDisplayName(typed ?? "");
   if (!name.ok) return { ok: false, reply: name.problem === "too_long" ? NAME_TOO_LONG_REPLY : ASK_NAME_REPLY };
-  if (onlyNamed(name.value, context.turns)) return confirm(`你是要新增品牌「${name.value}」嗎？`);
+  if (onlyNamed(name.value, context.turns, answeringPriorAsk)) return confirm(`你是要新增品牌「${name.value}」嗎？`);
   const createDuplicate = fields?.["createDuplicate"] === true && askedAbout(name.value, context.turns);
   return { ok: true, action: { action: "brand.create", displayName: name.value, createDuplicate } };
 }
@@ -353,12 +355,12 @@ function namedBrand(
     : { ok: true, brand: { brandId: inferred.brandId } };
 }
 
-function contactCreate(fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[], { target }: Pointed): Materialized {
+function contactCreate(fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[], { target, answeringPriorAsk }: Pointed): Materialized {
   const raw = fields?.["name"];
   const name = typeof raw === "string" ? (typedByUser(raw, context.turns)?.trim() ?? "") : "";
   if (fields === null || name === "") return { ok: false, reply: ASK_CONTACT_NAME_REPLY };
   if ([...name].length > MAX_CONTACT_NAME_CHARS) return { ok: false, reply: CONTACT_NAME_TOO_LONG_REPLY };
-  if (onlyNamed(name, context.turns)) return confirm(`你是要新增聯絡人「${name}」嗎？`);
+  if (onlyNamed(name, context.turns, answeringPriorAsk === true)) return confirm(`你是要新增聯絡人「${name}」嗎？`);
   const where = namedBrand(fields, name, "放", context, creating, target);
   if (!where.ok) return where;
   return {
@@ -377,14 +379,14 @@ function contactCreate(fields: Record<string, unknown> | null, context: ChatCont
   };
 }
 
-function dealCreate(fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[], { target }: Pointed): Materialized {
+function dealCreate(fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[], { target, answeringPriorAsk }: Pointed): Materialized {
   const raw = fields?.["name"];
   const typed = typeof raw === "string" ? (typedByUser(raw, context.turns) ?? "") : "";
   const name = normalizeDealShortName(typed);
   if (fields === null || !name.ok) {
     return { ok: false, reply: !name.ok && name.problem === "too_long" ? DEAL_NAME_TOO_LONG_REPLY : ASK_DEAL_NAME_REPLY };
   }
-  if (onlyNamed(name.value, context.turns)) return confirm(`你是要在這個品牌開商機「${name.value}」嗎？`);
+  if (onlyNamed(name.value, context.turns, answeringPriorAsk === true)) return confirm(`你是要在這個品牌開商機「${name.value}」嗎？`);
   const where = namedBrand(fields, name.value, "開", context, creating, target);
   if (!where.ok) return where;
   const allowDuplicate = fields["allowDuplicate"] === true && askedAbout(name.value, context.turns);
@@ -427,7 +429,7 @@ const pointsAtFile = (item: unknown, context: ChatContext): item is number =>
   context.file?.attached === undefined && (context.file?.earlier === true || context.turns.some((turn) => turn.fromFile === true));
 const MAX_FILE_ITEM = 20;
 
-function todoAdd(fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[], { target, records }: Pointed): Materialized {
+function todoAdd(fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[], { target, records, answeringPriorAsk }: Pointed): Materialized {
   const item = fields?.["fileItem"] ?? undefined;
   const fileItem = pointsAtFile(item, context) ? item : undefined;
   const raw = item === undefined ? fields?.["text"] : "";
@@ -438,7 +440,7 @@ function todoAdd(fields: Record<string, unknown> | null, context: ChatContext, c
   const brandId = where.ok && "brandId" in where.brand ? where.brand.brandId : "";
   const data = records.flatMap((record) => (record.brandIds.includes(brandId) ? [record.text] : []));
   if (fileItem === undefined && !todoWords(text, context, data, brandId)) return { ok: false, reply: ASK_TODO_REPLY };
-  if (fileItem === undefined && onlyNamed(text, context.turns)) return confirm(`你是要新增待辦「${text}」嗎？`);
+  if (fileItem === undefined && onlyNamed(text, context.turns, answeringPriorAsk === true)) return confirm(`你是要新增待辦「${text}」嗎？`);
   if (!where.ok) return where;
   // 他講時間用的那幾個字：有講但換不成日期表裡的某一天，或模型給了日期卻沒附原話，就說明沒填。
   const words = typeof fields["dueWords"] === "string" ? (typedByUser(fields["dueWords"], context.turns)?.trim() ?? "") : "";
@@ -491,6 +493,7 @@ interface Pointed {
   readonly records: readonly ChatRecordText[];
   readonly queried: boolean;
   readonly companyTarget?: CompanyInfoRecord | null | undefined;
+  readonly answeringPriorAsk?: boolean;
 }
 
 type Materializer = (fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[], pointed: Pointed) => Materialized;
@@ -502,7 +505,7 @@ function watchCreate(fields: Record<string, unknown> | null, context: ChatContex
 }
 
 const MATERIALIZERS: Readonly<Record<string, Materializer>> = {
-  "brand.create": brandCreate,
+  "brand.create": (fields, context, _creating, { answeringPriorAsk }) => brandCreate(fields, context, answeringPriorAsk === true),
   "contact.create": contactCreate,
   "deal.create": dealCreate,
   "todo.add": todoAdd,
@@ -683,11 +686,12 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   let note: string | null = null;
   /** `problem` 是問句時，它的選項。 */
   let asking: ChatAsk | null = null;
+  const answeringPriorAsk = plan["answeringPriorAsk"] === true;
   const entries = onPicked(mergedCompanyInfo(mergedProfile((Array.isArray(plan["actions"]) ? plan["actions"] : []).map(asObject))), sentence);
   // 聯絡人、商機、待辦可能寫在品牌前面：先知道這一則要建哪幾家。
   const creating = entries.flatMap((item) => {
     if (item?.["action"] !== "brand.create") return [];
-    const result = brandCreate(asObject(item["fields"]), context);
+    const result = brandCreate(asObject(item["fields"]), context, answeringPriorAsk);
     return result.ok && result.action.action === "brand.create" ? [result.action.displayName] : [];
   });
   for (const item of entries) {
@@ -704,7 +708,7 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
     const companyTarget = isCompanyUpdate ? (companyCode === "" ? null : (sentence.companyTargets?.get(companyCode) ?? null)) : undefined;
     const target = code === "" ? undefined : (sentence.targets?.get(code) ?? null);
     if (!isCompanyUpdate && target === null) { problem ??= GONE_REPLY; continue; }
-    const result = materialize(asObject(item?.["fields"]), context, [...new Set(creating)], { target: target ?? undefined, records: sentence.records ?? [], queried: sentence.queried, companyTarget });
+    const result = materialize(asObject(item?.["fields"]), context, [...new Set(creating)], { target: target ?? undefined, records: sentence.records ?? [], queried: sentence.queried, companyTarget, answeringPriorAsk });
     if (result.ok) {
       actions.push(result.action);
       pointed.set(result.action, code);
@@ -737,29 +741,30 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
     }
   }
   const notesTodo = planned.some((action) => action.action === "todo.add");
-  const names = context.brands.map((brand) => brand.displayName);
-  // 查資料的回答本來就有「已成交」「都完成了」這類字（票 #419）：查過就只拿掉講自己做完的那段。
-  const known = [...names, ...(sentence.records ?? []).map((record) => record.text)];
-  const filtered = sentence.queried ? withoutDoneTalk(said, known, planned) : withoutClaims(said, known, notesTodo);
-  // 沒有動作就是在回答：答案裡的「寄」多半是資料（待辦原文），照原本的過濾就好。
-  const spoken = planned.length === 0 ? filtered : withoutNoTool(filtered, names, planned, sentence.queried);
+  const replyKind = readReplyKind(plan["replyKind"]);
+  const questionKind = readQuestionKind(plan["questionKind"]);
+  // 票 #499：只依模型明確欄位 `replyKind` 與本輪查詢／動作狀態決定留不留；完成文案由手機依實際結果產生。
+  const spoken = keepModelReply(said, replyKind, { queried: sentence.queried, hasActions: planned.length > 0, notesTodo });
   const unkept = plan["unkept"] === true;
   const tell = (line: string): string => (unkept ? followedBy(line, UNKEPT_REPLY) : line);
   // 期限沒填要說，但他叫你做、你做不到的那句也不能被蓋掉。
-  const noted = note === null ? spoken : `${DECLINING.test(spoken) ? spoken.replace(/[。！!]?$/, "。") : ""}${note}`;
+  const noted = note === null ? spoken : `${isDecliningKind(replyKind) ? spoken.replace(/[。！!]?$/, "。") : ""}${note}`;
   // 查過資料的那一句，事實不能被「要問哪一家」「期限沒填」蓋掉。
   const added = problem === null && note === null ? null : `${problem ?? ""}${note ?? ""}`;
-  const reply = tell(sentence.queried && added !== null ? followedBy(spoken, added) : (problem === null ? noted : `${problem}${note ?? ""}`));
+  const reply = tell(
+    sentence.queried && added !== null
+      ? followedBy(spoken, added, { spokenIsQuestion: replyKind === "question" || questionKind !== "none", addedIsQuestion: asking !== null })
+      : (problem === null ? noted : `${problem}${note ?? ""}`),
+  );
   const silent = reply === "" && planned.length === 0 && sentence.cards === 0;
-  // 有東西沒照做就沒有「做完那句」：模型以為全做了。
-  const backed = planned.length === 0 || problem !== null ? "" : withoutUnbacked(said, known, planned, sentence.queried);
-  const acted = withoutNoTool(backed, names, planned, sentence.queried);
-  const done = acted === "" || note === null ? acted : followedBy(acted, note);
   const asker = planned.length > 0 || silent ? null : added === null ? "model" : asking;
+  const finalQuestionKind: ChatQuestionKind | undefined =
+    asker === "model" ? questionKind : asking?.kind === "yesNo" ? "choice" : asking?.kind === "brands" ? "pick_brand" : undefined;
   return {
     ...(asker === null ? {} : { ask: asker }),
+    ...(finalQuestionKind === undefined ? {} : { questionKind: finalQuestionKind }),
     reply: silent ? (sentence.queried ? NOT_FOUND_REPLY : NOTHING_REPLY) : reply,
-    doneReply: done === "" ? "" : tell(done),
+    doneReply: "",
     notes: planned.length === 0 ? "" : tell(added ?? ""),
     ...(added === null ? {} : { program: added }),
     ...(unkept ? { after: UNKEPT_REPLY } : {}),

@@ -448,7 +448,7 @@ describe("每次模型呼叫記一筆（票 #511）", () => {
       const rewritten = await openkodo(upstream.fetch).rewrite(rewriteInput());
       expect(rewritten.ok).toBe(true);
       const app = makeApp({
-        providers: createFakeProviders({ llm: { chat: () => ({ reply: "照常回覆", actions: [] }) } }),
+        providers: createFakeProviders({ llm: { chat: () => ({ reply: "照常回覆", replyKind: "chat", actions: [] }) } }),
       });
       const response = await call(app, "POST", "/v1/chat/turns", {
         token: await tokenFor(uniqueWorkspace()),

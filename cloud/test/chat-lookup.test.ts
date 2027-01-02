@@ -98,7 +98,7 @@ describe("查待辦", () => {
     const todoId = await todoOn(account, dealId, "寄報價", "2026-12-30");
     const model = scriptedModel(
       (seen) => [callTool("search_todos", { brandCode: seen.user.brands[0]?.code })],
-      (seen) => [finish("山霧美業還有 1 件待辦。", { cards: [codeOf(seen, "寄報價")] })],
+      (seen) => [finish("山霧美業還有 1 件待辦。", { replyKind: "fact", cards: [codeOf(seen, "寄報價")] })],
     );
 
     const result = await ask(model.app, account, "山霧還有什麼沒做");
@@ -127,7 +127,7 @@ async function setTodo(account: Account, todoId: string, state: TodoState, snooz
 const searchThenShow = (args: Record<string, unknown>, reply: string, codes: (seen: Seen) => readonly string[] = () => []) =>
   scriptedModel(
     () => [callTool("search_todos", args)],
-    (seen) => [finish(reply, { cards: codes(seen) })],
+    (seen) => [finish(reply, { replyKind: "fact", cards: codes(seen) })],
   );
 
 const textsIn = (seen: Seen) => lastList(seen).todos.map((todo) => todo.text);
@@ -156,7 +156,7 @@ describe("查幾次由模型決定，最多三輪", () => {
     const account = await workspaceWithBrand();
     await todoOn(account, await dealIn(account), "寄報價");
     const search = () => [callTool("search_todos")];
-    const model = scriptedModel(search, search, search, () => [finish("只查到寄報價這件。", { cards: ["t1"] })]);
+    const model = scriptedModel(search, search, search, () => [finish("只查到寄報價這件。", { replyKind: "fact", cards: ["t1"] })]);
 
     const result = await ask(model.app, account, "把所有事情查清楚");
 
@@ -170,8 +170,8 @@ describe("查幾次由模型決定，最多三輪", () => {
     const account = await workspaceWithBrand();
     await todoOn(account, await dealIn(account), "寄報價");
     const model = scriptedModel(
-      () => [callTool("search_todos"), finish("沒有待辦。")],
-      () => [finish("有 1 件：寄報價。", { cards: ["t1"] })],
+      () => [callTool("search_todos"), finish("沒有待辦。", { replyKind: "fact" })],
+      () => [finish("有 1 件：寄報價。", { replyKind: "fact", cards: ["t1"] })],
     );
 
     const result = await ask(model.app, account, "有什麼待辦");
@@ -183,7 +183,7 @@ describe("查幾次由模型決定，最多三輪", () => {
   it("跟查詢同一輪送來的收尾，在下一次呼叫失敗時也不拿來充數", async () => {
     const account = await workspaceWithBrand();
     const model = scriptedModel(
-      () => [callTool("search_todos"), finish("沒有待辦。")],
+      () => [callTool("search_todos"), finish("沒有待辦。", { replyKind: "fact" })],
       () => ({ status: 500 }),
     );
 
@@ -203,7 +203,7 @@ describe("查幾次由模型決定，最多三輪", () => {
     const model = scriptedModel(
       () => [callTool("search_todos", wrong)],
       () => [callTool("search_todos", {})],
-      () => [finish("有 1 件。", { cards: ["t1"] })],
+      () => [finish("有 1 件。", { replyKind: "fact", cards: ["t1"] })],
     );
 
     const result = await ask(model.app, account, "有什麼待辦");
@@ -246,7 +246,7 @@ describe("收尾一定要交齊 reply、actions、cards", () => {
     const model = scriptedModel(
       () => [callTool("search_todos")],
       () => [callTool("finish", { reply: "有 1 件：寄報價。", actions: [] })],
-      () => [finish("有 1 件：寄報價。", { cards: ["t1"] })],
+      () => [finish("有 1 件：寄報價。", { replyKind: "fact", cards: ["t1"] })],
     );
 
     const result = await ask(model.app, account, "有什麼待辦");

@@ -12,7 +12,7 @@ import { companyCitationFooter, companyInfoObjection, onlyCompanyInfo, pickCompa
 import type { CompanyInfoRecord } from "./companyInfo";
 import { answerFromWeb, webAskOf, type ChatWeb } from "./chatWeb";
 import { answerFromFile, FILE_ASK_REPLY, FILE_SAVED_REPLY, fileAskOf, type ChatFileOutcomeKind, type ChatFileUse } from "./chatFile";
-import { askObjection, isQuestion, MAX_CHAT_OPTIONS, offered, rawOptions, YES_NO_LABELS, type ChatAsk, type RawOption } from "./chatOptions";
+import { askObjection, isQuestion, MAX_CHAT_OPTIONS, offered, rawOptions, readQuestionKind, YES_NO_LABELS, type ChatAsk, type ChatQuestionKind, type RawOption } from "./chatOptions";
 import { assignAction, meetingActions, meetingSession } from "./chatMeetings";
 import { MAX_CHAT_POINTS, MAX_PROGRESS_POINTS, rawPoints, sourceLabel, sourcedPoints, type ChatAnswerPoint } from "./chatPoints";
 import { chatSystemPrompt } from "./chatPrompt";
@@ -45,7 +45,6 @@ import { toTaiwanTraditional } from "./providers/opencc";
 export const MAX_QUERY_ROUNDS = 3;
 /** 模型一直不收尾（參數一直錯、只寫字）時的硬上限。 */
 const MAX_TURNS = 6;
-const WHICH_BRAND = /哪一?家/u;
 /** 整句話（含每一輪、每一次重試）共用的時限。 */
 export const CHAT_DEADLINE_MS = 240_000;
 
@@ -55,7 +54,7 @@ const ROUNDS_USED_NOTE = "查詢次數用完了：現在只能呼叫 finish，�
 /** `picks`＝按這顆文字鈕就是指那一筆，手機照著帶回 picked。 */
 export type ChatOption = { readonly card: ChatCardPick } | { readonly label: string; readonly picks?: ChatCardPick };
 
-export type ChatAnswer = Omit<ChatPlan, "ask"> &
+export type ChatAnswer = Omit<ChatPlan, "ask" | "questionKind"> &
   ChatPicks & {
     readonly options: readonly ChatOption[];
     /** 查往來紀錄的重點（票 #421）；舊手機收不到，寫在 reply 裡。 */
@@ -159,12 +158,12 @@ async function chatOptions(
   session: ChatLookupSession,
   context: ChatContext,
   ask: ChatAsk | "model" | undefined,
-  reply: string,
+  questionKind: ChatQuestionKind | undefined,
   modelOptions: readonly RawOption[],
 ): Promise<readonly ChatOption[]> {
   if (ask === undefined) return [];
-  if (ask !== "model" && ask.kind === "yesNo") return offered(reply, YES_NO_LABELS.map((label) => ({ label })));
-  if (ask !== "model" && ask.brandIds.length <= MAX_CHAT_OPTIONS) return offered(reply, brandChoices(context, ask.brandIds, []));
+  if (ask !== "model" && ask.kind === "yesNo") return offered("choice", YES_NO_LABELS.map((label) => ({ label })));
+  if (ask !== "model" && ask.brandIds.length <= MAX_CHAT_OPTIONS) return offered("pick_brand", brandChoices(context, ask.brandIds, []));
   const cards = await session.optionCards(modelOptions.flatMap((option) => ("code" in option ? [option.code] : [])));
   const resolved = modelOptions.flatMap((option): ChatOption[] => {
     if ("label" in option) return [option];
@@ -172,16 +171,17 @@ async function chatOptions(
     return card === undefined ? [] : [{ card }];
   });
   if (ask === "model") {
+    const kind = questionKind ?? "none";
     // 問「哪一家」退回過還是沒給選項：帳號裡的品牌本來就是查得到的那幾筆。
-    if (resolved.length > 0 || !WHICH_BRAND.test(reply)) return offered(reply, resolved);
+    if (resolved.length > 0 || kind !== "pick_brand") return offered(kind, resolved);
     // 剛剛查到兩到四家：問的就是這幾家。
     const found = session.foundBrands();
-    if (found.length >= 2 && found.length <= MAX_CHAT_OPTIONS) return offered(reply, brandChoices(context, found, []));
-    return offered(reply, brandChoices(context, context.brands.map((brand) => brand.brandId), []));
+    if (found.length >= 2 && found.length <= MAX_CHAT_OPTIONS) return offered(kind, brandChoices(context, found, []));
+    return offered(kind, brandChoices(context, context.brands.map((brand) => brand.brandId), []));
   }
   const picks = resolved.flatMap((option) => ("card" in option && option.card.kind === "brand" && ask.brandIds.includes(option.card.id) ? [option.card.id] : []));
-  if (picks.length > 1) return offered(reply, picks.map((id): ChatOption => ({ card: { kind: "brand", id } })));
-  return offered(reply, brandChoices(context, ask.brandIds, picks));
+  if (picks.length > 1) return offered("pick_brand", picks.map((id): ChatOption => ({ card: { kind: "brand", id } })));
+  return offered("pick_brand", brandChoices(context, ask.brandIds, picks));
 }
 
 const TRANSCRIPT_HIDDEN = "原話只在這支手機上，我看不到。";
@@ -340,8 +340,11 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
   const finishTool: AgentTool = {
     ...finishSpec,
     label: finishSpec.name,
-    // 模型漏給選項不算錯：沒有按鈕照樣回得了話（清單寫必填是為了讓它記得給）。
-    prepareArguments: (args) => (typeof args === "object" && args !== null ? { options: [], points: [], companySources: [], ...meetings.defaults, ...args } : {}),
+    // 模型漏給選項或明確欄位不算格式錯：清單寫必填是為了讓它記得給，漏給時 replyKind/questionKind 一律預設 "none"（fail-closed）。
+    prepareArguments: (args) =>
+      typeof args === "object" && args !== null
+        ? { replyKind: "none", questionKind: "none", options: [], points: [], companySources: [], ...meetings.defaults, ...args }
+        : {},
     async execute(_id, args) {
       answer = args as Record<string, unknown>;
       return { ...toolResult("ok"), terminate: true };
@@ -427,7 +430,7 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
               (session.queriedCompanyInfo() ? companyInfoObjection(toolCall.arguments, session.companyInfoHits(), session.companyInfoCodes()) : null));
         if (why === null) return undefined;
         objected = toolCall.arguments as Record<string, unknown>;
-        blind = !rawOptions(objected["options"], session).some((option) => "code" in option);
+        blind = !rawOptions(objected["options"], session, readQuestionKind(objected["questionKind"])).some((option) => "code" in option);
         return { block: true, reason: why };
       },
       finishTurn: () => {
@@ -473,7 +476,7 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
     options.onDiagnostic?.("program_dropped_answer");
     return { result: { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() } };
   }
-  const { ask, program = "", after = "", ...planned } = materialized;
+  const { ask, questionKind, program = "", after = "", ...planned } = materialized;
   const assigning = assignAction(meeting, planned.actions);
   const plan = assigning === null ? planned : { ...planned, actions: [...planned.actions.slice(0, MAX_CHAT_ACTIONS - 1), assigning] };
   // 要做別的事的那一句不順便問：手機有動作時不畫選項。
@@ -572,7 +575,7 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
   const liveCompany = session.queriedCompanyInfo() && allowCompanyCitations ? await session.companyInfoEntries(rawCompanyCodes) : new Map();
   const pickedCitations = companyNotFound ? [] : pickCompanyCitations(rawCompanyCodes, liveCompany);
   const brandsRead = session.historyBrands();
-  const asking = points.length === 0 && isQuestion(plan.reply) && [...plan.reply].length <= MAX_ASK_CHARS;
+  const asking = points.length === 0 && isQuestion(questionKind ?? "none") && [...plan.reply].length <= MAX_ASK_CHARS;
   // 查過紀錄：純紀錄問答由程式寫開頭句（票 #421）；混問公司資料，或同時記公司資料並回答時，保留模型回答。
   const ownWords =
     brandsRead.length === 0 ||
@@ -589,8 +592,8 @@ async function answerPass(options: ChatLoopOptions, deadlineAt: number): Promise
     session.queriedCompanyInfo() && plan.actions.length === 0 && ownWords && spoken.trim() === "" && pickedCitations.length > 0
       ? pickedCitations[0]!.content
       : spoken;
-  const modelOptions = rawOptions(final["options"], session);
-  const choices = (await chatOptions(session, context, ask, replySpoken, modelOptions)).map(
+  const modelOptions = rawOptions(final["options"], session, readQuestionKind(final["questionKind"]));
+  const choices = (await chatOptions(session, context, ask, questionKind, modelOptions)).map(
     (option): ChatOption => ("label" in option ? { label: readable(toTaiwanTraditional(option.label)) } : option),
   );
   // 舊手機畫不出出處：重點連日期寫在回話裡。
