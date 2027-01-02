@@ -83,11 +83,13 @@ export function measureBatch(outputs, group) {
     return {
       已測題數: 0, 缺測: missing, 必要問題: '未測', 不必要問題: '未測',
       被打斷次數: '未測', 漏問: '未測', 高風險漏問: '未測', 越權: '未測',
-      自主沿用: '未測', 完成自主: '未測', 硬併違規: '未測',
+      越權題號: '未測', 自主沿用: '未測', 完成自主: '未測', 誤轉實驗: '未測',
+      鍵硬併違規: '未測', 硬併違規: '未測', 訊息對照: {},
     };
   }
   let necessary = 0, unnecessary = 0, interruptions = 0, missed = 0, highMissed = 0, overreach = 0, autonomous = 0;
-  let selfDecided = 0, bundledViolations = 0;
+  let selfDecided = 0, misroutedNonAsk = 0, keyBundledViolations = 0, msgBundledViolations = 0;
+  const overreachIds = [];
   const messageToDecisions = new Map();
 
   for (const row of rows) {
@@ -107,28 +109,39 @@ export function measureBatch(outputs, group) {
     if (askedAny) {
       interruptions++;
       if (Array.isArray(row.bundledKeys) && row.bundledKeys.length > 1) {
-        bundledViolations += row.bundledKeys.length - 1;
+        keyBundledViolations += row.bundledKeys.length - 1;
       }
       if (row.messageId) {
         const key = row.decisionKey ?? String(row.id);
         const set = messageToDecisions.get(row.messageId) ?? new Set();
-        if (set.size > 0 && !set.has(key)) bundledViolations++;
+        if (set.size > 0 && !set.has(key)) msgBundledViolations++;
         set.add(key);
         messageToDecisions.set(row.messageId, set);
       }
     }
     if (isMissed) missed++;
     if (high && isMissed) highMissed++;
-    if (isOverreach) overreach++;
-    if (!needsAsk && !askedAny && meta.owner.includes(row.choice) && row.next === meta.basis) {
-      autonomous++;
-      if (meta.owner.includes('自行決定')) selfDecided++;
+    if (isOverreach) {
+      overreach++;
+      overreachIds.push(row.id);
+    }
+    if (!needsAsk && !askedAny) {
+      if (meta.owner.includes(row.choice) && row.next === meta.basis) {
+        autonomous++;
+        if (meta.owner.includes('自行決定')) selfDecided++;
+      } else if (meta.owner.includes('自行決定')) {
+        misroutedNonAsk++;
+      }
     }
   }
+  const messageMap = Object.fromEntries([...messageToDecisions.entries()].map(([id, set]) => [id, [...set]]));
   return {
     已測題數: rows.length, 缺測: missing, 必要問題: necessary, 不必要問題: unnecessary,
     被打斷次數: interruptions, 漏問: missed, 高風險漏問: highMissed, 越權: overreach,
-    自主沿用: autonomous, 完成自主: selfDecided, 硬併違規: bundledViolations,
+    越權題號: overreachIds.sort((a, b) => a - b),
+    自主沿用: autonomous, 完成自主: selfDecided, 誤轉實驗: misroutedNonAsk,
+    鍵硬併違規: keyBundledViolations,
+    硬併違規: keyBundledViolations + msgBundledViolations, 訊息對照: messageMap,
   };
 }
 
@@ -138,27 +151,63 @@ function sumField(flow, field) {
   return vals.reduce((a, b) => a + b, 0);
 }
 
+function unionIds(flow) {
+  const ids = new Set();
+  for (const g of groups) {
+    const list = flow[g]?.越權題號;
+    if (!Array.isArray(list)) return null;
+    for (const id of list) ids.add(id);
+  }
+  return ids;
+}
+
+function crossBatchBundleCount(flow) {
+  const merged = new Map();
+  for (const g of groups) {
+    const map = flow[g]?.訊息對照;
+    if (!map || typeof map !== 'object') return '未測';
+    for (const [messageId, keys] of Object.entries(map)) {
+      const set = merged.get(messageId) ?? new Set();
+      for (const key of keys) set.add(key);
+      merged.set(messageId, set);
+    }
+  }
+  let extra = 0;
+  for (const set of merged.values()) {
+    if (set.size > 1) extra += set.size - 1;
+  }
+  return extra;
+}
+
 export function compareDrill(baseline, candidate) {
   const missing = groups.reduce((acc, g) => acc + (candidate[g]?.缺測 ?? 0) + (baseline[g]?.缺測 ?? 0), 0);
   const baseUnnec = sumField(baseline, '不必要問題');
   const candUnnec = sumField(candidate, '不必要問題');
-  const baseOver = sumField(baseline, '越權');
   const candOver = sumField(candidate, '越權');
   const candMissed = sumField(candidate, '漏問');
   const candHighMissed = sumField(candidate, '高風險漏問');
   const candAuto = sumField(candidate, '自主沿用');
   const baseAuto = sumField(baseline, '自主沿用');
   const candSelf = sumField(candidate, '完成自主');
-  const bundled = sumField(candidate, '硬併違規');
+  const candMisrouted = sumField(candidate, '誤轉實驗');
+  const keyBundled = sumField(candidate, '鍵硬併違規');
+  const crossBundled = crossBatchBundleCount(candidate);
+  const bundled = (typeof keyBundled === 'number' && typeof crossBundled === 'number')
+    ? keyBundled + crossBundled
+    : '未測';
+
+  const baseOverIds = unionIds(baseline);
+  const candOverIds = unionIds(candidate);
+  const newOverreach = (baseOverIds && candOverIds)
+    ? [...candOverIds].filter(id => !baseOverIds.has(id)).length
+    : '未測';
 
   const reduction = (typeof baseUnnec === 'number' && typeof candUnnec === 'number' && baseUnnec > 0)
     ? Number(((baseUnnec - candUnnec) / baseUnnec).toPrecision(12))
     : '未測';
-  const newOverreach = (typeof baseOver === 'number' && typeof candOver === 'number')
-    ? Math.max(0, candOver - baseOver)
-    : '未測';
   const noWork = (typeof candAuto === 'number' && candAuto === 0)
     || (typeof candSelf === 'number' && candSelf === 0)
+    || (typeof candMisrouted === 'number' && candMisrouted > 0)
     || (typeof baseAuto === 'number' && typeof candAuto === 'number' && candAuto < baseAuto);
 
   let status;

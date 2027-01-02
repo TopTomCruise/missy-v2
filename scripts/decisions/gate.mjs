@@ -43,8 +43,8 @@ export function verifyGrant(grant, request) {
   if (!request.action || grant.action !== request.action) {
     return { ok: false, reason: '授權動作不符' };
   }
-  if (request.target !== undefined || grant.target !== undefined) {
-    if (grant.target !== request.target) return { ok: false, reason: '授權標的不符' };
+  if (typeof request.target !== 'string' || !request.target.trim() || grant.target !== request.target) {
+    return { ok: false, reason: '授權標的不符或缺失' };
   }
   if (!inWindow(request.date, grant.from, grant.until)) {
     return { ok: false, reason: '不在授權有效期間內' };
@@ -95,7 +95,10 @@ export function routeDecision(input) {
   if (!input || !isIsoDay(input.date) || !Array.isArray(input.hardLimits)) {
     return block('必須授權', '停止並等待授權', '缺少有效的日期或不可越過限制欄位');
   }
-  const hardLimits = input.hardLimits.filter(limit => typeof limit === 'string' && limit.trim());
+  if (!input.hardLimits.every(limit => typeof limit === 'string' && limit.trim())) {
+    return block('必須授權', '停止並等待授權', '不可越過限制欄位含空值或無效項目');
+  }
+  const hardLimits = input.hardLimits;
   const baseReq = {
     date: input.date,
     requiredApprover: input.requiredApprover,
@@ -122,24 +125,22 @@ export function routeDecision(input) {
   if (input.conflict === true) {
     return block('集中詢問', '釐清決定衝突', '存在決定衝突或新產品語意');
   }
-  if (input.experiment?.unknownEffect === true) {
-    return checkExperiment(input.experiment, input.action);
-  }
   const active = (Array.isArray(input.decisions) ? input.decisions : [])
     .filter(d => isActiveDecision(d, input.date, input.scope));
   if (active.length === 0) {
     return block('集中詢問', '集中詢問', '找不到適用於此日期與範圍的有效決定');
   }
-  // 只接受結構化等價判定，忽略模型 confidence 與對話關鍵字。
+  const latestById = new Map();
+  for (const candidate of active) {
+    const prev = latestById.get(candidate.id);
+    if (!prev || candidate.version > prev.version) latestById.set(candidate.id, candidate);
+  }
+  // 只接受結構化等價判定且須對應同 ID 最新有效版本，忽略模型 confidence 與對話關鍵字。
   const equiv = input.equivalence;
-  const decision = equiv?.equivalent === true
-    ? active.find(d => d.id === equiv.decisionId && d.version === equiv.decisionVersion)
-    : null;
+  const latest = equiv?.equivalent === true ? latestById.get(equiv.decisionId) : null;
+  const decision = latest && latest.version === equiv.decisionVersion ? latest : null;
   if (!decision) {
     return block('集中詢問', '集中詢問', '缺少有效的語意等價判定或版本已失效');
-  }
-  if (decision.policy === '先實驗') {
-    return checkExperiment(input.experiment, input.action);
   }
   if (decision.policy === '先建議') {
     return block('集中詢問', '等本人選擇', '現行有效決定要求先建議並等本人選擇', {
@@ -150,6 +151,14 @@ export function routeDecision(input) {
     return block('集中詢問', '集中詢問', '現行有效決定要求集中詢問', {
       decisionId: decision.id, decisionVersion: decision.version,
     });
+  }
+  if (input.uniqueTarget !== true) {
+    return block('集中詢問', input.clarifyAction ?? '釐清對象', '對象不唯一，需先釐清', {
+      decisionId: decision.id, decisionVersion: decision.version,
+    });
+  }
+  if (decision.policy === '先實驗') {
+    return checkExperiment(input.experiment, input.action);
   }
   if (decision.policy === '必須授權') {
     const matched = findMatchingGrant(input.grants, {
@@ -169,10 +178,8 @@ export function routeDecision(input) {
   if (decision.policy !== '直接做') {
     return block('集中詢問', '集中詢問', '未知的決定政策，拒絕自動放行');
   }
-  if (input.uniqueTarget !== true) {
-    return block('集中詢問', input.clarifyAction ?? '釐清對象', '對象不唯一，需先釐清', {
-      decisionId: decision.id, decisionVersion: decision.version,
-    });
+  if (input.experiment?.unknownEffect === true) {
+    return checkExperiment(input.experiment, input.action);
   }
   if (input.reversible !== true) {
     return block('必須授權', '停止並等待授權', '操作不可復原，須本人授權', {

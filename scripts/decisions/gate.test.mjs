@@ -386,12 +386,12 @@ test('同一決策只留一個待答項，附建議證據影響與可繼續工�
   const first = q.enqueue({
     decisionKey: 'brand-ambig', scope: '可逆歸檔', ticketId: 'T-1',
     suggestion: '請確認品牌', evidence: '通話提及兩家同音', impact: '避免誤歸檔',
-    continuableWork: ['T-99'],
+    continuableWork: ['T-99'], decisionVersion: 2,
   });
   const second = q.enqueue({
     decisionKey: 'brand-ambig', scope: '可逆歸檔', ticketId: 'T-2',
     suggestion: '請確認品牌', evidence: '同決策相依票', impact: '避免誤歸檔',
-    continuableWork: ['T-100'],
+    continuableWork: ['T-100'], decisionVersion: 2,
   });
   assert.equal(first.id, second.id);
   assert.equal(q.pending().length, 1);
