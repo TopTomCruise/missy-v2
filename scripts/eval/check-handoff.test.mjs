@@ -37,14 +37,14 @@ function validSnapshot() {
     rollback: 'revert PR #650 並移除 check-docs.yml 對應測試步驟',
     remaining: ['待實機驗收後續整合流程'],
     phoneAcceptance: {
-      status: '待實機',
-      evidence: '本次僅改開發流程腳本，未在手機實測',
+      status: '未驗收',
+      notes: '本次僅改開發流程腳本，尚未手機驗收',
     },
     handoffStatus: '待核對',
     handoffUpdatedAt: '2027-01-02T09:00:00Z',
     issueUpdatedAt: '2027-01-02T08:30:00Z',
     latestPrHeadCommit: '7cca7fdd357f527f427f38f09e8f12d89ed9c7f3',
-    summary: '工具與測試已合併，手機端維持待實機。',
+    summary: '工具與測試已合併，手機端維持未驗收。',
   };
 }
 
@@ -107,35 +107,120 @@ test('狀態過期反例：版本落後、實跑結果非同一 commit、票未�
   assert.ok(stale.some((i) => i.field === 'prs[0].state'), JSON.stringify(stale));
 });
 
-test('把合併當手機已驗收反例：只憑合併/CI 綠標已驗、缺手機驗收狀態、文字混同合併與驗收皆拒收', () => {
-  const onlyMergedEvidence = validSnapshot();
-  onlyMergedEvidence.phoneAcceptance = {
-    status: '實機已驗',
-    evidence: 'PR #650 已合併，CI 全綠',
-  };
-  const r1 = checkHandoff(onlyMergedEvidence);
-  assert.equal(r1.ok, false);
-  assert.ok(r1.issues.some((i) => i.code === 'merged-as-phone-accepted'), JSON.stringify(r1.issues));
+test('結構化手機驗收：未驗收、舊狀態與缺失皆照契約判斷', () => {
+  const unverified = validSnapshot();
+  unverified.phoneAcceptance = { status: '未驗收' };
+  assert.equal(checkHandoff(unverified).ok, true);
 
-  const missingPhone = validSnapshot();
-  delete missingPhone.phoneAcceptance;
-  const r2 = checkHandoff(missingPhone);
+  for (const badStatus of ['待實機', '未驗', '已合併', '']) {
+    const snap = validSnapshot();
+    snap.phoneAcceptance = { status: badStatus };
+    const r = checkHandoff(snap);
+    assert.equal(r.ok, false, `status=${badStatus} 應拒收`);
+    assert.ok(r.issues.some((i) => i.code === 'merged-as-phone-accepted' && i.field === 'phoneAcceptance'), JSON.stringify(r.issues));
+  }
+
+  const missing = validSnapshot();
+  delete missing.phoneAcceptance;
+  const rMissing = checkHandoff(missing);
+  assert.equal(rMissing.ok, false);
+  assert.ok(rMissing.issues.some((i) => i.code === 'merged-as-phone-accepted' && i.field === 'phoneAcceptance'));
+});
+
+test('結構化手機驗收：模擬器已驗與實機已驗的正反例（不以正則解析 notes 判過或擋）', () => {
+  const commit = '7cca7fdd357f527f427f38f09e8f12d89ed9c7f3';
+
+  const emulatorOk = validSnapshot();
+  emulatorOk.phoneAcceptance = {
+    status: '模擬器已驗',
+    method: 'emulator',
+    verifiedCommit: commit,
+    runRef: 'gha-run-123456',
+    notes: '尚未實機測試',
+  };
+  assert.equal(checkHandoff(emulatorOk).ok, true, JSON.stringify(checkHandoff(emulatorOk).issues));
+
+  const deviceOk = validSnapshot();
+  deviceOk.phoneAcceptance = {
+    status: '實機已驗',
+    method: 'device',
+    verifiedCommit: commit,
+    runRef: 'pixel9-run-20270102-01',
+    notes: 'PR 已合併，實機錄影確認通過',
+  };
+  assert.equal(checkHandoff(deviceOk).ok, true, JSON.stringify(checkHandoff(deviceOk).issues));
+
+  for (const [status, badMethod] of [
+    ['實機已驗', 'pr_merge'],
+    ['實機已驗', 'ci'],
+    ['實機已驗', 'emulator'],
+    ['實機已驗', undefined],
+    ['模擬器已驗', 'device'],
+    ['模擬器已驗', 'pr_merge'],
+    ['模擬器已驗', 'ci'],
+  ]) {
+    const snap = validSnapshot();
+    snap.phoneAcceptance = {
+      status,
+      method: badMethod,
+      verifiedCommit: commit,
+      runRef: 'run-ref-001',
+    };
+    const r = checkHandoff(snap);
+    assert.equal(r.ok, false, `${status} + method=${String(badMethod)} 應拒收`);
+    assert.ok(r.issues.some((i) => i.code === 'merged-as-phone-accepted' && i.field === 'phoneAcceptance.method'), JSON.stringify(r.issues));
+  }
+
+  for (const badRunRef of ['', '   ', undefined, 'https://github.com/TopTomCruise/missy-v2/pull/650', 'https://github.com/TopTomCruise/missy-v2/issues/599']) {
+    const snap = validSnapshot();
+    snap.phoneAcceptance = {
+      status: '實機已驗',
+      method: 'device',
+      verifiedCommit: commit,
+      runRef: badRunRef,
+    };
+    const r = checkHandoff(snap);
+    assert.equal(r.ok, false, `runRef=${String(badRunRef)} 應拒收`);
+    assert.ok(r.issues.some((i) => i.code === 'merged-as-phone-accepted' && i.field === 'phoneAcceptance.runRef'), JSON.stringify(r.issues));
+  }
+
+  const missingCommit = validSnapshot();
+  missingCommit.phoneAcceptance = { status: '實機已驗', method: 'device', runRef: 'run-ref-001' };
+  const rMissingCommit = checkHandoff(missingCommit);
+  assert.equal(rMissingCommit.ok, false);
+  assert.ok(rMissingCommit.issues.some((i) => i.field === 'phoneAcceptance.verifiedCommit'), JSON.stringify(rMissingCommit.issues));
+
+  const staleCommit = validSnapshot();
+  staleCommit.phoneAcceptance = {
+    status: '實機已驗',
+    method: 'device',
+    verifiedCommit: '000000000000000000000000000000000000dead',
+    runRef: 'run-ref-001',
+  };
+  const rStaleCommit = checkHandoff(staleCommit);
+  assert.equal(rStaleCommit.ok, false);
+  assert.ok(rStaleCommit.issues.some((i) => i.field === 'phoneAcceptance.verifiedCommit'), JSON.stringify(rStaleCommit.issues));
+});
+
+test('notes 與 summary 的自由文字不以正則判過或擋手機驗收，但仍掃描機密', () => {
+  const s1 = validSnapshot();
+  s1.phoneAcceptance = {
+    status: '模擬器已驗',
+    method: 'emulator',
+    verifiedCommit: '7cca7fdd357f527f427f38f09e8f12d89ed9c7f3',
+    runRef: 'emu-run-99',
+    notes: 'PR 已合併，實機尚未測試',
+  };
+  s1.summary = 'PR 已合併，本欄僅供人閱讀不靠正則猜語意';
+  assert.equal(checkHandoff(s1).ok, true, JSON.stringify(checkHandoff(s1).issues));
+
+  const s2 = validSnapshot();
+  const fakeSecret = 'ghp_' + 'Q'.repeat(36);
+  s2.phoneAcceptance = { status: '未驗收', notes: `token=${fakeSecret}` };
+  const r2 = checkHandoff(s2);
   assert.equal(r2.ok, false);
-  assert.ok(r2.issues.some((i) => i.code === 'merged-as-phone-accepted'), JSON.stringify(r2.issues));
-
-  const misleadingSummary = validSnapshot();
-  misleadingSummary.summary = 'PR 已合併即代表手機已驗收。';
-  const r3 = checkHandoff(misleadingSummary);
-  assert.equal(r3.ok, false);
-  assert.ok(r3.issues.some((i) => i.code === 'merged-as-phone-accepted'), JSON.stringify(r3.issues));
-
-  const realDeviceOk = validSnapshot();
-  realDeviceOk.phoneAcceptance = {
-    status: '實機已驗',
-    evidence: 'Pixel 9 實機執行 Android 16，錄製影片確認流程通過（logcat 無 crash）',
-  };
-  const r4 = checkHandoff(realDeviceOk);
-  assert.equal(r4.ok, true, JSON.stringify(r4.issues));
+  assert.ok(r2.issues.some((i) => i.code === 'secret-leak'));
+  assert.equal(JSON.stringify(r2).includes(fakeSecret), false);
 });
 
 test('機密外洩反例：偵測常見憑據與金鑰，拒收且輸出不回顯機密值', () => {
@@ -208,9 +293,9 @@ test('PR 已更新但版本和實跑仍停在舊版', () => {
   assert.equal(checkHandoff(s).ok, false);
 });
 
-test('合併且明示未實測不能驗收', () => {
+test('未填結構化欄位的「實機已驗」不能只靠合併備註通過', () => {
   const s = validSnapshot();
-  s.phoneAcceptance = { status: '實機已驗', evidence: 'PR 已合併，尚未實機測試' };
+  s.phoneAcceptance = { status: '實機已驗', notes: 'PR 已合併，實機尚未測試' };
   assert.equal(checkHandoff(s).ok, false);
 });
 

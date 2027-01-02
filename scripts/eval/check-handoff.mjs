@@ -8,8 +8,11 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const VALID_PR_STATES = new Set(['OPEN', 'CLOSED', 'MERGED']);
-const VALID_PHONE_STATUS = new Set(['未驗', '待實機', '模擬器已驗', '實機已驗']);
-const CLAIMED_PHONE_ACCEPTED = new Set(['模擬器已驗', '實機已驗']);
+const VALID_PHONE_STATUS = new Set(['未驗收', '模擬器已驗', '實機已驗']);
+const EXPECTED_PHONE_METHOD = Object.freeze({
+  模擬器已驗: 'emulator',
+  實機已驗: 'device',
+});
 const CLAIMED_DONE_STATUS = new Set(['已完成', '已結案', '已驗收', 'done', 'closed']);
 const VALID_ISSUE_URL = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/(\d+)$/;
 const VALID_PR_URL = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/(\d+)$/;
@@ -24,20 +27,6 @@ const SECRET_RULES = [
   { name: 'Private Key', pattern: /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----/ },
   { name: '敏感賦值', pattern: /\b(?:api[_-]?key|password|secret|access[_-]?token|COMMANDCODE_API_KEY|OPENKODO_API_KEY)\s*[:=]\s*['"]?[^\s'"]{8,}/i },
 ];
-
-const MERGE_AS_ACCEPTED_CLAUSE = /(?:已?合併|PR\s*#?\d*[^。\n]{0,6}合併).{0,8}(?:即|就是|等於|代表|當作|視為|=|＝).{0,6}手機.{0,4}已?驗收/;
-const MERGE_NEGATION = /(?:不代表|不等於|不是|並非|絕非|絕不|不可|不得|不會|不能|勿|不要|沒有把|未把|未曾|不|沒|未).{0,6}(?:即|就是|等於|代表|當作|視為|=|＝|合併)/;
-const MERGE_ONLY_EVIDENCE = /(?:合併|merged|ci\s*(?:全?綠|green|pass))/i;
-const DEVICE_EVIDENCE = /(?:實機|真機|模擬器|emulator|device|pixel|android\s*\d+|logcat|adb|錄影|影片|截圖)/i;
-const NEGATED_DEVICE_EVIDENCE = /(?:尚未|未曾|還沒|沒有|沒在|未在|未經|未跑|未做|無法|不曾|未)\s*(?:做|進行|跑|在|經|經過)?\s*(?:手機|實機|真機|模擬器|emulator|device)(?:\s*(?:測試|驗證|驗收|實測|確認))?/i;
-
-function claimsMergeAsPhoneAccepted(text) {
-  if (typeof text !== 'string' || !text) return false;
-  return text.split(/[。；！!\n]/).some((clause) => {
-    if (!MERGE_AS_ACCEPTED_CLAUSE.test(clause)) return false;
-    return !MERGE_NEGATION.test(clause);
-  });
-}
 
 function hasSecret(text) {
   return SECRET_RULES.some((rule) => rule.pattern.test(text));
@@ -144,7 +133,6 @@ export function checkHandoff(snapshot) {
 
   // 4. PR 連結與狀態
   const prs = snapshot.prs;
-  let anyPrMerged = false;
   const prHeadCommits = [];
   if (!Array.isArray(prs) || prs.length === 0) {
     add('missing-link', 'prs', '缺少關聯 PR');
@@ -171,7 +159,6 @@ export function checkHandoff(snapshot) {
       if (!VALID_PR_STATES.has(pr.state)) {
         add('missing-link', `${prefix}.state`, 'PR 狀態無效或缺失');
       }
-      if (pr.merged === true) anyPrMerged = true;
       if (pr.merged === true && pr.state !== 'MERGED') {
         add('stale-state', `${prefix}.state`, 'PR 標示已合併，但 state 不是 MERGED');
       }
@@ -259,24 +246,29 @@ export function checkHandoff(snapshot) {
     }
   }
 
-  // 8. 把合併當手機已驗收
+  // 8. 手機驗收（純結構化欄位驗證，不以正則解析自由文字 notes 或 summary）
   const phone = snapshot.phoneAcceptance;
-  if (!phone || typeof phone !== 'object' || !VALID_PHONE_STATUS.has(phone.status)) {
-    if (anyPrMerged || !phone) {
-      add('merged-as-phone-accepted', 'phoneAcceptance', '缺少明確的手機驗收狀態（不得因 PR 合併而省略）');
+  if (!phone || typeof phone !== 'object' || Array.isArray(phone) || !VALID_PHONE_STATUS.has(phone.status)) {
+    add('merged-as-phone-accepted', 'phoneAcceptance', 'phoneAcceptance.status 僅允許「未驗收」「模擬器已驗」「實機已驗」');
+  } else if (Object.hasOwn(EXPECTED_PHONE_METHOD, phone.status)) {
+    const expectedMethod = EXPECTED_PHONE_METHOD[phone.status];
+    if (phone.method !== expectedMethod) {
+      add(
+        'merged-as-phone-accepted',
+        'phoneAcceptance.method',
+        `status 為「${phone.status}」時 method 必須為 ${expectedMethod}，拒收 pr_merge、ci 或不一致值`,
+      );
     }
-  } else if (CLAIMED_PHONE_ACCEPTED.has(phone.status)) {
-    const evidence = isNonBlankString(phone.evidence) ? phone.evidence.trim() : '';
-    if (
-      !evidence ||
-      NEGATED_DEVICE_EVIDENCE.test(evidence) ||
-      (MERGE_ONLY_EVIDENCE.test(evidence) && !DEVICE_EVIDENCE.test(evidence))
-    ) {
-      add('merged-as-phone-accepted', 'phoneAcceptance.evidence', '不得只憑 PR 合併、CI 綠或否定實測描述將手機標示為已驗收');
+    const verifiedCommit = isNonBlankString(phone.verifiedCommit) ? phone.verifiedCommit.trim() : '';
+    if (!COMMIT_SHA.test(verifiedCommit)) {
+      add('merged-as-phone-accepted', 'phoneAcceptance.verifiedCommit', '缺少有效的 verifiedCommit SHA');
+    } else if (isNonBlankString(versionCommit) && !sameCommit(verifiedCommit, versionCommit)) {
+      add('stale-state', 'phoneAcceptance.verifiedCommit', 'phoneAcceptance.verifiedCommit 與版本 commit 不一致');
     }
-  }
-  if (claimsMergeAsPhoneAccepted(snapshot.summary)) {
-    add('merged-as-phone-accepted', 'summary', '交接摘要不可把 PR 合併當作手機已驗收');
+    const runRef = isNonBlankString(phone.runRef) ? phone.runRef.trim() : '';
+    if (!runRef || VALID_PR_URL.test(runRef) || VALID_ISSUE_URL.test(runRef)) {
+      add('merged-as-phone-accepted', 'phoneAcceptance.runRef', '缺少有效的實跑紀錄識別（runRef 不得為空或單以 PR／追蹤票連結充數）');
+    }
   }
 
   return { ok: issues.length === 0, issues };
