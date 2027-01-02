@@ -90,8 +90,8 @@ export function loadFollowUp(sql: SqlExecutor, dealId: string): FollowUpRow | nu
 function clearTombstone(
   sql: SqlExecutor,
   input: { readonly brandId: string; readonly dealId: string; readonly threadId: string; readonly messageId: string; readonly sourceMs: number; readonly nowMs: number },
-): void {
-  sql.exec(
+): boolean {
+  const result = sql.exec(
     `INSERT INTO mail_followup (deal_id, brand_id, thread_id, source_message_id, source_ms, action, due_date, next_step, basis, updated_ms)
      VALUES (?, ?, ?, ?, ?, 'clear', '', '', '', ?)
      ON CONFLICT (deal_id) DO UPDATE SET
@@ -106,6 +106,7 @@ function clearTombstone(
     input.sourceMs,
     input.nowMs,
   );
+  return result.rowsWritten > 0;
 }
 
 function validSource(sql: SqlExecutor, brandId: string, dealId: string, source: MailFollowUp["sources"][number]): boolean {
@@ -119,11 +120,27 @@ function validSource(sql: SqlExecutor, brandId: string, dealId: string, source: 
       resolveMailDeal(sql, brandId, textOf(row, "thread_id")) === dealId;
   }
   if (source.kind === "note") {
-    const row = rowsOf(sql, "SELECT deal_id, revision FROM deal_note WHERE note_id = ?", source.id)[0];
+    const row = rowsOf(
+      sql,
+      `SELECT deal_note.deal_id, deal_note.revision
+         FROM deal_note
+         JOIN deal ON deal.deal_id = deal_note.deal_id
+        WHERE deal_note.note_id = ? AND deal.brand_id = ?`,
+      source.id,
+      brandId,
+    )[0];
     return row !== undefined && textOf(row, "deal_id") === dealId && Number(row["revision"]) === source.revision;
   }
   if (source.kind === "todo") {
-    const row = rowsOf(sql, "SELECT deal_id, revision FROM todo WHERE todo_id = ?", source.id)[0];
+    const row = rowsOf(
+      sql,
+      `SELECT todo.deal_id, todo.revision
+         FROM todo
+         JOIN deal ON deal.deal_id = todo.deal_id
+        WHERE todo.todo_id = ? AND deal.brand_id = ?`,
+      source.id,
+      brandId,
+    )[0];
     return row !== undefined && textOf(row, "deal_id") === dealId && Number(row["revision"]) === source.revision;
   }
   const row = rowsOf(sql, "SELECT updated_ms FROM mail_followup WHERE brand_id = ? AND deal_id = ? AND action != 'clear'", brandId, dealId)[0];
@@ -188,6 +205,9 @@ export function applyMailFollowUp(
   },
 ): boolean {
   if (input.brandId === "" || input.dealId === "") return false;
+  if (input.seen === false) return false;
+  const deal = rowsOf(sql, "SELECT brand_id FROM deal WHERE deal_id = ?", input.dealId)[0];
+  if (deal !== undefined && textOf(deal, "brand_id") !== input.brandId) return false;
   const update = input.followUp;
   if (update === null || update.decision === "none" || update.decision === "keep" || update.decision === "uncertain") {
     markFollowUpEvaluated(sql, input.brandId, input.dealId, input.nowMs);
@@ -198,13 +218,14 @@ export function applyMailFollowUp(
     return false;
   }
   if (update.decision === "clear") {
-    clearTombstone(sql, { brandId: input.brandId, dealId: input.dealId, threadId: input.threadId, messageId: input.messageId, sourceMs: input.receivedMs, nowMs: input.nowMs });
+    const cleared = clearTombstone(sql, { brandId: input.brandId, dealId: input.dealId, threadId: input.threadId, messageId: input.messageId, sourceMs: input.receivedMs, nowMs: input.nowMs });
+    if (!cleared) return false;
     markFollowUpEvaluated(sql, input.brandId, input.dealId, input.nowMs);
     return true;
   }
   if (update.decision !== "wait" && update.decision !== "act") return false;
   if (!isLegalDate(update.dueDate) || update.dueDate === "") return false;
-  sql.exec(
+  const written = sql.exec(
     `INSERT INTO mail_followup (deal_id, brand_id, thread_id, source_message_id, source_ms, action, due_date, next_step, basis, updated_ms, sources_json)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (deal_id) DO UPDATE SET
@@ -225,6 +246,7 @@ export function applyMailFollowUp(
     input.nowMs,
     JSON.stringify(update.sources),
   );
+  if (written.rowsWritten === 0) return false;
   const saved = loadFollowUp(sql, input.dealId);
   if (saved !== null) markFollowUpEvaluated(sql, input.brandId, input.dealId, input.nowMs);
   return true;
