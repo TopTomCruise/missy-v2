@@ -86,6 +86,8 @@ jobs:
         run: node --test scripts/check-code-budget.test.mjs
       - name: 統籌決策題庫與離線重播
         run: node --test scripts/decisions/replay.test.mjs
+      - name: 提案前核對與重用檢查
+        run: node --test scripts/preflight/check.test.mjs
       - run: node scripts/check-docs.mjs
       - name: 程式檔行數預算
         run: node scripts/check-code-budget.mjs
