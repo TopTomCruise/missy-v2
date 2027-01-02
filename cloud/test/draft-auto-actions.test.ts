@@ -483,7 +483,7 @@ describe("會後草稿自動歸案與加入待辦", () => {
     expect(stored.todos[0]?.dealId ?? "").toBe("");
   });
 
-  it("使用者說過以後別推這類的待辦不加；之後選好商機也不補加", async () => {
+  async function dismissTodo(text: string) {
     const context = await setup();
     const fixture = makeApp();
     // 在商機 A 留下一筆「以後別推這類」的已刪待辦。
@@ -496,7 +496,7 @@ describe("會後草稿自動歸案與加入待辦", () => {
           entity_id: context.dealA.dealId,
           base_revision: "0",
         },
-        text: "整理 POS 欄位對照表",
+        text,
         due_date: "2026-12-14",
       },
     });
@@ -516,6 +516,21 @@ describe("會後草稿自動歸案與加入待辦", () => {
     });
     expect(removed.status).toBe(200);
 
+    return context;
+  }
+
+  it.each([
+    ["確認客戶是否已寄報價給總部", "TODO_STATE_SUGGESTED"],
+    ["確認客戶是否已將報價寄給總部", "TODO_STATE_ADDED"],
+  ])("#584 不再推「寄報價」，會後模型另提「%s」", async (text, state) => {
+    const context = await dismissTodo("寄報價");
+    const app = appWithPlan(planFor(context.dealA.dealId, [todo(text)]));
+    const result = await draft(context, app, "rec_auto_dismissed_audit");
+    expect(result.todos).toMatchObject([{ text, dealId: context.dealA.dealId, state }]);
+  });
+
+  it("使用者說過以後別推這類的待辦不加；之後選好商機也不補加", async () => {
+    const context = await dismissTodo("整理 POS 欄位對照表");
     const plan = planFor(context.dealA.dealId, [todo("整理 POS 欄位對照表"), todo("約下週三對齊匯入欄位")]);
     const app = appWithPlan(plan);
     const guessed = await draft(context, app, "rec_auto_dismissed_guess");
