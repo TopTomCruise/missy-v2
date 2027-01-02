@@ -33,6 +33,7 @@ export interface Pick {
   readonly nextStep: string;
   readonly todoId?: string;
   readonly counterpartNoReply?: boolean;
+  readonly nextStepCounterpartNoReply?: boolean;
 }
 
 /** 假上游的模型：`reply` 回挑哪幾張；`null`＝上游 500。每次呼叫的使用者訊息都記下來。 */

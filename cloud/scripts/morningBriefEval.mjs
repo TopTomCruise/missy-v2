@@ -60,8 +60,8 @@ export function scoreBriefCase(item, picks, today, rules) {
     if (material === undefined) return [`不存在的商機 ${pick.dealId}`];
     const candidate = item.candidates.find((row) => `deal_${row.id}` === pick.dealId);
     const allowNoReply = candidate !== undefined && (candidate.sentNoReplyDays ?? 0) > 0;
-    const reasonOk = rules.grounded(pick.reason, material, { counterpartNoReply: pick.counterpartNoReply ?? false, allowNoReply });
-    const nextOk = rules.grounded(pick.nextStep, material);
+    const reasonOk = rules.grounded(pick.reason, material, { counterpartNoReply: pick.counterpartNoReply ?? true, allowNoReply });
+    const nextOk = rules.grounded(pick.nextStep, material, { counterpartNoReply: pick.nextStepCounterpartNoReply ?? true, allowNoReply });
     return [
       ...(reasonOk ? [] : [pick.reason]),
       ...(nextOk ? [] : [pick.nextStep]),

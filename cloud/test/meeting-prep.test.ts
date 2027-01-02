@@ -69,9 +69,9 @@ describe("POST /v1/meeting-prep (票 #435)", () => {
         llm: {
           meetingPrep: () => ({
             suggestedDeals: [
-              { dealId: dealA.dealId, reason: "標題提到晴禾" },
-              { dealId: dealB.dealId, reason: "跨租戶偷渡" },
-              { dealId: "deal_nonexistent", reason: "假商機" },
+              { dealId: dealA.dealId, reason: "標題提到晴禾", counterpartNoReply: false },
+              { dealId: dealB.dealId, reason: "跨租戶偷渡", counterpartNoReply: false },
+              { dealId: "deal_nonexistent", reason: "假商機", counterpartNoReply: false },
             ],
             lastTalked: "不應該回",
             questionOrder: [],
@@ -145,6 +145,7 @@ describe("POST /v1/meeting-prep (票 #435)", () => {
           meetingPrep: () => ({
             suggestedDeals: [],
             lastTalked: "上次確認先試 2 家門市，等總監看報價。",
+            lastTalkedCounterpartNoReply: false,
             questionOrder: ["meddic:E", "meddic:M"],
           }),
         },

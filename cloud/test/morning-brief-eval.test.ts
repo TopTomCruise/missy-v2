@@ -34,6 +34,7 @@ describe("今天先追真模型題庫", () => {
       nextStep,
       todoId: "",
       counterpartNoReply,
+      nextStepCounterpartNoReply: false,
     });
     const score = (picks: ReturnType<typeof pick>[]) => scoreBriefCase(item!, picks, fixture.today, rules);
 
