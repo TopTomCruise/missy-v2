@@ -486,7 +486,7 @@ describe("#474 我答應今天補報價：客戶只回謝謝仍提醒，已交�
   it("複審：上午同品牌已有一般卡，中午仍應看到今天補報價", async () => {
     const { context, dealId } = await customer();
     await scheduleBrief(context);
-    routeBrief(context.gmail.fetch, () => [{ dealId, reason: "確認進度", nextStep: "約時間" }]);
+    routeBrief(context.gmail.fetch, () => [{ dealId, reason: "確認進度", nextStep: "約時間", counterpartNoReply: false, nextStepCounterpartNoReply: false }]);
     await context.connect();
     await morningAlarm(context, "2030-03-11");
     expect((await brief(context)).items?.[0]?.nextStep).toBe("約時間");
@@ -695,7 +695,7 @@ describe("#474 第三輪回歸對照：證據要肯定同一件事、日期要�
   it("中午同一品牌上午卡片失效：只顯示新的補報價一次，重讀不重複", async () => {
     const { context, dealId } = await customer();
     await scheduleBrief(context);
-    routeBrief(context.gmail.fetch, () => [{ dealId, reason: "確認進度", nextStep: "約時間" }]);
+    routeBrief(context.gmail.fetch, () => [{ dealId, reason: "確認進度", nextStep: "約時間", counterpartNoReply: false, nextStepCounterpartNoReply: false }]);
     await context.connect();
     await morningAlarm(context, "2030-03-11");
     expect((await brief(context)).items).toHaveLength(1);
@@ -714,7 +714,7 @@ describe("#474 第三輪回歸對照：證據要肯定同一件事、日期要�
   it.each(["SNOOZE", "REMOVE"])("保留上午卡片%s的決定：中午新承諾不蓋掉", async (actionKind) => {
     const { context, dealId } = await customer();
     await scheduleBrief(context);
-    routeBrief(context.gmail.fetch, () => [{ dealId, reason: "確認進度", nextStep: "約時間" }]);
+    routeBrief(context.gmail.fetch, () => [{ dealId, reason: "確認進度", nextStep: "約時間", counterpartNoReply: false, nextStepCounterpartNoReply: false }]);
     await context.connect();
     await morningAlarm(context, "2030-03-11");
     const itemId = (await brief(context)).items?.[0]?.itemId ?? "";
