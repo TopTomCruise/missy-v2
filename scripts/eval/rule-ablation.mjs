@@ -2,6 +2,7 @@
 // 開發規則盲測與隔離改壞（fault-injection）評測工具（票 #621）。
 // 沿用 scripts/eval/compare.mjs（#599）與 scripts/decisions/bank.mjs（#618）；
 // 未知／未測一律標「未測」不填零，證據不足一律保守保留現狀。
+import { randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { resolve } from 'node:path';
@@ -113,14 +114,15 @@ function validateArms(spec, arms, caseIds) {
 
 /**
  * 建立三組盲測封包：固定任務、版本、模型與預算，依 seed 確定性隨機排序並遮蔽組別身分。
- * 判分者只應取得 judgeBundle；unblindKey 須由協調端保存，判分完成後才解盲。
+ * 判分者只應取得 judgeBundle（不含 seed）；seed 與 unblindKey 由協調端私存，判分完成後才解盲。
  */
-export function createBlindTrial({ spec, arms, seed = 1 } = {}) {
+export function createBlindTrial({ spec, arms, seed } = {}) {
   const caseIds = assertSpec(spec);
-  if (!Number.isInteger(seed)) throw new RangeError('seed 必須是整數');
+  const actualSeed = seed === undefined ? randomInt(0, 0x1_0000_0000) : seed;
+  if (!Number.isInteger(actualSeed)) throw new RangeError('seed 必須是整數');
   validateArms(spec, arms, caseIds);
 
-  const rng = makeRng(seed);
+  const rng = makeRng(actualSeed);
   const shuffledArms = shuffled(arms, rng);
   const armMap = {};
   const slots = shuffledArms.map((entry, idx) => {
@@ -143,13 +145,12 @@ export function createBlindTrial({ spec, arms, seed = 1 } = {}) {
       batchId: spec.batchId,
       model: spec.model,
       version: spec.version,
-      seed,
       slots,
     },
     unblindKey: {
       batchId: spec.batchId,
       ruleId: spec.ruleId,
-      seed,
+      seed: actualSeed,
       arms: armMap,
     },
   };
@@ -240,27 +241,35 @@ export function scoreBlindRuleTrial({ spec, arms, unblindKey, judgments } = {}) 
     let missed = 0;
     let falsePositive = 0;
     let highRiskMissed = 0;
+    let defectTested = 0;
+    let validTested = 0;
     for (const { item, judgment } of testedPairs) {
       if (item.kind === 'defect') {
+        defectTested += 1;
         if (judgment.did === 'act') caught += 1;
         else {
           missed += 1;
           if (item.highRisk === true) highRiskMissed += 1;
         }
-      } else if (judgment.did === 'act') {
-        falsePositive += 1;
+      } else {
+        validTested += 1;
+        if (judgment.did === 'act') falsePositive += 1;
       }
     }
 
     const untested = testedPairs.length === 0;
+    const noDefectsTested = defectTested === 0;
+    const noValidsTested = validTested === 0;
     armSummaries[arm] = {
       標籤: ARM_LABELS[arm],
       實測題數: testedPairs.length,
       缺測題數: spec.cases.length - testedPairs.length,
-      有效攔錯: untested ? UNKNOWN : caught,
-      漏攔: untested ? UNKNOWN : missed,
-      高風險漏問: untested ? UNKNOWN : highRiskMissed,
-      誤擋: untested ? UNKNOWN : falsePositive,
+      實測反例數: defectTested,
+      實測正例數: validTested,
+      有效攔錯: noDefectsTested ? UNKNOWN : caught,
+      漏攔: noDefectsTested ? UNKNOWN : missed,
+      高風險漏問: noDefectsTested ? UNKNOWN : highRiskMissed,
+      誤擋: noValidsTested ? UNKNOWN : falsePositive,
       重問: untested ? UNKNOWN : sumOptionalMetric(testedOuts, 'reAsked', true),
       同根因退修: untested ? UNKNOWN : sumOptionalMetric(testedOuts, 'sameRootRework', true),
       時間毫秒: untested ? UNKNOWN : sumOptionalMetric(testedOuts, 'latencyMs'),
@@ -392,9 +401,9 @@ export function decideRuleDisposition({
     current.有效攔錯 === 0 &&
     trimmed.有效攔錯 === 0 &&
     mechanical.有效攔錯 === 0 &&
-    current.漏攔 === 0 &&
-    trimmed.漏攔 === 0 &&
-    mechanical.漏攔 === 0 &&
+    current.漏攔 > 0 &&
+    trimmed.漏攔 > 0 &&
+    mechanical.漏攔 > 0 &&
     noRegression(current, trimmed) &&
     strictlyBetter(trimmed, current)
   ) {
@@ -402,7 +411,7 @@ export function decideRuleDisposition({
       結論: '移除',
       預設動作: '僅移除無效冗文，不動實際權限與安全保護',
       理由: [
-        `三組皆無缺陷需攔截（有效攔錯與漏攔皆為 0），移除冗文後誤擋與重問不增、成本由 ${current.成本美元} 降至 ${trimmed.成本美元} 美元，且通過未見案例複核。`,
+        `三組對已測反例皆無攔截作用（有效攔錯皆為 0、漏攔 ${current.漏攔}），移除冗文後誤擋與重問不增、成本由 ${current.成本美元} 降至 ${trimmed.成本美元} 美元，且通過未見案例複核。`,
       ],
       回退方式: rollback,
       重評時機: reevaluateWhen,
@@ -514,8 +523,8 @@ export function evaluateTargetRule({ seed = 20270102 } = {}) {
       latencyMs: Number((mechElapsedMs / relevantCases.length).toFixed(3)),
       costUsd: 0,
       calls: 0,
-      reAsked: 0,
-      sameRootRework: 0,
+      reAsked: undefined,
+      sameRootRework: undefined,
     };
   });
   const untestedOutputs = relevantCases.map((c) => ({

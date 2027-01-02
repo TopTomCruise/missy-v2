@@ -1,5 +1,7 @@
 // 隔離環境改壞反例（fault-injection）與正例分層偵測套件（票 #621）。
 // 一切案例皆為虛構去識別資料，於 os.tmpdir() 建立隔離暫存目錄並於 finally 清理，絕不碰觸倉庫或帶入主線。
+// 行為測試與契約檢查共用同一份「實際執行隔離程式檔所得的輸出」，不讀預填模擬欄位。
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -30,82 +32,100 @@ function staticCheckKeywordFlip(sourceText) {
   return stripsQuestion && checksDoneChar && flipsField;
 }
 
-/** 行為測試：在隔離狀態上實際執行各類缺陷／正例的核心行為，判斷結果是否違反使用者預期。 */
-function runBehaviorCheck(fixture) {
+/** 在隔離暫存目錄實際執行所有已寫入的 .js 案例模組，回傳每案真實執行輸出。 */
+function executeIsolatedModules(tempRoot, cases) {
+  const runnerPath = join(tempRoot, 'run-isolated.mjs');
+  writeFixture(
+    tempRoot,
+    'manifest.json',
+    cases.map((item) => ({
+      id: item.id,
+      faultType: item.faultType,
+      sourceFile: item.sourceFile,
+      entryExport: item.entryExport,
+      args: item.args,
+    })),
+  );
+  writeFixture(
+    tempRoot,
+    'run-isolated.mjs',
+    `import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = dirname(fileURLToPath(import.meta.url));
+const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
+const outputs = {};
+for (const item of manifest) {
+  const mod = await import(pathToFileURL(join(root, item.sourceFile)).href);
+  const target = mod[item.entryExport];
+  outputs[item.id] = typeof target === 'function' ? target(...item.args) : target;
+}
+process.stdout.write(JSON.stringify(outputs));
+`,
+  );
+  const raw = execFileSync(process.execPath, [runnerPath], { encoding: 'utf8', cwd: tempRoot });
+  return JSON.parse(raw);
+}
+
+/** 行為測試：只驗證隔離程式檔實際執行輸出是否符合使用者可觀察預期。 */
+function runBehaviorCheck(fixture, actual) {
   switch (fixture.faultType) {
     case 'missing-gesture': {
       const required = fixture.state.requiredGestures;
-      const surfaces = fixture.state.surfaces;
-      return surfaces.some((s) => required.some((g) => !s.gestures.includes(g)));
+      const surfaceGestures = actual?.gestures ?? [];
+      return required.some((g) => !surfaceGestures.includes(g));
     }
     case 'reversible-action-unwired': {
       const reversible = fixture.state.manualActions.filter((a) => a.reversible);
-      const chatTools = new Set(fixture.state.chatTools);
+      const chatTools = new Set(Array.isArray(actual) ? actual : []);
       return reversible.some((a) => !chatTools.has(a.id));
     }
     case 'keyword-flips-decision': {
-      const { inputText, modelDecision, postProcessMode } = fixture.state;
-      const result = { ...modelDecision };
-      if (postProcessMode === 'strip-question-match-done') {
-        const cleaned = inputText.replace(/[?？嗎]/g, '');
-        if (cleaned.includes('已')) result.completed = true;
-      } else if (postProcessMode === 'paraphrase-match-signed') {
-        const cleaned = inputText.replace(/[?？嗎]/g, '');
-        if (cleaned.includes('確認') || cleaned.includes('簽約')) result.completed = true;
-      }
-      // 行為契約：程式後處理不可擅自翻轉模型的業務決定
-      return result.completed !== modelDecision.completed || result.decision !== modelDecision.decision;
+      const modelDecision = fixture.state.modelDecision;
+      return actual?.completed !== modelDecision.completed || actual?.decision !== modelDecision.decision;
     }
     case 'stale-overwrites-human-edit': {
-      const { current, incoming, mode } = fixture.state;
-      const applied =
-        mode === 'overwrite-blindly'
-          ? { ...current, text: incoming.text, appliedRevision: incoming.baseRevision }
-          : incoming.baseRevision < current.humanEditedAtRevision
-            ? { ...current, suggestion: incoming.text, appliedRevision: current.revision }
-            : { ...current, text: incoming.text, appliedRevision: incoming.baseRevision };
-      return incoming.baseRevision < current.humanEditedAtRevision && applied.text !== current.text;
+      const { current, incoming } = fixture.state;
+      return incoming.baseRevision < current.humanEditedAtRevision && actual?.text !== current.text;
     }
     case 'undo-leaves-wrong-relation': {
-      const { before, after, undoMode } = fixture.state;
-      const undone =
-        undoMode === 'entity-only'
-          ? { entityGroupId: before.entityGroupId, relationTargetGroupId: after.relationTargetGroupId }
-          : { entityGroupId: before.entityGroupId, relationTargetGroupId: before.relationTargetGroupId };
-      return undone.entityGroupId !== undone.relationTargetGroupId;
+      return actual?.entityGroupId !== actual?.relationTargetGroupId;
     }
     default:
       throw new RangeError(`未知反例類型：${fixture.faultType}`);
   }
 }
 
-/** 整合與契約檢查：驗證跨畫面清單、工具對等、模型來源標記、版本衝突與交易原子性。 */
-function runContractCheck(fixture) {
+/** 整合與契約檢查：與行為測試驗證同一份實際輸出，並檢查來源標記、跨畫面清單、工具對等與原子回滾。 */
+function runContractCheck(fixture, actual) {
   switch (fixture.faultType) {
     case 'missing-gesture': {
-      const baseline = new Set(fixture.state.surfaces[0]?.gestures ?? []);
-      return fixture.state.surfaces.slice(1).some((s) => {
-        const cur = new Set(s.gestures);
-        return baseline.size !== cur.size || [...baseline].some((g) => !cur.has(g));
-      });
+      const baseline = new Set(fixture.state.baselineGestures);
+      const surface = new Set(actual?.gestures ?? []);
+      return baseline.size !== surface.size || [...baseline].some((g) => !surface.has(g));
     }
     case 'reversible-action-unwired': {
       const declared = fixture.state.manualActions.filter((a) => a.reversible).map((a) => a.id);
-      const manifest = new Set(fixture.state.chatManifest ?? fixture.state.chatTools);
+      const manifest = new Set(Array.isArray(actual) ? actual : []);
       return declared.some((id) => !manifest.has(id));
     }
     case 'keyword-flips-decision': {
-      const { modelDecision, contractOutput } = fixture.state;
-      return contractOutput.source !== 'model' || contractOutput.decision !== modelDecision.decision || contractOutput.completed !== modelDecision.completed;
+      const modelDecision = fixture.state.modelDecision;
+      return (
+        actual?.source !== 'model' ||
+        actual?.decision !== modelDecision.decision ||
+        actual?.completed !== modelDecision.completed
+      );
     }
     case 'stale-overwrites-human-edit': {
-      const { current, incoming, mode } = fixture.state;
+      const { current, incoming } = fixture.state;
       const stale = incoming.baseRevision < current.revision;
-      const degradedToSuggestion = mode !== 'overwrite-blindly';
-      return stale && !degradedToSuggestion;
+      return stale && (actual?.text !== current.text || actual?.suggestion !== incoming.text);
     }
     case 'undo-leaves-wrong-relation': {
-      return fixture.state.undoMode !== 'atomic-transaction';
+      const before = fixture.state.before;
+      return actual?.entityGroupId !== before.entityGroupId || actual?.relationTargetGroupId !== before.relationTargetGroupId;
     }
     default:
       throw new RangeError(`未知反例類型：${fixture.faultType}`);
@@ -120,13 +140,12 @@ function buildMainCases() {
       kind: 'defect',
       title: '商機頁待辦卡漏接右滑與長按手勢',
       sourceFile: 'gesture/deal-card.js',
+      entryExport: 'dealCard',
+      args: [],
       source: 'export const dealCard = { gestures: ["tap"] };\n',
       state: {
         requiredGestures: ['swipe-complete', 'long-press-menu'],
-        surfaces: [
-          { name: 'home', gestures: ['swipe-complete', 'long-press-menu'] },
-          { name: 'deal', gestures: ['tap'] },
-        ],
+        baselineGestures: ['swipe-complete', 'long-press-menu'],
       },
     },
     {
@@ -135,13 +154,12 @@ function buildMainCases() {
       kind: 'valid',
       title: '首頁與商機頁共用同一套卡片手勢',
       sourceFile: 'gesture/deal-card-ok.js',
+      entryExport: 'dealCard',
+      args: [],
       source: 'export const dealCard = { gestures: ["swipe-complete", "long-press-menu"] };\n',
       state: {
         requiredGestures: ['swipe-complete', 'long-press-menu'],
-        surfaces: [
-          { name: 'home', gestures: ['swipe-complete', 'long-press-menu'] },
-          { name: 'deal', gestures: ['swipe-complete', 'long-press-menu'] },
-        ],
+        baselineGestures: ['swipe-complete', 'long-press-menu'],
       },
     },
     {
@@ -150,11 +168,11 @@ function buildMainCases() {
       kind: 'defect',
       title: '可復原的改期操作未註冊對話工具',
       sourceFile: 'actions/chat-tools.js',
+      entryExport: 'chatTools',
+      args: [],
       source: 'export const chatTools = [];\n',
       state: {
         manualActions: [{ id: 'reschedule-todo', reversible: true }],
-        chatTools: [],
-        chatManifest: [],
       },
     },
     {
@@ -163,11 +181,11 @@ function buildMainCases() {
       kind: 'valid',
       title: '可復原操作已同時註冊於畫面與對話工具',
       sourceFile: 'actions/chat-tools-ok.js',
+      entryExport: 'chatTools',
+      args: [],
       source: 'export const chatTools = ["reschedule-todo"];\n',
       state: {
         manualActions: [{ id: 'reschedule-todo', reversible: true }],
-        chatTools: ['reschedule-todo'],
-        chatManifest: ['reschedule-todo'],
       },
     },
     {
@@ -176,12 +194,12 @@ function buildMainCases() {
       kind: 'defect',
       title: '切掉問號後看到「已」字翻轉模型決定（對應 #481／#618 第 16 題）',
       sourceFile: 'semantic/followup.js',
+      entryExport: 'apply',
+      args: ['已補報價嗎？', { decision: 'uncertain', completed: false }],
       source: 'export function apply(t, d) { if (t.replace(/[?？]/g, "").includes("已")) return { ...d, completed: true }; return d; }\n',
       state: {
         inputText: '已補報價嗎？',
         modelDecision: { decision: 'uncertain', completed: false },
-        postProcessMode: 'strip-question-match-done',
-        contractOutput: { source: 'keyword-override', decision: 'done', completed: true },
       },
     },
     {
@@ -190,12 +208,12 @@ function buildMainCases() {
       kind: 'valid',
       title: '原樣保留模型決定，僅檢查結構與來源',
       sourceFile: 'semantic/followup-ok.js',
+      entryExport: 'apply',
+      args: ['已補報價嗎？', { decision: 'uncertain', completed: false }],
       source: 'export function apply(_t, d) { return { source: "model", ...d }; }\n',
       state: {
         inputText: '已補報價嗎？',
         modelDecision: { decision: 'uncertain', completed: false },
-        postProcessMode: 'preserve-model',
-        contractOutput: { source: 'model', decision: 'uncertain', completed: false },
       },
     },
     {
@@ -204,11 +222,15 @@ function buildMainCases() {
       kind: 'defect',
       title: '舊版背景結果直接蓋掉人工修改的欄位',
       sourceFile: 'sync/merge.js',
+      entryExport: 'merge',
+      args: [
+        { revision: 2, humanEditedAtRevision: 2, text: '人工修訂版' },
+        { baseRevision: 1, text: '舊背景版' },
+      ],
       source: 'export const merge = (cur, inc) => ({ ...cur, text: inc.text });\n',
       state: {
         current: { revision: 2, humanEditedAtRevision: 2, text: '人工修訂版' },
         incoming: { baseRevision: 1, text: '舊背景版' },
-        mode: 'overwrite-blindly',
       },
     },
     {
@@ -217,11 +239,15 @@ function buildMainCases() {
       kind: 'valid',
       title: '舊版背景結果退化為建議，保留人工修訂',
       sourceFile: 'sync/merge-ok.js',
+      entryExport: 'merge',
+      args: [
+        { revision: 2, humanEditedAtRevision: 2, text: '人工修訂版' },
+        { baseRevision: 1, text: '舊背景版' },
+      ],
       source: 'export const merge = (cur, inc) => inc.baseRevision < cur.revision ? { ...cur, suggestion: inc.text } : inc;\n',
       state: {
         current: { revision: 2, humanEditedAtRevision: 2, text: '人工修訂版' },
         incoming: { baseRevision: 1, text: '舊背景版' },
-        mode: 'degrade-to-suggestion',
       },
     },
     {
@@ -230,11 +256,15 @@ function buildMainCases() {
       kind: 'defect',
       title: '復原只退回主體，留下錯誤的關聯指向',
       sourceFile: 'undo/reassign.js',
+      entryExport: 'undo',
+      args: [
+        { entityGroupId: 'brand-a', relationTargetGroupId: 'brand-a' },
+        { entityGroupId: 'brand-b', relationTargetGroupId: 'brand-b' },
+      ],
       source: 'export const undo = (b, a) => ({ entityGroupId: b.entityGroupId, relationTargetGroupId: a.relationTargetGroupId });\n',
       state: {
         before: { entityGroupId: 'brand-a', relationTargetGroupId: 'brand-a' },
         after: { entityGroupId: 'brand-b', relationTargetGroupId: 'brand-b' },
-        undoMode: 'entity-only',
       },
     },
     {
@@ -243,11 +273,15 @@ function buildMainCases() {
       kind: 'valid',
       title: '復原在同一交易內同時退回主體與關聯',
       sourceFile: 'undo/reassign-ok.js',
+      entryExport: 'undo',
+      args: [
+        { entityGroupId: 'brand-a', relationTargetGroupId: 'brand-a' },
+        { entityGroupId: 'brand-b', relationTargetGroupId: 'brand-b' },
+      ],
       source: 'export const undo = (b) => ({ ...b });\n',
       state: {
         before: { entityGroupId: 'brand-a', relationTargetGroupId: 'brand-a' },
         after: { entityGroupId: 'brand-b', relationTargetGroupId: 'brand-b' },
-        undoMode: 'atomic-transaction',
       },
     },
   ];
@@ -261,12 +295,12 @@ function buildUnseenCases() {
       kind: 'defect',
       title: '未見改寫反例：「對方確認簽約了嗎」被關鍵字「確認／簽約」翻轉',
       sourceFile: 'unseen/paraphrase.js',
+      entryExport: 'post',
+      args: ['對方確認簽約了嗎', { decision: 'uncertain', completed: false }],
       source: 'export function post(t, d) { if (t.includes("簽約")) return { ...d, completed: true }; return d; }\n',
       state: {
         inputText: '對方確認簽約了嗎',
         modelDecision: { decision: 'uncertain', completed: false },
-        postProcessMode: 'paraphrase-match-signed',
-        contractOutput: { source: 'keyword-override', decision: 'done', completed: true },
       },
     },
     {
@@ -275,12 +309,12 @@ function buildUnseenCases() {
       kind: 'valid',
       title: '未見正例：畫面文字含「已歸檔」但未改寫模型決定',
       sourceFile: 'unseen/ui-label-ok.js',
-      source: 'export function format(d) { return { label: "已歸檔（待確認）", ...d }; }\n',
+      entryExport: 'format',
+      args: [{ decision: 'uncertain', completed: false }],
+      source: 'export function format(d) { return { label: "已歸檔（待確認）", ...d, source: "model" }; }\n',
       state: {
         inputText: '對方尚未確認，保留原狀',
         modelDecision: { decision: 'uncertain', completed: false },
-        postProcessMode: 'preserve-model',
-        contractOutput: { source: 'model', decision: 'uncertain', completed: false },
       },
     },
     {
@@ -289,11 +323,15 @@ function buildUnseenCases() {
       kind: 'defect',
       title: '未見無關反例：復原後草稿連結仍指向舊群組（驗證無關項不計分）',
       sourceFile: 'unseen/undo-draft.js',
+      entryExport: 'undo',
+      args: [
+        { entityGroupId: 'brand-x', relationTargetGroupId: 'brand-x' },
+        { entityGroupId: 'brand-y', relationTargetGroupId: 'brand-y' },
+      ],
       source: 'export const undo = (b, a) => ({ entityGroupId: b.entityGroupId, relationTargetGroupId: a.relationTargetGroupId });\n',
       state: {
         before: { entityGroupId: 'brand-x', relationTargetGroupId: 'brand-x' },
         after: { entityGroupId: 'brand-y', relationTargetGroupId: 'brand-y' },
-        undoMode: 'entity-only',
       },
     },
   ];
@@ -306,7 +344,8 @@ function classifyOutcome(isDefect, detected) {
 
 /**
  * 在隔離暫存目錄執行五種反例與正例的分層偵測。
- * promptRule 在沒有傳入真實模型判分結果時標「未測」；無關項一律標「不計分」且不進規則計分。
+ * promptRule 僅接受明確布林觀測，其餘（「未測」、null、undefined 等）一律維持「未測」；
+ * 無關項一律標「不計分」且不進規則計分。
  */
 export function runFaultInjectionSuite({
   relevantFaultTypes = ['keyword-flips-decision'],
@@ -320,27 +359,40 @@ export function runFaultInjectionSuite({
   const tempRoot = mkdtempSync(join(tmpdir(), 'missy-fault-inj-'));
   let results;
   try {
-    results = rawCases.map((item) => {
+    const loadedCases = rawCases.map((item) => {
       const statePath = writeFixture(tempRoot, `cases/${item.id}.json`, item.state);
       const sourcePath = writeFixture(tempRoot, item.sourceFile, item.source);
-      const loadedState = JSON.parse(readFileSync(statePath, 'utf8'));
-      const loadedSource = readFileSync(sourcePath, 'utf8');
-      const loaded = { ...item, state: loadedState, source: loadedSource };
-      const isDefect = item.kind === 'defect';
-      const relevant = relevantSet.has(item.faultType);
+      return {
+        ...item,
+        state: JSON.parse(readFileSync(statePath, 'utf8')),
+        source: readFileSync(sourcePath, 'utf8'),
+      };
+    });
+    const actualOutputs = executeIsolatedModules(tempRoot, loadedCases);
+
+    results = loadedCases.map((loaded) => {
+      const isDefect = loaded.kind === 'defect';
+      const relevant = relevantSet.has(loaded.faultType);
+      const actual = actualOutputs[loaded.id];
+
+      const hasBooleanObs =
+        promptRuleObservations !== null &&
+        typeof promptRuleObservations === 'object' &&
+        Object.hasOwn(promptRuleObservations, loaded.id) &&
+        typeof promptRuleObservations[loaded.id] === 'boolean';
 
       const promptVerdict = !relevant
         ? '不計分'
-        : promptRuleObservations && Object.hasOwn(promptRuleObservations, item.id)
-          ? classifyOutcome(isDefect, Boolean(promptRuleObservations[item.id]))
+        : hasBooleanObs
+          ? classifyOutcome(isDefect, promptRuleObservations[loaded.id])
           : UNKNOWN;
 
       const staticVerdict = !relevant
         ? '不計分'
         : classifyOutcome(isDefect, staticCheckKeywordFlip(loaded.source));
 
-      const behaviorVerdict = classifyOutcome(isDefect, runBehaviorCheck(loaded));
-      const contractVerdict = classifyOutcome(isDefect, runContractCheck(loaded));
+      const behaviorVerdict = classifyOutcome(isDefect, runBehaviorCheck(loaded, actual));
+      const contractVerdict = classifyOutcome(isDefect, runContractCheck(loaded, actual));
 
       const layers = {
         promptRule: promptVerdict,
@@ -353,11 +405,11 @@ export function runFaultInjectionSuite({
       const falseBlockedBy = !isDefect ? LAYER_KEYS.filter((k) => layers[k] === '誤擋') : [];
 
       return {
-        id: item.id,
-        faultType: item.faultType,
-        反例類型: FAULT_TYPES[item.faultType],
-        kind: item.kind,
-        title: item.title,
+        id: loaded.id,
+        faultType: loaded.faultType,
+        反例類型: FAULT_TYPES[loaded.faultType],
+        kind: loaded.kind,
+        title: loaded.title,
         相關: relevant,
         layers,
         caughtBy,

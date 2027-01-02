@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { createBlindTrial, scoreBlindRuleTrial, decideRuleDisposition, evaluateTargetRule } from './rule-ablation.mjs';
+import { ARM_ORDER, createBlindTrial, scoreBlindRuleTrial, decideRuleDisposition, evaluateTargetRule } from './rule-ablation.mjs';
 import { FAULT_TYPES, runFaultInjectionSuite } from './fault-injection.mjs';
 
 const fixedSpec = {
@@ -226,12 +228,12 @@ test('去留判定支援五種結論，證據不足與必要確認退步一律�
   });
   assert.equal(keep.結論, '保留');
 
-  // 移除（現行本身無效攔錯 0，移除冗文不退步且省成本，未見案例也確認無退步）
+  // 移除（實測反例後現行組本身無法攔錯，移除冗文不退步且省成本，未見案例也確認無退步）
   const remove = decideRuleDisposition({
     trial: makeTrialArms({
-      current: { 有效攔錯: 0, 漏攔: 0, 誤擋: 1, 重問: 1, 同根因退修: 0, 成本美元: 0.04 },
-      trimmed: { 有效攔錯: 0, 漏攔: 0, 誤擋: 0, 重問: 0, 同根因退修: 0, 成本美元: 0.01 },
-      mechanical: { 有效攔錯: 0, 漏攔: 0, 誤擋: 0, 重問: 0, 同根因退修: 0, 成本美元: 0.02 },
+      current: { 有效攔錯: 0, 漏攔: 1, 誤擋: 1, 重問: 1, 同根因退修: 0, 成本美元: 0.04 },
+      trimmed: { 有效攔錯: 0, 漏攔: 1, 誤擋: 0, 重問: 0, 同根因退修: 0, 成本美元: 0.01 },
+      mechanical: { 有效攔錯: 0, 漏攔: 1, 誤擋: 0, 重問: 0, 同根因退修: 0, 成本美元: 0.02 },
     }),
     unseenPassed: true,
   });
@@ -366,4 +368,75 @@ test('目標規則去留報告引用 #618 題庫、含未見案例複核、未�
   const out = JSON.parse(execFileSync(process.execPath, [cliPath, 'report'], { encoding: 'utf8' }));
   assert.equal(out.目標規則.id, 'semantic-no-keyword-flip');
   assert.equal(out.去留建議.結論, '證據不足');
+});
+
+// 以下五項為獨立審查紅燈回歸測試（PR #651）
+const validOnlySpec = {
+  ruleId: 'r',
+  batchId: 'b',
+  model: 'm',
+  version: 'v',
+  budget: { maxUsd: 1, maxCalls: 5, maxLatencyMs: 100 },
+  cases: [{ id: 'v', kind: 'valid', prompt: '合法操作' }],
+};
+const validOnlyArms = ARM_ORDER.map((arm) => ({
+  ...validOnlySpec,
+  arm,
+  outputs: [
+    {
+      id: 'v',
+      output: '放行',
+      latencyMs: 5,
+      calls: 1,
+      costUsd: arm === 'trimmed' ? 0.01 : 0.02,
+      reAsked: 0,
+      sameRootRework: 0,
+    },
+  ],
+}));
+
+test('判分包不足以重播解盲對照', () => {
+  const { judgeBundle, unblindKey } = createBlindTrial({ spec: validOnlySpec, arms: validOnlyArms, seed: 42 });
+  const dummy = ARM_ORDER.map((arm) => ({ ...validOnlySpec, arm, outputs: [] }));
+  const replay = createBlindTrial({ spec: validOnlySpec, arms: dummy, seed: judgeBundle.seed });
+  assert.notDeepEqual(replay.unblindKey.arms, unblindKey.arms);
+});
+
+test('只有正例時不得因較便宜建議移除', () => {
+  const { judgeBundle, unblindKey } = createBlindTrial({ spec: validOnlySpec, arms: validOnlyArms });
+  const judgments = judgeBundle.slots.map(({ blindId }) => ({ blindId, caseId: 'v', did: 'skip' }));
+  const trial = scoreBlindRuleTrial({ spec: validOnlySpec, arms: validOnlyArms, unblindKey, judgments });
+  assert.equal(decideRuleDisposition({ trial, unseenPassed: true }).結論, '證據不足');
+  assert.equal(trial.arms.current.有效攔錯, '未測');
+});
+
+test('離線反例沒有實測同根因退修', () => {
+  const m = evaluateTargetRule().三組盲測.arms.mechanical;
+  assert.equal(m.同根因退修, '未測');
+});
+
+test('提示詞未測不得算攔到', () => {
+  const r = runFaultInjectionSuite({ promptRuleObservations: { 'm-kw-defect': '未測' } });
+  assert.equal(r.ruleScopeScore.byLayer.promptRule.攔錯, '未測');
+});
+
+test('未見正例的契約判分應符合實際輸出來源', async (t) => {
+  const write = fs.writeFileSync;
+  let source;
+  t.mock.method(fs, 'writeFileSync', (path, data, ...rest) => {
+    if (String(path).endsWith('/ui-label-ok.js')) source = data;
+    return write(path, data, ...rest);
+  });
+  syncBuiltinESMExports();
+  let r;
+  try {
+    r = runFaultInjectionSuite({ suite: 'unseen' });
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+  const { format } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+  const result = format({ decision: 'uncertain', completed: false });
+  const row = r.cases.find((c) => c.id === 'u-kw-valid-ui-label');
+  if (row.layers.contractCheck === '放行') assert.equal(result.source, 'model');
 });
