@@ -13,15 +13,23 @@ function upsertPr(prs, patch) {
   return list;
 }
 
-function advanceAsOf(current, nextAt) {
-  if (typeof nextAt !== 'string' || !nextAt.trim()) return current;
-  if (typeof current !== 'string' || !current.trim()) return nextAt;
-  const curMs = Date.parse(current);
+function advanceClock(next, nextAt) {
+  if (typeof nextAt !== 'string' || !nextAt.trim()) return;
   const nextMs = Date.parse(nextAt);
-  if (Number.isFinite(curMs) && Number.isFinite(nextMs)) {
-    return nextMs >= curMs ? nextAt : current;
+  if (typeof next.asOf !== 'string' || !next.asOf.trim()) {
+    next.asOf = nextAt;
+  } else {
+    const curMs = Date.parse(next.asOf);
+    if (Number.isFinite(curMs) && Number.isFinite(nextMs)) {
+      if (nextMs >= curMs) next.asOf = nextAt;
+    }
   }
-  return current;
+  if (Number.isFinite(nextMs)) {
+    const eventDay = new Date(nextMs).toISOString().slice(0, 10);
+    if (typeof next.date !== 'string' || !next.date.trim() || eventDay > next.date) {
+      next.date = eventDay;
+    }
+  }
 }
 
 function findOrCreateTicket(tickets, ticketId) {
@@ -47,8 +55,11 @@ export function applyEvents(liveState, events = []) {
   const appliedEventIds = [];
 
   const queue = createPendingQueue();
-  const pendingSeed = Array.isArray(next.pendingDecisions) ? next.pendingDecisions : [];
-  for (const entry of pendingSeed) {
+  const pendingDecisions = Array.isArray(next.pendingDecisions)
+    ? next.pendingDecisions.map((entry) => ({ ...entry }))
+    : [];
+  for (const entry of pendingDecisions) {
+    if (entry?.status && entry.status !== '待回覆') continue;
     if (entry?.decisionKey && entry?.scope && entry?.ticketId) {
       queue.enqueue({
         decisionKey: entry.decisionKey,
@@ -71,16 +82,20 @@ export function applyEvents(liveState, events = []) {
       continue;
     }
 
-    next.asOf = advanceAsOf(next.asOf, event.at);
+    advanceClock(next, event.at);
 
     switch (event.type) {
       case 'pr_merged': {
         const ticket = findOrCreateTicket(next.tickets, event.ticketId);
+        const existing = (Array.isArray(ticket.prs) ? ticket.prs : []).find((p) => p.number === event.pr?.number);
+        const nextCiStatus = typeof event.pr?.ciStatus === 'string' && event.pr.ciStatus.trim()
+          ? event.pr.ciStatus.trim()
+          : (typeof existing?.ciStatus === 'string' && existing.ciStatus.trim() ? existing.ciStatus.trim() : 'missing');
         ticket.prs = upsertPr(ticket.prs, {
           number: event.pr?.number,
-          headCommit: event.pr?.headCommit,
+          headCommit: event.pr?.headCommit ?? existing?.headCommit,
           state: 'MERGED',
-          ciStatus: event.pr?.ciStatus ?? 'passed',
+          ciStatus: nextCiStatus,
         });
         // PR 合併不等於驗收完成或自動關票。
         if (ticket.acceptance !== 'accepted') ticket.acceptance = 'unverified';
@@ -117,6 +132,11 @@ export function applyEvents(liveState, events = []) {
         }
         if (event.decisionKey && event.scope) {
           queue.revoke({ decisionKey: event.decisionKey, scope: event.scope });
+          for (const entry of pendingDecisions) {
+            if (entry?.decisionKey === event.decisionKey && entry?.scope === event.scope) {
+              entry.status = '已撤回';
+            }
+          }
         }
         break;
       }
@@ -133,6 +153,11 @@ export function applyEvents(liveState, events = []) {
             scope: event.scope,
             newVersion: event.newVersion,
           });
+          for (const entry of pendingDecisions) {
+            if (entry?.decisionKey === event.decisionKey && entry?.scope === event.scope) {
+              entry.status = '已取代';
+            }
+          }
         }
         break;
       }
@@ -185,6 +210,7 @@ export function applyEvents(liveState, events = []) {
   next.processedEventIds = [...processed];
   next.appliedEventIds = appliedEventIds;
   next.skippedDuplicates = skippedDuplicates;
+  next.pendingDecisions = pendingDecisions;
   next.pendingDecisionCount = queue.pending().length;
   return next;
 }

@@ -60,6 +60,9 @@ export const STAGE_ORDER = Object.freeze([
 
 export const STAGE_INDEX = new Map(STAGE_ORDER.map((s) => [s.id, s]));
 
+export const PROVEN_NEED_TICKETS = Object.freeze(new Set([641, 642, 643, 644]));
+export const JOURNEY_GATED_TICKETS = Object.freeze(new Set([645]));
+
 const TICKET_STAGE_POS = new Map();
 for (const stage of STAGE_ORDER) {
   stage.tickets.forEach((ticketId, idx) => {

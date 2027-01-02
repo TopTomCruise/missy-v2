@@ -594,3 +594,31 @@ test('事件重演不改動原狀態、時間不倒退且支援決定取代撤�
 
   assert.throws(() => execFileSync(process.execPath, [cliPath, 'invalid'], { stdio: 'pipe' }));
 });
+
+test('#641 附盤點必要性證據與有效授權時可列候選', () => {
+  const input = nineStageOrderScenario();
+  const item641 = input.scopeSnapshot.items.find(i => i.id === 641);
+  item641.needProven = true;
+  item641.needEvidence = 'inv-640-gap-1';
+  const auth641 = input.liveState.tickets.find(t => t.id === 641).authorization;
+  input.liveState.grants = [makeGrant({
+    id: 'g641',
+    target: auth641.target,
+    decisionId: auth641.decisionId,
+  })];
+  const report = selectNextTickets(input);
+  assert.deepEqual(report.candidates.map(c => c.id), [641]);
+});
+
+test('重演 pr_merged 未附 ciStatus 時保留缺資料，不假造 passed', () => {
+  const initial = {
+    asOf: '2027-01-02T09:00:00Z',
+    date: '2027-01-02',
+    tickets: [{ id: 620, issueState: 'OPEN', acceptance: 'unverified', prs: [], executor: null }],
+    grants: [],
+  };
+  const replayed = applyEvents(initial, [
+    { eventId: 'm1', type: 'pr_merged', at: '2027-01-02T10:00:00Z', ticketId: 620, pr: { number: 901, headCommit: 'abc1234' } },
+  ]);
+  assert.equal(replayed.tickets[0].prs[0].ciStatus, 'missing');
+});

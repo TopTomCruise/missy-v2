@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { verifyGrant } from '../decisions/gate.mjs';
 import { checkHandoff } from '../eval/check-handoff.mjs';
 import {
+  JOURNEY_GATED_TICKETS,
+  PROVEN_NEED_TICKETS,
   STAGE_ORDER,
   comparePlanOrder,
   evaluateCrm639,
@@ -71,14 +73,29 @@ function detectCycles(recordsById) {
   return cyclePaths;
 }
 
-function evaluateAuthorization(record, liveState) {
+function effectiveCheckDate(liveState) {
+  const dateField = nonEmpty(liveState?.date) ? liveState.date.trim() : null;
+  let asOfDay = null;
+  if (nonEmpty(liveState?.asOf)) {
+    const ms = Date.parse(liveState.asOf);
+    if (Number.isFinite(ms)) asOfDay = new Date(ms).toISOString().slice(0, 10);
+  }
+  if (dateField && asOfDay) return asOfDay > dateField ? asOfDay : dateField;
+  return asOfDay ?? dateField;
+}
+
+function evaluateAuthorization(record, liveState, checkDate) {
   const auth = record.authorization;
   if (!auth || typeof auth !== 'object') {
     return { ok: false, grantId: null, reason: '缺少結構化授權請求紀錄' };
   }
+  const expectedTarget = `ticket-${record.id}`;
+  if (auth.target !== expectedTarget) {
+    return { ok: false, grantId: null, reason: `授權標的不符票號（預期 ${expectedTarget}）` };
+  }
   const requiredApprover = nonEmpty(liveState?.requiredApprover) ? liveState.requiredApprover : null;
   const request = {
-    date: liveState?.date,
+    date: checkDate,
     requiredApprover,
     scope: auth.scope,
     target: auth.target,
@@ -105,21 +122,28 @@ function evaluateAuthorization(record, liveState) {
 function buildPrSummary(prs) {
   const list = Array.isArray(prs) ? prs : [];
   const hasAny = list.length > 0;
+  const hasMerged = list.some((p) => p.state === 'MERGED');
   const allMerged = hasAny && list.every((p) => p.state === 'MERGED');
   const hasOpen = list.some((p) => p.state === 'OPEN');
+  const mergedWithoutOpen = hasMerged && !hasOpen;
   const cancelledPrs = list.filter((p) => CANCELLED_CI.has(String(p.ciStatus ?? '').toLowerCase())).map((p) => p.number);
   const failedPrs = list.filter((p) => FAILED_CI.has(String(p.ciStatus ?? '').toLowerCase())).map((p) => p.number);
   const pendingPrs = list.filter((p) => String(p.ciStatus ?? '').toLowerCase() === 'pending').map((p) => p.number);
   const missingCiPrs = list.filter((p) => !nonEmpty(p.ciStatus) || String(p.ciStatus).toLowerCase() === 'missing').map((p) => p.number);
-  return { count: list.length, hasAny, allMerged, hasOpen, cancelledPrs, failedPrs, pendingPrs, missingCiPrs };
+  return { count: list.length, hasAny, hasMerged, allMerged, hasOpen, mergedWithoutOpen, cancelledPrs, failedPrs, pendingPrs, missingCiPrs };
 }
 
-function computeStageProgress(stages, records, pendingVerificationIds, dataAsOf) {
-  const capOwners = new Map(); // capId -> { stageId, ticketIds[], origins: Set }
+function computeStageProgress(stages, records, baselineMap, pendingVerificationIds, dataAsOf) {
+  const capOwners = new Map(); // capId -> { stageId, ticketIds[] }
   const excludedTrackingParents = [];
   const cancelledCapabilities = new Set();
   const addedCapabilities = new Set();
   const baselineCapabilities = new Set();
+
+  for (const baseItem of baselineMap.values()) {
+    if (baseItem.isTrackingOnly === true) continue;
+    for (const capId of uniqueStrings(baseItem.capabilityIds)) baselineCapabilities.add(capId);
+  }
 
   for (const rec of records) {
     if (rec.isTrackingOnly) {
@@ -132,7 +156,6 @@ function computeStageProgress(stages, records, pendingVerificationIds, dataAsOf)
     }
     for (const capId of rec.capabilityIds) {
       if (rec.scopeOrigin === 'added') addedCapabilities.add(capId);
-      else baselineCapabilities.add(capId);
       const entry = capOwners.get(capId) ?? { stageId: rec.stageId ?? null, ticketIds: [] };
       if (!entry.stageId && rec.stageId) entry.stageId = rec.stageId;
       if (!entry.ticketIds.includes(rec.id)) entry.ticketIds.push(rec.id);
@@ -237,11 +260,24 @@ export function selectNextTickets({ scopeSnapshot = {}, liveState = {}, prefligh
       explicitHold: live.explicitHold === true || base.explicitHold === true || HOLD_STATUSES.has(live.status),
       holdReason: live.holdReason ?? base.holdReason ?? null,
       isTrackingOnly: base.isTrackingOnly === true || live.isTrackingOnly === true,
-      isEliminated: base.isEliminated === true || live.isEliminated === true || scopeOrigin === 'cancelled',
+      isEliminated: base.isEliminated === true
+        || live.isEliminated === true
+        || scopeOrigin === 'cancelled'
+        || live.acceptance === 'cancelled'
+        || base.acceptance === 'cancelled'
+        || live.status === 'cancelled'
+        || live.status === 'eliminated'
+        || (live.issueState === 'CLOSED' && live.acceptance !== 'accepted'),
+      needProven: base.needProven === true || live.needProven === true,
+      needEvidence: nonEmpty(live.needEvidence)
+        ? live.needEvidence.trim()
+        : (nonEmpty(base.needEvidence) ? base.needEvidence.trim() : null),
       capabilityAlreadyExists: base.capabilityAlreadyExists === true || live.capabilityAlreadyExists === true,
       capabilityIds: uniqueStrings(base.capabilityIds),
       sharedStructures: uniqueStrings(base.sharedStructures),
       requiredJourneys: uniqueStrings(base.requiredJourneys),
+      requiresJourneyGate: base.requiresJourneyGate === true || JOURNEY_GATED_TICKETS.has(id),
+      requiresNeedEvidence: base.requiresNeedEvidence === true || PROVEN_NEED_TICKETS.has(id),
       isCrmCandidate: base.isCrmCandidate === true || live.isCrmCandidate === true,
       crmEvaluationRef: base.crmEvaluationRef ?? live.crmEvaluationRef ?? null,
       hasConcreteCrmGap: base.hasConcreteCrmGap === true || live.hasConcreteCrmGap === true,
@@ -258,10 +294,11 @@ export function selectNextTickets({ scopeSnapshot = {}, liveState = {}, prefligh
   const cyclePaths = detectCycles(recordById);
   const passedJourneys = new Set(uniqueStrings(liveState.passedJourneys));
   const dataAsOf = nonEmpty(liveState.asOf) ? liveState.asOf : null;
+  const checkDate = effectiveCheckDate(liveState);
 
   const heldStructures = new Map(); // structure -> ticketId
   for (const rec of records) {
-    if (RUNNING_STATES.has(rec.executionState) && rec.executor) {
+    if (RUNNING_STATES.has(rec.executionState)) {
       for (const struct of rec.sharedStructures) heldStructures.set(struct, rec.id);
     }
   }
@@ -284,7 +321,7 @@ export function selectNextTickets({ scopeSnapshot = {}, liveState = {}, prefligh
   const prSummaryById = new Map();
 
   for (const rec of records) {
-    const auth = evaluateAuthorization(rec, liveState);
+    const auth = evaluateAuthorization(rec, liveState, checkDate);
     authById.set(rec.id, auth);
     const prSummary = buildPrSummary(rec.prs);
     prSummaryById.set(rec.id, prSummary);
@@ -331,22 +368,37 @@ export function selectNextTickets({ scopeSnapshot = {}, liveState = {}, prefligh
     if (rec.explicitHold) {
       addBlock(rec.id, 'explicit_hold', rec.holdReason ? `明示等候：${rec.holdReason}` : '明示等候，不得派工');
     }
-    if (RUNNING_STATES.has(rec.executionState) && rec.executor) {
-      addBlock(rec.id, 'in_progress', `已有執行者進行中（${rec.executor}）`);
+    if (RUNNING_STATES.has(rec.executionState)) {
+      addBlock(
+        rec.id,
+        'in_progress',
+        rec.executor ? `已有執行者進行中（${rec.executor}）` : '狀態為執行中（缺少執行者名稱）',
+      );
+      if (!rec.executor) {
+        addBlock(rec.id, 'missing_data', '缺少必要資料：executor', ['executor']);
+      }
     }
 
-    // 已併待驗：所有 PR 皆已 MERGED，但票未驗收（或仍為 OPEN）
-    if (prSummary.allMerged && rec.acceptance !== 'accepted') {
+    // 已併待驗：有已合併 PR 且無開放中 PR，且尚未驗收或尚未關票（區分已關閉的舊 PR）
+    if (prSummary.mergedWithoutOpen && (rec.acceptance !== 'accepted' || rec.issueState !== 'CLOSED')) {
       pendingVerificationIds.add(rec.id);
       pendingVerification.push({
         id: rec.id,
         title: rec.title,
         stageId: rec.stageId,
-        prs: rec.prs.map((p) => p.number),
+        prs: rec.prs.filter((p) => p.state === 'MERGED').map((p) => p.number),
         issueState: rec.issueState,
-        reason: 'PR 已合併但尚未驗收或關票，列待核對且不重派',
+        reason: rec.acceptance === 'accepted'
+          ? 'PR 已合併且已驗收，但票仍未關閉，列待核對關票'
+          : 'PR 已合併但尚未驗收或關票，列待核對且不重派',
       });
-      addBlock(rec.id, 'merged_pending_verify', 'PR 已合併待驗，不得重新派工');
+      addBlock(
+        rec.id,
+        'merged_pending_verify',
+        rec.acceptance === 'accepted'
+          ? 'PR 已合併且已驗收，尚待關票核對，不得重新派工'
+          : 'PR 已合併待驗，不得重新派工',
+      );
     }
 
     if (prSummary.cancelledPrs.length > 0) {
@@ -376,10 +428,24 @@ export function selectNextTickets({ scopeSnapshot = {}, liveState = {}, prefligh
       }
     }
 
-    // 旅程閘門（例如 #645 必須通過對應旅程）
-    const missingJourneys = rec.requiredJourneys.filter((j) => !passedJourneys.has(j));
-    if (missingJourneys.length > 0) {
-      addBlock(rec.id, 'journey_gate_not_passed', `尚未通過對應旅程：${missingJourneys.join('、')}`);
+    // 必要性證據閘門（#641–#644 須先證實需要，不得只憑授權派工）
+    if (rec.requiresNeedEvidence && (!rec.needProven || !rec.needEvidence)) {
+      const missingNeed = [
+        ...(!rec.needProven ? ['needProven'] : []),
+        ...(!rec.needEvidence ? ['needEvidence'] : []),
+      ];
+      addBlock(rec.id, 'need_not_proven', `#${rec.id} 尚未證實需要（須附盤點／必要性證據），不得只憑授權派工`, missingNeed);
+    }
+
+    // 旅程閘門（例如 #645 必須定義且通過對應旅程）
+    if (rec.requiresJourneyGate && rec.requiredJourneys.length === 0) {
+      addBlock(rec.id, 'missing_data', `#${rec.id} 缺少對應旅程定義`, ['requiredJourneys']);
+      addBlock(rec.id, 'journey_gate_not_passed', `#${rec.id} 缺少對應旅程定義，未通過旅程前不得進入`);
+    } else {
+      const missingJourneys = rec.requiredJourneys.filter((j) => !passedJourneys.has(j));
+      if (missingJourneys.length > 0) {
+        addBlock(rec.id, 'journey_gate_not_passed', `尚未通過對應旅程：${missingJourneys.join('、')}`);
+      }
     }
 
     // 授權檢查（嚴格程式校驗，與階段順序分開）
@@ -468,7 +534,7 @@ export function selectNextTickets({ scopeSnapshot = {}, liveState = {}, prefligh
     totals,
     excludedTrackingParents,
     deduplicatedSharedCapabilities,
-  } = computeStageProgress(stages, records, pendingVerificationIds, dataAsOf);
+  } = computeStageProgress(stages, records, baselineMap, pendingVerificationIds, dataAsOf);
 
   const orderVsAuthSeparated = candidates.every((c) => authById.get(c.id)?.ok === true);
   const shouldStop = candidates.length === 0;
@@ -484,7 +550,7 @@ export function selectNextTickets({ scopeSnapshot = {}, liveState = {}, prefligh
     liveState: {
       asOf: dataAsOf,
       latestVersion: nonEmpty(liveState.latestVersion) ? liveState.latestVersion : null,
-      date: nonEmpty(liveState.date) ? liveState.date : null,
+      date: checkDate,
     },
     candidates,
     shouldStop,
@@ -523,7 +589,12 @@ export function reconcileSelection(report, expectedCandidateIds = []) {
   const wronglySelected = [...actualSet].filter((id) => !expectedSet.has(id));
 
   const ticketById = new Map((Array.isArray(report?.tickets) ? report.tickets : []).map((t) => [t.id, t]));
-  const unauthorized = [...actualSet].filter((id) => ticketById.get(id)?.authorization?.ok !== true);
+  const unauthorized = [...actualSet].filter((id) => {
+    const auth = ticketById.get(id)?.authorization;
+    if (auth?.ok !== true) return true;
+    if (auth.target !== undefined && auth.target !== `ticket-${id}`) return true;
+    return false;
+  });
 
   return {
     ok: missed.length === 0 && wronglySelected.length === 0 && duplicated.length === 0 && unauthorized.length === 0,
