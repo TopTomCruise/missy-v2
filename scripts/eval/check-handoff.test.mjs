@@ -313,3 +313,12 @@ test('明示合併不等於驗收應通過', () => {
   s.summary = 'PR 已合併不代表手機已驗收';
   assert.equal(checkHandoff(s).ok, true);
 });
+
+for (const ref of ['prs', 'issue']) {
+  test('runRef 仍是單純 GitHub 連結 ' + ref, () => {
+    const s = validSnapshot();
+    const runRef = ref === 'prs' ? s.prs[0].url + '/' : s.issue.url + '?notification_referrer_id=123';
+    s.phoneAcceptance = { status: '實機已驗', method: 'device', verifiedCommit: s.version.commit, runRef };
+    assert.equal(checkHandoff(s).ok, false);
+  });
+}

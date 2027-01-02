@@ -32,6 +32,18 @@ function hasSecret(text) {
   return SECRET_RULES.some((rule) => rule.pattern.test(text));
 }
 
+function isPlainIssueOrPrUrl(value) {
+  try {
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase();
+    if (host !== 'github.com' && host !== 'www.github.com') return false;
+    const pathname = parsed.pathname.replace(/\/+$/, '');
+    return /^\/[^/]+\/[^/]+\/(?:issues|pull)\/\d+$/i.test(pathname);
+  } catch {
+    return false;
+  }
+}
+
 function isNonBlankString(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
@@ -266,7 +278,7 @@ export function checkHandoff(snapshot) {
       add('stale-state', 'phoneAcceptance.verifiedCommit', 'phoneAcceptance.verifiedCommit 與版本 commit 不一致');
     }
     const runRef = isNonBlankString(phone.runRef) ? phone.runRef.trim() : '';
-    if (!runRef || VALID_PR_URL.test(runRef) || VALID_ISSUE_URL.test(runRef)) {
+    if (!runRef || isPlainIssueOrPrUrl(runRef)) {
       add('merged-as-phone-accepted', 'phoneAcceptance.runRef', '缺少有效的實跑紀錄識別（runRef 不得為空或單以 PR／追蹤票連結充數）');
     }
   }
