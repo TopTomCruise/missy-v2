@@ -92,6 +92,8 @@ jobs:
         run: node --test scripts/eval/compare.test.mjs scripts/eval/check-effectiveness.test.mjs scripts/eval/check-handoff.test.mjs scripts/eval/rule-ablation.test.mjs
       - name: 提案前核對與重用檢查
         run: node --test scripts/preflight/check.test.mjs
+      - name: 派工與退修證據檢核器
+        run: node --test scripts/evidence-guard/guard.test.mjs scripts/evidence-guard/review.test.mjs
       - run: node scripts/check-docs.mjs
       - name: 程式檔行數預算
         run: node scripts/check-code-budget.mjs
