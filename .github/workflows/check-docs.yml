@@ -91,7 +91,7 @@ jobs:
       - name: 成本品質比較、檢查效益量測與交接完整性
         run: node --test scripts/eval/compare.test.mjs scripts/eval/check-effectiveness.test.mjs scripts/eval/check-handoff.test.mjs
       - name: 派工與退修證據檢核器
-        run: node --test scripts/evidence-guard/guard.test.mjs
+        run: node --test scripts/evidence-guard/guard.test.mjs scripts/evidence-guard/review.test.mjs
       - run: node scripts/check-docs.mjs
       - name: 程式檔行數預算
         run: node scripts/check-code-budget.mjs

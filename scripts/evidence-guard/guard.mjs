@@ -115,6 +115,9 @@ function checkEvidenceEntry(evidence) {
         || !nonEmptyText(evidence.expected) || !nonEmptyText(evidence.actual)) {
         return { valid: false, reason: '真模型案例缺少 model、caseId、expected 或 actual' };
       }
+      if (stableEquals(evidence.expected, evidence.actual)) {
+        return { valid: false, reason: '真模型案例的 expected 與 actual 相同，未構成語意誤判' };
+      }
       return { valid: true };
     }
     case 'reproducible_test': {
@@ -157,7 +160,9 @@ function validateEvidence(item, violations) {
     && item.issueKind === undefined;
   if (isNewFeatureDispatch) return;
 
-  const allowedTypes = REQUIRED_EVIDENCE_BY_ISSUE[item.issueKind];
+  const allowedTypes = Object.hasOwn(REQUIRED_EVIDENCE_BY_ISSUE, item.issueKind)
+    ? REQUIRED_EVIDENCE_BY_ISSUE[item.issueKind]
+    : null;
   if (!allowedTypes) {
     violations.push({
       code: REJECTION_CODES.INVALID_ISSUE_KIND,
@@ -300,10 +305,12 @@ export function validateItem(item) {
   };
 }
 
-function verifySharedFix(event) {
+function verifySharedFix(event, requiredOldFaultIds, requiredPositiveIds) {
   const issues = [];
   const oldFaults = Array.isArray(event.oldFaults) ? event.oldFaults : [];
   const validPositives = Array.isArray(event.validPositives) ? event.validPositives : [];
+  const seenOldIds = new Set();
+  const seenPositiveIds = new Set();
 
   if (oldFaults.length === 0) {
     issues.push({
@@ -311,6 +318,9 @@ function verifySharedFix(event) {
       reason: '共用修正缺少舊錯驗證清單（oldFaults 不可為空）',
     });
   } else {
+    for (const item of oldFaults) {
+      if (item && nonEmptyText(item.id)) seenOldIds.add(item.id);
+    }
     const missed = oldFaults.filter((item) => !item || !nonEmptyText(item.id) || item.blocked !== true);
     if (missed.length > 0) {
       issues.push({
@@ -319,6 +329,13 @@ function verifySharedFix(event) {
       });
     }
   }
+  const omittedOld = [...requiredOldFaultIds].filter((id) => !seenOldIds.has(id));
+  if (omittedOld.length > 0) {
+    issues.push({
+      code: REJECTION_CODES.SHARED_FIX_MISSED_OLD_FAULT,
+      reason: `共用修正重驗漏掉已知舊錯：${omittedOld.join('、')}`,
+    });
+  }
 
   if (validPositives.length === 0) {
     issues.push({
@@ -326,6 +343,9 @@ function verifySharedFix(event) {
       reason: '共用修正缺少正例驗證清單（validPositives 不可為空）',
     });
   } else {
+    for (const item of validPositives) {
+      if (item && nonEmptyText(item.id)) seenPositiveIds.add(item.id);
+    }
     const falselyBlocked = validPositives.filter((item) => !item || !nonEmptyText(item.id) || item.blocked !== false);
     if (falselyBlocked.length > 0) {
       issues.push({
@@ -334,6 +354,16 @@ function verifySharedFix(event) {
       });
     }
   }
+  const omittedPositives = [...requiredPositiveIds].filter((id) => !seenPositiveIds.has(id));
+  if (omittedPositives.length > 0) {
+    issues.push({
+      code: REJECTION_CODES.SHARED_FIX_FALSE_POSITIVE,
+      reason: `共用修正重驗漏掉已知正例：${omittedPositives.join('、')}`,
+    });
+  }
+
+  for (const id of seenOldIds) requiredOldFaultIds.add(id);
+  for (const id of seenPositiveIds) requiredPositiveIds.add(id);
 
   return issues;
 }
@@ -344,10 +374,13 @@ export function evaluateRootCauseHistory(events) {
     throw new RangeError('events 必須是陣列');
   }
   const byRootCause = {};
+  const knownOldFaults = new Map();
+  const knownPositives = new Map();
   const escalated = new Set();
+  let escalationEventCount = 0;
 
   const ensureState = (rootCauseId) => {
-    if (!byRootCause[rootCauseId]) {
+    if (!Object.hasOwn(byRootCause, rootCauseId)) {
       byRootCause[rootCauseId] = {
         rootCauseId,
         status: 'normal_fix',
@@ -359,6 +392,8 @@ export function evaluateRootCauseHistory(events) {
         nextStep: '依證據修正後重送',
         verificationIssues: [],
       };
+      knownOldFaults.set(rootCauseId, new Set());
+      knownPositives.set(rootCauseId, new Set());
     }
     return byRootCause[rootCauseId];
   };
@@ -369,7 +404,11 @@ export function evaluateRootCauseHistory(events) {
 
     if (event.type === 'shared_fix_verification') {
       if (state.status !== 'rule_review_required') continue;
-      const issues = verifySharedFix(event);
+      const issues = verifySharedFix(
+        event,
+        knownOldFaults.get(event.rootCauseId),
+        knownPositives.get(event.rootCauseId),
+      );
       state.verificationIssues = issues;
       if (issues.length === 0) {
         state.status = 'shared_fix_verified';
@@ -395,6 +434,9 @@ export function evaluateRootCauseHistory(events) {
     }
     state.validRejectionCount += 1;
     if (state.validRejectionCount >= 2) {
+      if (state.status !== 'rule_review_required') {
+        escalationEventCount += 1;
+      }
       state.status = 'rule_review_required';
       state.stopPatching = true;
       state.allowDirectPatch = false;
@@ -409,6 +451,7 @@ export function evaluateRootCauseHistory(events) {
     byRootCause,
     escalatedRootCauses: [...escalated],
     escalatedCount: escalated.size,
+    escalationEventCount,
   };
 }
 
@@ -428,7 +471,7 @@ function isNonNegFinite(value) {
 export function summarizeCheckEffectiveness(evaluations, {
   checkId = 'evidence-guard',
   elapsedMs = UNKNOWN,
-  escalatedRootCauses = 0,
+  escalatedRootCauses = UNKNOWN,
 } = {}) {
   if (!Array.isArray(evaluations)) throw new RangeError('evaluations 必須是陣列');
   let 違規案數 = 0;
@@ -485,7 +528,7 @@ export function summarizeCheckEffectiveness(evaluations, {
     誤擋率: roundRatio(誤擋, 合法案數),
     來回次數,
     平均來回次數,
-    二次退修回查次數: escalatedRootCauses,
+    二次退修回查次數: isNonNegFinite(escalatedRootCauses) ? escalatedRootCauses : UNKNOWN,
     耗時毫秒: isNonNegFinite(elapsedMs) ? Number(elapsedMs.toFixed(3)) : UNKNOWN,
     有效檢查,
     建議,
@@ -507,19 +550,23 @@ export function compareCheckMetrics(baseline, candidate) {
 }
 
 /** 執行整批帶預期結果的案例集並輸出統計與同根因回查狀態。 */
-export function runFixtures(items, { historyEvents = [], checkId = 'evidence-guard' } = {}) {
+export function runFixtures(items, { historyEvents, checkId = 'evidence-guard' } = {}) {
   const start = performance.now();
   const results = items.map((item) => {
     const verdict = validateItem(item);
-    const matched = typeof item.expectPass === 'boolean' ? verdict.ok === item.expectPass : null;
+    const hasExpect = item && typeof item === 'object' && typeof item.expectPass === 'boolean';
+    const expectPass = hasExpect ? item.expectPass : null;
+    const matched = expectPass !== null ? verdict.ok === expectPass : null;
+    const rounds = item && typeof item === 'object' ? item.rounds : undefined;
     return {
       ...verdict,
-      expectPass: typeof item.expectPass === 'boolean' ? item.expectPass : null,
+      expectPass,
       matched,
-      rounds: item.rounds,
+      rounds,
     };
   });
-  const rootCauseHistory = evaluateRootCauseHistory(historyEvents);
+  const hasHistory = historyEvents !== undefined;
+  const rootCauseHistory = hasHistory ? evaluateRootCauseHistory(historyEvents) : null;
   const elapsedMs = performance.now() - start;
   const labeled = results.filter((r) => r.expectPass !== null).map((r) => ({
     id: r.id,
@@ -530,7 +577,7 @@ export function runFixtures(items, { historyEvents = [], checkId = 'evidence-gua
   const summary = summarizeCheckEffectiveness(labeled, {
     checkId,
     elapsedMs,
-    escalatedRootCauses: rootCauseHistory.escalatedCount,
+    escalatedRootCauses: rootCauseHistory ? rootCauseHistory.escalationEventCount : UNKNOWN,
   });
   return { results, summary, rootCauseHistory };
 }
@@ -546,9 +593,14 @@ if (isMain) {
   } else if (command === 'check' && targetPath) {
     const raw = JSON.parse(readFileSync(resolve(targetPath), 'utf8'));
     const items = Array.isArray(raw) ? raw : [raw];
-    const results = items.map((item) => validateItem(item));
-    const ok = results.every((r) => r.ok);
-    console.log(JSON.stringify({ ok, results }, null, 2));
+    const results = items
+      .filter((item) => item?.type !== 'shared_fix_verification')
+      .map((item) => validateItem(item));
+    const rootCauseHistory = evaluateRootCauseHistory(items);
+    const hasActiveEscalation = Object.values(rootCauseHistory.byRootCause)
+      .some((state) => state.status === 'rule_review_required');
+    const ok = results.every((r) => r.ok) && !hasActiveEscalation;
+    console.log(JSON.stringify({ ok, results, rootCauseHistory }, null, 2));
     process.exit(ok ? 0 : 1);
   } else {
     console.error('用法：node scripts/evidence-guard/guard.mjs [demo | check <jsonPath>]');
