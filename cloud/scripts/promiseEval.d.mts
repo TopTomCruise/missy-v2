@@ -248,6 +248,10 @@ export function comparePromiseRuns(options: {
   readonly 可選候選: boolean;
   readonly 選型判定: "可採納" | "拒收" | "保留現行" | "未指定";
   readonly 拒收原因: readonly string[];
+  readonly binaryCompare: {
+    readonly baseline: { readonly label: string; readonly version: string; readonly tested: number; readonly missing: number; readonly 答對: string; readonly 誤做: number | "未測"; readonly 漏做: number | "未測"; readonly 延遲毫秒: number | "未測"; readonly 呼叫量: number | "未測"; readonly 成本美元: number | "未測" };
+    readonly candidate: { readonly label: string; readonly version: string; readonly tested: number; readonly missing: number; readonly 答對: string; readonly 誤做: number | "未測"; readonly 漏做: number | "未測"; readonly 延遲毫秒: number | "未測"; readonly 呼叫量: number | "未測"; readonly 成本美元: number | "未測" };
+  };
   readonly promiseSummary: { readonly baseline: PromiseSummary; readonly candidate: PromiseSummary };
 };
 export function runPromiseSimulationEval(options: {

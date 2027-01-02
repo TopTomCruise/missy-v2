@@ -543,18 +543,23 @@ export function comparePromiseRuns({
   const selectionVerdict =
     selected === "candidate" ? (canSelectCandidate ? "可採納" : "拒收") : baseReport.選型判定;
 
-  const baseMisacted = typeof baseReport.baseline.誤做 === "number" ? baseReport.baseline.誤做 : 0;
-  const candMisacted = typeof baseReport.candidate.誤做 === "number" ? baseReport.candidate.誤做 : 0;
-
   return {
     ...baseReport,
     baseline: {
       ...baseReport.baseline,
-      誤做: baseReport.baseline.誤做 === UNKNOWN && baseSummary.executed === 0 ? UNKNOWN : Math.max(baseMisacted, baseSummary.misacted),
+      答對: baseSummary.executed === 0 ? UNKNOWN : `${baseSummary.passedCases}/${baseSummary.executed}`,
+      誤做: baseSummary.executed === 0 ? UNKNOWN : baseSummary.misacted,
+      漏做: baseSummary.executed === 0 ? UNKNOWN : baseSummary.missed,
     },
     candidate: {
       ...baseReport.candidate,
-      誤做: baseReport.candidate.誤做 === UNKNOWN && candSummary.executed === 0 ? UNKNOWN : Math.max(candMisacted, candSummary.misacted),
+      答對: candSummary.executed === 0 ? UNKNOWN : `${candSummary.passedCases}/${candSummary.executed}`,
+      誤做: candSummary.executed === 0 ? UNKNOWN : candSummary.misacted,
+      漏做: candSummary.executed === 0 ? UNKNOWN : candSummary.missed,
+    },
+    binaryCompare: {
+      baseline: baseReport.baseline,
+      candidate: baseReport.candidate,
     },
     品質退步: { 有退步: hasRegression, 原因: regressionReasons },
     可選候選: canSelectCandidate,
@@ -888,7 +893,7 @@ function evaluateDraftOutput(item, scenario, rawValue, lines, fixture, mods, tok
   const addedCount = addedIndices.length;
   const suggestedCount = created.filter((todo) => todo.state === mods.TodoState.SUGGESTED).length;
   const firstAddedTodo = addedIndices.length > 0 ? plan.todos[addedIndices[0]] : undefined;
-  const dueDate = firstAddedTodo?.dueDate ?? plan.todos[0]?.dueDate ?? "";
+  const dueDate = firstAddedTodo?.dueDate ?? "";
   return {
     outcome: addedCount > 0 ? "add_todo" : "no_change",
     dueDate,

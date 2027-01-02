@@ -216,5 +216,18 @@ describe("票 #586 審查退修回歸測試（11 項重現）", () => {
     });
     expect([report.candidate.誤做, report.可選候選]).toEqual([1, false]);
     expect(report.品質退步.有退步).toBe(true);
+    expect([report.candidate.答對, report.candidate.漏做]).toEqual(["0/1", 1]);
+  });
+
+  it("mixedUndated：已加入待辦沒有期限時不可借用待確認項目的日期", async () => {
+    const fixture = await loadPromiseFixture();
+    const todo = { text: "補報價", due: "2030-03-13", dealId: fixture.scenario.dealId };
+    const row = await runFake("mt-confirmed", {
+      todos: [
+        { ...todo, dealId: "" },
+        { text: "補報價", dealId: fixture.scenario.dealId },
+      ],
+    });
+    expect([row.status, row.actualDueDate, row.reminderDue]).toEqual(["fail", "", ""]);
   });
 });
