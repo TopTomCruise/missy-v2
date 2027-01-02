@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.data.chat.ChatState
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 
 /**
  * 票 #499：收尾文案由手機依實際執行結果決定，不從模型文字猜「已做完」。
@@ -49,7 +50,7 @@ internal fun completionSummary(states: List<ChatState>): String {
     if (states.isEmpty()) return ""
     val succeeded = states.count { it in WRITTEN }
     if (succeeded == 0) return ""
-    if (succeeded < states.size) return "完成了 $succeeded 件，有 ${states.size - succeeded} 件沒做成。"
+    if (succeeded < states.size) return "完成了 ${numberWithUnit(succeeded, "件")}，有 ${numberWithUnit(states.size - succeeded, "件")}沒做成。"
     val texts = states.map(::completionTextForState).filter(String::isNotBlank).distinct()
     return texts.singleOrNull() ?: "都處理好了。"
 }

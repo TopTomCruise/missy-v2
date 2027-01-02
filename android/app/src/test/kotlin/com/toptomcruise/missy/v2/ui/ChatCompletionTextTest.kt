@@ -55,7 +55,7 @@ class ChatCompletionTextTest {
         assertEquals("「下個月」我不確定是哪一天，期限先沒填。", result.text)
         assertFalse(result.clearCardPrefix)
         assertEquals("", completionTextForState(ChatState.CREATE_FAILED))
-        assertEquals("完成了 1 件，有 1 件沒做成。", completionSummary(listOf(ChatState.TODO_CREATED, ChatState.CREATE_FAILED)))
+        assertEquals("完成了 1\u00A0件，有 1\u00A0件沒做成。", completionSummary(listOf(ChatState.TODO_CREATED, ChatState.CREATE_FAILED)))
         assertEquals("", completionSummary(listOf(ChatState.CREATE_FAILED)))
     }
 
