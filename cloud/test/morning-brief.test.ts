@@ -418,3 +418,15 @@ it("移除的卡寫到那場通話，之後標私人：雲端不再留那句話�
   expect(model.prompts).toHaveLength(2);
   expect(model.prompts.at(-1)).not.toContain("離婚官司");
 });
+
+it.each([
+  ["我方未回覆客戶詢價", "6 天沒有新往來"],
+  ["我方尚待答覆客戶詢價", "我方尚待答覆客戶詢價"],
+])("#584 早報模型說「%s」，客戶並未欠回信", async (reason, expected) => {
+  const context = await setup();
+  const { dealId } = await context.deal("山霧美業", "會員系統");
+  await context.note(dealId, "收到客戶詢價，輪到我方答覆", "2030-03-04");
+  stubModel(() => [{ dealId, reason, nextStep: "回覆客戶" }]);
+  await overnight(context);
+  expect((await context.brief()).items).toMatchObject([{ dealId, reason: expected, nextStep: "回覆客戶" }]);
+});
