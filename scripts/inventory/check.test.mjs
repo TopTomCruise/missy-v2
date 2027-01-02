@@ -1,8 +1,10 @@
 // #640 重構前只讀資產盤點：結構、證據完整性、#598/#620 串接、機密防護與零業務改動測試。
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import {
   BASELINE,
   CAPABILITY_PREFIX_COVERAGE,
@@ -286,4 +288,107 @@ describe('#640 validator negative checks (mutation must turn red)', () => {
     assert.equal(checkZeroBusinessDiff(['android/app/src/main/kotlin/Main.kt']).ok, false);
     assert.equal(checkZeroBusinessDiff(['contract/ai-capabilities.json']).ok, false);
   });
+
+  // Reviewer Round 1 red tests (#657):
+  it('allows reusing implemented #282 actions like todo.changeDue and blocks reinventing them', () => {
+    const check = (plannedAction) =>
+      checkPreflight(
+        {
+          id: `due-${plannedAction}`,
+          kind: 'feature',
+          area: 'todo',
+          topic: 'due',
+          reuse: {
+            capability: 'todo.changeDue',
+            plannedAction,
+            checkedV2: true,
+            checkedIssues: true,
+            checkedCandidates: true,
+          },
+        },
+        buildPreflightState(),
+      ).allowed;
+    assert.deepEqual([check('use_v2'), check('build_custom')], [true, false]);
+
+    // Planned (not yet implemented) #282 action must NOT appear in v2Capabilities as use_v2.
+    const plannedCheck = checkPreflight(
+      {
+        id: 'stage-use-v2',
+        kind: 'feature',
+        area: 'deal',
+        topic: 'stage',
+        reuse: {
+          capability: 'deal.changeStage',
+          plannedAction: 'use_v2',
+          checkedV2: true,
+          checkedIssues: true,
+          checkedCandidates: true,
+        },
+      },
+      buildPreflightState(),
+    );
+    assert.equal(plannedCheck.allowed, false);
+  });
+
+  it('requires every verified source to list test evidence', () => {
+    assert.deepEqual(
+      SOURCES.filter((s) => s.verified === true && (!Array.isArray(s.tests) || s.tests.length === 0)).map((s) => s.id),
+      [],
+    );
+  });
+
+  it('fails CLI when --check-diff detects business code edits alongside inventory files', () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'inv-diff-640-'));
+    try {
+      execFileSync('git', ['init', '-b', 'main'], { cwd: tempDir });
+      execFileSync('git', ['config', 'user.email', 'test@example.invalid'], { cwd: tempDir });
+      execFileSync('git', ['config', 'user.name', 'Test'], { cwd: tempDir });
+      mkdirSync(join(tempDir, 'cloud/src'), { recursive: true });
+      mkdirSync(join(tempDir, 'scripts/inventory'), { recursive: true });
+      writeFileSync(join(tempDir, 'cloud/src/app.ts'), 'export const a = 1;\n');
+      writeFileSync(join(tempDir, 'scripts/inventory/assets.mjs'), '// base\n');
+      execFileSync('git', ['add', '.'], { cwd: tempDir });
+      execFileSync('git', ['commit', '-m', 'base'], { cwd: tempDir });
+      const baseSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: tempDir, encoding: 'utf8' }).trim();
+
+      writeFileSync(join(tempDir, 'cloud/src/app.ts'), 'export const a = 2;\n');
+      writeFileSync(join(tempDir, 'scripts/inventory/assets.mjs'), '// updated\n');
+      execFileSync('git', ['add', '.'], { cwd: tempDir });
+      execFileSync('git', ['commit', '-m', 'mixed'], { cwd: tempDir });
+      const headSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: tempDir, encoding: 'utf8' }).trim();
+
+      const run = spawnSync(
+        process.execPath,
+        [resolve(ROOT, 'scripts/inventory/check.mjs'), '--check-diff', `${baseSha}...${headSha}`],
+        { cwd: tempDir, encoding: 'utf8' },
+      );
+      assert.equal(run.status, 1);
+      assert.match(run.stderr, /cloud\/src\/app\.ts/);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  for (const [name, mutate] of [
+    ['rejects missing source verified boolean', (s) => delete s.sources.find((x) => x.id === 'twenty_shared').verified],
+    ['rejects missing journey evidence', (s) => delete s.journeyPlans[0].evidence],
+    ['rejects evidence line beyond EOF', (s) => { s.domainPaths[0].evidence[0].line = 999999; }],
+    ['rejects wrong codeBudget283 headroom math', (s) => { s.baseline.codeBudget283.topPinched[0].headroom = 900; }],
+    [
+      'rejects portableCandidate whose backing source is unverified',
+      (s) =>
+        Object.assign(s.sources.find((x) => x.id === 'twenty_shared'), {
+          verified: false,
+          unverifiedReason: '未跑測試',
+          recommendedAction: 'borrow_design',
+        }),
+    ],
+    ['rejects ghp_ token pattern in snapshot content', (s) => { s.baseline.note = 'ghp_' + 'x'.repeat(36); }],
+  ]) {
+    it(name, () => {
+      const snap = clone(currentSnapshot());
+      mutate(snap);
+      assert.equal(checkInventory(snap, { root: ROOT }).ok, false);
+    });
+  }
 });

@@ -79,6 +79,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -97,7 +99,15 @@ jobs:
       - name: 唯讀選票與階段能力核對
         run: node --test scripts/selector/select.test.mjs scripts/selector/review.test.mjs scripts/selector/round2.test.mjs
       - name: 重構前只讀資產盤點核對
-        run: node --test scripts/inventory/check.test.mjs && node scripts/inventory/check.mjs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          node --test scripts/inventory/check.test.mjs && node scripts/inventory/check.mjs
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            node scripts/inventory/check.mjs --check-diff "$BASE_SHA...$HEAD_SHA"
+          fi
       - run: node scripts/check-docs.mjs
       - name: 程式檔行數預算
         run: node scripts/check-code-budget.mjs

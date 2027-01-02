@@ -1,6 +1,11 @@
 // #640 重構前只讀資產盤點快照（基準 V2 main commit 5014bb56）。
 // 嚴格只讀：不移植、不重構、不動業務程式；所有版本、授權、行號、測試皆對實碼核對。
 // 沿用 #282（contract/ai-capabilities.json）、#283（code-budget.json）、#598（scripts/preflight/check.mjs）、#620（scripts/selector/stages.mjs）。
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 export const BASELINE = Object.freeze({
   ticket: 640,
@@ -131,7 +136,8 @@ export const SOURCES = Object.freeze([
     dependencies: Object.freeze(['Node CLI / terminal runtime', 'MCP host', 'coding-agent tools (read/write/edit/bash)']),
     tenantModel: 'single_tenant',
     usableScope: '無可用範圍：屬終端機程式開發 Agent 應用，非雲端多租戶業務後端。',
-    verified: true,
+    verified: false,
+    unverifiedReason: '僅核對 packages/ 目錄與授權，未列舉或執行其 CLI／TUI 測試。',
     disposition: 'retire',
     recommendedAction: 'build_custom',
     tests: Object.freeze([]),
@@ -223,7 +229,8 @@ export const SOURCES = Object.freeze([
     dependencies: Object.freeze(['NestJS', 'Postgres', 'GraphQL', 'React web front']),
     tenantModel: 'multi_tenant',
     usableScope: '不作內部替換；外部客戶既有 Twenty 的唯讀連接留給階段 8（#630/#631）。',
-    verified: true,
+    verified: false,
+    unverifiedReason: '僅核對根 LICENSE 與 packages/ 目錄，未列舉或執行 twenty-server／twenty-front 測試。',
     disposition: 'retire',
     recommendedAction: 'build_custom',
     tests: Object.freeze([]),
@@ -623,8 +630,8 @@ export const JOURNEY_PLANS = Object.freeze([
     ticketId: 521,
     title: '待辦改期（對話改期對原件、不另新增、可復原）',
     currentStatus: 'closed_baseline_control',
-    summary: '#521 已結案並作為 #588 的對照基準：cloud/src/chatProtocol.ts:486（todoChangeDue）、cloud/src/chatWire.ts:130、android/ui/ChatTodos.kt:161 已接回既有 updateTodoDue（workspace-do.ts:2674），不另外新增。但仍留待確認兩處收斂：與 todo.snooze/remove 統一復原介面，以及避免 workspace-do.ts 繼續膨脹。',
-    frontendStateAudit: 'ChatTodos.kt:161 將模型產出的 todo.changeDue 轉為既有 ChatAction 送進同一套待辦改期路徑；但相關 UI 狀態與重試邏輯仍混在 MissyRepository.kt（2,901/2,917）。',
+    summary: '#521 已結案並作為 #588 的對照基準：cloud/src/chatProtocol.ts:486（todoChangeDue）、cloud/src/chatWire.ts:130 與 android/ui/ChatTodos.kt:80-109（sendDue）／:114-150（undoDue，皆呼叫 todos.changeDue）已接回既有 updateTodoDue（workspace-do.ts:2674），區別於新增撤回（POST /v1/todos/:todoId/undo-create）。但仍留待確認兩處收斂：與 todo.snooze/remove 統一復原介面，以及避免 workspace-do.ts 繼續膨脹。',
+    frontendStateAudit: 'ChatTodos.kt:80-109（sendDue）與 :114-150（undoDue）皆透過共用 todos.changeDue 寫入，:161 為 duePlan 序列化；但相關 UI 狀態與重試邏輯仍混在 MissyRepository.kt（2,901/2,917）。',
     backendResponsibilityAudit: 'updateTodoDue（workspace-do.ts:2674）已由手動 REPLY、對話 todo.changeDue 與 dealUpdate.updateTodo 共用；唯一結構債務是函式寄居在 4,707 行的 workspace-do.ts。',
     codeBudgetAudit: 'MissyRepository.kt 餘 16 行、workspace-do.ts 餘 7 行；#521 本身不需重做功能，只需在 #642 抽檔時保持既有行為測試綠燈。',
     refactorOrder: Object.freeze([
@@ -640,7 +647,9 @@ export const JOURNEY_PLANS = Object.freeze([
       { file: 'cloud/src/chatProtocol.ts', line: 486, note: 'todoChangeDue 已落地' },
       { file: 'cloud/src/chatWire.ts', line: 130, note: 'todo.changeDue 線路映射' },
       { file: 'cloud/src/workspace-do.ts', line: 2674, note: 'updateTodoDue 三入口共用' },
-      { file: 'android/app/src/main/kotlin/com/toptomcruise/missy/v2/ui/ChatTodos.kt', line: 161, note: 'Android 對話改期轉送' },
+      { file: 'android/app/src/main/kotlin/com/toptomcruise/missy/v2/ui/ChatTodos.kt', line: 80, note: 'sendDue 呼叫共用 todos.changeDue' },
+      { file: 'android/app/src/main/kotlin/com/toptomcruise/missy/v2/ui/ChatTodos.kt', line: 114, note: 'undoDue 呼叫共用 todos.changeDue 復原（對照 #373，區別新增撤回）' },
+      { file: 'android/app/src/main/kotlin/com/toptomcruise/missy/v2/ui/ChatTodos.kt', line: 161, note: 'duePlan 序列化 todo.changeDue' },
     ]),
   }),
 ]);
@@ -718,8 +727,17 @@ export const ANTI_EXAMPLES = Object.freeze([
   }),
 ]);
 
-/** 產出可直接餵給 #598 checkPreflight() 的狀態物件（不建平行能力表）。 */
-export function buildPreflightState() {
+/** 產出可直接餵給 #598 checkPreflight() 的狀態物件（直接讀取 #282 已實作項目，不建平行能力表）。 */
+export function buildPreflightState({ root = DEFAULT_ROOT } = {}) {
+  const cap = JSON.parse(readFileSync(join(root, 'contract/ai-capabilities.json'), 'utf8'));
+  const implemented282 = cap.actions
+    .filter((entry) => entry.ai !== 'planned')
+    .map((entry) => ({
+      id: `cap-v2-${entry.action}`,
+      capability: entry.action,
+      name: `#282 ${entry.action} (${entry.ai})`,
+    }));
+
   return {
     latestVersion: BASELINE.v2Commit,
     issues: [
@@ -730,6 +748,7 @@ export function buildPreflightState() {
     v2Capabilities: [
       { id: 'cap-v2-pi-core', capability: 'agent-loop', name: 'Pi core (@earendil-works/pi-agent-core 1.11.0)' },
       { id: 'cap-v2-ssrf-guard', capability: 'ssrf-url-guard', name: 'cloud/src/providers/webAddress.ts' },
+      ...implemented282,
     ],
     v2Components: [],
     v0Components: [],

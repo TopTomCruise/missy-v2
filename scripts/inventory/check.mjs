@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // #640 重構前只讀資產盤點檢核器：驗證結構、證據存在性、#282/#283/#598/#620 關聯、無私密資料與零業務改動。
-// 用法：node scripts/inventory/check.mjs [--summary | --preflight-state | --json]
+// 用法：node scripts/inventory/check.mjs [--summary | --preflight-state | --json | --check-diff <gitRange>]
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,13 +40,42 @@ const LADDER_WITHOUT_V2 = REUSE_LADDER.filter((r) => r !== 'use_v2');
 const BUSINESS_PREFIXES = ['cloud/src/', 'android/app/src/main/', 'contract/'];
 
 const SENSITIVE_PATTERNS = Object.freeze([
-  { name: 'api_key', regex: /\b(?:sk|pk|AIza|ghp|gho|xoxb)-[A-Za-z0-9_-]{16,}\b/g },
+  { name: 'api_key', regex: /\b(?:sk-[A-Za-z0-9_-]{16,}|pk[-_][A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|xox[bp]-[A-Za-z0-9_-]{16,})\b/g },
   { name: 'private_key', regex: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g },
   { name: 'email', regex: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g },
   { name: 'tw_mobile', regex: /\b09\d{2}[-\s]?\d{3}[-\s]?\d{3}\b/g },
 ]);
 
 const nonEmpty = (v) => typeof v === 'string' && v.trim().length > 0;
+
+function countFileLines(filePath) {
+  const raw = readFileSync(filePath, 'utf8').replace(/\r\n?/g, '\n');
+  if (raw === '') return 0;
+  const parts = raw.split('\n');
+  return raw.endsWith('\n') ? parts.length - 1 : parts.length;
+}
+
+function validateEvidenceList(ownerLabel, list, root, push) {
+  if (!Array.isArray(list) || list.length === 0) {
+    push(`${ownerLabel} 缺少 evidence`);
+    return;
+  }
+  for (const ev of list) {
+    if (!nonEmpty(ev?.file) || !Number.isInteger(ev?.line) || ev.line < 1) {
+      push(`${ownerLabel} evidence 格式錯誤`);
+      continue;
+    }
+    const full = join(root, ev.file);
+    if (!existsSync(full)) {
+      push(`${ownerLabel} evidence 檔案不存在：${ev.file}`);
+      continue;
+    }
+    const maxLine = countFileLines(full);
+    if (ev.line > maxLine) {
+      push(`${ownerLabel} evidence 行號超出檔尾：${ev.file}:${ev.line} > ${maxLine}`);
+    }
+  }
+}
 
 /** 檢查文字中是否夾帶金鑰、私鑰標頭、電子郵件或台灣手機號碼。 */
 export function scanSensitiveContent(text) {
@@ -89,11 +119,23 @@ export function checkInventory(snapshot, { root = ROOT } = {}) {
 
   if (!baseline || !nonEmpty(baseline.v2Commit)) push('baseline.v2Commit 缺漏');
 
-  // 來源檢查：每項皆需 version/sourceUrl/license/dependencies/usableScope；未驗證者不得宣稱可直接移植。
-  const sourceIds = new Set();
+  // 驗證 #283 快照算式：budget - lines === headroom。
+  for (const entry of baseline?.codeBudget283?.topPinched ?? []) {
+    if (
+      !Number.isInteger(entry?.lines) ||
+      !Number.isInteger(entry?.budget) ||
+      !Number.isInteger(entry?.headroom) ||
+      entry.budget - entry.lines !== entry.headroom
+    ) {
+      push(`codeBudget283 算式不一致：${String(entry?.file)} (${entry?.budget} - ${entry?.lines} !== ${entry?.headroom})`);
+    }
+  }
+
+  // 來源檢查：每項皆需 version/sourceUrl/license/dependencies/usableScope 與布林 verified；已驗證者須附 tests；未驗證者不得宣稱可直接移植。
+  const sourceById = new Map();
   for (const src of sources) {
     const id = src?.id ?? '(unknown)';
-    sourceIds.add(id);
+    sourceById.set(id, src);
     for (const field of ['version', 'sourceUrl', 'license', 'usableScope', 'maintenanceCost', 'exitCost']) {
       if (!nonEmpty(src?.[field])) push(`source ${id} 缺少必要欄位 ${field}`);
     }
@@ -103,7 +145,13 @@ export function checkInventory(snapshot, { root = ROOT } = {}) {
     if (!VALID_DISPOSITIONS.has(src?.disposition)) {
       push(`source ${id} disposition 無效：${String(src?.disposition)}`);
     }
-    if (src?.verified === false) {
+    if (typeof src?.verified !== 'boolean') {
+      push(`source ${id} 缺少布林 verified 欄位`);
+    } else if (src.verified === true) {
+      if (!Array.isArray(src?.tests) || src.tests.length === 0) {
+        push(`source ${id} 標為已驗證但缺少 tests 依據`);
+      }
+    } else {
       if (!nonEmpty(src?.unverifiedReason)) push(`source ${id} 標為未驗證但缺 unverifiedReason`);
       if (CODE_ADOPTION_ACTIONS.has(src?.recommendedAction)) {
         push(`source ${id} 標為未驗證卻宣稱可 ${src.recommendedAction}`);
@@ -115,7 +163,7 @@ export function checkInventory(snapshot, { root = ROOT } = {}) {
   }
 
   for (const required of ['v2', 'v0', 'pi_core', 'pi_full_app', 'hermes', 'comp_ai_crm', 'gbrain', 'twenty_shared', 'twenty_core']) {
-    if (!sourceIds.has(required)) push(`缺少必要候選來源：${required}`);
+    if (!sourceById.has(required)) push(`缺少必要候選來源：${required}`);
   }
 
   // 讀取 #282 能力表驗證引用動作與前綴涵蓋。
@@ -142,11 +190,12 @@ export function checkInventory(snapshot, { root = ROOT } = {}) {
     seenDomains.add(id);
     if (!VALID_STATUSES.has(domain?.status)) push(`domain ${id} status 無效：${String(domain?.status)}`);
     if (!VALID_DISPOSITIONS.has(domain?.disposition)) push(`domain ${id} disposition 無效：${String(domain?.disposition)}`);
-    for (const listField of ['entryPoints', 'readWritePath', 'receiptPath', 'undoPath', 'impactedTickets', 'evidence']) {
+    for (const listField of ['entryPoints', 'readWritePath', 'receiptPath', 'undoPath', 'impactedTickets']) {
       if (!Array.isArray(domain?.[listField]) || domain[listField].length === 0) {
         push(`domain ${id} 缺少 ${listField}`);
       }
     }
+    validateEvidenceList(`domain ${id}`, domain?.evidence, root, push);
     const ladderRungs = new Set((domain?.reuseComparison ?? []).map((r) => r.rung));
     for (const rung of LADDER_WITHOUT_V2) {
       if (!ladderRungs.has(rung)) push(`domain ${id} reuseComparison 缺少階梯 ${rung}`);
@@ -157,13 +206,6 @@ export function checkInventory(snapshot, { root = ROOT } = {}) {
     for (const action of domain?.capabilityActions ?? []) {
       if (validActions.size > 0 && !validActions.has(action)) {
         push(`domain ${id} 引用不存在的 #282 action：${action}`);
-      }
-    }
-    for (const ev of domain?.evidence ?? []) {
-      if (!nonEmpty(ev?.file) || !Number.isInteger(ev?.line) || ev.line < 1) {
-        push(`domain ${id} evidence 格式錯誤`);
-      } else if (!existsSync(join(root, ev.file))) {
-        push(`domain ${id} evidence 檔案不存在：${ev.file}`);
       }
     }
   }
@@ -190,23 +232,25 @@ export function checkInventory(snapshot, { root = ROOT } = {}) {
     if (!Array.isArray(plan?.doNotTouch) || plan.doNotTouch.length === 0) {
       push(`journey #${String(tid)} 缺少 doNotTouch`);
     }
-    for (const ev of plan?.evidence ?? []) {
-      if (!nonEmpty(ev?.file) || !existsSync(join(root, ev.file))) {
-        push(`journey #${String(tid)} evidence 檔案不存在：${String(ev?.file)}`);
-      }
-    }
+    validateEvidenceList(`journey #${String(tid)}`, plan?.evidence, root, push);
   }
   for (const tid of REQUIRED_JOURNEYS) {
     if (!seenJourneys.has(tid)) push(`缺少必要旅程計畫：#${tid}`);
   }
 
-  // 可移植候選與反例各至少一個。
+  // 可移植候選與反例各至少一個；候選須回連至已驗證且具測試依據的來源。
   if (!Array.isArray(portableCandidates) || portableCandidates.length === 0) {
     push('portableCandidates 至少需 1 個候選');
   } else {
     for (const c of portableCandidates) {
       if (c?.verified !== true || !nonEmpty(c?.version) || !nonEmpty(c?.license) || !nonEmpty(c?.testPath)) {
         push(`portableCandidate ${String(c?.id)} 缺少完整驗證/授權/測試欄位`);
+      }
+      const backingSource = sourceById.get(c?.sourceId);
+      if (!backingSource) {
+        push(`portableCandidate ${String(c?.id)} 找不到對應 source：${String(c?.sourceId)}`);
+      } else if (backingSource.verified !== true || !Array.isArray(backingSource.tests) || backingSource.tests.length === 0) {
+        push(`portableCandidate ${String(c?.id)} 對應來源 ${String(c?.sourceId)} 未驗證或無測試依據，不可宣稱可移植`);
       }
     }
   }
@@ -259,6 +303,26 @@ export function formatSummary(snapshot) {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
+  const arg = process.argv[2];
+  if (arg === '--check-diff') {
+    const range = process.argv[3];
+    if (!nonEmpty(range) || range.startsWith('-')) {
+      console.error('用法：node scripts/inventory/check.mjs --check-diff <base...head>');
+      process.exit(1);
+    }
+    const diffOut = execFileSync('git', ['diff', '--name-only', range], { encoding: 'utf8' });
+    const changed = diffOut.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const touchesInventory = changed.some((file) => file.startsWith('scripts/inventory/'));
+    if (touchesInventory) {
+      const guard = checkZeroBusinessDiff(changed);
+      if (!guard.ok) {
+        console.error(`FAIL 盤點變更不得同時修改業務目錄：${guard.violations.join('、')}`);
+        process.exit(1);
+      }
+    }
+    console.log(`inventory-diff-check：${changed.length} 個變更檔通過只讀界線檢查。`);
+    process.exit(0);
+  }
   const snapshot = {
     baseline: BASELINE,
     sources: SOURCES,
@@ -273,7 +337,6 @@ if (isMain) {
     for (const err of result.errors) console.error(`FAIL ${err}`);
     process.exit(1);
   }
-  const arg = process.argv[2];
   if (arg === '--summary') {
     console.log(formatSummary(snapshot));
   } else if (arg === '--preflight-state') {
