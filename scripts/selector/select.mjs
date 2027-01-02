@@ -24,6 +24,8 @@ const RUNNING_STATES = new Set(['running', 'in_progress', 'claimed']);
 const CANCELLED_CI = new Set(['cancelled', 'canceled']);
 const FAILED_CI = new Set(['failed', 'failure', 'timed_out']);
 const nonEmpty = (v) => typeof v === 'string' && v.trim().length > 0;
+const liveBool = (liveVal, baseVal, fallback = false) =>
+  (typeof liveVal === 'boolean' ? liveVal : (typeof baseVal === 'boolean' ? baseVal : fallback));
 const uniqueStrings = (arr) => [...new Set((Array.isArray(arr) ? arr : []).filter(nonEmpty))];
 const uniqueIds = (arr) => [...new Set((Array.isArray(arr) ? arr : []).filter(Number.isInteger))];
 
@@ -257,30 +259,32 @@ export function selectNextTickets({ scopeSnapshot = {}, liveState = {}, prefligh
       executionState: nonEmpty(live.executionState) ? live.executionState : (nonEmpty(live.executor) ? 'in_progress' : 'idle'),
       issueState: nonEmpty(live.issueState) ? live.issueState : null,
       acceptance: nonEmpty(live.acceptance) ? live.acceptance : null,
-      explicitHold: live.explicitHold === true || base.explicitHold === true || HOLD_STATUSES.has(live.status),
+      explicitHold: HOLD_STATUSES.has(live.status) || liveBool(live.explicitHold, base.explicitHold),
       holdReason: live.holdReason ?? base.holdReason ?? null,
-      isTrackingOnly: base.isTrackingOnly === true || live.isTrackingOnly === true,
-      isEliminated: base.isEliminated === true
-        || live.isEliminated === true
-        || scopeOrigin === 'cancelled'
+      isTrackingOnly: liveBool(live.isTrackingOnly, base.isTrackingOnly),
+      // 分開「合併自動關票」「取消範圍」「驗收完成」：已有合併 PR 且尚未驗收者仍屬待驗，不算取消。
+      isEliminated: (
+        scopeOrigin === 'cancelled'
         || live.acceptance === 'cancelled'
         || base.acceptance === 'cancelled'
         || live.status === 'cancelled'
         || live.status === 'eliminated'
-        || (live.issueState === 'CLOSED' && live.acceptance !== 'accepted'),
-      needProven: base.needProven === true || live.needProven === true,
+        || liveBool(live.isEliminated, base.isEliminated)
+        || (live.issueState === 'CLOSED' && live.acceptance !== 'accepted' && !prs.some((p) => p.state === 'MERGED'))
+      ),
+      needProven: liveBool(live.needProven, base.needProven),
       needEvidence: nonEmpty(live.needEvidence)
         ? live.needEvidence.trim()
         : (nonEmpty(base.needEvidence) ? base.needEvidence.trim() : null),
-      capabilityAlreadyExists: base.capabilityAlreadyExists === true || live.capabilityAlreadyExists === true,
+      capabilityAlreadyExists: liveBool(live.capabilityAlreadyExists, base.capabilityAlreadyExists),
       capabilityIds: uniqueStrings(base.capabilityIds),
       sharedStructures: uniqueStrings(base.sharedStructures),
       requiredJourneys: uniqueStrings(base.requiredJourneys),
-      requiresJourneyGate: base.requiresJourneyGate === true || JOURNEY_GATED_TICKETS.has(id),
-      requiresNeedEvidence: base.requiresNeedEvidence === true || PROVEN_NEED_TICKETS.has(id),
-      isCrmCandidate: base.isCrmCandidate === true || live.isCrmCandidate === true,
+      requiresJourneyGate: liveBool(live.requiresJourneyGate, base.requiresJourneyGate) || JOURNEY_GATED_TICKETS.has(id),
+      requiresNeedEvidence: liveBool(live.requiresNeedEvidence, base.requiresNeedEvidence) || PROVEN_NEED_TICKETS.has(id),
+      isCrmCandidate: liveBool(live.isCrmCandidate, base.isCrmCandidate),
       crmEvaluationRef: base.crmEvaluationRef ?? live.crmEvaluationRef ?? null,
-      hasConcreteCrmGap: base.hasConcreteCrmGap === true || live.hasConcreteCrmGap === true,
+      hasConcreteCrmGap: liveBool(live.hasConcreteCrmGap, base.hasConcreteCrmGap),
       reuseEvidence: live.reuseEvidence ?? base.reuseEvidence ?? null,
       evidenceVersion: live.evidenceVersion ?? base.evidenceVersion ?? null,
       handoff: live.handoff ?? null,

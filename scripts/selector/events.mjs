@@ -88,14 +88,27 @@ export function applyEvents(liveState, events = []) {
       case 'pr_merged': {
         const ticket = findOrCreateTicket(next.tickets, event.ticketId);
         const existing = (Array.isArray(ticket.prs) ? ticket.prs : []).find((p) => p.number === event.pr?.number);
-        const nextCiStatus = typeof event.pr?.ciStatus === 'string' && event.pr.ciStatus.trim()
+        const incomingCommit = typeof event.pr?.headCommit === 'string' && event.pr.headCommit.trim()
+          ? event.pr.headCommit.trim()
+          : null;
+        const existingCommit = typeof existing?.headCommit === 'string' && existing.headCommit.trim()
+          ? existing.headCommit.trim()
+          : null;
+        const sameCommit = incomingCommit === null || (existingCommit !== null && incomingCommit === existingCommit);
+        const explicitCi = typeof event.pr?.ciStatus === 'string' && event.pr.ciStatus.trim()
           ? event.pr.ciStatus.trim()
-          : (typeof existing?.ciStatus === 'string' && existing.ciStatus.trim() ? existing.ciStatus.trim() : 'missing');
+          : null;
+        // 只有 headCommit 相同（或事件未指定不同 commit）才沿用既有 ciStatus；新 commit 未附 CI 一律設為 missing。
+        const nextCiStatus = explicitCi
+          ?? (sameCommit && typeof existing?.ciStatus === 'string' && existing.ciStatus.trim()
+            ? existing.ciStatus.trim()
+            : 'missing');
         ticket.prs = upsertPr(ticket.prs, {
           number: event.pr?.number,
-          headCommit: event.pr?.headCommit ?? existing?.headCommit,
+          headCommit: incomingCommit ?? existingCommit ?? undefined,
           state: 'MERGED',
           ciStatus: nextCiStatus,
+          ...(sameCommit ? {} : { failureReason: undefined }),
         });
         // PR 合併不等於驗收完成或自動關票。
         if (ticket.acceptance !== 'accepted') ticket.acceptance = 'unverified';
