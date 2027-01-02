@@ -1,0 +1,796 @@
+{
+  "name": "cross-platform-baseline-644",
+  "note": "票 #644：第三階段（#641–#643）重構前的雙平台契約行為基準。以既有 proto JSON 格式（missy.v2.*）與能力表（contract/ai-capabilities.json）涵蓋待辦先追、會議改歸、待辦改期三條旅程，不含平台專屬型別。雲端（vitest）與 Android（JUnit）讀取同一份檔案重播；iOS 尚未實作，明列未驗證。",
+  "ticket": 644,
+  "baseline_ref": {
+    "proto_package": "missy.v2",
+    "capability_matrix": "contract/ai-capabilities.json",
+    "inventory": "scripts/inventory/assets.mjs"
+  },
+  "platforms": {
+    "cloud": {
+      "status": "verified",
+      "runner": "vitest",
+      "test": "cloud/test/cross-platform-baseline.test.ts"
+    },
+    "android": {
+      "status": "verified",
+      "runner": "junit",
+      "test": "android/app/src/test/kotlin/com/toptomcruise/missy/v2/data/contract/CrossPlatformBaselineTest.kt"
+    },
+    "ios": {
+      "status": "unverified",
+      "runner": null,
+      "test": null,
+      "note": "尚未提供 iOS 實作；本檔不含平台專屬型別，未來可直接以 Swift Protobuf JSON 重播並對齊相同的 case id。"
+    }
+  },
+  "field_meanings": {
+    "identity": "workspace_id（租戶邊界）＋ entity_id（todo_id / draft_id / item_id / deal_id / brand_id）＋ mutation.client_mutation_id（冪等鍵）。跨端不以列表順序或標題識別。",
+    "revision": "實體的 int64 revision（JSON 字串）；寫入帶 mutation.base_revision，重放回原回執不進版，過時回 RECEIPT_STATUS_CONFLICT。",
+    "time_and_timezone": "只有日期用 YYYY-MM-DD（due_date / day）不帶 due_at 與預設時刻；有明確時刻用 RFC 3339 Timestamp（due_at / applied_at），顯示日期依 IANA 時區（預設 Asia/Taipei）換算。",
+    "source": "待辦期限來源 TodoDueSource（AGENT / HUMAN / AGENT_FROM_USER_REPLY）；草稿歸屬來源 DraftAssignmentSource（MODEL / HUMAN）；關閉來源 TodoCloseSource。",
+    "available_actions": "早報項目有 todo 時禁止 brief remove（只能走 todo REMOVE / COMPLETE / SNOOZE）；無 todo 時可走 brief-add:<item_id> 建待辦或 brief SNOOZE / REMOVE。已完成／已移除待辦禁止改期。",
+    "confirmation": "只有收到 Receipt.status = RECEIPT_STATUS_APPLIED 才算成功寫入；不得在收到未定或未知狀態前更新為完成。",
+    "failure": "輸入錯誤回 400 bad_request；跨租戶或不存在品牌／商機拒絕；已完成待辦改期與過時版本回 RECEIPT_STATUS_CONFLICT。",
+    "unknown_result": "RECEIPT_STATUS_UNSPECIFIED 或未知列舉／缺狀態欄位一律不得視為成功。嚴格解析器（TS ignoreUnknownFields:false / Android JsonFormat.parser()）須拒絕未知列舉字串；相容解析器（TS ignoreUnknownFields:true / Android ProtoJson）會將未知列舉降為 UNSPECIFIED(0)，呼叫端仍不得當成功。舊版讀取未知附加欄位須忽略而不丟棄已知欄位。",
+    "undo": "改歸以反向 AssignDraftBrand（previous_brand_id + restore_deal_id + base_revision = receipt.revision）還原；改期以反向 TodoAction REPLY（原 due_date / due_at / clear_due + base_revision = receipt.revision）還原；衝突時保留較新狀態不覆蓋。"
+  },
+  "known_client_gaps": [
+    {
+      "id": "gap-chat-brand-move-unknown-receipt",
+      "platform": "android",
+      "location": "android/app/src/main/kotlin/com/toptomcruise/missy/v2/data/deal/ChatBrandMove.kt:82",
+      "summary": "僅判斷 == RECEIPT_STATUS_CONFLICT，其餘（含 RECEIPT_STATUS_UNSPECIFIED 及未來列舉經 ProtoJson 降成的 UNSPECIFIED）皆落入 Moved 並覆寫本機草稿。",
+      "target_tickets": [642, 643]
+    },
+    {
+      "id": "gap-online-actions-unknown-receipt",
+      "platform": "android",
+      "location": "android/app/src/main/kotlin/com/toptomcruise/missy/v2/data/draft/OnlineActions.kt:365",
+      "summary": "僅判斷 == RECEIPT_STATUS_CONFLICT，其餘（含 RECEIPT_STATUS_UNSPECIFIED 及未來列舉經 ProtoJson 降成的 UNSPECIFIED）皆回傳 OnlineSendOutcome.APPLIED。",
+      "target_tickets": [642, 643]
+    },
+    {
+      "id": "gap-deal-coordinator-cross-unknown-receipt",
+      "platform": "android",
+      "location": "android/app/src/main/kotlin/com/toptomcruise/missy/v2/data/deal/DealCoordinator.kt:1165",
+      "summary": "跨品牌改歸僅判斷 == RECEIPT_STATUS_CONFLICT，其餘（含 RECEIPT_STATUS_UNSPECIFIED 及未來列舉經 ProtoJson 降成的 UNSPECIFIED）皆視為 CrossBrandSend.APPLIED。",
+      "target_tickets": [642, 643]
+    },
+    {
+      "id": "gap-brief-add-fabricated-receipt",
+      "platform": "android",
+      "location": "android/app/src/main/kotlin/com/toptomcruise/missy/v2/data/brief/MorningBriefCoordinator.kt:361",
+      "summary": "早報右滑 ADD 呼叫 addTodo 後於本地構造 RECEIPT_STATUS_APPLIED，未直接回傳伺服器真實回執（與 #640 assets.mjs 一致）。",
+      "target_tickets": [641, 642, 625]
+    }
+  ],
+  "cases": [
+    {
+      "id": "brief-open-with-todo",
+      "journey": "brief_todo",
+      "category": "identity_actions",
+      "description": "早報項目帶著既有待辦時，共用同一筆 todo_id 與版本，不准走 brief REMOVE，只能走待辦動作。",
+      "input": {
+        "brief_item": {
+          "item_id": "brief_item_with_todo",
+          "deal_id": "deal_qinghe_wudian",
+          "brand_id": "brand_qinghe",
+          "brand_name": "晴禾選品",
+          "deal_name": "五店擴點",
+          "reason": "逾期 2 天",
+          "next_step": "寄案例給林經理",
+          "todo": {
+            "workspace_id": "ws_qinghe",
+            "todo_id": "todo_qinghe_brief_1",
+            "draft_id": "draft_qinghe_20261211",
+            "text": "寄案例給林經理",
+            "state": "TODO_STATE_ADDED",
+            "revision": "1",
+            "reminder_title": "寄送案例",
+            "deal_id": "deal_qinghe_wudian",
+            "due": {
+              "state": "TODO_DUE_STATE_FIXED",
+              "due_date": "2026-12-18",
+              "source": "TODO_DUE_SOURCE_AGENT"
+            }
+          }
+        },
+        "remove_action": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_brief_remove_with_todo",
+            "entity_id": "brief_item_with_todo",
+            "base_revision": "0"
+          },
+          "kind": "MORNING_BRIEF_ACTION_KIND_REMOVE",
+          "removal_reason": "SUPPRESSION_REASON_TOO_EARLY"
+        }
+      },
+      "expect": {
+        "shares_todo_identity": true,
+        "brief_remove_allowed": false,
+        "http_status": 400,
+        "error_code": "bad_request",
+        "due_date": "2026-12-18",
+        "has_due_at": false
+      }
+    },
+    {
+      "id": "brief-snooze-keeps-due",
+      "journey": "brief_todo",
+      "category": "time_and_actions",
+      "description": "早報左滑「明天再提」不改變待辦的期限日期，且重複送出同一個 client_mutation_id 冪等。",
+      "input": {
+        "todo": {
+          "workspace_id": "ws_qinghe",
+          "todo_id": "todo_qinghe_brief_1",
+          "text": "寄案例給林經理",
+          "state": "TODO_STATE_ADDED",
+          "revision": "1",
+          "due": {
+            "state": "TODO_DUE_STATE_FIXED",
+            "due_date": "2026-12-18",
+            "source": "TODO_DUE_SOURCE_AGENT"
+          }
+        },
+        "action": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_brief_snooze_1",
+            "entity_id": "brief_item_with_todo",
+            "base_revision": "0"
+          },
+          "kind": "MORNING_BRIEF_ACTION_KIND_SNOOZE"
+        }
+      },
+      "expect": {
+        "receipt_status": "RECEIPT_STATUS_APPLIED",
+        "keeps_due_date": "2026-12-18",
+        "replay_idempotent": true,
+        "snoozed_todo_listed_in_brief": true
+      }
+    },
+    {
+      "id": "brief-duplicate-add-idempotent",
+      "journey": "brief_todo",
+      "category": "duplicate_event",
+      "description": "沒有 todo 的早報項目用固定鍵 brief-add:<item_id> 建待辦；兩台裝置重送只產生同一筆待辦。",
+      "input": {
+        "item_id": "brief_item_no_todo",
+        "create_request": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "brief-add:brief_item_no_todo",
+            "entity_id": "deal_qinghe_wudian",
+            "base_revision": "0"
+          },
+          "text": "打電話問報價看得如何",
+          "due_date": "2026-12-20"
+        }
+      },
+      "expect": {
+        "receipt_status": "RECEIPT_STATUS_APPLIED",
+        "same_todo_id_on_replay": true,
+        "created_count": 1,
+        "due_date": "2026-12-20",
+        "has_due_at": false
+      }
+    },
+    {
+      "id": "brief-remove-no-todo-then-snooze",
+      "journey": "brief_todo",
+      "category": "confirmation_and_recovery",
+      "description": "無待辦早報卡移除後重送仍回成功，且之後再按稍後不會復活成已排程稍後。",
+      "input": {
+        "remove_action": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_brief_remove_open",
+            "entity_id": "brief_item_no_todo",
+            "base_revision": "0"
+          },
+          "kind": "MORNING_BRIEF_ACTION_KIND_REMOVE"
+        },
+        "late_snooze_action": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_brief_snooze_after_remove",
+            "entity_id": "brief_item_no_todo",
+            "base_revision": "0"
+          },
+          "kind": "MORNING_BRIEF_ACTION_KIND_SNOOZE"
+        }
+      },
+      "expect": {
+        "remove_status": "RECEIPT_STATUS_APPLIED",
+        "snooze_after_remove_reopens": false
+      }
+    },
+    {
+      "id": "brief-legacy-additive-fields",
+      "journey": "brief_todo",
+      "category": "legacy_additive",
+      "description": "舊版讀取含未來新增欄位的 MorningBrief，須忽略未知欄位並保留已知欄位與日期。",
+      "input": {
+        "brief": {
+          "workspace_id": "ws_qinghe",
+          "day": "2026-12-20",
+          "items": [
+            {
+              "item_id": "brief_item_legacy",
+              "deal_id": "deal_qinghe_wudian",
+              "brand_id": "brand_qinghe",
+              "brand_name": "晴禾選品",
+              "deal_name": "五店擴點",
+              "reason": "6 天沒有新往來",
+              "next_step": "聯絡林經理確認進度",
+              "future_item_score": 0.91
+            }
+          ],
+          "future_additive_flag": true
+        }
+      },
+      "expect": {
+        "day": "2026-12-20",
+        "item_count": 1,
+        "item_id": "brief_item_legacy",
+        "unknown_fields_ignored": true
+      }
+    },
+    {
+      "id": "brief-missing-optional-fields",
+      "journey": "brief_todo",
+      "category": "missing_fields",
+      "description": "待辦缺 reminder_title 與 due 時不得閃退或硬塞日期，提醒標題退回通用句。",
+      "input": {
+        "todo": {
+          "workspace_id": "ws_qinghe",
+          "todo_id": "todo_qinghe_minimal",
+          "text": "確認匯入欄位",
+          "state": "TODO_STATE_ADDED",
+          "revision": "1"
+        }
+      },
+      "expect": {
+        "fallback_title": "有一件待辦今天到期",
+        "due_date": null,
+        "has_due_at": false
+      }
+    },
+    {
+      "id": "brief-unknown-status",
+      "journey": "brief_todo",
+      "category": "unknown_status",
+      "description": "回執狀態為 UNSPECIFIED 或未知列舉值時，一律不得當成成功；嚴格解析器須拒絕未知列舉字串。",
+      "input": {
+        "receipt_unspecified": {
+          "workspace_id": "ws_qinghe",
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_brief_unknown",
+            "entity_id": "brief_item_with_todo",
+            "base_revision": "0"
+          },
+          "status": "RECEIPT_STATUS_UNSPECIFIED",
+          "revision": "1"
+        },
+        "receipt_future_enum": {
+          "workspace_id": "ws_qinghe",
+          "status": "RECEIPT_STATUS_FROM_FUTURE",
+          "revision": "1"
+        }
+      },
+      "expect": {
+        "treat_as_success": false,
+        "strict_parser_rejects_future_enum": true
+      }
+    },
+    {
+      "id": "brief-late-response-conflict",
+      "journey": "brief_todo",
+      "category": "late_response",
+      "description": "別台先推進待辦版本後，晚到的 TodoAction（舊 base_revision）回 CONFLICT 且不覆蓋較新狀態。",
+      "input": {
+        "stale_action": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_brief_todo_stale",
+            "entity_id": "todo_qinghe_brief_1",
+            "base_revision": "1"
+          },
+          "kind": "TODO_ACTION_KIND_SNOOZE",
+          "snooze_until": "2026-12-25T00:00:00Z"
+        }
+      },
+      "expect": {
+        "receipt_status": "RECEIPT_STATUS_CONFLICT",
+        "conflict_field": "state",
+        "preserves_server_state": "TODO_STATE_DONE"
+      }
+    },
+    {
+      "id": "reassign-brand-moves-items",
+      "journey": "meeting_reassign",
+      "category": "identity_revision_source",
+      "description": "會議改歸到既有品牌時，草稿與該場待辦一起搬移、原商機退回未歸，版號前進 1。",
+      "input": {
+        "assign": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reassign_move_1",
+            "entity_id": "draft_qinghe_20261211",
+            "base_revision": "1"
+          },
+          "target": "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
+          "brand_id": "brand_shanwu"
+        }
+      },
+      "expect": {
+        "receipt_status": "RECEIPT_STATUS_APPLIED",
+        "revision": "2",
+        "brand_assignment_status": "DRAFT_ASSIGNMENT_STATUS_CONFIRMED",
+        "brand_assignment_source": "DRAFT_ASSIGNMENT_SOURCE_HUMAN",
+        "deal_reset_when_no_restore": true,
+        "todos_move_with_draft": true
+      }
+    },
+    {
+      "id": "reassign-brand-cross-deal-and-undo",
+      "journey": "meeting_reassign",
+      "category": "undo",
+      "description": "反向改歸帶回 previous_brand_id 與 restore_deal_id（base_revision = 前次 receipt.revision）把草稿、商機與待辦一起還原。",
+      "input": {
+        "undo": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reassign_undo_1",
+            "entity_id": "draft_qinghe_20261211",
+            "base_revision": "2"
+          },
+          "target": "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
+          "brand_id": "brand_qinghe",
+          "restore_deal_id": "deal_qinghe_wudian"
+        }
+      },
+      "expect": {
+        "receipt_status": "RECEIPT_STATUS_APPLIED",
+        "revision": "3",
+        "restores_brand": true,
+        "restores_deal": true,
+        "todos_move_with_draft": true
+      }
+    },
+    {
+      "id": "reassign-brand-duplicate-replay",
+      "journey": "meeting_reassign",
+      "category": "duplicate_event",
+      "description": "重送同一個 client_mutation_id 的改歸請求，回傳完全相同的 BrandAssignmentResult 且不再進版。",
+      "input": {
+        "assign": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reassign_move_1",
+            "entity_id": "draft_qinghe_20261211",
+            "base_revision": "1"
+          },
+          "target": "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
+          "brand_id": "brand_shanwu"
+        }
+      },
+      "expect": {
+        "receipt_status": "RECEIPT_STATUS_APPLIED",
+        "revision": "2",
+        "exact_same_receipt": true
+      }
+    },
+    {
+      "id": "reassign-brand-late-conflict",
+      "journey": "meeting_reassign",
+      "category": "late_response",
+      "description": "晚到的改歸請求（base_revision 落後）回 RECEIPT_STATUS_CONFLICT，conflicts[0].field 為 brand_id，不蓋掉目前歸屬。",
+      "input": {
+        "stale": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reassign_stale_1",
+            "entity_id": "draft_qinghe_20261211",
+            "base_revision": "1"
+          },
+          "target": "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
+          "brand_id": "brand_qinghe"
+        }
+      },
+      "expect": {
+        "receipt_status": "RECEIPT_STATUS_CONFLICT",
+        "conflict_field": "brand_id",
+        "server_revision": "2"
+      }
+    },
+    {
+      "id": "reassign-brand-other-tenant-rejected",
+      "journey": "meeting_reassign",
+      "category": "failure",
+      "description": "指定不存在或別租戶的 brand_id 必須拒絕，不能跨租戶改歸或寫入。",
+      "input": {
+        "assign": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reassign_other_tenant",
+            "entity_id": "draft_qinghe_20261211",
+            "base_revision": "1"
+          },
+          "target": "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
+          "brand_id": "brand_other_tenant_999"
+        }
+      },
+      "expect": {
+        "accepted": false,
+        "http_status_one_of": [400, 404]
+      }
+    },
+    {
+      "id": "reassign-brand-legacy-additive",
+      "journey": "meeting_reassign",
+      "category": "legacy_additive",
+      "description": "舊版讀含未來新增欄位的 BrandAssignmentResult 與 Draft，須忽略未知欄位並保留歸屬與舊值。",
+      "input": {
+        "result": {
+          "receipt": {
+            "workspace_id": "ws_qinghe",
+            "mutation": {
+              "workspace_id": "ws_qinghe",
+              "client_mutation_id": "cm_reassign_move_1",
+              "entity_id": "draft_qinghe_20261211",
+              "base_revision": "1"
+            },
+            "status": "RECEIPT_STATUS_APPLIED",
+            "revision": "2"
+          },
+          "brand": {
+            "workspace_id": "ws_qinghe",
+            "brand_id": "brand_shanwu",
+            "display_name": "山霧設計",
+            "revision": "1"
+          },
+          "previous_brand_id": "brand_qinghe",
+          "previous_deal_id": "deal_qinghe_wudian",
+          "future_audit_note": "server-additive"
+        }
+      },
+      "expect": {
+        "receipt_status": "RECEIPT_STATUS_APPLIED",
+        "previous_brand_id": "brand_qinghe",
+        "previous_deal_id": "deal_qinghe_wudian",
+        "unknown_fields_ignored": true
+      }
+    },
+    {
+      "id": "reassign-brand-missing-optional",
+      "journey": "meeting_reassign",
+      "category": "missing_fields",
+      "description": "AssignDraftBrand 省略 restore_deal_id 時代表不指定還原商機（空字串），不得噴錯或保留舊商機。",
+      "input": {
+        "assign": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reassign_missing_restore",
+            "entity_id": "draft_qinghe_20261211",
+            "base_revision": "1"
+          },
+          "target": "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
+          "brand_id": "brand_shanwu"
+        }
+      },
+      "expect": {
+        "restore_deal_id": "",
+        "deal_reset_when_no_restore": true
+      }
+    },
+    {
+      "id": "reassign-brand-unknown-status",
+      "journey": "meeting_reassign",
+      "category": "unknown_status",
+      "description": "改歸回執為 RECEIPT_STATUS_UNSPECIFIED 或未知列舉值時，一律不得當成已搬移成功。",
+      "input": {
+        "result_unspecified": {
+          "receipt": {
+            "workspace_id": "ws_qinghe",
+            "mutation": {
+              "workspace_id": "ws_qinghe",
+              "client_mutation_id": "cm_reassign_unknown",
+              "entity_id": "draft_qinghe_20261211",
+              "base_revision": "1"
+            },
+            "status": "RECEIPT_STATUS_UNSPECIFIED",
+            "revision": "1"
+          },
+          "brand": {
+            "workspace_id": "ws_qinghe",
+            "brand_id": "brand_shanwu",
+            "display_name": "山霧設計",
+            "revision": "1"
+          },
+          "previous_brand_id": "brand_qinghe"
+        },
+        "result_future_enum": {
+          "receipt": {
+            "workspace_id": "ws_qinghe",
+            "status": "RECEIPT_STATUS_FUTURE_UNKNOWN"
+          }
+        }
+      },
+      "expect": {
+        "treat_as_success": false,
+        "strict_parser_rejects_future_enum": true
+      }
+    },
+    {
+      "id": "reschedule-date-only",
+      "journey": "todo_reschedule",
+      "category": "time_and_source",
+      "description": "改期只帶 due_date 時，結果必須維持只有日期（due_at 為空、不硬塞 09:00），來源為 AGENT_FROM_USER_REPLY。",
+      "input": {
+        "action": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reschedule_date_1",
+            "entity_id": "todo_qinghe_reschedule",
+            "base_revision": "1"
+          },
+          "kind": "TODO_ACTION_KIND_REPLY",
+          "due_date": "2026-12-22",
+          "timezone": "Asia/Taipei"
+        }
+      },
+      "expect": {
+        "receipt_status": "RECEIPT_STATUS_APPLIED",
+        "revision": "2",
+        "due_state": "TODO_DUE_STATE_FIXED",
+        "due_date": "2026-12-22",
+        "has_due_at": false,
+        "due_source": "TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY"
+      }
+    },
+    {
+      "id": "reschedule-timezone-due-at",
+      "journey": "todo_reschedule",
+      "category": "time_and_timezone",
+      "description": "跨日 UTC 時刻 2026-12-21T23:30:00Z 在 Asia/Taipei（+08:00）必須解析成 2026-12-22，不可直接切 UTC 日期成 2026-12-21。",
+      "input": {
+        "todo": {
+          "workspace_id": "ws_qinghe",
+          "todo_id": "todo_qinghe_tz",
+          "text": "對齊合約金額",
+          "state": "TODO_STATE_ADDED",
+          "revision": "2",
+          "due": {
+            "state": "TODO_DUE_STATE_FIXED",
+            "due_at": "2026-12-21T23:30:00Z",
+            "source": "TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY"
+          }
+        },
+        "timezone": "Asia/Taipei"
+      },
+      "expect": {
+        "local_date_taipei": "2026-12-22",
+        "local_date_utc": "2026-12-21"
+      }
+    },
+    {
+      "id": "reschedule-clear-due-undo",
+      "journey": "todo_reschedule",
+      "category": "undo",
+      "description": "原本沒期限的待辦改期後復原，送 clear_due=true 回到 TODO_DUE_STATE_PENDING 且沒有 due_date 與 due_at。",
+      "input": {
+        "undo_action": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reschedule_undo_clear",
+            "entity_id": "todo_qinghe_reschedule",
+            "base_revision": "2"
+          },
+          "kind": "TODO_ACTION_KIND_REPLY",
+          "clear_due": true
+        }
+      },
+      "expect": {
+        "receipt_status": "RECEIPT_STATUS_APPLIED",
+        "revision": "3",
+        "due_state": "TODO_DUE_STATE_PENDING",
+        "due_date": "",
+        "has_due_at": false
+      }
+    },
+    {
+      "id": "reschedule-invalid-combos-rejected",
+      "journey": "todo_reschedule",
+      "category": "failure",
+      "description": "due_date 與 due_at 同時給、clear_due 與 due_date 同時給、或無效日期 2026-02-30，一律回 400 bad_request。",
+      "input": {
+        "both_date_and_at": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reschedule_invalid_both",
+            "entity_id": "todo_qinghe_reschedule",
+            "base_revision": "1"
+          },
+          "kind": "TODO_ACTION_KIND_REPLY",
+          "due_date": "2026-12-22",
+          "due_at": "2026-12-22T01:00:00Z"
+        },
+        "clear_with_date": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reschedule_invalid_clear",
+            "entity_id": "todo_qinghe_reschedule",
+            "base_revision": "1"
+          },
+          "kind": "TODO_ACTION_KIND_REPLY",
+          "due_date": "2026-12-22",
+          "clear_due": true
+        },
+        "invalid_calendar_date": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reschedule_invalid_date",
+            "entity_id": "todo_qinghe_reschedule",
+            "base_revision": "1"
+          },
+          "kind": "TODO_ACTION_KIND_REPLY",
+          "due_date": "2026-02-30"
+        }
+      },
+      "expect": {
+        "http_status": 400,
+        "error_code": "bad_request"
+      }
+    },
+    {
+      "id": "reschedule-duplicate-replay",
+      "journey": "todo_reschedule",
+      "category": "duplicate_event",
+      "description": "重送同一個 client_mutation_id 的改期請求，回傳完全相同的 Receipt 且版號不重複前進。",
+      "input": {
+        "action": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reschedule_date_1",
+            "entity_id": "todo_qinghe_reschedule",
+            "base_revision": "1"
+          },
+          "kind": "TODO_ACTION_KIND_REPLY",
+          "due_date": "2026-12-22",
+          "timezone": "Asia/Taipei"
+        }
+      },
+      "expect": {
+        "receipt_status": "RECEIPT_STATUS_APPLIED",
+        "revision": "2",
+        "exact_same_receipt": true
+      }
+    },
+    {
+      "id": "reschedule-late-conflict",
+      "journey": "todo_reschedule",
+      "category": "late_response",
+      "description": "別台先改了待辦後，晚到的改期請求（舊 base_revision）回 RECEIPT_STATUS_CONFLICT，不覆蓋較新期限。",
+      "input": {
+        "stale_action": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reschedule_stale_1",
+            "entity_id": "todo_qinghe_reschedule",
+            "base_revision": "1"
+          },
+          "kind": "TODO_ACTION_KIND_REPLY",
+          "due_date": "2026-12-29",
+          "timezone": "Asia/Taipei"
+        }
+      },
+      "expect": {
+        "receipt_status": "RECEIPT_STATUS_CONFLICT",
+        "conflict_field": "state",
+        "preserves_due_date": "2026-12-22"
+      }
+    },
+    {
+      "id": "reschedule-done-todo-rejected",
+      "journey": "todo_reschedule",
+      "category": "failure",
+      "description": "對已完成的待辦送改期（即使 base_revision 正確），必須回 RECEIPT_STATUS_CONFLICT 且不得重開待辦。",
+      "input": {
+        "action": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reschedule_done_todo",
+            "entity_id": "todo_qinghe_done",
+            "base_revision": "2"
+          },
+          "kind": "TODO_ACTION_KIND_REPLY",
+          "due_date": "2026-12-30"
+        }
+      },
+      "expect": {
+        "receipt_status": "RECEIPT_STATUS_CONFLICT",
+        "preserves_state": "TODO_STATE_DONE"
+      }
+    },
+    {
+      "id": "reschedule-legacy-additive",
+      "journey": "todo_reschedule",
+      "category": "legacy_additive",
+      "description": "舊版讀含未來新增欄位的 ChatTodoChangeDue 與 TodoCard，須忽略未知欄位並保留版號與日期。",
+      "input": {
+        "change_due": {
+          "todo_id": "todo_qinghe_reschedule",
+          "text": "寄出報價單",
+          "due_date": "2026-12-22",
+          "previous_due_date": "2026-12-18",
+          "base_revision": "1",
+          "deal_id": "deal_qinghe_wudian",
+          "draft_id": "draft_qinghe_20261211",
+          "future_reason_code": "user_voice"
+        }
+      },
+      "expect": {
+        "todo_id": "todo_qinghe_reschedule",
+        "due_date": "2026-12-22",
+        "previous_due_date": "2026-12-18",
+        "base_revision": "1",
+        "unknown_fields_ignored": true
+      }
+    },
+    {
+      "id": "reschedule-missing-optional",
+      "journey": "todo_reschedule",
+      "category": "missing_fields",
+      "description": "TodoAction 省略 timezone 與 reply_text 時，仍能以 due_date 正常解析與套用。",
+      "input": {
+        "action": {
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reschedule_minimal_action",
+            "entity_id": "todo_qinghe_reschedule",
+            "base_revision": "1"
+          },
+          "kind": "TODO_ACTION_KIND_REPLY",
+          "due_date": "2026-12-23"
+        }
+      },
+      "expect": {
+        "receipt_status": "RECEIPT_STATUS_APPLIED",
+        "due_date": "2026-12-23",
+        "has_due_at": false
+      }
+    },
+    {
+      "id": "reschedule-unknown-status",
+      "journey": "todo_reschedule",
+      "category": "unknown_status",
+      "description": "改期回執為 RECEIPT_STATUS_UNSPECIFIED 或未知列舉值時，一律不得當成改期成功。",
+      "input": {
+        "receipt_unspecified": {
+          "workspace_id": "ws_qinghe",
+          "mutation": {
+            "workspace_id": "ws_qinghe",
+            "client_mutation_id": "cm_reschedule_unknown",
+            "entity_id": "todo_qinghe_reschedule",
+            "base_revision": "1"
+          },
+          "status": "RECEIPT_STATUS_UNSPECIFIED",
+          "revision": "1"
+        },
+        "receipt_future_enum": {
+          "workspace_id": "ws_qinghe",
+          "status": "RECEIPT_STATUS_FUTURE_UNKNOWN"
+        }
+      },
+      "expect": {
+        "treat_as_success": false,
+        "strict_parser_rejects_future_enum": true
+      }
+    }
+  ]
+}
