@@ -108,6 +108,10 @@ function checkBugEvidence(proposal, state) {
   const violations = [];
   const reasons = [];
 
+  if (!nonEmpty(state?.latestVersion)) {
+    missingFields.push('state.latestVersion');
+  }
+
   if (!nonEmpty(evidence.version)) {
     missingFields.push('version');
   } else if (nonEmpty(state?.latestVersion) && evidence.version.trim() !== state.latestVersion.trim()) {
@@ -197,41 +201,59 @@ function checkUiWork(proposal, state, checkedAtVersion) {
 
   const v2Components = Array.isArray(state?.v2Components) ? state.v2Components : [];
   const v0Components = Array.isArray(state?.v0Components) ? state.v0Components : [];
-  const v2Match = v2Components.find((item) => normalizeKey(item.componentType) === componentType);
-  if (v2Match) {
-    if (ui.plannedAction === 'use_v2' && (!nonEmpty(ui.selectedSource) || ui.selectedSource === v2Match.id)) {
+  const v2Matches = v2Components.filter((item) => normalizeKey(item.componentType) === componentType);
+  if (v2Matches.length > 0) {
+    const selectedV2 = nonEmpty(ui.selectedSource)
+      ? v2Matches.find((item) => item.id === ui.selectedSource)
+      : v2Matches[0];
+    if (ui.plannedAction === 'use_v2' && selectedV2) {
       return buildResult(proposal.id, {
         allowed: true,
         decision: 'allow',
         route: 'reuse_existing',
         reuseAction: 'use_v2',
-        recommendedSource: v2Match.id,
-        reasons: [`沿用既有 V2 元件 ${v2Match.id}`],
+        recommendedSource: selectedV2.id,
+        reasons: [`沿用既有 V2 元件 ${selectedV2.id}`],
         checkedAtVersion,
       });
     }
+    const recommended = selectedV2 ?? v2Matches[0];
     return buildResult(proposal.id, {
       allowed: false,
       decision: 'reject',
       route: 'reuse_existing',
-      recommendedSource: v2Match.id,
+      recommendedSource: recommended.id,
       violations: ['REINVENT_EXISTING_UI'],
-      reasons: [`V2 已有同類元件 ${v2Match.id}，應直接沿用而非重造或另畫示意稿`],
+      reasons: [`V2 已有同類元件 ${recommended.id}，應直接沿用而非重造或另畫示意稿`],
       checkedAtVersion,
     });
   }
 
-  const v0Match = v0Components.find((item) => normalizeKey(item.componentType) === componentType);
-  if (v0Match) {
-    if (V0_REUSE_ACTIONS.has(ui.plannedAction) && (!nonEmpty(ui.selectedSource) || ui.selectedSource === v0Match.id)) {
-      if (CODE_ADOPTION_ACTIONS.has(ui.plannedAction) && isSingleTenant(v0Match)) {
+  const v0Matches = v0Components.filter((item) => normalizeKey(item.componentType) === componentType);
+  if (v0Matches.length > 0) {
+    const selectedV0 = nonEmpty(ui.selectedSource)
+      ? v0Matches.find((item) => item.id === ui.selectedSource)
+      : v0Matches[0];
+    if (V0_REUSE_ACTIONS.has(ui.plannedAction) && selectedV0) {
+      if (hasBoundaryBypass(selectedV0)) {
         return buildResult(proposal.id, {
           allowed: false,
           decision: 'reject',
           route: 'reject',
-          recommendedSource: v0Match.id,
+          recommendedSource: selectedV0.id,
+          violations: ['BOUNDARY_BYPASS'],
+          reasons: [`V0 元件 ${selectedV0.id} 會繞過帳號隔離、原生端契約或語意判斷原則`],
+          checkedAtVersion,
+        });
+      }
+      if (CODE_ADOPTION_ACTIONS.has(ui.plannedAction) && isSingleTenant(selectedV0)) {
+        return buildResult(proposal.id, {
+          allowed: false,
+          decision: 'reject',
+          route: 'reject',
+          recommendedSource: selectedV0.id,
           violations: ['SINGLE_TENANT_CONFLICT'],
-          reasons: [`V0 元件 ${v0Match.id} 要求單租戶，不可直接移植或修改沿用，只能借設計或自製`],
+          reasons: [`V0 元件 ${selectedV0.id} 要求單租戶，不可直接移植或修改沿用，只能借設計或自製`],
           checkedAtVersion,
         });
       }
@@ -240,18 +262,19 @@ function checkUiWork(proposal, state, checkedAtVersion) {
         decision: 'allow',
         route: 'reuse_existing',
         reuseAction: ui.plannedAction,
-        recommendedSource: v0Match.id,
-        reasons: [`沿用 V0 同類元件 ${v0Match.id}（${ui.plannedAction}）`],
+        recommendedSource: selectedV0.id,
+        reasons: [`沿用 V0 同類元件 ${selectedV0.id}（${ui.plannedAction}）`],
         checkedAtVersion,
       });
     }
+    const recommended = selectedV0 ?? v0Matches[0];
     return buildResult(proposal.id, {
       allowed: false,
       decision: 'reject',
       route: 'reuse_existing',
-      recommendedSource: v0Match.id,
+      recommendedSource: recommended.id,
       violations: ['REINVENT_EXISTING_UI'],
-      reasons: [`V0 已有同類元件 ${v0Match.id}，應先沿用或移植而非直接重畫或自製`],
+      reasons: [`V0 已有同類元件 ${recommended.id}，應先沿用或移植而非直接重畫或自製`],
       checkedAtVersion,
     });
   }
@@ -336,26 +359,30 @@ function checkReuse(proposal, state, checkedAtVersion) {
   }
 
   const v2Caps = Array.isArray(state?.v2Capabilities) ? state.v2Capabilities : [];
-  const v2Match = v2Caps.find((item) => normalizeKey(item.capability) === capability);
-  if (v2Match) {
-    if (reuse.plannedAction === 'use_v2' && (!nonEmpty(reuse.selectedCandidateId) || reuse.selectedCandidateId === v2Match.id)) {
+  const v2CapMatches = v2Caps.filter((item) => normalizeKey(item.capability) === capability);
+  if (v2CapMatches.length > 0) {
+    const selectedCap = nonEmpty(reuse.selectedCandidateId)
+      ? v2CapMatches.find((item) => item.id === reuse.selectedCandidateId)
+      : v2CapMatches[0];
+    if (reuse.plannedAction === 'use_v2' && selectedCap) {
       return buildResult(proposal.id, {
         allowed: true,
         decision: 'allow',
         route: 'reuse_existing',
         reuseAction: 'use_v2',
-        recommendedSource: v2Match.id,
-        reasons: [`V2 已有同功能 ${v2Match.id}，直接沿用`],
+        recommendedSource: selectedCap.id,
+        reasons: [`V2 已有同功能 ${selectedCap.id}，直接沿用`],
         checkedAtVersion,
       });
     }
+    const recommended = selectedCap ?? v2CapMatches[0];
     return buildResult(proposal.id, {
       allowed: false,
       decision: 'stop',
       route: 'reuse_existing',
-      recommendedSource: v2Match.id,
+      recommendedSource: recommended.id,
       violations: ['ALREADY_IN_V2'],
-      reasons: [`V2 已有同功能 ${v2Match.id}，停止重造或另引外部候選`],
+      reasons: [`V2 已有同功能 ${recommended.id}，停止重造或另引外部候選`],
       checkedAtVersion,
     });
   }
@@ -410,6 +437,39 @@ function checkReuse(proposal, state, checkedAtVersion) {
         reasons: [`候選 ${chosen.id} 缺少完整移植依據${missing.length ? `：${missing.join('、')}` : '（尚未驗證）'}`],
         checkedAtVersion,
       });
+    }
+    if (
+      nonEmpty(reuse.evidence?.version) &&
+      nonEmpty(chosen.version) &&
+      reuse.evidence.version.trim() !== chosen.version.trim()
+    ) {
+      return buildResult(proposal.id, {
+        recommendedSource: chosen.id,
+        missingFields: ['reuse.evidence.version'],
+        violations: ['UNSUPPORTED_PORT_CLAIM'],
+        reasons: [`提案版本 ${reuse.evidence.version} 與已核對候選 ${chosen.id} 版本 ${chosen.version} 不符，不可沿用舊驗證結果`],
+        checkedAtVersion,
+      });
+    }
+    if (LADDER_RANK.has(chosen.recommendedAction)) {
+      const chosenRank = LADDER_RANK.get(chosen.recommendedAction);
+      if (plannedRank < chosenRank) {
+        return buildResult(proposal.id, {
+          recommendedSource: chosen.id,
+          violations: ['UNSUPPORTED_PORT_CLAIM'],
+          reasons: [`候選 ${chosen.id} 僅驗證為 ${chosen.recommendedAction}，不可改稱可直接執行 ${reuse.plannedAction}`],
+          checkedAtVersion,
+        });
+      }
+      if (plannedRank > chosenRank && !nonEmpty(rejectionReasons[chosen.id])) {
+        return buildResult(proposal.id, {
+          recommendedSource: chosen.id,
+          missingFields: [`reuse.rejectionReasons.${chosen.id}`],
+          violations: ['REINVENT_AVAILABLE'],
+          reasons: [`候選 ${chosen.id} 已可 ${chosen.recommendedAction}，改用 ${reuse.plannedAction} 須記明原因`],
+          checkedAtVersion,
+        });
+      }
     }
     if (reuse.plannedAction === 'port_with_tests' && reuse.includeTests !== true) {
       return buildResult(proposal.id, {
@@ -510,12 +570,23 @@ export function checkPreflight(proposal, state = {}) {
         checkedAtVersion,
       });
     }
+    const skippedChecks = ['ui_component_lookup', 'bug_repro'];
+    const baseReason = `已核准設計（${proposal.approvedDesignRef}），跳過無關前置流程`;
+    if (proposal.reuse !== undefined) {
+      const reuseResult = checkReuse(proposal, state, checkedAtVersion);
+      if (!reuseResult.allowed) return reuseResult;
+      return {
+        ...reuseResult,
+        skippedChecks: [...new Set([...skippedChecks, ...reuseResult.skippedChecks])],
+        reasons: [baseReason, ...reuseResult.reasons],
+      };
+    }
     return buildResult(proposal.id, {
       allowed: true,
       decision: 'allow',
       route: 'proceed',
-      skippedChecks: ['ui_component_lookup', 'bug_repro'],
-      reasons: [`已核准設計（${proposal.approvedDesignRef}），跳過無關前置流程`],
+      skippedChecks,
+      reasons: [baseReason],
       checkedAtVersion,
     });
   }
@@ -534,8 +605,13 @@ export function checkPreflight(proposal, state = {}) {
   if (proposal.reuse !== undefined) {
     const reuseResult = checkReuse(proposal, state, checkedAtVersion);
     if (!reuseResult.allowed || !uiResult) return reuseResult;
+    const keepUiRoute = uiResult.route !== 'proceed';
     return {
       ...reuseResult,
+      route: keepUiRoute ? uiResult.route : reuseResult.route,
+      recommendedSource: keepUiRoute && uiResult.recommendedSource !== null
+        ? uiResult.recommendedSource
+        : reuseResult.recommendedSource,
       skippedChecks: [...new Set([...uiResult.skippedChecks, ...reuseResult.skippedChecks])],
       reasons: [...uiResult.reasons, ...reuseResult.reasons],
     };

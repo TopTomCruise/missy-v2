@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checkPreflight, measureStats, REUSE_LADDER } from './check.mjs';
+import { demoCases, demoState } from './fixtures.mjs';
 
 const baseState = {
   latestVersion: 'v2.4.0',
@@ -739,4 +740,70 @@ test('CLI：重用順序固定；demo 零誤擋零漏攔；check 與 batch 依�
 
   const invalid = runCli('unknown');
   assert.equal(invalid.status, 1);
+});
+
+// ── 審查退修回歸測試（PR #650 第一輪） ────────────────────────────────
+
+const demoProposal = (id) => structuredClone(demoCases.find((c) => c.id === id).proposal);
+
+test('核准畫面後仍須攔下單租戶程式碼', () => {
+  const p = demoProposal('approved-design-skip-extra');
+  p.reuse = demoProposal('reuse-single-tenant-blocked').reuse;
+  assert.equal(checkPreflight(p, demoState).allowed, false);
+});
+
+for (const flag of ['bypassesNativeContract', 'bypassesAccountIsolation', 'bypassesSemanticJudgment']) {
+  test('V0 畫面移植不得越界 ' + flag, () => {
+    const state = structuredClone(demoState);
+    state.v0Components[0][flag] = true;
+    assert.equal(checkPreflight(demoProposal('ui-reuse-v0-ok'), state).allowed, false);
+  });
+}
+
+test('只驗證過連測試移植的候選不能改稱可直接使用', () => {
+  const p = demoProposal('reuse-port-without-tests');
+  p.reuse.plannedAction = 'direct_reuse';
+  assert.equal(checkPreflight(p, demoState).allowed, false);
+});
+
+test('已能直接用的同一候選不得無理由改為局部修改', () => {
+  const p = demoProposal('reuse-direct-ok');
+  p.reuse.plannedAction = 'local_modify';
+  assert.equal(checkPreflight(p, demoState).allowed, false);
+});
+
+test('同時核對軟體重用後仍須導向示意稿', () => {
+  const p = demoProposal('ui-missing-mock-first-ok');
+  p.reuse = demoProposal('reuse-no-candidate-ok').reuse;
+  assert.equal(checkPreflight(p, demoState).route, 'mock_ui');
+});
+
+test('同類元件有兩個時可選第二個沿用', () => {
+  const state = structuredClone(demoState);
+  state.v2Components.unshift({ id: 'compact', componentType: 'work_card' });
+  assert.equal(checkPreflight(demoProposal('ui-reuse-v2-ok'), state).allowed, true);
+});
+
+test('缺最新版快照不可宣稱已核對修錯版本', () => {
+  const state = structuredClone(demoState);
+  delete state.latestVersion;
+  assert.equal(checkPreflight(demoProposal('bug-still-repro'), state).allowed, false);
+});
+
+test('已核對的版本不能替另一個版本背書', () => {
+  const p = demoProposal('reuse-direct-ok');
+  p.reuse.evidence.version = '3.0.0';
+  assert.equal(checkPreflight(p, demoState).allowed, false);
+});
+
+test('同類 V0 元件可選第二個安全來源', () => {
+  const state = structuredClone(demoState);
+  state.v0Components.unshift({ id: 'old', componentType: 'empty_panel', tenantModel: 'single_tenant' });
+  assert.equal(checkPreflight(demoProposal('ui-reuse-v0-ok'), state).allowed, true);
+});
+
+test('V2 同能力可選第二個來源', () => {
+  const state = structuredClone(demoState);
+  state.v2Capabilities.unshift({ id: 'other', capability: 'idempotency-key' });
+  assert.equal(checkPreflight(demoProposal('reuse-already-in-v2-ok'), state).allowed, true);
 });
