@@ -1,4 +1,4 @@
-// 待答決策佇列：同範圍去重、答覆傳播、取代／撤回失效、版本綁定與非阻塞排程。
+// 待答決策佇列：單調遞增版本下限、同範圍同版保留授權、答覆嚴格綁版與非阻塞排程。
 function requireText(value, label) {
   if (typeof value !== 'string' || !value.trim()) throw new RangeError(`缺少${label}`);
   return value.trim();
@@ -20,15 +20,27 @@ export function createPendingQueue() {
     if (!Array.isArray(entry?.continuableWork)) throw new RangeError('缺少可繼續工作清單');
     const continuableWork = entry.continuableWork.filter(w => typeof w === 'string' && w.trim());
     const version = entry.decisionVersion ?? 1;
+    if (!Number.isInteger(version) || version < 1) throw new RangeError('決策版本必須為正整數');
 
     const key = slotKey(scope, decisionKey);
-    const slot = slots.get(key) ?? { current: null, ticketStates: new Map() };
+    const slot = slots.get(key) ?? { current: null, minAllowedVersion: 1, ticketStates: new Map() };
     const existing = slot.current;
 
-    // 同一張票、同一版本已核准時重送須冪等保留原授權。
-    if (existing && existing.status === '有效' && existing.version === version && existing.ticketIds.includes(ticketId)) {
+    if (version < slot.minAllowedVersion || (existing && version < existing.version)) {
+      throw new RangeError('不得重送已被取代或較舊的決策版本');
+    }
+
+    // 同範圍、同版本已核准：重送或新增相依票皆保留既有授權，不覆寫 slot.current。
+    if (existing && existing.status === '有效' && existing.version === version) {
+      if (!existing.ticketIds.includes(ticketId)) existing.ticketIds.push(ticketId);
+      for (const work of continuableWork) {
+        if (!existing.continuableWork.includes(work)) existing.continuableWork.push(work);
+      }
+      slot.ticketStates.set(ticketId, { version, status: '有效' });
+      slots.set(key, slot);
       return structuredClone(existing);
     }
+
     if (existing && existing.status === '待回覆' && existing.version === version) {
       if (!existing.ticketIds.includes(ticketId)) existing.ticketIds.push(ticketId);
       for (const work of continuableWork) {
@@ -37,9 +49,6 @@ export function createPendingQueue() {
       slot.ticketStates.set(ticketId, { version, status: '待回覆' });
       slots.set(key, slot);
       return structuredClone(existing);
-    }
-    if (existing && version < existing.version) {
-      throw new RangeError('不得以舊版本覆蓋較新的決策版本');
     }
 
     const item = {
@@ -66,7 +75,7 @@ export function createPendingQueue() {
     const slot = slots.get(slotKey(reply.scope, reply.decisionKey));
     const item = slot?.current;
     if (!item || item.status !== '待回覆') return { applied: false, propagatedTickets: [] };
-    if (reply.decisionVersion !== undefined && reply.decisionVersion !== item.version) {
+    if (!Number.isInteger(reply.decisionVersion) || reply.decisionVersion !== item.version) {
       return { applied: false, propagatedTickets: [] };
     }
     const approvedBy = requireText(reply.approvedBy, '授權對象');
@@ -110,6 +119,8 @@ export function createPendingQueue() {
     if (!item || (newVersion !== undefined && newVersion <= item.version)) {
       return { invalidated: false, invalidatedTickets: [] };
     }
+    const nextMin = newVersion ?? item.version + 1;
+    slot.minAllowedVersion = Math.max(slot.minAllowedVersion, nextMin);
     return invalidate(scope, decisionKey, '已取代');
   }
 
@@ -126,13 +137,14 @@ export function createPendingQueue() {
         : null;
       let blockedByQueue = false;
       if (slot) {
+        const current = slot.current;
         const ticketState = slot.ticketStates.get(work.ticketId);
-        if (ticketState) {
-          blockedByQueue = ticketState.status !== '有效'
-            || slot.current?.status !== '有效'
-            || ticketState.version !== slot.current.version;
-        } else {
-          blockedByQueue = slot.current?.status !== '有效';
+        const versionMismatch = (work.decisionVersion !== undefined && work.decisionVersion !== current?.version)
+          || ((current?.version ?? 0) > 1 && work.decisionVersion === undefined);
+        if (!current || current.status !== '有效' || versionMismatch) {
+          blockedByQueue = true;
+        } else if (ticketState) {
+          blockedByQueue = ticketState.status !== '有效' || ticketState.version !== current.version;
         }
       }
       if (blockedByQueue || work?.authorized !== true) waiting.push(work);

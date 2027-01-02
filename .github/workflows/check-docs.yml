@@ -87,7 +87,7 @@ jobs:
       - name: 統籌決策題庫與離線重播
         run: node --test scripts/decisions/replay.test.mjs
       - name: 提問前決策分流與唯讀演練
-        run: node --test scripts/decisions/gate.test.mjs scripts/decisions/review.test.mjs
+        run: node --test scripts/decisions/gate.test.mjs scripts/decisions/review.test.mjs scripts/decisions/extra.test.mjs
       - run: node scripts/check-docs.mjs
       - name: 程式檔行數預算
         run: node scripts/check-code-budget.mjs
