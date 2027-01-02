@@ -248,6 +248,57 @@ describe("#474 週日已約、取消或改期：週一不催，改期跟新時�
     return made;
   }
 
+  // 同一句只換模型輸出。clear、wait 故意給錯決定，用來辨認誰決定了提醒。
+  it.each([
+    ["keep", ["補報價"]],
+    ["clear", []],
+    ["act", ["今天向客戶補報價。"]],
+  ] as const)("#584 紀錄「已補報價嗎？」固定回 %s", async (decision, expected) => {
+    const { context, dealId } = await promisedQuote();
+    const text = "已補報價嗎？";
+    const added = await call(context.app, "POST", `/v1/deals/${dealId}/notes`, {
+      token: context.token, json: { mutation: context.mutation(dealId), text, occurred_on: "2030-03-10" },
+    });
+    expect(added.status).toBe(200);
+    const source = await latestNoteSource(context, dealId);
+    context.gmail.followUpJudge = (prompt) => {
+      if (decision !== "act") return followUp(decision, "", "", text, [source]);
+      // 真模型 f05 輸出，來源換成本次虛構帳號的編號與版本。
+      const current = /kind=followup｜id=([^｜]+)｜revision=(\d+)/.exec(prompt);
+      if (!current) throw new Error("缺少週一約定");
+      return followUp("act", "2030-03-11", "今天向客戶補報價。", "客戶3/10來信請你明天補報價，今天到期；紀錄僅詢問是否已補，未見完成證據。", [
+        { kind: "followup", id: current[1]!, revision: Number(current[2]) },
+        { kind: "mail", id: "sun_ask", revision: 0 }, source,
+      ]);
+    };
+    await morningAlarm(context, "2030-03-11");
+    expect(context.gmail.followUpCalls).toEqual([expect.stringContaining(text)]);
+    const steps = (await brief(context)).items?.map((item) => item.nextStep) ?? [];
+    expect(steps).toEqual(expected);
+  });
+
+  it.each(["uncertain", "keep", "wait"] as const)("#584 來信「週三可能，還沒確定」固定回 %s", async (decision) => {
+    const { context } = await fridayPromise();
+    const text = "週三可能，還沒確定";
+    vi.setSystemTime(at("2030-03-10T12:01:00"));
+    context.gmail.mails.push(reply("pending", text, "2030-03-10T11:50:00"));
+    context.gmail.judge = () => ({
+      isCustomer: true, brandId: null, waitingForReply: false, summary: text,
+      followUp: decision !== "wait"
+        ? followUp(decision, "", "", text)
+        : followUp("wait", "2030-03-13", "週三確認時間", text),
+    });
+    await context.read();
+    expect(context.gmail.judgeCalls.at(-1)).toContain(text);
+    await morningAlarm(context, "2030-03-11");
+    const monday = (await brief(context)).items?.map((item) => item.nextStep) ?? [];
+    expect(monday).toEqual(decision === "wait" ? [] : ["確認時間"]);
+    if (decision === "wait") {
+      await morningAlarm(context, "2030-03-13");
+      expect((await brief(context)).items?.map((item) => item.nextStep)).toEqual(["週三確認時間"]);
+    }
+  });
+
   it("四審：詢問是否完成並非交付證據", async () => {
     const { context, dealId } = await promisedQuote();
     const added = await call(context.app, "POST", `/v1/deals/${dealId}/notes`, {

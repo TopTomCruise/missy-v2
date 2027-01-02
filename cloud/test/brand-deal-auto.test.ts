@@ -236,6 +236,19 @@ describe("票 #510：新客戶與新案子直接建好、改名、復原與相�
     expect((await listBrands(app, token))[0]?.displayName).toBe("雲杉戶外");
   });
 
+  it("#584 模型建議新品牌，名稱包含既有品牌時只列候選", async () => {
+    const token = await tokenFor(uniqueWorkspace());
+    const firstApp = appWithPlan({ suggestedBrandName: "青河", suggestedDealShortName: "網站改版" });
+    const first = (await createDraft(firstApp, token, "rec_river", "")) as unknown as DraftWithAutoJson;
+    const secondApp = appWithPlan({
+      suggestedBrandName: "青河畔書店", suggestedDealShortName: "門市導入", similarBrandIds: [],
+    });
+    const second = (await createDraft(secondApp, token, "rec_book", "")) as unknown as DraftWithAutoJson;
+    expect(await listBrands(secondApp, token)).toMatchObject([{ displayName: "青河" }]);
+    expect(second.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
+    expect(second.similarBrands?.map((brand) => brand.entityId)).toEqual([first.brandId]);
+  });
+
   it("重送同一場與連兩場談同一個新客戶（含公司尾綴差異）→ 只建一個品牌，第二場列出相近候選", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);

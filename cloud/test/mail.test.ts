@@ -66,6 +66,19 @@ async function later(context: Awaited<ReturnType<typeof mailSetup>>) {
   await context.read();
 }
 
+// 現況反例，修正主旨誤攔時，兩種信件都應送判並出現在往來。
+it.each([
+  ["自動回覆功能的報價", 0, []],
+  ["報價：自動回覆功能", 1, ["quote"]],
+] as const)("#584 客戶詢價，主旨「%s」", async (subject, calls, ids) => {
+  const { context, dealId } = await withCustomer();
+  context.gmail.mails = [fromAmy("quote", "2030-03-10T09:01:00", "請問這個功能的報價是多少？", { subject })];
+  await context.connect();
+  await context.read();
+  expect(context.gmail.judgeCalls).toHaveLength(calls);
+  expect(await idsOf(context, dealId)).toEqual(ids);
+});
+
 describe("不是客戶的信不留紀錄", () => {
   it("陌生人、廣告分類、社群分類、垃圾信、電子報、自動回覆、行事曆邀請、系統信、自己寄的都不記", async () => {
     const { context, dealId } = await withCustomer();
