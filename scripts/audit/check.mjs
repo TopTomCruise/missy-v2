@@ -105,14 +105,21 @@ export async function checkAudit(snapshot, { root = ROOT } = {}) {
 
   if (!baseline || !nonEmpty(baseline.v2Commit)) push('baseline.v2Commit 缺漏');
 
-  // 1. 實跑 SQLite EXPLAIN QUERY PLAN 並核對宣告
+  // 1. 實跑 SQLite EXPLAIN QUERY PLAN 並核對宣告（必須同時涵蓋 cloud 與 android 兩端）
+  const VALID_IMPACTS = new Set(['verified_hotspot', 'plan_hotspot_unverified', 'unverified', 'ok_indexed']);
   let planReport = null;
   if (!Array.isArray(queryPlanSpecs) || queryPlanSpecs.length === 0) {
     push('queryPlanSpecs 不可為空');
   } else {
+    const sides = new Set(queryPlanSpecs.map((s) => s?.side));
+    for (const reqSide of ['cloud', 'android']) {
+      if (!sides.has(reqSide)) push(`queryPlanSpecs 缺少 ${reqSide} 端查詢計畫`);
+    }
     try {
       planReport = await runAllExplainPlans({ root, specs: queryPlanSpecs });
       for (const spec of queryPlanSpecs) {
+        if (!nonEmpty(spec?.trigger)) push(`query ${spec?.id} 缺少 trigger`);
+        if (!VALID_IMPACTS.has(spec?.impact)) push(`query ${spec?.id} impact 無效：${String(spec?.impact)}`);
         validateEvidence(`query ${spec?.id}`, spec?.evidence, root, push);
         const row = planReport.results.find((r) => r.id === spec.id);
         if (!row) {
@@ -137,9 +144,22 @@ export async function checkAudit(snapshot, { root = ROOT } = {}) {
     }
   }
 
-  // 2. 迴圈逐筆寫與缺 WHERE
-  for (const item of loopWritesAndNoWhere) {
-    validateEvidence(`loop/noWhere ${item?.id}`, item?.evidence, root, push);
+  // 2. 迴圈逐筆寫與缺 WHERE（不得為空；loop_write 須涵蓋雙端與 INSERT/UPDATE/DELETE）
+  if (!Array.isArray(loopWritesAndNoWhere) || loopWritesAndNoWhere.length === 0) {
+    push('loopWritesAndNoWhere 不可為空');
+  } else {
+    const loopItems = loopWritesAndNoWhere.filter((i) => i?.kind === 'loop_write');
+    const loopOps = new Set(loopItems.map((i) => i?.op));
+    const loopSides = new Set(loopItems.map((i) => i?.side));
+    for (const reqOp of ['INSERT', 'UPDATE', 'DELETE']) {
+      if (!loopOps.has(reqOp)) push(`loopWritesAndNoWhere 缺少 loop_write ${reqOp} 項目`);
+    }
+    for (const reqSide of ['cloud', 'android']) {
+      if (!loopSides.has(reqSide)) push(`loopWritesAndNoWhere 缺少 ${reqSide} 端 loop_write 項目`);
+    }
+    for (const item of loopWritesAndNoWhere) {
+      validateEvidence(`loop/noWhere ${item?.id}`, item?.evidence, root, push);
+    }
   }
 
   // 3. 重試與逾時階層
@@ -184,7 +204,10 @@ export async function checkAudit(snapshot, { root = ROOT } = {}) {
     if (!idempDomains.has(req)) push(`idempotencyMatrix 缺少領域：${req}`);
   }
 
-  // 6. 死碼盤點
+  // 6. 死碼盤點（不得為空）
+  if (!Array.isArray(deadCodeInventory) || deadCodeInventory.length === 0) {
+    push('deadCodeInventory 不可為空');
+  }
   for (const d of deadCodeInventory) {
     if (!nonEmpty(d?.gitCommit) || !nonEmpty(d?.testCoverage) || !nonEmpty(d?.risk)) {
       push(`deadCode ${d?.id} 缺少 gitCommit / testCoverage / risk`);

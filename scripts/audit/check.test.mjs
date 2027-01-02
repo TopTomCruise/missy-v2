@@ -230,3 +230,82 @@ describe('#658 validator negative checks (mutation must turn red)', () => {
     }
   });
 });
+
+describe('#658 reviewer Round 1 regressions', () => {
+  it('runs exact production SQL for cloud-mail-record-by-lower-sender and cloud-watch-rule-active', async () => {
+    const mailSql = readFileSync(resolve(ROOT, 'cloud/src/mailJudgeRun.ts'), 'utf8').match(
+      /SELECT DISTINCT deal\.deal_id[^`]+/,
+    )[0];
+    const watchSql =
+      readFileSync(resolve(ROOT, 'cloud/src/watchCore.ts'), 'utf8').split('const SELECT_WATCH = `')[1].split('`')[0] +
+      ' WHERE w.state = ? ORDER BY w.rowid DESC';
+    const report = await runAllExplainPlans({ root: ROOT, specs: QUERY_PLAN_SPECS });
+    for (const [id, sql] of [
+      ['cloud-mail-record-by-lower-sender', mailSql],
+      ['cloud-watch-rule-active', watchSql],
+    ]) {
+      const spec = QUERY_PLAN_SPECS.find((q) => q.id === id);
+      const actual = await runAllExplainPlans({ root: ROOT, specs: [{ ...spec, sql }] });
+      assert.deepEqual(report.results.find((q) => q.id === id).plan, actual.results[0].plan, `${id} plan drifted from real source SQL`);
+    }
+  });
+
+  for (const [file, op] of [
+    ['workspace-do.ts', 'INSERT'],
+    ['draftNaming.ts', 'UPDATE'],
+    ['Vault.kt', 'INSERT'],
+    ['CallSkipStore.kt', 'UPDATE'],
+  ]) {
+    it(`covers loop_write ${op} in ${file}`, () => {
+      assert.ok(
+        LOOP_WRITES_AND_NO_WHERE.some(
+          (x) =>
+            x.kind === 'loop_write' &&
+            x.evidence.some((e) => e.file.endsWith(`/${file}`)) &&
+            JSON.stringify(x).includes(op),
+        ),
+        `missing loop_write ${op} for ${file}`,
+      );
+    });
+  }
+
+  it('distinguishes plan evidence from unverified real-world usage impact on query specs', () => {
+    const unverifiedHotspots = QUERY_PLAN_SPECS.filter(
+      (q) => q.impact === 'verified_hotspot' && !JSON.stringify(q).match(/unverified|未驗證|實機量測結果/),
+    ).map((q) => q.id);
+    assert.deepEqual(unverifiedHotspots, []);
+  });
+
+  it('states accurate worst-case draft LLM call bound (3 outer x 4 inner = 12 calls, not 9)', () => {
+    const rows = [...RETRY_TIMEOUT_HIERARCHY, ...TOP_HOTSPOTS];
+    const draft = rows.filter((r) => /草稿|draft/i.test(JSON.stringify(r)));
+    assert.ok(draft.some((r) => /12 次|3×4=12|4×3=12|"maxCalls":12/.test(JSON.stringify(r))));
+    assert.ok(!draft.some((r) => /3×3=9|最多 9 次/.test(JSON.stringify(r))));
+  });
+
+  for (const component of [
+    /NameFollowUp|換名補拉/,
+    /PushRevoke|推播註銷/,
+    /morningBrief|早報/i,
+    /queuedWhileBusy|fileReading|讀檔排隊/,
+    /mailJudgement|MAIL_JUDGE_MODEL_OPTIONS|讀信判斷/i,
+  ]) {
+    it(`covers retry/polling path ${component.source}`, () => {
+      assert.match(JSON.stringify(RETRY_TIMEOUT_HIERARCHY), component);
+    });
+  }
+
+  for (const key of ['loopWritesAndNoWhere', 'deadCodeInventory', 'android plans', 'cloud plans', 'trigger', 'impact']) {
+    it(`rejects snapshot missing ${key}`, async () => {
+      const data = clone(currentSnapshot());
+      if (key.endsWith(' plans')) {
+        data.queryPlanSpecs = data.queryPlanSpecs.filter((q) => q.side !== key.split(' ')[0]);
+      } else if (key in data) {
+        data[key] = [];
+      } else {
+        delete data.queryPlanSpecs[0][key];
+      }
+      assert.equal((await checkAudit(data, { root: ROOT })).ok, false);
+    });
+  }
+});
