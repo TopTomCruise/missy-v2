@@ -41,6 +41,10 @@ class OnboardingScreenshotTest {
     private val shown = mutableStateOf(onboardingStates.first().second)
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun captureWideAt100() = captureAll(1f, "wide")
+
+    @Test
     fun captureAt100() = captureAll(1f)
 
     @Test
@@ -49,7 +53,7 @@ class OnboardingScreenshotTest {
     @Test
     fun captureAt200() = captureAll(2f)
 
-    private fun captureAll(fontScale: Float) {
+    private fun captureAll(fontScale: Float, folder: String = "") {
         // 面板是另一個視窗，只有系統字級它才吃得到。
         RuntimeEnvironment.setFontScale(fontScale)
         compose.activityRule.scenario.recreate()
@@ -67,7 +71,7 @@ class OnboardingScreenshotTest {
                 }
             }
         }
-        val out = File("build/reports/onboarding-498").apply { mkdirs() }
+        val out = File("build/reports/onboarding-498", folder).apply { mkdirs() }
         val percent = (fontScale * 100).toInt()
         // 首頁多出來的幾塊要放在真首頁上拍，見 OnboardingJourneyTest。
         onboardingStates.filter { it.second.first != null }.forEachIndexed { index, (name, state) ->

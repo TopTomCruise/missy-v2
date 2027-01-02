@@ -332,7 +332,8 @@ fun T1Input(
             ),
             keyboardActions = KeyboardActions(onDone = { onDone?.invoke() ?: defaultKeyboardAction(ImeAction.Done) }),
             decorationBox = { inner ->
-                Box {
+                // 一行字置中於最小觸控高度，換行後隨內容長高。預留多行的編輯框從頂端開始。
+                Box(contentAlignment = if (minHeight == MissySizes.minTouch || singleLine) Alignment.CenterStart else Alignment.TopStart) {
                     if (value.isEmpty() && placeholder.isNotEmpty()) {
                         Text(placeholder, style = MissyType.body, color = MissyColors.textSecondary)
                     }

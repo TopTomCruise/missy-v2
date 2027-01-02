@@ -27,10 +27,16 @@ internal fun onboardingHome(
     val values = PROFILE_ORDER.zip(typed(current)).map { (field, value) ->
         if (!current.profileSaved && value.isNotBlank()) value.trim() else cached.value(field)
     }
+    fun phrase(prefix: String, field: String): String? {
+        val value = field.trim().ifEmpty { return null }
+        val first = value.first()
+        val gap = if (first in 'A'..'Z' || first in 'a'..'z' || first.isDigit()) " " else ""
+        return prefix + gap + value
+    }
     val parts = listOfNotNull(
-        values[0].takeIf { it.isNotBlank() }?.let { "你在$it" },
-        values[1].takeIf { it.isNotBlank() }?.let { "賣$it" },
-        values[2].takeIf { it.isNotBlank() }?.let { "最適合你們的客戶是$it" },
+        phrase("你在", values[0]),
+        phrase("賣", values[1]),
+        phrase("最適合你們的客戶是", values[2]),
     )
     val brands = data.vault.brandCache()
     val recent = current.recentBrandId?.takeIf { current.recentDay == today }

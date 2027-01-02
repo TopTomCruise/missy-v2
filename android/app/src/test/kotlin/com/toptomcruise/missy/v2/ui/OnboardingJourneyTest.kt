@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -175,7 +176,7 @@ class OnboardingJourneyTest {
         fill()
         settle { exists("onboarding-demo-card") }
         assertSays("青嵐智造")
-        assertSays("Missy 記住：你在霽雲算力，賣GPU 伺服器租賃，最適合你們的客戶是做 AI 模型的新創。")
+        assertSays("Missy 記住：你在霽雲算力，賣 GPU 伺服器租賃，最適合你們的客戶是做 AI 模型的新創。")
         assertEquals("霽雲算力", api.demoRequests.single().company)
         settle { api.profiles.profile.sells == "GPU 伺服器租賃" }
         assertNoFakeData()
@@ -330,7 +331,7 @@ class OnboardingJourneyTest {
         idle()
         click("profile-record-stop")
         settle { exists("onboarding-demo-card") }
-        assertSays("Missy 記住：你在霽雲算力，賣GPU 伺服器租賃，最適合你們的客戶是AI 新創。")
+        assertSays("Missy 記住：你在霽雲算力，賣 GPU 伺服器租賃，最適合你們的客戶是 AI 新創。")
         settle { api.profiles.profile.company == "霽雲算力" }
     }
 
@@ -431,6 +432,7 @@ class OnboardingJourneyTest {
         settle { exists("onboarding-demo-card") }
         click("nav-missy")
         settle { exists("onboarding-capture") }
+        assertEquals("示意稿給 Tom 看的註記不上畫面", 0, count("實際由模型判斷"))
         click("onboarding-example:0")
         type("onboarding-capture-input", "我在追青杉智能", replace = true)
         click("onboarding-capture-send")
@@ -445,6 +447,17 @@ class OnboardingJourneyTest {
         settle { !exists("onboarding-features") }
         compose.onNode(text("復原")).performClick()
         settle { exists("onboarding-features") }
+    }
+
+    @Test
+    fun 首頁那一行_英文或數字開頭的內容前面空一格() {
+        open()
+        settle { exists("onboarding-questionnaire") }
+        type("onboarding-input:company", "AWS 顧問")
+        type("onboarding-input:sells", "3D 列印")
+        type("onboarding-input:target", "5 人以下的工作室")
+        click("onboarding-done")
+        settle { count("Missy 記住：你在 AWS 顧問，賣 3D 列印，最適合你們的客戶是 5 人以下的工作室。") > 0 }
     }
 
     @Test
@@ -471,9 +484,18 @@ class OnboardingJourneyTest {
         click("onboarding-record-all")
         settle { exists("onboarding-mic-allow") }
         assertSays("要用麥克風")
+        assertEquals(0, count("先不要"))
+        closeSheet()
+        settle { !exists("onboarding-mic-allow") }
+        click("onboarding-record-all")
+        settle { exists("onboarding-mic-allow") }
         compose.runOnUiThread { onboarding.micAnswered(false) }
         settle { count("麥克風沒開") > 0 }
         assertTrue(!exists("profile-recording"))
+        assertSays("去系統設定")
+        compose.onAllNodes(text("打字")).assertCountEquals(0)
+        closeSheet()
+        settle { count("麥克風沒開") == 0 }
     }
 
     @Test
@@ -531,7 +553,8 @@ class OnboardingJourneyTest {
         assertSays("開啟通知")
         assertEquals(0, asked)
         shot("notif-permission")
-        click("onboarding-notification-later")
+        assertEquals(0, count("先不要"))
+        closeSheet()
         settle { !exists("onboarding-notification-allow") }
         assertEquals(0, asked)
         click("onboarding-notification-open")
@@ -801,6 +824,12 @@ class OnboardingJourneyTest {
     }
 
     // ---------------------------------------------------------------- 工具
+
+    /** 面板右上角的 ✕。 */
+    private fun closeSheet() {
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("關閉")).performClick()
+        compose.waitForIdle()
+    }
 
     private fun open() {
         newSession(repositoryFor(vault, WORKSPACE))

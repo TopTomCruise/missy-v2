@@ -267,7 +267,6 @@ private fun QuestionnaireScreen(
                     Modifier.fillMaxWidth().testTag("onboarding-mic-allow"),
                     fill = true,
                 )
-                SecondaryPillButton("先不要", onboarding::closeMicSheet, Modifier.fillMaxWidth(), fill = true)
             }
         }
     }
@@ -275,7 +274,6 @@ private fun QuestionnaireScreen(
         MissyBottomSheet(title = "麥克風沒開", onDismissRequest = onboarding::closeMicSheet) {
             Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                 Body("打字也可以。")
-                PrimaryPillButton("打字", onboarding::closeMicSheet, Modifier.fillMaxWidth(), fill = true)
                 SecondaryPillButton("去系統設定", onOpenSettings, Modifier.fillMaxWidth(), fill = true)
             }
         }

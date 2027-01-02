@@ -60,7 +60,6 @@ import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
-import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.TimeSpineRow
 import com.toptomcruise.missy.v2.designsystem.missyImeRoom
@@ -349,10 +348,7 @@ internal fun CaptureScreen(online: Boolean, onboarding: OnboardingActions) {
                 Body("說一個你在追的客戶，和接下來要做什麼。", Modifier.weight(1f))
             }
             OnboardingCard {
-                Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8), verticalAlignment = Alignment.CenterVertically) {
-                    Meta("例句")
-                    Chip("實際由模型判斷")
-                }
+                Meta("例句")
                 Meta("點一句放到下面，改成你的客戶再送。")
                 CAPTURE_EXAMPLES.forEachIndexed { index, example ->
                     if (index > 0) HorizontalDivider(color = MissyColors.borderSubtle)
@@ -508,12 +504,6 @@ internal fun OnboardingHomeOverlays(home: OnboardingHome, onboarding: Onboarding
                             "開啟通知",
                             { onboarding.allowNotifications(onOpenSettings) },
                             Modifier.fillMaxWidth().testTag("onboarding-notification-allow"),
-                            fill = true,
-                        )
-                        SecondaryPillButton(
-                            "先不要",
-                            onboarding::closeNotificationSheet,
-                            Modifier.fillMaxWidth().testTag("onboarding-notification-later"),
                             fill = true,
                         )
                     }

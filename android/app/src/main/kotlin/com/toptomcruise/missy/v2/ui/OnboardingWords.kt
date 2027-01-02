@@ -9,7 +9,10 @@ import java.util.Locale
 internal val LocalKeepWords = compositionLocalOf { false }
 
 /** 介面自己用、系統詞典不認得的詞。 */
-private val APP_WORDS = Regex("待辦")
+private val APP_WORDS = Regex(
+    "待辦|[上下這本]?(?:週|星期)[一二三四五六日天]?|[上下這本]個?月|[昨今明後][天早晚]" +
+        "|(?:早上|上午|中午|下午|晚上)(?:[一二三四五六七八九十兩0-9]+點半?)?|\\p{IsHan}(?:經理|小姐|先生)",
+)
 
 /** 用系統的中文分詞把同一個詞的字黏住；只插 U+2060，不改任何字。 */
 internal fun keepWords(text: String): String {
