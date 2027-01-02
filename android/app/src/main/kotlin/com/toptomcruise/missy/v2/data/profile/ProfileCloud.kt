@@ -74,9 +74,10 @@ class ProfileCloud internal constructor(
     fun recording(recordingId: String): File = File(filesDir, "$DIRECTORY/$workspaceId/$recordingId.wav")
 
     /** 讀檔和上傳；失敗丟例外，檔案原封不動。 */
-    suspend fun listen(recordingId: String): UserProfileAudioResult {
+    suspend fun listen(recordingId: String, field: String? = null): UserProfileAudioResult {
         val cloud = api ?: throw ApiException("unsupported_action", 400, "現在不能送錄音")
-        return cloud.profileAudio(withContext(Dispatchers.IO) { recording(recordingId).readBytes() })
+        val wav = withContext(Dispatchers.IO) { recording(recordingId).readBytes() }
+        return if (field == null) cloud.profileAudio(wav) else cloud.profileAudio(wav, field)
     }
 
     companion object {

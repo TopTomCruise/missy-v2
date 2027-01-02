@@ -23,4 +23,7 @@ interface ProfileApi : CloudCallApi {
 
     /** `POST /v1/profile/audio`：整段 WAV 交給雲端聽；雲端不寫資料、不保存錄音。 */
     suspend fun profileAudio(wav: ByteArray): UserProfileAudioResult = throw ApiException("unsupported_action", 400, TOO_OLD)
+
+    /** 票 #498：問卷裡按單一題的麥克風，[field] 是 company／sells／target。 */
+    suspend fun profileAudio(wav: ByteArray, field: String): UserProfileAudioResult = profileAudio(wav)
 }

@@ -25,7 +25,7 @@ import {
   type HeardProfile,
 } from "./profileAudio";
 import type { Providers } from "./providers/index";
-import { PROFILE_KEY_FIELDS } from "./userProfile";
+import { PROFILE_KEY_FIELDS, PROFILE_KEYS } from "./userProfile";
 import type { WorkspaceDO } from "./workspace-do";
 
 const TOO_LONG = "一次最多錄 3 分鐘。";
@@ -42,6 +42,9 @@ export async function handleProfileAudio(input: {
 }): Promise<Response> {
   const declared = Number.parseInt(input.req.headers.get("content-length") ?? "0", 10);
   if (declared > MAX_PROFILE_AUDIO_BYTES) throw ApiError.badRequest(TOO_LONG);
+  const field = input.req.headers.get("x-profile-field");
+  const answering = PROFILE_KEYS.find((key) => key === field);
+  if (field !== null && answering === undefined) throw ApiError.badRequest("不認得的欄位");
   let bytes: Uint8Array;
   try {
     bytes = new Uint8Array(await input.req.arrayBuffer());
@@ -82,7 +85,7 @@ export async function handleProfileAudio(input: {
       workspaceId: input.ctx.workspaceId,
       traceId: input.traceId,
       system: PROFILE_AUDIO_SYSTEM,
-      context: profileAudioContext(current, [...brands.map((brand) => brand.displayName), ...contacts.map((contact) => contact.name)]),
+      context: profileAudioContext(current, [...brands.map((brand) => brand.displayName), ...contacts.map((contact) => contact.name)], answering),
       schema: PROFILE_AUDIO_SCHEMA,
       audio: Ephemeral.seal(bytes),
     });
@@ -94,7 +97,7 @@ export async function handleProfileAudio(input: {
     const heard = materializeHeard(result.value, current);
     if (heard === null) throw new ApiError("upstream_unavailable", UNAVAILABLE);
     listened = true;
-    return reply(heard);
+    return reply(answering === undefined ? heard : { ...heard, changes: heard.changes.filter((change) => change.key === answering) });
   } finally {
     // 沒聽成就不收分鐘數（同分段上傳失敗）；token 照上游回報的結算。
     const audioMsDelta = listened ? 0 : -audioMs;

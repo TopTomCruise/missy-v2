@@ -12,6 +12,7 @@ public inline fun userProfileAudioResult(block: com.toptomcruise.missy.v2.UserPr
 /**
  * ```
  * POST /v1/profile/audio 本文是 16 kHz 單聲道 WAV；只聽懂、不寫資料、雲端不保存錄音。
+ * 票 #498：標頭 x-profile-field: company|sells|target|other 表示他正在回答那一欄，只回那一欄的改動。
  * ```
  *
  * Protobuf type `missy.v2.UserProfileAudioResult`

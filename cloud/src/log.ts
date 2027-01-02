@@ -106,7 +106,9 @@ export type RouteName =
   | "todo_action"
   | "fact_action"
   | "suggestion_decision"
-  | "unmatched";
+  | "unmatched"
+  | "first_run"
+  | "onboarding_demo";
 
 export interface LogEvent {
   readonly evt: "request";
@@ -254,7 +256,8 @@ export type ModelCallPurpose =
   | "web_read"
   | "file_read"
   | "todo_ask_judge"
-  | "draft_names";
+  | "draft_names"
+  | "onboarding_demo";
 
 /** 一次嘗試的結束原因；供應商沒回報的結束原因（finishReason）另外是 null。 */
 export type ModelCallEndReason =

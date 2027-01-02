@@ -63,6 +63,7 @@ class CapabilityMatrixTest {
         return (t1.map { "android:T1Actions.$it" } +
             cardActions().map { "android:ContactCardActions.$it" } +
             importActions().map { "android:BrandImportActions.$it" } +
+            onboardingActions().map { "android:OnboardingActions.$it" } +
             controllers.flatMap { (name, methods) -> methods.map { "android:$name.$it" } }).toSet()
     }
 
@@ -95,6 +96,16 @@ class CapabilityMatrixTest {
         val end = text.indexOf("object None", start)
         assertTrue(start >= 0 && end > start, "找不到 BrandImportActions 介面")
         return Regex("""fun\s+(\w+)\s*\(""").findAll(text.substring(start, end)).map { it.groupValues[1] }.toSet()
+    }
+
+    /** 票 #498：第一次打開的動作也自成一個介面（控制器裡是 `override fun`，下面掃不到）。 */
+    private fun onboardingActions(): Set<String> {
+        val text = File(uiDir, "OnboardingViews.kt").readText()
+        val start = text.indexOf("interface OnboardingActions {")
+        assertTrue(start >= 0, "找不到 OnboardingActions 介面")
+        val names = Regex("""fun\s+(\w+)\s*\(""").findAll(text.substring(start)).map { it.groupValues[1] }.toSet()
+        assertTrue("finishQuestionnaire" in names && "saveEditor" in names, "OnboardingActions 掃描不完整：$names")
+        return names
     }
 
     /** ui/ 底下每個 *Controller.kt 的公開方法（4 空格縮排、沒有 private/internal 修飾字）。 */
@@ -192,6 +203,40 @@ class CapabilityMatrixTest {
     private companion object {
         /** 只讀畫面、導覽、尚未送出的輸入暫存、讀取、丟掉待送動作與本機一次性提示；不改業務資料。 */
         val NON_MUTATING: Set<String> = setOf(
+            // 票 #498：第一次打開。問卷暫存、收音、示範（假資料只在手機設定欄）與面板開關；
+            // 結束示範時重送的是「好了，開始」那一次還沒寫成的自我介紹，寫入登記在那幾顆上。
+            "android:OnboardingController.bind",
+            "android:OnboardingActions.retryStartup",
+            "android:OnboardingActions.edit",
+            "android:OnboardingActions.editUrl",
+            "android:OnboardingActions.record",
+            "android:OnboardingActions.micAnswered",
+            "android:OnboardingActions.closeMicSheet",
+            "android:OnboardingActions.cancelRecording",
+            "android:OnboardingActions.discardRecording",
+            "android:OnboardingActions.hideListening",
+            "android:OnboardingActions.interruptRecording",
+            "android:OnboardingActions.demoLeft",
+            "android:OnboardingActions.openNotificationSheet",
+            "android:OnboardingActions.closeNotificationSheet",
+            "android:OnboardingActions.allowNotifications",
+            "android:OnboardingActions.dismissUrlStatus",
+            "android:OnboardingActions.closePicker",
+            "android:OnboardingActions.retryDemo",
+            "android:OnboardingActions.useGenericDemo",
+            "android:OnboardingActions.resumeDemo",
+            "android:OnboardingActions.endDemo",
+            "android:OnboardingActions.addDemoTodo",
+            "android:OnboardingActions.demoHome",
+            "android:OnboardingActions.demoBrands",
+            "android:OnboardingActions.demoDeal",
+            "android:OnboardingActions.demoMissy",
+            "android:OnboardingActions.closeCapture",
+            "android:OnboardingActions.speak",
+            "android:OnboardingActions.dismissFeatures",
+            "android:OnboardingActions.undoDismissFeatures",
+            "android:OnboardingActions.openEditor",
+            "android:OnboardingActions.closeEditor",
             // 票 #442：匯入名單只讀檔、整理、改手機上還沒加入的預覽
             "android:BrandImportActions.start",
             "android:BrandImportActions.pickFile",

@@ -326,6 +326,11 @@ DELETE FROM brand_cache;
 deleteBrandCache:
 DELETE FROM brand_cache WHERE brand_id = ?;
 
+-- 票 #498：手機上有沒有他自己的客戶或工作；有就不進問卷與示範，示範中出現了就收掉示範。
+selectHasRealWork:
+SELECT EXISTS(SELECT 1 FROM brand_cache) OR EXISTS(SELECT 1 FROM deal) OR EXISTS(SELECT 1 FROM draft)
+  OR EXISTS(SELECT 1 FROM recording_session) OR EXISTS(SELECT 1 FROM todo_card) OR EXISTS(SELECT 1 FROM contact);
+
 -- 每個案子的最新事實與待辦快照（查案子只看到自己的內容）。
 CREATE TABLE deal_snapshot (
   deal_id TEXT NOT NULL PRIMARY KEY,

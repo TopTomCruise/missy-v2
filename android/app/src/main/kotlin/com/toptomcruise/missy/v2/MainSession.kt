@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.ViewModel
 import com.toptomcruise.missy.v2.data.AppContainer
+import com.toptomcruise.missy.v2.ui.OnboardingController
 import com.toptomcruise.missy.v2.ui.T1Presenter
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +22,9 @@ internal class MainSession(container: AppContainer, context: Context) : ViewMode
 
     /** 沒登入就沒有帳號那一組：畫面只顯示登入卡，presenter 不綁任何人的資料庫。 */
     val presenter = T1Presenter(container.account?.repository, container.auth, context, scope, container.clock)
+
+    /** 票 #498：第一次打開。和 presenter 一起活著，轉向時示範生成不重來。 */
+    val onboarding = OnboardingController(scope, presenter, container.clock)
 
     var pendingCardCameraFile: File? = null
     var gmailAuthContinuation: CancellableContinuation<Intent?>? = null
