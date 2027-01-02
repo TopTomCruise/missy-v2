@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 通用版本比較器：以同批虛構題比對兩版本的誤做、漏做、延遲、呼叫量與成本。
-// 沿用 scripts/decisions/score.mjs 的「未知一律標『未測』不填零」與批次雜湊核對原則，
+// 沿用 scripts/decisions/score.mjs 的「未知一律標『未測』不填零」原則；batchId 為外部傳入的批次識別字串（例如 scripts/decisions/replay.mjs 產出的雜湊），
 // 並把品質退步、樣本不足、額度中斷分開呈現，拒收只按便宜選型。
 // 用法：node scripts/eval/compare.mjs demo | compare < runs.json
 import { readFileSync } from 'node:fs';
@@ -150,7 +150,7 @@ export function compareVersions({ batch, baseline, candidate, minSamples, select
   const hasRegression = regressionReasons.length > 0;
   const sampleInsufficient = pairedIds.length < requiredSamples;
   const quotaInterrupted = baseRun.quotaInterrupted || candRun.quotaInterrupted;
-  const costDelta = compareCost(baseSummary.成本美元, candSummary.成本美元);
+  const costDelta = compareCost(pairedBase.成本美元, pairedCand.成本美元);
 
   const rejectionReasons = [];
   if (hasRegression) rejectionReasons.push(`品質退步：${regressionReasons.join('、')}`);

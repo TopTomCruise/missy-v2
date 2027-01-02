@@ -11,7 +11,8 @@ const VALID_PR_STATES = new Set(['OPEN', 'CLOSED', 'MERGED']);
 const VALID_PHONE_STATUS = new Set(['未驗', '待實機', '模擬器已驗', '實機已驗']);
 const CLAIMED_PHONE_ACCEPTED = new Set(['模擬器已驗', '實機已驗']);
 const CLAIMED_DONE_STATUS = new Set(['已完成', '已結案', '已驗收', 'done', 'closed']);
-const VALID_URL = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(?:issues|pull)\/\d+$/;
+const VALID_ISSUE_URL = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/(\d+)$/;
+const VALID_PR_URL = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/(\d+)$/;
 const COMMIT_SHA = /^[0-9a-f]{7,40}$/i;
 
 const SECRET_RULES = [
@@ -24,9 +25,23 @@ const SECRET_RULES = [
   { name: '敏感賦值', pattern: /\b(?:api[_-]?key|password|secret|access[_-]?token|COMMANDCODE_API_KEY|OPENKODO_API_KEY)\s*[:=]\s*['"]?[^\s'"]{8,}/i },
 ];
 
-const MERGE_AS_ACCEPTED_PHRASE = /(?:已?合併|PR\s*#?\d*[^。\n]{0,6}合併).{0,8}(?:即|就是|等於|代表|當作|視為).{0,6}手機.{0,4}已?驗收/;
+const MERGE_AS_ACCEPTED_CLAUSE = /(?:已?合併|PR\s*#?\d*[^。\n]{0,6}合併).{0,8}(?:即|就是|等於|代表|當作|視為|=|＝).{0,6}手機.{0,4}已?驗收/;
+const MERGE_NEGATION = /(?:不代表|不等於|不是|並非|絕非|絕不|不可|不得|不會|不能|勿|不要|沒有把|未把|未曾|不|沒|未).{0,6}(?:即|就是|等於|代表|當作|視為|=|＝|合併)/;
 const MERGE_ONLY_EVIDENCE = /(?:合併|merged|ci\s*(?:全?綠|green|pass))/i;
-const DEVICE_EVIDENCE = /(?:實機|模擬器|emulator|device|pixel|android\s*\d+|logcat|adb|錄影|影片|截圖)/i;
+const DEVICE_EVIDENCE = /(?:實機|真機|模擬器|emulator|device|pixel|android\s*\d+|logcat|adb|錄影|影片|截圖)/i;
+const NEGATED_DEVICE_EVIDENCE = /(?:尚未|未曾|還沒|沒有|沒在|未在|未經|未跑|未做|無法|不曾|未)\s*(?:做|進行|跑|在|經|經過)?\s*(?:手機|實機|真機|模擬器|emulator|device)(?:\s*(?:測試|驗證|驗收|實測|確認))?/i;
+
+function claimsMergeAsPhoneAccepted(text) {
+  if (typeof text !== 'string' || !text) return false;
+  return text.split(/[。；！!\n]/).some((clause) => {
+    if (!MERGE_AS_ACCEPTED_CLAUSE.test(clause)) return false;
+    return !MERGE_NEGATION.test(clause);
+  });
+}
+
+function hasSecret(text) {
+  return SECRET_RULES.some((rule) => rule.pattern.test(text));
+}
 
 function isNonBlankString(value) {
   return typeof value === 'string' && value.trim().length > 0;
@@ -66,7 +81,16 @@ function scanSecrets(value, path, issues, seen = new WeakSet()) {
     return;
   }
   for (const [key, entry] of Object.entries(value)) {
-    scanSecrets(entry, path ? `${path}.${key}` : key, issues, seen);
+    const safeKey = hasSecret(key) ? '<redacted-key>' : key;
+    const nextPath = path ? `${path}.${safeKey}` : safeKey;
+    if (safeKey === '<redacted-key>') {
+      issues.push({
+        code: 'secret-leak',
+        field: nextPath,
+        message: '欄位名稱偵測到疑似機密格式，已拒收且不回顯內容',
+      });
+    }
+    scanSecrets(entry, nextPath, issues, seen);
   }
 }
 
@@ -86,14 +110,18 @@ export function checkHandoff(snapshot) {
 
   // 2. 追蹤票與原需求
   const issue = snapshot.issue;
+  const issueNumber = Number.isInteger(issue?.number) && issue.number > 0 ? issue.number : null;
   if (!issue || typeof issue !== 'object') {
     add('missing-link', 'issue', '缺少追蹤票資訊');
   } else {
-    if (!Number.isInteger(issue.number) || issue.number <= 0) {
+    if (issueNumber === null) {
       add('missing-link', 'issue.number', '缺少有效追蹤票號');
     }
-    if (!isNonBlankString(issue.url) || !VALID_URL.test(issue.url.trim())) {
-      add('missing-link', 'issue.url', '缺少有效 GitHub 追蹤票連結');
+    const issueUrlMatch = isNonBlankString(issue.url) ? VALID_ISSUE_URL.exec(issue.url.trim()) : null;
+    if (!issueUrlMatch) {
+      add('missing-link', 'issue.url', '缺少有效 GitHub 追蹤票連結（須為 /issues/<編號>）');
+    } else if (issueNumber !== null && Number(issueUrlMatch[1]) !== issueNumber) {
+      add('missing-link', 'issue.url', '追蹤票連結編號與 issue.number 不一致');
     }
     if (!isStringArray(issue.requirements)) {
       add('missing-link', 'issue.requirements', '缺少原需求清單');
@@ -127,21 +155,25 @@ export function checkHandoff(snapshot) {
         add('missing-link', prefix, 'PR 項目格式無效');
         return;
       }
-      if (!Number.isInteger(pr.number) || pr.number <= 0) {
+      const prNumber = Number.isInteger(pr.number) && pr.number > 0 ? pr.number : null;
+      if (prNumber === null) {
         add('missing-link', `${prefix}.number`, '缺少有效 PR 編號');
       }
-      if (!isNonBlankString(pr.url) || !VALID_URL.test(pr.url.trim())) {
-        add('missing-link', `${prefix}.url`, '缺少有效 PR 連結');
+      const prUrlMatch = isNonBlankString(pr.url) ? VALID_PR_URL.exec(pr.url.trim()) : null;
+      if (!prUrlMatch) {
+        add('missing-link', `${prefix}.url`, '缺少有效 PR 連結（須為 /pull/<編號>）');
+      } else if (prNumber !== null && Number(prUrlMatch[1]) !== prNumber) {
+        add('missing-link', `${prefix}.url`, 'PR 連結編號與 pr.number 不一致');
       }
-      if (issue?.number && (!Array.isArray(pr.issueRefs) || !pr.issueRefs.includes(issue.number))) {
-        add('missing-link', `${prefix}.issueRefs`, `PR 未回指追蹤票 #${issue.number}`);
+      if (issueNumber !== null && (!Array.isArray(pr.issueRefs) || !pr.issueRefs.includes(issueNumber))) {
+        add('missing-link', `${prefix}.issueRefs`, `PR 未回指追蹤票 #${issueNumber}`);
       }
       if (!VALID_PR_STATES.has(pr.state)) {
         add('missing-link', `${prefix}.state`, 'PR 狀態無效或缺失');
       }
       if (pr.merged === true) anyPrMerged = true;
       if (pr.merged === true && pr.state !== 'MERGED') {
-        add('stale-state', `${prefix}.state`, `PR 標示已合併，但 state 仍為 ${String(pr.state)}`);
+        add('stale-state', `${prefix}.state`, 'PR 標示已合併，但 state 不是 MERGED');
       }
       if (pr.merged === false && pr.state === 'MERGED') {
         add('stale-state', `${prefix}.state`, 'PR state 為 MERGED，但 merged 為 false');
@@ -151,6 +183,27 @@ export function checkHandoff(snapshot) {
     if (isNonBlankString(snapshot.latestPrHeadCommit) && prHeadCommits.length > 0) {
       if (!prHeadCommits.some((sha) => sameCommit(sha, snapshot.latestPrHeadCommit))) {
         add('stale-state', 'latestPrHeadCommit', '交接紀錄的 PR headCommit 已落後於最新 commit');
+      }
+    }
+    const targetPrCommit = isNonBlankString(snapshot.latestPrHeadCommit)
+      ? snapshot.latestPrHeadCommit
+      : prs.length === 1 && prHeadCommits.length === 1
+        ? prHeadCommits[0]
+        : null;
+    if (targetPrCommit !== null) {
+      if (isNonBlankString(versionCommit) && !sameCommit(versionCommit, targetPrCommit)) {
+        add(
+          'stale-state',
+          isNonBlankString(snapshot.latestPrHeadCommit) ? 'latestPrHeadCommit' : 'version.commit',
+          '版本 commit 與最新 PR head commit 不一致',
+        );
+      }
+      if (
+        isNonBlankString(snapshot.verification?.commit) &&
+        COMMIT_SHA.test(snapshot.verification.commit.trim()) &&
+        !sameCommit(snapshot.verification.commit, targetPrCommit)
+      ) {
+        add('stale-state', 'verification.commit', '實跑結果未對到最新 PR head commit，狀態已過期');
       }
     }
   }
@@ -214,11 +267,15 @@ export function checkHandoff(snapshot) {
     }
   } else if (CLAIMED_PHONE_ACCEPTED.has(phone.status)) {
     const evidence = isNonBlankString(phone.evidence) ? phone.evidence.trim() : '';
-    if (!evidence || (MERGE_ONLY_EVIDENCE.test(evidence) && !DEVICE_EVIDENCE.test(evidence))) {
-      add('merged-as-phone-accepted', 'phoneAcceptance.evidence', '不得只憑 PR 合併或 CI 綠將手機標示為已驗收');
+    if (
+      !evidence ||
+      NEGATED_DEVICE_EVIDENCE.test(evidence) ||
+      (MERGE_ONLY_EVIDENCE.test(evidence) && !DEVICE_EVIDENCE.test(evidence))
+    ) {
+      add('merged-as-phone-accepted', 'phoneAcceptance.evidence', '不得只憑 PR 合併、CI 綠或否定實測描述將手機標示為已驗收');
     }
   }
-  if (typeof snapshot.summary === 'string' && MERGE_AS_ACCEPTED_PHRASE.test(snapshot.summary)) {
+  if (claimsMergeAsPhoneAccepted(snapshot.summary)) {
     add('merged-as-phone-accepted', 'summary', '交接摘要不可把 PR 合併當作手機已驗收');
   }
 

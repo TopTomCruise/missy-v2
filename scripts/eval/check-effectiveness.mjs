@@ -22,31 +22,15 @@ function makeTempProject(budget, files) {
 }
 
 function buildFixtures() {
-  return [
-    {
-      name: '新檔超過 800 行（801 行）',
-      isDefect: true,
-      run: () => {
-        const root = makeTempProject({}, { 'cloud/src/newBig.ts': 801 });
-        try {
-          return checkCodeBudget({ root }).failures.length > 0;
-        } finally {
-          rmSync(root, { recursive: true, force: true });
-        }
-      },
-    },
-    {
-      name: '已列管大檔超出預算 1 行（1301 > 1300）',
-      isDefect: true,
-      run: () => {
-        const root = makeTempProject({ 'cloud/src/big.ts': 1300 }, { 'cloud/src/big.ts': 1301 });
-        try {
-          return checkCodeBudget({ root }).failures.length > 0;
-        } finally {
-          rmSync(root, { recursive: true, force: true });
-        }
-      },
-    },
+  const tempDirs = [];
+  const createFsCase = (name, isDefect, budget, files) => {
+    const root = makeTempProject(budget, files);
+    tempDirs.push(root);
+    return { name, isDefect, run: () => checkCodeBudget({ root }).failures.length > 0 };
+  };
+  const fixtures = [
+    createFsCase('新檔超過 800 行（801 行）', true, {}, { 'cloud/src/newBig.ts': 801 }),
+    createFsCase('已列管大檔超出預算 1 行（1301 > 1300）', true, { 'cloud/src/big.ts': 1300 }, { 'cloud/src/big.ts': 1301 }),
     {
       name: '未貼核准標籤調高既有預算',
       isDefect: true,
@@ -57,47 +41,14 @@ function buildFixtures() {
       isDefect: true,
       run: () => checkBudgetRaise({ baseBudget: {}, headBudget: { 'cloud/src/newBig.ts': 900 }, labels: [] }).length > 0,
     },
-    {
-      name: '新檔剛好 800 行（邊界合法）',
-      isDefect: false,
-      run: () => {
-        const root = makeTempProject({}, { 'cloud/src/ok.ts': 800 });
-        try {
-          return checkCodeBudget({ root }).failures.length > 0;
-        } finally {
-          rmSync(root, { recursive: true, force: true });
-        }
-      },
-    },
-    {
-      name: '大檔在餘裕內多 1 行（1001 <= 1300）',
-      isDefect: false,
-      run: () => {
-        const root = makeTempProject({ 'cloud/src/big.ts': 1300 }, { 'cloud/src/big.ts': 1001 });
-        try {
-          return checkCodeBudget({ root }).failures.length > 0;
-        } finally {
-          rmSync(root, { recursive: true, force: true });
-        }
-      },
-    },
-    {
-      name: '測試檔、fixture 與生成碼超過 800 行不攔',
-      isDefect: false,
-      run: () => {
-        const root = makeTempProject({}, {
-          'contract/gen/ts/big.ts': 2000,
-          'cloud/src/big.test.ts': 2000,
-          'cloud/src/fixtures/big.ts': 2000,
-          'android/app/src/test/kotlin/BigTest.kt': 2000,
-        });
-        try {
-          return checkCodeBudget({ root }).failures.length > 0;
-        } finally {
-          rmSync(root, { recursive: true, force: true });
-        }
-      },
-    },
+    createFsCase('新檔剛好 800 行（邊界合法）', false, {}, { 'cloud/src/ok.ts': 800 }),
+    createFsCase('大檔在餘裕內多 1 行（1001 <= 1300）', false, { 'cloud/src/big.ts': 1300 }, { 'cloud/src/big.ts': 1001 }),
+    createFsCase('測試檔、fixture 與生成碼超過 800 行不攔', false, {}, {
+      'contract/gen/ts/big.ts': 2000,
+      'cloud/src/big.test.ts': 2000,
+      'cloud/src/fixtures/big.ts': 2000,
+      'android/app/src/test/kotlin/BigTest.kt': 2000,
+    }),
     {
       name: '貼了核准標籤調高預算（合法）',
       isDefect: false,
@@ -119,6 +70,12 @@ function buildFixtures() {
         }).length > 0,
     },
   ];
+  return {
+    fixtures,
+    cleanup: () => {
+      for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+    },
+  };
 }
 
 function tally(fixtures, decide) {
@@ -151,9 +108,15 @@ function tally(fixtures, decide) {
 }
 
 export function measureCodeBudgetCheck() {
-  const fixtures = buildFixtures();
-  const withoutCheck = tally(fixtures, () => false);
-  const withCheck = tally(fixtures, (fixture) => fixture.run());
+  const { fixtures, cleanup } = buildFixtures();
+  let withoutCheck;
+  let withCheck;
+  try {
+    withoutCheck = tally(fixtures, () => false);
+    withCheck = tally(fixtures, (fixture) => fixture.run());
+  } finally {
+    cleanup();
+  }
   const recommendation = withCheck.漏攔 === 0 && withCheck.誤擋 === 0 ? '保留' : '需檢討';
 
   return {

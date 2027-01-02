@@ -222,3 +222,12 @@ test('拒收跨批次、重複題號、未知題號，全部缺測時誤做漏�
   assert.equal(empty.樣本不足.不足, true);
   assert.equal(empty.可選候選, false);
 });
+
+test('少跑一題不能把共同題更貴的候選報成更便宜', () => {
+  const r = compareVersions({
+    batch,
+    baseline: { batchId: batch.id, results: [row('c1', 'act'), row('c2', 'act')] },
+    candidate: { batchId: batch.id, results: [row('c1', 'act', { costUsd: 0.015 })] },
+  });
+  assert.notEqual(r.成本比較, '更便宜');
+});

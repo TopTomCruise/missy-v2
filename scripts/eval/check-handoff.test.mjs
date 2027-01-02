@@ -194,3 +194,37 @@ test('多 PR 追蹤票只要有最新 PR 對到 latestPrHeadCommit 即通過，�
   const result = checkHandoff(snap);
   assert.equal(result.ok, true, JSON.stringify(result.issues));
 });
+
+test('錯貼追蹤票網址不能當 PR 連結', () => {
+  const s = validSnapshot();
+  s.prs[0].url = s.issue.url;
+  assert.equal(checkHandoff(s).ok, false);
+});
+
+test('PR 已更新但版本和實跑仍停在舊版', () => {
+  const s = validSnapshot();
+  delete s.latestPrHeadCommit;
+  s.prs[0].headCommit = 'a'.repeat(40);
+  assert.equal(checkHandoff(s).ok, false);
+});
+
+test('合併且明示未實測不能驗收', () => {
+  const s = validSnapshot();
+  s.phoneAcceptance = { status: '實機已驗', evidence: 'PR 已合併，尚未實機測試' };
+  assert.equal(checkHandoff(s).ok, false);
+});
+
+test('錯欄憑據不得出現在診斷', () => {
+  const token = 'ghp_' + 'Z'.repeat(36);
+  const s = validSnapshot();
+  s.prs[0].state = token;
+  const r = checkHandoff(s);
+  assert.ok(r.issues.some((i) => i.code === 'secret-leak'));
+  assert.equal(JSON.stringify(r).includes(token), false);
+});
+
+test('明示合併不等於驗收應通過', () => {
+  const s = validSnapshot();
+  s.summary = 'PR 已合併不代表手機已驗收';
+  assert.equal(checkHandoff(s).ok, true);
+});
