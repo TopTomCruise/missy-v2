@@ -2382,7 +2382,7 @@ class T1Presenter(
     override fun answerTodoAsk(todoId: String, answer: TodoAskAnswer) = todoAsks.answer(todoId, answer); override fun undoTodoAsk(todoId: String) = todoAsks.undo(todoId); override fun confirmDealWonFromAsk(dealId: String) = todoAsks.confirmWon(dealId)
     override fun setChatDraft(text: String) = chat.setDraft(text)
     override fun sendChat(text: String) = chat.send(text)
-    override val chatFiles: ChatFileActions get() = chat.files; internal val chatFilePlatform get() = chat.files
+    override val chatFiles: ChatFileActions get() = chat.files; internal val chatFilePlatform get() = chat.files; internal val chatBusy get() = chat.view().busy /* 忙時送的話和語音都不收 */
     override fun retryChat(entryId: String) = chat.retry(entryId)
     override fun undoChatCard(entryId: String) = chat.undo(entryId)
     override fun openProfileEditor() = profile.form.openEditor()

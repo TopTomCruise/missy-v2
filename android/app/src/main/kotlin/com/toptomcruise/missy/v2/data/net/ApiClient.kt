@@ -657,8 +657,10 @@ class ApiClient(
         Suggestion.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
-    override suspend fun profileAudio(wav: ByteArray): com.toptomcruise.missy.v2.UserProfileAudioResult = withContext(Dispatchers.IO) {
-        val response = execute(request("/v1/profile/audio").post(wav.toRequestBody("audio/wav".toMediaType())), noRedirectHttp)
+    override suspend fun profileAudio(wav: ByteArray): com.toptomcruise.missy.v2.UserProfileAudioResult = sendProfileAudio(wav, null)
+    override suspend fun profileAudio(wav: ByteArray, field: String): com.toptomcruise.missy.v2.UserProfileAudioResult = sendProfileAudio(wav, field)
+    private suspend fun sendProfileAudio(wav: ByteArray, field: String?): com.toptomcruise.missy.v2.UserProfileAudioResult = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/profile/audio").apply { field?.let { header("x-profile-field", it) } }.post(wav.toRequestBody("audio/wav".toMediaType())), noRedirectHttp)
         com.toptomcruise.missy.v2.UserProfileAudioResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
     override suspend fun cloudCall(path: String, bodyJson: String?): String = withContext(Dispatchers.IO) { execute(request(path).apply { bodyJson?.let { post(it.toRequestBody(jsonMedia)) } }) }

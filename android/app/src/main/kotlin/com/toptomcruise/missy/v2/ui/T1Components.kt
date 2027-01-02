@@ -108,7 +108,7 @@ fun T1Text(
 ) {
     val probe = LocalTextOverflowProbe.current
     Text(
-        text = noOrphan(text),
+        text = noOrphan(if (LocalKeepWords.current) keepWords(text) else text),
         style = style,
         color = color,
         modifier = modifier,
@@ -332,7 +332,8 @@ fun T1Input(
             ),
             keyboardActions = KeyboardActions(onDone = { onDone?.invoke() ?: defaultKeyboardAction(ImeAction.Done) }),
             decorationBox = { inner ->
-                Box {
+                // 一行字置中於最小觸控高度，換行後隨內容長高。預留多行的編輯框從頂端開始。
+                Box(contentAlignment = if (minHeight == MissySizes.minTouch || singleLine) Alignment.CenterStart else Alignment.TopStart) {
                     if (value.isEmpty() && placeholder.isNotEmpty()) {
                         Text(placeholder, style = MissyType.body, color = MissyColors.textSecondary)
                     }
@@ -615,6 +616,7 @@ fun BottomNav(
     onNext: (() -> Unit)? = null,
     onBrands: (() -> Unit)? = null,
 ) {
+    val openMissy = LocalHomeGuide.current?.onMissy ?: onMissy
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -654,7 +656,7 @@ fun BottomNav(
                     .clip(CircleShape)
                     .background(MissyColors.navGlassFallback)
                     .border(MissyBorders.emphasis, MissyColors.raised, CircleShape)
-                    .clickable(role = Role.Button, onClick = onMissy)
+                    .clickable(role = Role.Button, onClick = openMissy)
                     .semantics { contentDescription = "Missy" }
                     .testTag("nav-missy"),
                 contentAlignment = Alignment.Center,
