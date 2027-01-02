@@ -223,6 +223,33 @@ export function toCompareRun(options: {
   readonly quotaInterrupted: boolean;
   readonly results: readonly { readonly id: string; readonly did: "act" | "skip" | "error" | null; readonly latencyMs?: number; readonly calls?: number; readonly costUsd: string }[];
 };
+export function comparePromiseRuns(options: {
+  readonly fixture: PromiseFixture;
+  readonly cases: readonly PromiseCase[];
+  readonly baselineResults: readonly PromiseCaseResult[];
+  readonly candidateResults: readonly PromiseCaseResult[];
+  readonly baselineLabel?: string;
+  readonly baselineVersion?: string;
+  readonly candidateLabel?: string;
+  readonly candidateVersion?: string;
+  readonly baselineQuotaInterrupted?: boolean;
+  readonly candidateQuotaInterrupted?: boolean;
+  readonly minSamples?: number;
+  readonly selected?: "baseline" | "candidate";
+  readonly basis?: string;
+}): {
+  readonly batchId: string;
+  readonly baseline: { readonly label: string; readonly version: string; readonly tested: number; readonly missing: number; readonly 答對: string; readonly 誤做: number | "未測"; readonly 漏做: number | "未測"; readonly 延遲毫秒: number | "未測"; readonly 呼叫量: number | "未測"; readonly 成本美元: number | "未測" };
+  readonly candidate: { readonly label: string; readonly version: string; readonly tested: number; readonly missing: number; readonly 答對: string; readonly 誤做: number | "未測"; readonly 漏做: number | "未測"; readonly 延遲毫秒: number | "未測"; readonly 呼叫量: number | "未測"; readonly 成本美元: number | "未測" };
+  readonly 品質退步: { readonly 有退步: boolean; readonly 原因: readonly string[] };
+  readonly 樣本不足: { readonly 不足: boolean; readonly 預期題數: number; readonly 門檻: number; readonly 實測共同題數: number; readonly baseline缺測: number; readonly candidate缺測: number };
+  readonly 額度中斷: { readonly 中斷: boolean; readonly baseline: boolean; readonly candidate: boolean };
+  readonly 成本比較: "更便宜" | "更貴" | "持平" | "未測";
+  readonly 可選候選: boolean;
+  readonly 選型判定: "可採納" | "拒收" | "保留現行" | "未指定";
+  readonly 拒收原因: readonly string[];
+  readonly promiseSummary: { readonly baseline: PromiseSummary; readonly candidate: PromiseSummary };
+};
 export function runPromiseSimulationEval(options: {
   readonly fixture: PromiseFixture;
   readonly cases: readonly PromiseCase[];

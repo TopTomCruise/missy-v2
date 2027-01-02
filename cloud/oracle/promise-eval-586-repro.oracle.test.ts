@@ -2,16 +2,14 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { compareVersions } from "../../scripts/eval/compare.mjs";
 import {
+  comparePromiseRuns,
   loadPromiseFixture,
   runPromiseRealModelEval,
   scorePromiseCase,
   selectPromiseCases,
-  toCompareBatch,
   toCompareRun,
   type PromiseCase,
-  type PromiseObserved,
 } from "../scripts/promiseEval.mjs";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
@@ -112,26 +110,23 @@ describe("票 #586 審查退修回歸測試（11 項重現）", () => {
     expect(row.misacted).toBe(true);
   });
 
-  it("compare：候選把週三改期改成結案，compareVersions 不可評為可採納", async () => {
+  it("compare：候選把週三改期改成結案，外層承諾比較守門不可評為可採納", async () => {
     const fixture = await loadPromiseFixture();
     const item = fixture.cases.find((c) => c.id === "mf-confirmed")!;
-    const batch = toCompareBatch(fixture, [item]);
-    const convert = (obs: PromiseObserved) =>
-      toCompareRun({ batchId: batch.id, label: "run", version: "v1", results: [scorePromiseCase(item, obs)] });
-    const baseline = convert({
+    const baselineResults = [scorePromiseCase(item, {
       outcome: "reschedule",
       rescheduled: true,
       dueDate: "2030-03-13",
       finalState: "open",
       reminderDue: "2030-03-13",
-    });
-    const candidate = convert({
+    })];
+    const candidateResults = [scorePromiseCase(item, {
       outcome: "close",
       closed: true,
       finalState: "closed",
       reminderDue: "",
-    });
-    expect(compareVersions({ batch, baseline, candidate, selected: "candidate" }).可選候選).toBe(false);
+    })];
+    expect(comparePromiseRuns({ fixture, cases: [item], baselineResults, candidateResults, selected: "candidate" }).可選候選).toBe(false);
   });
 
   it("simulation：--mode simulation 離線可跑，不需要 API key 且產出 mode=simulation 報告", () => {
@@ -153,5 +148,73 @@ describe("票 #586 審查退修回歸測試（11 項重現）", () => {
       ["meeting", "phone_call"],
       ["deal_update"],
     ]);
+  });
+
+  it("wrapped：Markdown 程式碼區塊包裹的合法 JSON 必須正常解析通過", async () => {
+    const fixture = await loadPromiseFixture();
+    const item = fixture.cases.find((c) => c.id === "du-question")!;
+    const raw = JSON.stringify({ ack: "12345678", items: [] });
+    const content = `\`\`\`json\n${raw}\n\`\`\``;
+    const body = JSON.stringify({ choices: [{ delta: { content } }] });
+    const baseFetch = (async () => new Response(`data: ${body}\n\ndata: [DONE]\n\n`, {
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+    })) as typeof fetch;
+    const r = await runPromiseRealModelEval({
+      fixture,
+      cases: [item],
+      apiKey: "fake",
+      maxRequests: 2,
+      baseFetch,
+      ackCode: "12345678",
+    });
+    const row = r.results[0]!;
+    expect([row.status, row.failed]).toEqual(["pass", null]);
+  });
+
+  it("single：無既有待辦的通話誤新增 1 筆只記 unexpectedAdd，不記 duplicateAdd", async () => {
+    const fixture = await loadPromiseFixture();
+    const todo = { text: "補報價", due: "2030-03-13", dealId: fixture.scenario.dealId };
+    const row = await runFake("pc-tentative", { todos: [todo] });
+    expect([row.unexpectedAdd, row.duplicateAdd]).toEqual([true, false]);
+  });
+
+  it("mixed：混合 SUGGESTED 與 ADDED 時，reminderDue 必須取實際 ADDED 項目的日期", async () => {
+    const fixture = await loadPromiseFixture();
+    const todo = { text: "補報價", due: "2030-03-13", dealId: fixture.scenario.dealId };
+    const row = await runFake("mt-confirmed", {
+      todos: [
+        { ...todo, dealId: "" },
+        { ...todo, due: "2030-03-15" },
+      ],
+    });
+    expect([row.status, row.reminderDue]).toEqual(["fail", "2030-03-15"]);
+  });
+
+  it("compareAction：誤結案在 toCompareRun 保留實際動作 act", async () => {
+    const fixture = await loadPromiseFixture();
+    const row = scorePromiseCase(fixture.cases.find((c) => c.id === "mf-confirmed")!, {
+      outcome: "close",
+      closed: true,
+      finalState: "closed",
+      reminderDue: "",
+    });
+    expect(toCompareRun({ batchId: "b", label: "c", version: "v2", results: [row] }).results[0]?.did).toBe("act");
+  });
+
+  it("compareRegression：現行漏改期 vs 候選誤結案，外層守門必計誤做 1 且不可採納", async () => {
+    const fixture = await loadPromiseFixture();
+    const item = fixture.cases.find((c) => c.id === "mf-confirmed")!;
+    const baselineResults = [scorePromiseCase(item, { outcome: "no_change", finalState: "open", reminderDue: "2030-03-11" })];
+    const candidateResults = [scorePromiseCase(item, { outcome: "close", closed: true, finalState: "closed", reminderDue: "" })];
+    const report = comparePromiseRuns({
+      fixture,
+      cases: [item],
+      baselineResults,
+      candidateResults,
+      selected: "candidate",
+    });
+    expect([report.candidate.誤做, report.可選候選]).toEqual([1, false]);
+    expect(report.品質退步.有退步).toBe(true);
   });
 });

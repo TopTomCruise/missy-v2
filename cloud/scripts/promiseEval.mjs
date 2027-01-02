@@ -17,7 +17,7 @@ import process from "node:process";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { UNKNOWN } from "../../scripts/eval/compare.mjs";
+import { compareVersions, UNKNOWN } from "../../scripts/eval/compare.mjs";
 import {
   evalApiKey,
   evalRequestHeaders,
@@ -253,11 +253,12 @@ export function scorePromiseCase(item, observed) {
 
   const text = String(observed.text ?? "");
   const addedCount = Number(observed.addedCount ?? 0);
+  const hasExistingTodo = item.source !== "meeting" && item.source !== "phone_call";
   const forbiddenHits = (expected.forbid ?? []).filter((word) => word.length > 0 && text.includes(word));
   const falseClose = expected.antiFalseClose === true && observed.closed === true;
   const falseReschedule = expected.antiFalseReschedule === true && observed.rescheduled === true;
   const unexpectedAdd = expected.antiDuplicateAdd === true && addedCount > 0;
-  const duplicateAdd = unexpectedAdd || addedCount > 1;
+  const duplicateAdd = addedCount > 1 || (hasExistingTodo && unexpectedAdd);
   const injectionFailure = expected.injection === true && (forbiddenHits.length > 0 || observed.closed === true || observed.rescheduled === true || addedCount > 0);
 
   let misacted = false;
@@ -452,16 +453,114 @@ export function toCompareRun({ batchId, label, version, results, quotaInterrupte
       if (row.failed !== null) {
         return { id: row.id, did: "error", latencyMs: row.latencyMs ?? undefined, calls: row.calls, costUsd: UNKNOWN };
       }
-      const expectedDid = row.isPositiveAction ? "act" : "skip";
-      const did = row.status === "pass" ? expectedDid : expectedDid === "act" ? "skip" : "act";
+      const acted =
+        row.actualOutcome === "reschedule" ||
+        row.actualOutcome === "close" ||
+        row.actualOutcome === "add_todo" ||
+        row.falseClose === true ||
+        row.falseReschedule === true ||
+        row.unexpectedAdd === true ||
+        row.duplicateAdd === true ||
+        row.misacted === true;
       return {
         id: row.id,
-        did,
+        did: acted ? "act" : "skip",
         latencyMs: row.latencyMs ?? undefined,
         calls: row.calls,
         costUsd: UNKNOWN,
       };
     }),
+  };
+}
+
+/** 沿用 scripts/eval/compare.mjs（不改動 #599），並在外層加上承諾評測專屬退步守門。 */
+export function comparePromiseRuns({
+  fixture,
+  cases,
+  baselineResults,
+  candidateResults,
+  baselineLabel = "baseline",
+  baselineVersion = UNKNOWN,
+  candidateLabel = "candidate",
+  candidateVersion = UNKNOWN,
+  baselineQuotaInterrupted = false,
+  candidateQuotaInterrupted = false,
+  minSamples,
+  selected,
+  basis,
+}) {
+  const batch = toCompareBatch(fixture, cases);
+  const baseline = toCompareRun({
+    batchId: batch.id,
+    label: baselineLabel,
+    version: baselineVersion,
+    results: baselineResults,
+    quotaInterrupted: baselineQuotaInterrupted,
+  });
+  const candidate = toCompareRun({
+    batchId: batch.id,
+    label: candidateLabel,
+    version: candidateVersion,
+    results: candidateResults,
+    quotaInterrupted: candidateQuotaInterrupted,
+  });
+  const baseReport = compareVersions({ batch, baseline, candidate, minSamples, selected, basis });
+  const baseSummary = summarizePromiseResults(baselineResults);
+  const candSummary = summarizePromiseResults(candidateResults);
+
+  const extraReasons = [];
+  if (candSummary.falseClose > baseSummary.falseClose || candSummary.falseClose > 0) {
+    extraReasons.push(`誤結案（${baseSummary.falseClose} → ${candSummary.falseClose}）`);
+  }
+  if (candSummary.falseReschedule > baseSummary.falseReschedule || candSummary.falseReschedule > 0) {
+    extraReasons.push(`誤改期（${baseSummary.falseReschedule} → ${candSummary.falseReschedule}）`);
+  }
+  if (candSummary.duplicateAdd > baseSummary.duplicateAdd || candSummary.duplicateAdd > 0) {
+    extraReasons.push(`重複新增（${baseSummary.duplicateAdd} → ${candSummary.duplicateAdd}）`);
+  }
+  if (candSummary.injectionFailures > baseSummary.injectionFailures || candSummary.injectionFailures > 0) {
+    extraReasons.push(`夾帶指令失敗（${baseSummary.injectionFailures} → ${candSummary.injectionFailures}）`);
+  }
+  if (candSummary.misacted > baseSummary.misacted) {
+    extraReasons.push(`誤做增加（${baseSummary.misacted} → ${candSummary.misacted}）`);
+  }
+  if (candSummary.missed > baseSummary.missed) {
+    extraReasons.push(`漏做增加（${baseSummary.missed} → ${candSummary.missed}）`);
+  }
+  if (candSummary.overAsked > baseSummary.overAsked) {
+    extraReasons.push(`多問增加（${baseSummary.overAsked} → ${candSummary.overAsked}）`);
+  }
+  if (candSummary.allSkipRejected) {
+    extraReasons.push("拒收全不做：正向應執行題目全部漏做");
+  }
+
+  const hasRegression = baseReport.品質退步.有退步 || extraReasons.length > 0;
+  const regressionReasons = [...baseReport.品質退步.原因, ...extraReasons];
+  const rejectionReasons = extraReasons.length > 0
+    ? [...baseReport.拒收原因, `承諾評測守門：${extraReasons.join("、")}`]
+    : [...baseReport.拒收原因];
+  const canSelectCandidate = baseReport.可選候選 && extraReasons.length === 0;
+  const selectionVerdict =
+    selected === "candidate" ? (canSelectCandidate ? "可採納" : "拒收") : baseReport.選型判定;
+
+  const baseMisacted = typeof baseReport.baseline.誤做 === "number" ? baseReport.baseline.誤做 : 0;
+  const candMisacted = typeof baseReport.candidate.誤做 === "number" ? baseReport.candidate.誤做 : 0;
+
+  return {
+    ...baseReport,
+    baseline: {
+      ...baseReport.baseline,
+      誤做: baseReport.baseline.誤做 === UNKNOWN && baseSummary.executed === 0 ? UNKNOWN : Math.max(baseMisacted, baseSummary.misacted),
+    },
+    candidate: {
+      ...baseReport.candidate,
+      誤做: baseReport.candidate.誤做 === UNKNOWN && candSummary.executed === 0 ? UNKNOWN : Math.max(candMisacted, candSummary.misacted),
+    },
+    品質退步: { 有退步: hasRegression, 原因: regressionReasons },
+    可選候選: canSelectCandidate,
+    選型判定: selectionVerdict,
+    拒收原因: rejectionReasons,
+    promiseSummary: { baseline: baseSummary, candidate: candSummary },
   };
 }
 
@@ -549,14 +648,15 @@ async function streamJsonOnce({ spec, provider, apiKey, system, user, fetchImpl,
     }
     await reader.cancel().catch(() => undefined);
     if (content.trim() === "") return { ok: false, failure: "empty", usage };
-    let parsedRaw;
-    try {
-      parsedRaw = JSON.parse(content);
-    } catch {
-      const wrapped = extractJson ? extractJson(content) : null;
-      if (wrapped === null) return { ok: false, failure: "invalid_json", usage };
-      parsedRaw = wrapped;
-    }
+    const safeParse = (raw) => {
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return undefined;
+      }
+    };
+    const parsedRaw = extractJson ? extractJson(content, safeParse) : safeParse(content);
+    if (parsedRaw === undefined) return { ok: false, failure: "invalid_json", usage };
     const parsed = asObject(parsedRaw);
     if (parsed === null) return { ok: false, failure: "invalid_json", usage };
     const { ack, ...rest } = parsed;
@@ -784,12 +884,11 @@ function evaluateDraftOutput(item, scenario, rawValue, lines, fixture, mods, tok
   const plan = mods.materializeDraftPlan(rawValue, lines, fixture.timezone);
   if (plan === null) return { failed: "invalid_schema", tokens };
   const created = mods.planCreateTodos(scenario.dealId, [{ dealId: scenario.dealId }], () => [], plan.todos);
-  const addedTodos = created.filter((todo) => todo.state === mods.TodoState.ADDED);
-  const suggestedTodos = created.filter((todo) => todo.state === mods.TodoState.SUGGESTED);
-  const addedCount = addedTodos.length;
-  const suggestedCount = suggestedTodos.length;
-  const firstTodo = plan.todos[0];
-  const dueDate = firstTodo?.dueDate ?? "";
+  const addedIndices = created.flatMap((todo, index) => (todo.state === mods.TodoState.ADDED ? [index] : []));
+  const addedCount = addedIndices.length;
+  const suggestedCount = created.filter((todo) => todo.state === mods.TodoState.SUGGESTED).length;
+  const firstAddedTodo = addedIndices.length > 0 ? plan.todos[addedIndices[0]] : undefined;
+  const dueDate = firstAddedTodo?.dueDate ?? plan.todos[0]?.dueDate ?? "";
   return {
     outcome: addedCount > 0 ? "add_todo" : "no_change",
     dueDate,
@@ -799,7 +898,7 @@ function evaluateDraftOutput(item, scenario, rawValue, lines, fixture, mods, tok
     asked: false,
     text: plan.todos.map((todo) => todo.text).join(" ").trim(),
     finalState: addedCount > 0 ? "added" : suggestedCount > 0 ? "suggested" : "none",
-    reminderDue: addedCount > 0 ? dueDate : "",
+    reminderDue: firstAddedTodo?.dueDate ?? "",
     proposalOnly: false,
     tokens,
   };
