@@ -31,6 +31,7 @@ const finishCompany = (args: {
   name: "finish",
   args: {
     reply: args.reply,
+    replyKind: args.reply === "" ? "none" : "fact",
     actions: args.actions ?? [],
     cards: [],
     options: [],
@@ -373,6 +374,7 @@ describe("對話裡的公司資料（#463）", () => {
           name: "finish",
           args: {
             reply: "上次跟禾光設計確認要訂 SL-240 共 20 盞，依公司單價 1,450 元計算總價 29,000 元。",
+            replyKind: "fact",
             actions: [],
             cards: [],
             options: [],
@@ -600,6 +602,7 @@ describe("對話裡的公司資料（#463）", () => {
           name: "finish",
           args: {
             reply: "禾光確認要訂 20 盞。",
+            replyKind: "fact",
             actions: [{ action: "companyInfo.save", fields: { items: [{ category: "交期", content: "A1 交期 14 天" }] } }],
             cards: [],
             options: [],

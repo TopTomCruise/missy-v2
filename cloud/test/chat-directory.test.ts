@@ -262,7 +262,7 @@ describe("查商機", () => {
     const model = scriptedModel(
       () => [callTool("search_deals", { stage: "議價" })],
       () => [callTool("search_deals", { stage: "negotiation" })],
-      () => [finish("議價中的是門市導入。")],
+      () => [finish("議價中的是門市導入。", { replyKind: "fact" })],
     );
 
     const result = await ask(model.app, who, "議價中的有哪些");
@@ -302,7 +302,10 @@ describe("查聯絡人", () => {
   it("查不到這位：告訴模型是雲端沒有，不是沒有這個人", async () => {
     const who = await account();
     await brand(who, "山嵐茶行");
-    const model = searchThen(callTool("search_contacts", { keyword: "王大明" }), "雲端沒有這位聯絡人。");
+    const model = scriptedModel(
+      () => [callTool("search_contacts", { keyword: "王大明" })],
+      () => [finish("雲端沒有這位聯絡人。", { replyKind: "fact" })],
+    );
 
     const result = await ask(model.app, who, "王大明是哪一家的");
 
@@ -406,7 +409,7 @@ describe("查詢上限由程式擋", () => {
   it("第 4 輪還硬要查：不執行，直接要它收尾", async () => {
     const who = await account();
     await brand(who, "山嵐茶行");
-    const model = scriptedModel(everQuery, everQuery, everQuery, everQuery, () => [finish("只查到山嵐茶行。")]);
+    const model = scriptedModel(everQuery, everQuery, everQuery, everQuery, () => [finish("只查到山嵐茶行。", { replyKind: "fact" })]);
 
     const result = await ask(model.app, who, "一直查");
 

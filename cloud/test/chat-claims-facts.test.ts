@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 import { call, createDeal, makeApp, tokenFor, uniqueWorkspace } from "./support";
 import { callTool, finish, scriptedModel } from "./chat-model";
 
-/** PR #427 審查：查過資料的那一輪，事實要留、「加到你的待辦了」要拿掉。 */
+/** PR #427、票 #499：查過資料的那一輪，事實是否保留只看明確 `replyKind`，不再用中文動詞表猜。 */
 let sequence = 0;
 const next = () => (sequence += 1);
 
 const TODO = { action: "todo.add", fields: { brandName: "山霧", text: "寄樣品" } };
 const BRAND = { action: "brand.create", fields: { displayName: "青川木作" } };
 
-async function replyAfterQuery(said: string, actions: Record<string, unknown>[], dealName = "門市導入") {
+async function replyAfterQuery(said: string, replyKind: string, actions: Record<string, unknown>[], dealName = "門市導入") {
   const workspace = uniqueWorkspace("ws_claims_facts");
   const token = await tokenFor(workspace);
   const app = makeApp();
@@ -21,9 +21,9 @@ async function replyAfterQuery(said: string, actions: Record<string, unknown>[],
   await createDeal(app, token, workspace, `cm_facts_deal_${next()}`, dealName, brand.body.brandId);
   const model = scriptedModel(
     () => [callTool("search_deals"), callTool("search_todos")],
-    () => [finish(said, { actions })],
+    () => [finish(said, { replyKind, actions })],
   );
-  const result = await call<{ reply?: string; actions?: unknown[] }>(model.app, "POST", "/v1/chat/turns", {
+  const result = await call<{ reply?: string; doneReply?: string; actions?: unknown[] }>(model.app, "POST", "/v1/chat/turns", {
     token,
     json: {
       request_id: `req_facts_${next()}`,
@@ -32,42 +32,38 @@ async function replyAfterQuery(said: string, actions: Record<string, unknown>[],
   });
   expect(result.status).toBe(200);
   expect(result.body.actions?.length ?? 0).toBe(actions.length);
+  expect(result.body.doneReply ?? "").toBe("");
   return result.body.reply ?? "";
 }
 
-describe("查了、有動作：講這一輪動作結果的那段要拿掉，句子裡有「你的」也一樣", () => {
+describe("查了、有動作：completion 不放行，fact 照留", () => {
   it.each([
-    ["你有三件逾期，寄樣品已經加到你的待辦了。", TODO],
-    ["你有三件逾期，寄樣品已加進你的待辦清單。", TODO],
-    ["你有三件逾期，青川木作已經加到你的品牌清單。", BRAND],
-  ])("%s", async (said, action) => {
-    expect(await replyAfterQuery(said, [action])).toBe("你有三件逾期。");
+    ["寄樣品已經加到你的待辦了。", TODO],
+    ["青川木作已經加到你的品牌清單。", BRAND],
+  ])("replyKind=completion：%s → 拿掉", async (said, action) => {
+    expect(await replyAfterQuery(said, "completion", [action])).toBe("");
   });
-});
 
-describe("查了、有動作：查到的商機名稱裡有「建、加」不是在講動作", () => {
   it.each([
     ["官網建置案", "官網建置案已經進到議價。"],
     ["加盟展店案", "加盟展店案已經成交了。"],
-  ])("%s", async (dealName, said) => {
-    expect(await replyAfterQuery(said, [TODO], dealName)).toBe(said);
+  ])("replyKind=fact：%s → 照留", async (dealName, said) => {
+    expect(await replyAfterQuery(said, "fact", [TODO], dealName)).toBe(said);
   });
-});
 
-describe("查了、有動作：更新狀況的「送」不蓋掉待辦裡的「送樣品」", () => {
-  it("送樣品那件已經完成。", async () => {
+  it("更新狀況動作：replyKind=fact 的紀錄文字照留", async () => {
     const said = "送樣品那件已經完成。";
-    expect(await replyAfterQuery(said, [{ action: "dealUpdate.submit", fields: {} }])).toBe(said);
+    expect(await replyAfterQuery(said, "fact", [{ action: "dealUpdate.submit", fields: {} }])).toBe(said);
   });
 });
 
-describe("查了、沒動作：「我建議」「我記得」、講怎麼排不是說自己做完了", () => {
+describe("查了、沒動作：replyKind=fact 照留（不用中文排除表）", () => {
   it.each([
     "我建議先處理已經逾期的那件。",
     "有三件，我建議先回已經逾期的報價。",
     "我記得有三件已經逾期了。",
     "我把已經逾期的排在前面了。",
   ])("%s", async (said) => {
-    expect(await replyAfterQuery(said, [])).toBe(said);
+    expect(await replyAfterQuery(said, "fact", [])).toBe(said);
   });
 });

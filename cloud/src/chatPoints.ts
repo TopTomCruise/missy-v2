@@ -1,7 +1,6 @@
 /**
  * 票 #421：回答裡的重點。模型只給句子和代號（不可信資料）；出處是哪一筆、這句能不能顯示，都由這裡決定。
  */
-import { withoutDoneTalk, withoutNoTool } from "./chatClaims";
 import type { ChatHistoryEntry, ChatHistoryKind } from "./chatHistory";
 import type { ChatContext, ChatPlannedAction } from "./chatProtocol";
 import { fold } from "./chatLookups";
@@ -74,10 +73,9 @@ export function sourcedPoints(
   raw: readonly RawPoint[],
   live: ReadonlyMap<string, ChatHistoryEntry>,
   context: ChatContext,
-  actions: readonly ChatPlannedAction[],
+  _actions: readonly ChatPlannedAction[],
   maxPoints = MAX_CHAT_POINTS,
 ): ChatAnswerPoint[] {
-  const names = context.brands.map((brand) => brand.displayName);
   const seen = new Set<string>();
   return raw
     .flatMap((point): ChatAnswerPoint[] => {
@@ -85,10 +83,8 @@ export function sourcedPoints(
       if (first === undefined) return [];
       const sources: [ChatHistoryEntry, ...ChatHistoryEntry[]] = [first, ...rest];
       if (rest.some((source) => source.brandId !== first.brandId)) return [];
-      const known = [...names, ...sources.map((source) => source.text)];
-      // 「王經理要求寄樣品」是資料；Missy 說自己做完的拿掉。
-      const spoken = withoutNoTool(withoutDoneTalk(toTaiwanTraditional(point.text), known, actions), known, actions, true);
-      const text = [...spoken.replaceAll(MASKED_PHONE, "電話")].slice(0, MAX_POINT_CHARS).join("").trim();
+      // 票 #499：不再用中文詞彙過濾；重點只放查到的紀錄事實，數字與品牌由下面核對。
+      const text = [...toTaiwanTraditional(point.text).replaceAll(MASKED_PHONE, "電話")].slice(0, MAX_POINT_CHARS).join("").trim();
       if (text === "" || seen.has(text)) return [];
       if (!backedNumbers(text, sources) || namesOtherBrand(text, sources, context)) return [];
       seen.add(text);

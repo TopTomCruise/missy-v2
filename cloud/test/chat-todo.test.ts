@@ -237,7 +237,7 @@ describe("對話加待辦", () => {
     ["要開哪一個商機？", "週年慶", () => deal({ name: "週年慶" })],
     ["聯絡人叫什麼名字？", "林經理", () => contact("林經理")],
   ])("Missy 問「%s」、他只回「%s」：直接做，不再問一次", async (question, answer, planned) => {
-    const { send, id } = await chatWith(["山霧美業"], () => ({ reply: "", actions: [planned()] }));
+    const { send, id } = await chatWith(["山霧美業"], () => ({ reply: "", answeringPriorAsk: true, actions: [planned()] }));
 
     const result = await send([user("幫我加一下"), missy(question), user(answer)], id("山霧美業"));
 
@@ -250,6 +250,7 @@ describe("對話加待辦", () => {
   ])("%s：照模型判斷，另外開", async (_case, turns) => {
     const { send } = await chatWith(["山霧美業"], () => ({
       reply: "",
+      answeringPriorAsk: true,
       actions: [deal({ name: "週年慶", brandName: "山霧美業", separate: true })],
     }));
 
@@ -400,7 +401,7 @@ describe("對話改待辦期限（票 #521）", () => {
         },
       },
     ]);
-    expect(result.body.doneReply).toBe("改好了。");
+    expect(result.body.doneReply ?? "").toBe("");
     expect(result.body.actions?.some((action) => action.action === "todo.add")).toBe(false);
   });
 
@@ -409,6 +410,8 @@ describe("對話改待辦期限（票 #521）", () => {
       () => [callTool("search_todos", { keyword: "寄" })],
       (seen) => [
         finish("要改哪一件？", {
+          replyKind: "question",
+          questionKind: "pick_record",
           options: listedTodos(seen).map((entry) => entry.code),
         }),
       ],

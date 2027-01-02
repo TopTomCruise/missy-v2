@@ -79,8 +79,17 @@ const say = (app: ReturnType<typeof makeApp>, who: Account, texts: string | read
 const rows = (seen: Seen, key: "deals" | "brands"): readonly Listed[] => (seen.results.at(-1) as Record<string, readonly Listed[]>)[key] ?? [];
 const codes = (seen: Seen, key: "deals" | "brands"): string[] => rows(seen, key).map((row) => row.code);
 
-const asking = (reply: string, options: readonly string[], extra: { cards?: readonly string[]; actions?: readonly unknown[] } = {}) =>
-  finish(reply, { ...extra, options });
+const asking = (
+  reply: string,
+  options: readonly string[],
+  extra: { cards?: readonly string[]; actions?: readonly unknown[]; questionKind?: string } = {},
+) =>
+  finish(reply, {
+    ...extra,
+    options,
+    replyKind: "question",
+    questionKind: extra.questionKind ?? "pick_record",
+  });
 
 const brandCard = (id: string) => ({ card: { kind: "CHAT_CARD_KIND_BRAND", id } });
 const dealCard = (id: string) => ({ card: { kind: "CHAT_CARD_KIND_DEAL", id } });
@@ -104,7 +113,7 @@ describe("問選擇題直接給選項", () => {
     const who = await twoLan();
     const model = scriptedModel(
       () => [callTool("search_deals")],
-      () => [asking("你是問哪一家？", ["b1", "b2"])],
+      () => [asking("你是問哪一家？", ["b1", "b2"], { questionKind: "pick_brand" })],
     );
 
     const result = await say(model.app, who, "山嵐的案子到哪了");
@@ -114,7 +123,7 @@ describe("問選擇題直接給選項", () => {
 
   it("日期、要不要這類：回按鈕上的字，重複的只留一個，最多 4 個", async () => {
     const who = await twoLan();
-    const model = scriptedModel(() => [asking("要排哪一天？", ["週五", "週五", "下週一", "下週二", "下週三", "下週四"])]);
+    const model = scriptedModel(() => [asking("要排哪一天？", ["週五", "週五", "下週一", "下週二", "下週三", "下週四"], { questionKind: "choice" })]);
 
     const result = await say(model.app, who, "幫山嵐茶行約拜訪");
 
@@ -123,7 +132,7 @@ describe("問選擇題直接給選項", () => {
 
   it("沒有選項可列的問題只有文字", async () => {
     const who = await twoLan();
-    const model = scriptedModel(() => [asking("預算大概多少？", [])]);
+    const model = scriptedModel(() => [asking("預算大概多少？", [], { questionKind: "open" })]);
 
     const result = await say(model.app, who, "山嵐茶行有新案子");
 
@@ -158,7 +167,7 @@ describe("問選擇題直接給選項", () => {
 
   it("寄出、刪除的確認不做成選項", async () => {
     const who = await twoLan();
-    const model = scriptedModel(() => [asking("確定要寄出報價嗎？", ["寄出", "不用"])]);
+    const model = scriptedModel(() => [asking("確定要寄出報價嗎？", ["寄出", "不用"], { questionKind: "confirm_side_effect" })]);
 
     const result = await say(model.app, who, "報價寄一寄");
 
@@ -223,8 +232,8 @@ describe("沒查就問哪一家", () => {
   it("問哪一家、退回後還是沒給：帳號只有兩到四家就把那幾家列出來", async () => {
     const who = await twoLan();
     const model = scriptedModel(
-      () => [asking("王小姐是哪一家的窗口？", [])],
-      () => [asking("王小姐是哪一家的窗口？", [])],
+      () => [asking("王小姐是哪一家的窗口？", [], { questionKind: "pick_brand" })],
+      () => [asking("王小姐是哪一家的窗口？", [], { questionKind: "pick_brand" })],
     );
 
     const result = await say(model.app, who, "新增聯絡人王小姐");
@@ -236,8 +245,8 @@ describe("沒查就問哪一家", () => {
     const who = await account("甲行", "乙行", "丙行", "丁行", "戊行", "己行");
     const [a, b, , , e, f] = who.brands as [string, string, string, string, string, string];
     const model = scriptedModel(
-      () => [asking("王小姐是哪一家的窗口？", [])],
-      () => [asking("王小姐是哪一家的窗口？", [])],
+      () => [asking("王小姐是哪一家的窗口？", [], { questionKind: "pick_brand" })],
+      () => [asking("王小姐是哪一家的窗口？", [], { questionKind: "pick_brand" })],
     );
 
     const result = await say(model.app, who, "新增聯絡人王小姐", {
@@ -261,7 +270,7 @@ describe("沒查就問哪一家", () => {
   it("退回之後它改成用猜的寫入、明明有兩家可挑：照原本的問句回，什麼都不寫", async () => {
     const who = await twoLan();
     const model = scriptedModel(
-      () => [asking("周主任是哪一家的窗口？", [])],
+      () => [asking("周主任是哪一家的窗口？", [], { questionKind: "pick_brand" })],
       () => [callTool("search_brands", { keyword: "山嵐" })],
       () => [finish("記在茶坊了", { actions: [{ action: "contact.create", fields: { name: "周主任", brandCode: "b2" } }] })],
     );
@@ -412,14 +421,14 @@ describe("按下某一筆", () => {
 describe("審查 #439 退修", () => {
   it("A1 待辦內容有「寄出」：問記在哪一家，照樣有那兩家可按", async () => {
     const who = await twoLan();
-    const model = scriptedModel(() => [asking("你要把「寄出報價單」記在哪一家？", ["b1", "b2"])]);
+    const model = scriptedModel(() => [asking("你要把「寄出報價單」記在哪一家？", ["b1", "b2"], { questionKind: "pick_brand" })]);
     const result = await say(model.app, who, "幫山嵐加待辦：寄出報價單");
     expect(result.body.options).toEqual([brandCard(who.shop), brandCard(who.house)]);
   });
 
   it("A2 問要寄給哪一家：是在挑哪一筆，不是寄出的確認", async () => {
     const who = await twoLan();
-    const model = scriptedModel(() => [asking("報價要寄給哪一家？", ["b1", "b2"])]);
+    const model = scriptedModel(() => [asking("報價要寄給哪一家？", ["b1", "b2"], { questionKind: "pick_brand" })]);
     const result = await say(model.app, who, "幫山嵐記一下要寄報價");
     expect(result.body.options).toEqual([brandCard(who.shop), brandCard(who.house)]);
   });
@@ -450,13 +459,13 @@ describe("審查 #439 退修", () => {
 });
 
 describe("同一根因：內容裡的「寄出」不是確認", () => {
-  it("按鈕上的字是一件事的內容（寄出報價單）照樣可按；單獨的「寄出」仍不做成按鈕", async () => {
+  it("questionKind=choice 的按鈕標籤照原樣回（不用中文正則猜）；寄出確認走 questionKind=confirm_side_effect 一律空陣列", async () => {
     const who = await twoLan();
-    const model = scriptedModel(() => [asking("要先做哪一種？", ["寄出報價單", "回電", "確認寄出"])]);
+    const choiceModel = scriptedModel(() => [asking("要先做哪一種？", ["寄出報價單", "回電"], { questionKind: "choice" })]);
+    const confirmModel = scriptedModel(() => [asking("確定要寄出？", ["寄出", "不用"], { questionKind: "confirm_side_effect" })]);
 
-    const result = await say(model.app, who, "幫我記一下");
-
-    expect(result.body.options).toEqual([{ label: "寄出報價單" }, { label: "回電" }]);
+    expect((await say(choiceModel.app, who, "幫我記一下")).body.options).toEqual([{ label: "寄出報價單" }, { label: "回電" }]);
+    expect((await say(confirmModel.app, who, "寄出報價")).body.options ?? []).toEqual([]);
   });
 
   it("只貼了「寄出報價單」、程式問是不是要新增待辦：照樣有要／不用", async () => {

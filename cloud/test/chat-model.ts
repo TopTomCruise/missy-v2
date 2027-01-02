@@ -31,8 +31,24 @@ export const callTool = (name: string, args: Record<string, unknown> = {}): Mode
 
 export const finish = (
   reply: string,
-  extra: { cards?: readonly string[]; actions?: readonly unknown[]; options?: readonly string[] } = {},
-): ModelCall => callTool("finish", { reply, actions: extra.actions ?? [], cards: extra.cards ?? [], ...(extra.options === undefined ? {} : { options: extra.options }) });
+  extra: {
+    cards?: readonly string[];
+    actions?: readonly unknown[];
+    options?: readonly string[];
+    replyKind?: string;
+    questionKind?: string;
+    answeringPriorAsk?: boolean;
+  } = {},
+): ModelCall =>
+  callTool("finish", {
+    reply,
+    actions: extra.actions ?? [],
+    cards: extra.cards ?? [],
+    ...(extra.options === undefined ? {} : { options: extra.options }),
+    ...(extra.replyKind === undefined ? {} : { replyKind: extra.replyKind }),
+    ...(extra.questionKind === undefined ? {} : { questionKind: extra.questionKind }),
+    ...(extra.answeringPriorAsk === undefined ? {} : { answeringPriorAsk: extra.answeringPriorAsk }),
+  });
 
 export const USAGE = { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 };
 

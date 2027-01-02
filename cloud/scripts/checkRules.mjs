@@ -6,6 +6,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { fetchWhitelistProblems } from "./fetchWhitelist.mjs";
+import { semanticKeywordProblems } from "./noKeywordSemantic.mjs";
 import { parseProblems } from "./parseRules.mjs";
 import { checkRouteLogMarkers } from "./routeLogMarkers.mjs";
 import { pathParamProblems, urlProblems } from "./urlRules.mjs";
@@ -53,6 +54,9 @@ for (const file of files) {
 
   // 4d. 網址會進紀錄（票 #401）：不從網址參數讀資料。
   for (const problem of urlProblems(rel, source)) failures.push(problem);
+
+  // 4e. 擋新增中文語意關鍵字規則（票 #499）：語意改由模型明確欄位回傳。
+  for (const problem of semanticKeywordProblems(rel, source)) failures.push(problem);
 
   // 4a. 上游 endpoint 只能寫在 ZDR 白名單（Google 憑證端點例外），不從環境變數或路由臨時拼。
   //     webPage.ts（票 #530）寫的是公開 DNS 端點與補在使用者網址前的協定。

@@ -370,7 +370,7 @@ describe("對話問到還沒歸的會議", () => {
     const brandId = await addBrand(who, "山嵐茶飲");
     const draft = await unassigned(who);
     // 看過那一場的模型順口把它講出來：整份不用。
-    const model = scriptedModel(() => [done({ reply: `目前沒有待辦，另外你${PROMISE}。` })], clean({ reply: "目前沒有待辦。" }));
+    const model = scriptedModel(() => [done({ reply: `目前沒有待辦，另外你${PROMISE}。`, replyKind: "fact" })], clean({ reply: "目前沒有待辦。", replyKind: "chat" }));
 
     const result = await ask(model.app, who, "對了，我還有哪些待辦", { before: ASKED_BRAND("山嵐茶飲"), asks: WAITING(draft.draftId, brandId) });
 
@@ -614,7 +614,7 @@ describe("對話問到還沒歸的會議", () => {
 
     const later = scriptedModel(
       () => [callTool("search_brands")],
-      (seen) => [done({ reply: seen.raw.includes("寄三款樣品") ? PROMISE : "照紀錄看還沒有下一步。" })],
+      (seen) => [done({ reply: seen.raw.includes("寄三款樣品") ? PROMISE : "照紀錄看還沒有下一步。", replyKind: "fact" })],
     );
     const after = await ask(later.app, who, third!, {
       before: vector.sent.third.slice(0, -1),

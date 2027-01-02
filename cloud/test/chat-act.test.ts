@@ -131,14 +131,14 @@ describe("查完直接做", () => {
   it("「幫最急的那家加個待辦」：挑中的那一筆決定哪一家哪個商機，理由那句等手機寫成功才顯示", async () => {
     const who = await twoBrands();
     const model = searchThen((seen) =>
-      finish("山嵐茶行的報價逾期最久，幫它加好了。", { actions: [add(codeFor(seen, "回覆報價"), "回電")] }),
+      finish("山嵐茶行的報價逾期最久。", { replyKind: "fact", actions: [add(codeFor(seen, "回覆報價"), "回電")] }),
     );
 
     const result = await ask(model.app, who, "幫最急的那家加個待辦：回電");
 
     expect(result.body.actions).toMatchObject([{ action: "todo.add", todoAdd: { text: "回電", brandId: who.lan, dealId: who.lanDeal } }]);
-    expect(result.body.doneReply).toBe("山嵐茶行的報價逾期最久，幫它加好了。");
-    // 舊版手機只看 reply：照原本的規矩，做完的話不給。
+    // 票 #499：完成文案由手機依實際執行結果產生，雲端不回 doneReply，只留事實理由。
+    expect(result.body.doneReply ?? "").toBe("");
     expect(result.body.reply).toBe("山嵐茶行的報價逾期最久。");
     expect(result.body.notes ?? "").toBe("");
   });
@@ -202,24 +202,27 @@ describe("查完直接做", () => {
     expect(result.body.reply).toContain("還有 2 件沒做");
   });
 
-  it("理由那句裡清單做不到的事照擋", async () => {
+  it("理由是 completion 時不放行；理由是 fact 時只留事實，doneReply 必為空", async () => {
     const who = await twoBrands();
     const model = searchThen((seen) =>
-      finish("山嵐茶行逾期最久，加好了，我也幫你寄出報價了。", { actions: [add(codeFor(seen, "回覆報價"), "回電")] }),
+      finish("山嵐茶行逾期最久，加好了，我也幫你寄出報價了。", { replyKind: "completion", actions: [add(codeFor(seen, "回覆報價"), "回電")] }),
     );
 
     const result = await ask(model.app, who, "幫最急的那家加個待辦：回電");
 
-    expect(result.body.doneReply).toBe("山嵐茶行逾期最久，加好了。");
+    expect(result.body.doneReply ?? "").toBe("");
+    expect(result.body.reply ?? "").toBe("");
   });
 
-  it("沒查資料就做：宣稱寄出、刪除的那段一樣拿掉", async () => {
+  it("沒查資料就做：completion 不顯示，doneReply 必為空（完成文案交給手機）", async () => {
     const who = await account("山霧美業");
-    const model = scriptedModel(() => [finish("加好待辦了，舊的也刪掉了。", { actions: [{ action: "todo.add", fields: { text: "回電", brandName: "山霧" } }] })]);
+    const model = scriptedModel(() => [
+      finish("加好待辦了，舊的也刪掉了。", { replyKind: "completion", actions: [{ action: "todo.add", fields: { text: "回電", brandName: "山霧" } }] }),
+    ]);
 
     const result = await ask(model.app, who, "幫山霧加個待辦：回電");
 
-    expect(result.body.doneReply).toBe("加好待辦了。");
+    expect(result.body.doneReply ?? "").toBe("");
     expect(result.body.reply ?? "").toBe("");
   });
 });
@@ -503,33 +506,37 @@ describe("寄出、刪除、移除混在同一段也不能說做了（票 #420 �
     expect(`${result.body.doneReply ?? ""}|${result.body.reply ?? ""}`).not.toContain("已寄");
   });
 
-  it("照抄待辦內容：「記下寄合約」照樣顯示", async () => {
+  it("純寫入動作 replyKind=completion：雲端不放行 doneReply／reply（完成文案由手機寫）", async () => {
     const who = await account("山嵐茶行");
-    const model = scriptedModel(() => [finish("已記下寄合約。", { actions: [note("寄合約")] })]);
+    const model = scriptedModel(() => [finish("已記下寄合約。", { replyKind: "completion", actions: [note("寄合約")] })]);
 
     const result = await ask(model.app, who, "山嵐要寄合約");
 
-    expect(result.body.doneReply).toBe("已記下寄合約。");
+    expect(result.body.doneReply ?? "").toBe("");
+    expect(result.body.reply ?? "").toBe("");
   });
 
-  it("查到的資料：「報價單 12/20 已寄出」照樣顯示", async () => {
+  it("查到的資料 replyKind=fact：「報價單 12/20 已寄出」照樣顯示在 reply", async () => {
     const who = await twoBrands();
-    const model = searchThen((seen) => finish("報價單 12/20 已寄出，幫你記下追蹤。", { actions: [add(codeFor(seen, "回覆報價"), "追蹤")] }));
+    const model = searchThen((seen) =>
+      finish("報價單 12/20 已寄出。", { replyKind: "fact", actions: [add(codeFor(seen, "回覆報價"), "追蹤")] }),
+    );
 
     const result = await ask(model.app, who, "山嵐的報價單寄了嗎？順便記一件追蹤");
 
-    expect(result.body.doneReply).toContain("報價單 12/20 已寄出");
+    expect(result.body.doneReply ?? "").toBe("");
+    expect(result.body.reply).toContain("報價單 12/20 已寄出");
   });
 });
 
-describe("只是回答畫面上那張卡（票 #420 審查第 2 輪）", () => {
+describe("只是回答畫面上那張卡（票 #420 審查第 2 輪、#499）", () => {
   it.each([
     "第二個是山霧美業的寄樣品照片，3 月 1 日到期。",
     "第二個是「寄樣品照片」，山霧美業的。",
     "第二個是山霧美業的寄樣品照片。",
-  ])("沒有動作時，待辦原文裡的「寄」照樣顯示：%s", async (reply) => {
+  ])("沒有動作且 replyKind=chat 時，待辦原文裡的「寄」照樣顯示：%s", async (reply) => {
     const who = await twoBrands();
-    const model = scriptedModel(() => [finish(reply)]);
+    const model = scriptedModel(() => [finish(reply, { replyKind: "chat" })]);
 
     const result = await ask(model.app, who, "第二個是哪一家的什麼事？", [todoCard(who.lanTodo), todoCard(who.mistTodo)]);
 

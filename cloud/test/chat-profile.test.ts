@@ -160,7 +160,7 @@ describe("記不住的事照實說", () => {
     ["你在霽雲算力上班。", `你在霽雲算力上班。${UNKEPT}`],
     ["好，之後幫你回信會短一點。", `好，之後幫你回信會短一點。${UNKEPT}`],
   ])("沒有要做的事，模型寫「%s」：照留，後面接固定那句", async (wrote, shown) => {
-    const { send } = await chat(() => ({ reply: wrote, actions: [], unkept: true }));
+    const { send } = await chat(() => ({ reply: wrote, replyKind: wrote === "" ? "none" : "chat", actions: [], unkept: true }));
 
     const result = await send([user("以後回他信的時候語氣不要太客氣")]);
 
@@ -194,7 +194,7 @@ describe("記不住的事照實說", () => {
   });
 
   it("詢問公司又講習慣，保留正確的公司回答", async () => {
-    const { send } = await chat(() => ({ reply: "你在霽雲算力上班。", actions: [], unkept: true }), { company: "霽雲算力" });
+    const { send } = await chat(() => ({ reply: "你在霽雲算力上班。", replyKind: "chat", actions: [], unkept: true }), { company: "霽雲算力" });
 
     const result = await send([user("我在哪家公司上班？以後回信短一點")]);
 
@@ -204,7 +204,7 @@ describe("記不住的事照實說", () => {
   });
 
   it("同一句還得問他一件事：問題留著", async () => {
-    const { send } = await chat(() => ({ reply: "好的，我會注意。要改成什麼公司名？", actions: [], unkept: true }));
+    const { send } = await chat(() => ({ reply: "好的，我會注意。要改成什麼公司名？", replyKind: "question", actions: [], unkept: true }));
 
     const result = await send([user("我換公司了，以後回信短一點")]);
 

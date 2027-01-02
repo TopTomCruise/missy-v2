@@ -125,7 +125,7 @@ describe("品牌名稱只能是使用者自己打過的字", () => {
   });
 
   it("名字在前一句（Missy 問了、使用者只回名字）也算打過", async () => {
-    const app = appSaying({ reply: "", actions: [create("山霧美業")] });
+    const app = appSaying({ reply: "", actions: [create("山霧美業")], answeringPriorAsk: true });
 
     const result = await turn(app, [user("幫我新增一個品牌"), { role: "CHAT_ROLE_MISSY", text: ASK }, user("山霧美業")]);
 
@@ -161,8 +161,12 @@ describe("回的話不能宣稱做完了", () => {
     expect(result.body.actions).toHaveLength(1);
   });
 
-  it.each(["你想新增哪一個品牌？", "已經有山霧美業了，要另外建立嗎？", "我還不能刪除品牌。"])("提問與做不到照原句回（%s）", async (reply) => {
-    const app = appSaying({ reply, actions: [] });
+  it.each([
+    ["question", "你想新增哪一個品牌？"],
+    ["question", "已經有山霧美業了，要另外建立嗎？"],
+    ["cannot", "我還不能刪除品牌。"],
+  ])("提問與做不到照原句回（%s: %s）", async (replyKind, reply) => {
+    const app = appSaying({ reply, replyKind, actions: [] });
 
     expect((await turn(app, [user("新增山霧美業")])).body.reply).toBe(reply);
   });
@@ -348,7 +352,7 @@ describe("只打一個名字：先問，不直接建", () => {
   });
 
   it("Missy 問過名字、使用者只回名字：照建", async () => {
-    const result = await turn(appSaying(build("海岸印刷")), [
+    const result = await turn(appSaying({ ...build("海岸印刷"), answeringPriorAsk: true }), [
       user("幫我新增一個品牌"),
       { role: "CHAT_ROLE_MISSY", text: "要新增的品牌叫什麼名字？" },
       user("海岸印刷"),
