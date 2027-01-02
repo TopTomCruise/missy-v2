@@ -108,6 +108,16 @@ jobs:
           if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             node scripts/inventory/check.mjs --check-diff "$BASE_SHA...$HEAD_SHA"
           fi
+      - name: 重構前雙端唯讀體檢核對
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          node --test scripts/audit/check.test.mjs && node scripts/audit/check.mjs
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            node scripts/audit/check.mjs --check-diff "$BASE_SHA...$HEAD_SHA"
+          fi
       - run: node scripts/check-docs.mjs
       - name: 程式檔行數預算
         run: node scripts/check-code-budget.mjs
